@@ -5381,7 +5381,7 @@ def rel_grade(score) -> str:
 # the same grading for the pages: relG(score) -> [grade, colour]
 REL_GRADE_JS = ("function relG(s){var G=" + json.dumps([[lo, g_, c] for lo, g_, c in REL_GRADES])
                 + ";for(var i=0;i<G.length;i++)if((s||0)>=G[i][0])return[G[i][1],G[i][2]];return['F','#e4382e'];}")
-REL_CHAIN_MIN = 100     # reliability: chains of this many hits count ("large chains")
+REL_CHAIN_MIN = 500     # reliability: chains of this many hits count ("large chains") - was 100 (user, Nov 29 2026: "Large chains should be considered 500 or more.")
 # RELIABILITY REWORK (Nov 11 2026, user - used for promotion / demotion decisions, so it must be fair):
 #   * the member's WHOLE time in the faction (every war / large chain since they joined - no 10-war / 30-day window)
 #   * taking part = at least REL_MIN_HITS hits (a token hit or two doesn't count)

@@ -399,7 +399,7 @@ Promise.all(["members", "wars", "chains", "crimes", "payouts"].map(get)
       // RELIABILITY (reworked Nov 2026): whole time in the faction, 5+ hits = took part, excused leave + termed wars
       // left out, no crimes; a part without enough data is left out (score from the rest) - null score = not enough data
       const R = pv.reliability, A = pv.averages || {}, sc = R.score, GA = relG(A.reliability);
-      const WT = pv.weights || {war: 55, chains: 25, activity: 20}, RU = pv.rules || {min_hits: 5, min_wars: 3, min_chains: 2, chain_min: 100};
+      const WT = pv.weights || {war: 55, chains: 25, activity: 20}, RU = pv.rules || {min_hits: 5, min_wars: 3, min_chains: 2, chain_min: 500};
       const na = sc == null, G = na ? ["N/A", "#9a9a9c"] : relG(sc);
       $("rel").style.display = "block";
       $("relv").innerHTML = na ? `<span class="gr" style="color:#9a9a9c;font-size:20px">Not enough data</span>`
