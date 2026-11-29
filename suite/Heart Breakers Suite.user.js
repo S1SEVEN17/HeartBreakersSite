@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.1
+// @version      0.3.2
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,7 +24,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.1';
+    const VERSION = '0.3.2';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1053,6 +1053,9 @@
             #hbs-panel .hbs-li.hbs-dim{opacity:.55;}
             #hbs-panel .hbs-btn{border-radius:8px;padding:6px 11px;}
             #hbs-panel .hbs-more{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;}
+            #hbs-panel .hbs-more a.hbs-morelink{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;border-radius:12px;   /* (0.3.2) */
+                background:var(--card);border:1px solid var(--edge);color:var(--txt);font:600 11px var(--font);cursor:pointer;touch-action:manipulation;text-decoration:none;text-align:center;}
+            #hbs-panel .hbs-more a.hbs-morelink span{font-size:20px;} #hbs-panel .hbs-more a.hbs-morelink:hover{border-color:var(--acc);}
             #hbs-panel .hbs-more button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;border-radius:12px;
                 background:var(--card);border:1px solid var(--edge);color:var(--txt);font:600 11px var(--font);cursor:pointer;touch-action:manipulation;}
             #hbs-panel .hbs-more button span{font-size:20px;}
@@ -3524,7 +3527,9 @@
 
     function moreHtml() {
         const lead = !!(me && me.leader);
-        const grid = list => `<div class="hbs-more">${list.map(t => `<button type="button" data-gotab="${t.id}"><span>${t.icon}</span>${t.label}</button>`).join('')}</div>`;
+        const grid = list => `<div class="hbs-more">${list.map(t => t.href
+            ? `<a class="hbs-morelink" data-gotab="${t.id}" href="${HUB_BASE + t.href}" target="_blank" rel="noopener"><span>${t.icon}</span>${t.label}</a>`
+            : `<button type="button" data-gotab="${t.id}"><span>${t.icon}</span>${t.label}</button>`).join('')}</div>`;
         const rest = tabsOrdered().filter(t => !inBar(t.id) && !tabHidden(t.id) && (tabOk(t.id) || (t.href && (!t.lead || lead))));
         return sec('Faction') + grid(rest.filter(t => !t.lead))
             + (lead && rest.some(t => t.lead) ? sec('Leaders') + grid(rest.filter(t => t.lead)) : '')
