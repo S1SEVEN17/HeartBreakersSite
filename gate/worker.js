@@ -1169,8 +1169,11 @@ async function sxExport(env, req) {
                            {headers: {"Cache-Control": "no-store"}});
     } }
   if (new URL(req.url).searchParams.get("oc") === "1") {
-    const [c, m] = env.OC_DB ? await Promise.all([ocSnapGet(env, "prod", "crimes").catch(() => null), ocSnapGet(env, "hub", "members:live").catch(() => null)]) : [null, null];
-    return Response.json({crimes: (c && c.data) || null, crimes_at: (c && c.as_of) || 0, members: (m && m.data) || null, members_at: (m && m.as_of) || 0},
+    const [c, m, ww] = env.OC_DB ? await Promise.all([ocSnapGet(env, "prod", "crimes").catch(() => null), ocSnapGet(env, "hub", "members:live").catch(() => null),
+      ocSnapGet(env, "hub", "war-win").catch(() => null)]) : [null, null, null];
+    // + war_windows (⚔ Nov 29 2026): the ranked wars the crime check ignores delays for
+    return Response.json({crimes: (c && c.data) || null, crimes_at: (c && c.as_of) || 0, members: (m && m.data) || null, members_at: (m && m.as_of) || 0,
+                          war_windows: ww && Array.isArray(ww.data) ? ww.data : null},
                          {headers: {"Cache-Control": "no-store"}});
   }
   const out = {members: {}};
@@ -1501,13 +1504,49 @@ async function ocOptinPull(env, now, crimes) {
     "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data").bind(now, JSON.stringify(st)).run();
 }
 
+// ⚔ WAR WINDOWS - the faction's ranked wars, from the Right now read (no extra call): oc_snap hub 'war-win'
+// [{id, start, end}] (end 0 = still going; a war that drops out of Torn's answer without an end gets the time it was
+// last seen as its end). Window = start .. end + 24 h. Read by ocDelayCheck and sent to the site's crime check
+// (GET /sx/export?oc=1 war_windows). Last 10 wars kept; written only when something changed.
+const WAR_GRACE_S = 24 * 3600;
+let WAR_WIN_MEMO = null;
+const inWarWin = (wins, t) => (wins || []).some(w => w && w.start && t >= w.start && (!w.end || t <= w.end + WAR_GRACE_S));
+async function warWinUpdate(env, ranked, now, ops) {
+  if (!WAR_WIN_MEMO) { const o = await ocSnapGet(env, "hub", "war-win").catch(() => null); WAR_WIN_MEMO = (o && Array.isArray(o.data)) ? o.data : []; }
+  const nowS = Math.floor(now / 1000), list = WAR_WIN_MEMO.map(w => Object.assign({}, w));
+  let changed = false;
+  const rid = ranked && (ranked.war_id || ranked.id), rst = ranked ? Number(ranked.start) || 0 : 0;
+  if (rid && rst) {
+    const e = list.find(w => String(w.id) === String(rid)), end = Number(ranked.end) || 0;
+    if (!e) { list.push({id: rid, start: rst, end}); changed = true; }
+    else if (e.start !== rst || e.end !== end) { e.start = rst; e.end = end; changed = true; }
+  }
+  for (let i = list.length - 1; i >= 0; i--) {
+    const w = list[i]; if (w.end || String(w.id) === String(rid)) continue;
+    if (w.start > nowS) { list.splice(i, 1); changed = true; }      // an upcoming war that's gone (called off)
+    else { w.end = nowS; changed = true; }                          // finished without an end in Torn's answer
+  }
+  if (changed) {
+    list.sort((a, b) => a.start - b.start); while (list.length > 10) list.shift();
+    WAR_WIN_MEMO = list;
+    ops.push(env.OC_DB.prepare("INSERT INTO oc_snap (env, ds, as_of, data, by) VALUES ('hub', 'war-win', ?, ?, 'hub') " +
+      "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data").bind(now, JSON.stringify(list)));
+  }
+  return WAR_WIN_MEMO;
+}
+
 // DELAYED CRIMES for the script's leader alerts (Nov 2026, crimes-tab addendum): a crime that is READY (ready_at
 // passed, every slot filled) but held up by a member - the same rule as the Discord delay posts (generate.py
 // crime_issues): not Okay (travelling / abroad / hospital / jail), missing the slot's item, or no longer in the
 // faction. Member statuses (faction/members, 1 call) are read ONLY when some crime is ready - normally no call.
 // Saved as oc_snap env 'hub' ds 'delays': [{crime, crime_id, members: [{pid, name, position, reason, overdue_hours}], since}]
-async function ocDelayCheck(env, crimes, now, ops, liveMembers) {
-  const ready = crimes.filter(c => c && c.ready_at && c.ready_at * 1000 <= now && (c.slots || []).length && (c.slots || []).every(sl => sl.user));
+// ⚔ WAR WINDOWS (Nov 29 2026, user: "OCs delayed during wars, or for 24 hours after should be ignored" + "Wars only"):
+// no delay is shown while we're in a ranked war or the 24 h after it, and a crime that became ready in that time is
+// never shown as delayed (same rule as the site's crime check, generate.py WAR_GRACE_S).
+async function ocDelayCheck(env, crimes, now, ops, liveMembers, wins) {
+  const nowS = Math.floor(now / 1000), warNow = inWarWin(wins, nowS);
+  const ready = warNow ? [] : crimes.filter(c => c && c.ready_at && c.ready_at * 1000 <= now && (c.slots || []).length && (c.slots || []).every(sl => sl.user)
+    && !inWarWin(wins, c.ready_at));
   let out = [];
   if (ready.length) {
     const m = liveMembers && liveMembers.length ? {members: liveMembers} : await ocTorn(env, "faction/members");
@@ -3068,7 +3107,7 @@ async function ocFeedPull(env) {
   const fail = (step, e) => errs.push(step + ": " + String((e && e.message) || e).slice(0, 60));
   const put = (ds, data) => { const txt = JSON.stringify(data); ENVS.forEach(e => ops.push(ocSnapPut(env, e, ds, now, txt, "hub"))); mark(ds); };
 
-  let newHist = false, crimesNow = null, newPrices = false, rosterNow = false, rosterSeen = false, liveMembers = null;
+  let newHist = false, crimesNow = null, newPrices = false, rosterNow = false, rosterSeen = false, liveMembers = null, warWins = null;   // warWins: ⚔ war windows (Nov 29 2026)
   // PRICE SCAN (Nov 19 2026, user: "Correct this."): reward item ids of the crimes stored THIS run - the prices step
   // prices just these instead of re-reading the whole history; histFull = history came in another way (backfill)
   const newItemIds = new Set(); let histFull = false;
@@ -3119,6 +3158,7 @@ async function ocFeedPull(env) {
     }
     if (!d) d = await ocTorn(env, "faction?selections=chain,wars");
     ops.push(ocSnapPut(env, "hub", "now", now, JSON.stringify({chain: d.chain || null, wars: d.wars || null}), "hub"));
+    try { warWins = await warWinUpdate(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("war-win", e); }   // ⚔
     if (d.members) {
       const out = {};
       (Array.isArray(d.members) ? d.members : Object.values(d.members)).forEach(m => { if (m && m.id) out[String(m.id)] = String(m.name || ""); });
@@ -3136,7 +3176,9 @@ async function ocFeedPull(env) {
     }
   } catch (e) { fail("now", e); }
   // DELAY CHECK - with the members just read above (no call of its own; it reads them itself only if that failed)
-  if (crimesNow) try { await ocDelayCheck(env, crimesNow, now, ops, liveMembers); } catch (e) { fail("delays", e); }
+  if (crimesNow) try {
+    if (!warWins) warWins = WAR_WIN_MEMO || (((await ocSnapGet(env, "hub", "war-win").catch(() => null)) || {}).data || []);
+    await ocDelayCheck(env, crimesNow, now, ops, liveMembers, warWins); } catch (e) { fail("delays", e); }
   // 🧰 ARMORY STOCK - every run (3 minutes) (armoryPull)
   try { await armoryPull(env, now, ops, crimesNow); } catch (e) { fail("armory", e); }
   // OC pass rates of members who opted in with their stored key - only when a NEW crime was found (Nov 2026)

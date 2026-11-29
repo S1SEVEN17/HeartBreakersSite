@@ -11058,6 +11058,9 @@ def oc_hub_snapshot():
     crimes, members = d.get("crimes"), d.get("members")
     if not isinstance(crimes, list) or not isinstance(members, list) or not members:
         return None
+    global HUB_WAR_WIN
+    if isinstance(d.get("war_windows"), list):
+        HUB_WAR_WIN = d["war_windows"]            # ⚔ the Hub's live / recent ranked wars (war windows)
     if now_ms - (d.get("crimes_at") or 0) > OC_HUB_MAX_AGE * 1000 or now_ms - (d.get("members_at") or 0) > OC_HUB_MAX_AGE * 1000:
         print("Crime check: Hub copy too old - reading Torn")
         return None
@@ -11066,8 +11069,59 @@ def oc_hub_snapshot():
 
 CRIME_DELAY_KEEP_DAYS = 365
 
+# ⚔ WAR WINDOWS (Nov 29 2026, user: "OCs delayed during wars, or for 24 hours after should be ignored. These are expected
+# to be delayed with wars happening." + "Wars only" (ranked wars) + ignore them completely): a ranked war's window runs
+# from its start to 24 h after its end (still going = open-ended). A crime delay is IGNORED - no Discord ping, no
+# escalation, not logged, not in the reliability score / Recent delays / delay record - when:
+#   - the crime became ready inside a window, or
+#   - we're inside a window right now (a delay that began before the war stops counting at the war's start).
+# If such a crime is still held up once the window is over, its delay counts from the window's end, not its ready time.
+# Sources: finished wars = data/war_history.json (start, end); the live / just-finished war = the Hub's "war-win" list
+# (sent with GET /sx/export?oc=1, from the Hub's own 3-minute Right now read) or, if the Hub can't be used, one
+# faction/wars call. The log is cleaned the same way every run, so delays already logged during past wars drop out.
+WAR_GRACE_S = 24 * 3600
+HUB_WAR_WIN = None                       # set by oc_hub_snapshot (the Hub's list), else None
 
-def log_crime_delays(delayed: dict, now: int):
+
+def war_windows(key: str = "", now: int = 0) -> list:
+    """[(start, end or None), ...] of ranked wars (end = war end + 24 h; None = still going)."""
+    wins = []
+    try:
+        for w in json.loads(WAR_HIST_PATH.read_text(encoding="utf-8")).get("wars", {}).values():
+            if w.get("start") and w.get("end"):
+                wins.append((int(w["start"]), int(w["end"]) + WAR_GRACE_S))
+    except (OSError, ValueError):
+        pass
+    live = HUB_WAR_WIN
+    if live is None and key:
+        try:
+            # API: Crime delay check - the faction's current ranked war (only when the Hub's copy can't be used)
+            r = (fetch_section("wars", key).get("wars") or {}).get("ranked") or None
+            live = [{"start": int(r.get("start") or 0), "end": int(r.get("end") or 0)}] if r else []
+        except SystemExit as e:
+            print(f"Crime check: war check skipped: {e}")
+            live = []
+    for w in live or []:
+        st, en = int(w.get("start") or 0), int(w.get("end") or 0)
+        if st and (not now or st <= now):
+            wins.append((st, en + WAR_GRACE_S if en else None))
+    return wins
+
+
+def in_war_window(wins: list, t: int) -> bool:
+    return any(st <= t and (en is None or t <= en) for st, en in wins)
+
+
+def war_delay_start(wins: list, ready: int, now: int) -> int:
+    """When a delay of a crime ready at `ready` starts counting: after the last window that covered it."""
+    st = ready
+    for a, b in wins:
+        if b is not None and ready < a and b < now:     # a war (+24 h) that started after it was ready and is over
+            st = max(st, b)
+    return st
+
+
+def log_crime_delays(delayed: dict, now: int, wins: list = None):
     """Crime delay log (data/crime_delays.json - leaders' monitor + reliability score).
     One entry per member per reason per delayed crime:
       {crime, name, diff, ready, member, member_name, reason, icon, start, end, minutes}
@@ -11092,6 +11146,18 @@ def log_crime_delays(delayed: dict, now: int):
         if e["end"] is None and (e["crime"], str(e["member"]), e["icon"]) not in live:
             e["end"] = now
             e["minutes"] = max(0, (now - e["start"]) // 60)
+    # ⚔ war windows: a delay that began inside one is dropped; one that ran into a war stops at the war's start
+    if wins:
+        kept = []
+        for e in items:
+            if in_war_window(wins, int(e["start"] or 0)):
+                continue
+            ws = min((a for a, b in wins if a > int(e["start"] or 0) and a <= (e["end"] or now)), default=None)
+            if ws is not None:
+                e["end"] = ws
+                e["minutes"] = max(0, (ws - e["start"]) // 60)
+            kept.append(e)
+        items = kept
     cutoff = now - CRIME_DELAY_KEEP_DAYS * 86400
     log["delays"] = [e for e in items if (e["end"] or now) >= cutoff]
     log["updated"] = now
@@ -11191,10 +11257,15 @@ def discord_crime_alerts(key: str, cfg: dict):
 
     # ---- 2. delays ----
     delayed = {}
+    wins = war_windows("" if hub_ else key, now)                # ⚔ ranked war windows (see WAR_GRACE_S)
+    war_now = in_war_window(wins, now)
     for c in crimes:
         ready, slots = int(c.get("ready_at") or 0), _as_list(c.get("slots"))
         if not ready or ready > now or not slots or any(not _slot_user(sl) for sl in slots):
             continue
+        if war_now or in_war_window(wins, ready):
+            continue                                            # ⚔ delayed by a war (or within 24 h after): ignored
+        ready = war_delay_start(wins, ready, now)               # ⚔ held up past a war: counts from the window's end
         iss = crime_issues(c, mem, names)
         if iss:
             delayed[str(c.get("id"))] = {"id": str(c.get("id")), "name": c.get("name", "Organized Crime"),
@@ -11202,7 +11273,7 @@ def discord_crime_alerts(key: str, cfg: dict):
                                          "culprits": [{"id": x["id"], "name": x["name"], "position": x["position"],
                                                        "status": x["text"][:1].upper() + x["text"][1:],   # image: plain text (font has no emoji)
                                                        "icon": x["icon"]} for x in iss]}
-    print(f"Crime check: {len(crimes)} active, {len(delayed)} delayed")
+    print(f"Crime check: {len(crimes)} active, {len(delayed)} delayed" + (" (war window - delays ignored)" if war_now else ""))
     # the active crimes (who's in which role, their pass rate) for the leaders' OC Management page - read live from
     # the data repo through the gatekeeper, so it's never more than one crime check (15 min) old
     try:
@@ -11218,7 +11289,7 @@ def discord_crime_alerts(key: str, cfg: dict):
         print(f"OC active crimes not saved: {type(e).__name__}")
     if os.environ.get("OC_FORCE_ACTIVE") == "1":
         oc_pool_refresh(key, members, now)
-    log_crime_delays(delayed, now)
+    log_crime_delays(delayed, now, wins)
 
     # ---- 1b. second post: Recruiting (crimes with at least one member) + Recent Delays (Nov 2026) ----
     # edited every run like the Overview; posted once (below the Overview) and re-posted if deleted
