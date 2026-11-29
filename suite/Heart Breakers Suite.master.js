@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.2
+// @version      0.3.3
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.3 (Nov 29 2026) - 🏷 The built-in Dock's closed tab says "HB SUITE" (vertical, under the arrow).
  *  v0.3.2 (Nov 29 2026) - 🔗 More → OC Management / Panel Editor / Payout calculator open as normal links (they took up to a minute to load as pop-ups).
  *  v0.3.1 (Nov 27 2026) - 🧲 The built-in Dock starts with the Suite (no 1.5 s wait) and hides icons until it has taken them, so nothing flashes outside the dock.
  *  v0.3.0 (Nov 27 2026) - 🧲 The built-in Dock is now Torn Dock 2.3.0 (edge tab, layouts, Top Mount, ⚙ Customize); OC alerts show on the dock's tab while it's closed.
@@ -500,7 +501,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.2';
+    const VERSION = '0.3.3';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1309,6 +1310,10 @@
             #hbs-launcher .hbs-loc.t{bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);} #hbs-launcher .hbs-loc.t::after{top:100%;left:50%;margin-left:-4px;border-top-color:#3ecf6e;}
             #hbs-launcher .hbs-loc.b{top:calc(100% + 9px);left:50%;transform:translateX(-50%);} #hbs-launcher .hbs-loc.b::after{bottom:100%;left:50%;margin-left:-4px;border-bottom-color:#3ecf6e;}
             #hbs-launcher.hbs-l-oc:hover::after{opacity:0;}
+            /* 0.3.3 - 🏷 "HB SUITE" on the built-in dock's closed tab: chevron on top, vertical lettering reading upward */
+            #torn-dock[data-hbs="1"] .torn-dock-tab{flex-direction:column;gap:6px;height:auto;min-height:104px;padding:8px 0;}
+            #torn-dock[data-hbs="1"] .torn-dock-tab .hbs-dock-word{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;
+                font:700 10.5px/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:1.5px;pointer-events:none;}
             /* 0.3.0 - 🧲 alert label on the Torn Dock's tab / pill while the dock is closed */
             #torn-dock .torn-dock-tab,#torn-dock .torn-dock-pill{position:relative;overflow:visible;}
             #torn-dock .hbs-dtl{position:absolute;top:50%;transform:translateY(-50%);white-space:nowrap;padding:3px 8px;border-radius:9px;background:#3ecf6e;color:#0b2a14;
@@ -5422,7 +5427,8 @@
           tab.className = 'torn-dock-tab';
           tab.type = 'button';
           tab.setAttribute('aria-label', 'Open dock');
-          tab.innerHTML = GLYPH_CHEVRON;
+          tab.innerHTML = GLYPH_CHEVRON + '<span class="hbs-dock-word">HB SUITE</span>';   // (Suite 0.3.3) label on the tab
+          tab.setAttribute('aria-label', 'Open dock - HB Suite');
 
           // the body — holds the icons + bottom controls. Transparent tray (edge) or panel bar (top).
           body = document.createElement('div');
