@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.9
+// @version      0.3.10
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.9';
+    const VERSION = '0.3.10';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -985,21 +985,23 @@
             #hbs-panel .hbs-rsfld .hbs-input{width:100%;box-sizing:border-box;text-align:right;} #hbs-panel .hbs-rsfld select.hbs-input{text-align:left;}
             #hbs-panel .hbs-rsfldck{justify-content:flex-start;} #hbs-panel .hbs-rsfldck input{width:18px;height:18px;margin:4px 0 0;}
             /* (0.3.9) ⚙ Criteria - compact rows: name | limit · weight | must | ✕ (fixed widths so Torn / PDA can't stretch them) */
-            #hbs-panel .hbs-rshead,#hbs-panel .hbs-rscrit{display:grid;grid-template-columns:minmax(84px,1fr) auto 46px 26px;gap:6px;align-items:center;}
-            #hbs-panel .hbs-rshead{font-size:9.5px;letter-spacing:.4px;text-transform:uppercase;opacity:.55;padding:0 2px 3px;}
-            #hbs-panel .hbs-rshead span:nth-child(2){text-align:right;}
-            #hbs-panel .hbs-rscrit{padding:6px 2px;border-top:1px solid var(--edge);text-align:left;}
+            /* (0.3.10) stacked rows: name · % · ✕ on top, one field per line (label left, box right), priority bar */
+            #hbs-panel .hbs-rscrit{padding:7px 2px;border-top:1px solid var(--edge);text-align:left;}
             #hbs-panel .hbs-rscrit[hidden],#hbs-panel .hbs-rsadd[hidden]{display:none !important;}
-            #hbs-panel .hbs-rsname{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
-            #hbs-panel .hbs-rsctl,#hbs-panel .hbs-rsrow2{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:nowrap;}
-            #hbs-panel .hbs-rsrow2{grid-column:1 / -1;margin-top:2px;}
-            #hbs-panel .hbs-rsu,#hbs-panel .hbs-rsx{font-size:11px;opacity:.6;white-space:nowrap;flex:0 0 auto;}
+            #hbs-panel .hbs-rstop{display:flex;align-items:center;gap:6px;}
+            #hbs-panel .hbs-rsname{flex:1 1 auto;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+            #hbs-panel .hbs-rspct{flex:0 0 auto;font-size:10.5px;color:var(--mut);white-space:nowrap;} #hbs-panel .hbs-rspct.req{color:var(--bad);}
+            #hbs-panel .hbs-rsline{display:flex;align-items:center;gap:8px;margin-top:4px;}
+            #hbs-panel .hbs-rsline > span{flex:1 1 auto;min-width:0;font-size:11.5px;color:var(--mut);}
+            #hbs-panel .hbs-rsplain{padding:2px 2px;} #hbs-panel .hbs-rsplain > span{color:var(--txt);font-size:12px;}
+            #hbs-panel .hbs-rsseg{display:grid;grid-template-columns:repeat(3,1fr);margin-top:6px;border:1px solid var(--edge);border-radius:6px;overflow:hidden;}
+            #hbs-panel .hbs-rsseg button{background:none;border:0;border-left:1px solid var(--edge);color:var(--mut);font:11px var(--font);padding:5px 0;margin:0;
+                cursor:pointer;touch-action:manipulation;min-width:0;}
+            #hbs-panel .hbs-rsseg button:first-child{border-left:0;}
+            #hbs-panel .hbs-rsseg button.on{background:rgba(255,180,84,.14);color:var(--acc);}
+            #hbs-panel .hbs-rsseg button[data-rslvl="req"].on{background:rgba(255,118,118,.14);color:var(--bad);}
             #hbs-panel .hbs-rsform input.hbs-rsn{flex:0 0 auto !important;height:26px !important;min-height:0 !important;padding:2px 6px !important;margin:0 !important;
                 box-sizing:border-box !important;font-size:12px !important;text-align:right !important;min-width:0 !important;max-width:none !important;}
-            #hbs-panel .hbs-rsmust{display:flex;align-items:center;justify-content:center;width:46px;height:24px;box-sizing:border-box;font-size:10.5px;border:1px solid var(--edge);
-                border-radius:12px;cursor:pointer;white-space:nowrap;opacity:.7;position:relative;touch-action:manipulation;}
-            #hbs-panel .hbs-rsmust input{position:absolute;opacity:0;width:0;height:0;margin:0;pointer-events:none;}
-            #hbs-panel .hbs-rsmust:has(input:checked){border-color:var(--acc);color:var(--acc);opacity:1;background:rgba(240,165,0,.08);}
             #hbs-panel .hbs-rsrm,#hbs-panel .hbs-armx{display:flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;margin:0;box-sizing:border-box;
                 background:none;border:1px solid #5a2a2a;color:var(--bad);border-radius:6px;cursor:pointer;line-height:0;flex:0 0 auto;touch-action:manipulation;}
             #hbs-panel .hbs-rsrm:hover,#hbs-panel .hbs-armx:hover{background:rgba(220,60,60,.12);}
@@ -6744,6 +6746,7 @@
         bodyEl.querySelectorAll('[data-rsnote]').forEach(i => i.addEventListener('change', () => { const c = rsDb.candidates[i.closest('[data-rsid]').dataset.rsid]; if (c) { c.note = i.value.slice(0, 300); rsSave(); } }));
     }
 
+    const RS_LVLS = [['bas', 'Basic', 1], ['imp', 'Important', 2], ['req', 'Required', 3]];
     const RS_DEC = { minAvgHrs: 1, minXanPerDay: 1, minRespDay: 1, minAtkDay: 1, minRefDay: 1 };
     const rsNum = v => Math.max(0, Number(String(v == null ? '' : v).replace(/,/g, '')) || 0);
     const rsComma = v => { const d = String(v == null ? '' : v).replace(/[^\d]/g, '').replace(/^0+(?=\d)/, ''); return d ? Number(d).toLocaleString('en-US') : ''; };
@@ -6754,37 +6757,35 @@
         const numIn = (f, v, wpx, ph) => RS_DEC[f]
             ? `<input class="hbs-input hbs-rsn" type="text" inputmode="decimal" data-rsc="${f}" style="width:${wpx}px" value="${v || v === 0 ? v : ''}"${ph ? ` placeholder="${ph}"` : ''}>`
             : `<input class="hbs-input hbs-rsn" type="text" inputmode="numeric" data-rsint data-rsc="${f}" style="width:${wpx}px" value="${num(v) ? rsComma(v) : (ph ? '' : '0')}"${ph ? ` placeholder="${ph}"` : ''}>`;
-        const wIn = key => `<span class="hbs-rsx">×</span><input class="hbs-input hbs-rsn" type="text" inputmode="numeric" data-rsw="${key}" style="width:40px" value="${cr.w[key] != null ? cr.w[key] : 1}" title="Weight">`;
-        const op = unit => /within/.test(unit) ? '≤' : '≥';
-        const sfx = unit => /hours/.test(unit) ? ' h' : /days/.test(unit) ? ' d' : '';
+        const lvlOf = key => m[key] ? 'req' : num(cr.w[key] != null ? cr.w[key] : 1) >= 2 ? 'imp' : 'bas';
+        const seg = key => { const L = lvlOf(key); return `<div class="hbs-rsseg" data-rsseg="${key}" data-lvl="${L}">${RS_LVLS.map(([k, n]) => `<button type="button" data-rslvl="${k}"${k === L ? ' class="on"' : ''}>${n}</button>`).join('')}</div>`; };
+        const line = (lab, input) => `<div class="hbs-rsline"><span>${lab}</span>${input}</div>`;
+        const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
         const X = '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
         const row = ([key, label, field, step, unit]) => {
             const on = rsOn(cr, key, field);
-            const mustChip = `<label class="hbs-rsmust" title="Must pass - failing it excludes the player"><input type="checkbox" data-rsm="${key}"${on && m[key] ? ' checked' : ''}>must</label>`;
             const rm = `<button type="button" class="hbs-rsrm" data-rsoff="${key}" title="Remove ${label}">${X}</button>`;
-            let ctl, extra = '';
-            if (key === 'fac') ctl = `<input type="hidden" data-rsfac value="1">${wIn(key)}`;
-            else if (key === 'bs') { ctl = '<span class="hbs-rsu">range</span>';
-                extra = `<div class="hbs-rsrow2"><span class="hbs-rsu">min</span>${numIn('minBs', val(key, 'minBs'), 118)}<span class="hbs-rsu">max</span>${numIn('maxBs', val(key, 'maxBs'), 104, 'none')}${wIn(key)}</div>`; }
-            else ctl = `<span class="hbs-rsu">${op(unit)}</span>${numIn(field, val(key, field), field === 'minRespect' ? 90 : 60)}${sfx(unit) ? `<span class="hbs-rsu">${sfx(unit).trim()}</span>` : ''}${wIn(key)}`;
-            return `<div class="hbs-rscrit" data-rsrow="${key}"${on ? '' : ' hidden'}><span class="hbs-rsname" title="${label}">${label}</span><span class="hbs-rsctl">${ctl}</span>${mustChip}${rm}${extra}</div>`;
+            const fields = key === 'fac' ? ''
+                : key === 'bs' ? line('Minimum', numIn('minBs', val(key, 'minBs'), 118)) + line('Maximum', numIn('maxBs', val(key, 'maxBs'), 118, 'none'))
+                : line(cap(unit), numIn(field, val(key, field), 118));
+            return `<div class="hbs-rscrit" data-rsrow="${key}"${on ? '' : ' hidden'}><div class="hbs-rstop"><span class="hbs-rsname" title="${label}">${label}</span>
+                <span class="hbs-rspct" data-rspctof="${key}"></span>${rm}</div>${fields}${seg(key)}</div>`;
         };
         const off = RS_CHECKS.filter(([key, , field]) => !rsOn(cr, key, field));
         const addRow = `<div class="hbs-rsadd" data-rsaddrow${off.length ? '' : ' hidden'}><select class="hbs-input" data-rsaddsel>${off.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
             <button type="button" class="hbs-btn hbs-ghost" data-rsadd>＋ Add check</button></div>`;
-        const plain = (label, input) => `<div class="hbs-rsset2"><span>${label}</span>${input}</div>`;
+        const plain = (label, input) => `<div class="hbs-rsline hbs-rsplain"><span>${label}</span>${input}</div>`;
         const N = store.get(K.rsSetNote, null), at = num(store.get(K.rsSetAt, 0));
         const shared = `<div class="hbs-hint">🔗 Shared with every leader${at ? ` · last saved ${fmtDT(Math.floor(at / 1000))} ${tzTagH()}` : ' · not saved to the Hub yet'}.${N && Date.now() - N.at < 48 * 3600e3 ? `<br><b>${esc(N.by)}</b> changed: ${esc((N.diff || []).join(', ') || 'settings')}` : ''}</div>`;
         const moreOpen = !!open['rsset:more'];
         return `<div class="hbs-card hbs-rsform">${shared}${sec('Recruit checks')}
-            <div class="hbs-rshead"><span>check</span><span>limit · weight</span><span>must</span><span></span></div>
             ${RS_CHECKS.map(row).join('')}${addRow}
-            <div class="hbs-hint"><b>×</b> weight = how much a check counts toward the score (pass = full weight, near miss = half, 0 = ignore).
-                <b>must</b> = failing it excludes the player. <b>✕</b> removes a check (it isn't scored); ＋ Add brings it back with its last values.
+            <div class="hbs-hint"><b>Basic</b> counts 1×, <b>Important</b> 2× toward the score (pass = full, near miss = half).
+                <b>Required</b> = must pass - failing it excludes the player - and counts 3×. <b>✕</b> removes a check (it isn't scored); ＋ Add brings it back with its last values.
                 Federal jail is always skipped. Per-day numbers = lifetime total ÷ account age (no extra API calls).</div>
-            ${sec('Score')}${plain('Fit at score ≥', numIn('fitScore', cr.fitScore, 60))}${plain('Near fit at score ≥', numIn('nearScore', cr.nearScore, 60))}
+            ${sec('Score')}${plain('Fit at score ≥', numIn('fitScore', cr.fitScore, 118))}${plain('Near fit at score ≥', numIn('nearScore', cr.nearScore, 118))}
             <div class="hbs-hint">Fits and near fits stay in 🔎 Scout; below that they stay in 🗃 Pool only. The list sorts by score.</div>
-            ${sec('Other')}${plain('Skip if in hospital over (hrs)', numIn('skipHospHrs', cr.skipHospHrs, 60))}${plain('Flag enemies at (info only)', numIn('enemyFlag', cr.enemyFlag, 60))}
+            ${sec('Other')}${plain('Skip if in hospital over (hrs)', numIn('skipHospHrs', cr.skipHospHrs, 118))}${plain('Flag enemies at (info only)', numIn('enemyFlag', cr.enemyFlag, 118))}
             <div class="hbs-armcat hbs-rsmore" data-rsmore><b>${moreOpen ? '▾' : '▸'} Message · Hub · API usage</b><span></span></div>
             <div data-rsmorebox${moreOpen ? '' : ' style="display:none"'}>
             ${sec('Message template')}<label class="hbs-rsfld"><span>Subject</span><input class="hbs-input" data-rssubj maxlength="80" style="text-align:left" value="${esc(rsSubj())}"></label>
@@ -6792,9 +6793,9 @@
             <div class="hbs-hint">Placeholders (subject and message): {name} {level} {bs} {id}. ✉ Message opens the mail with both filled in - you press Send.</div>
             ${sec("Hub's Recruitment list")}
             <label class="hbs-ck"><input type="checkbox" data-rshub${rsHubAuto() ? ' checked' : ''}> Send players to the Hub list after checks</label>
-            ${plain('…when the score is at least', `<input class="hbs-input hbs-rsn" type="text" inputmode="numeric" style="width:60px" data-rspct value="${rsHubPct()}">`)}
+            ${plain('…when the score is at least', `<input class="hbs-input hbs-rsn" type="text" inputmode="numeric" style="width:118px" data-rspct value="${rsHubPct()}">`)}
             <div class="hbs-hint">Players declined, joined or removed on the Hub list are hidden from every leader's pool.</div>
-            ${sec('API usage')}${plain('Recruit Torn calls per minute', `<input class="hbs-input hbs-rsn" type="text" inputmode="numeric" style="width:60px" data-rsrate value="${rsRate()}">`)}
+            ${sec('API usage')}${plain('Recruit Torn calls per minute', `<input class="hbs-input hbs-rsn" type="text" inputmode="numeric" style="width:118px" data-rsrate value="${rsRate()}">`)}
             <div class="hbs-hint">Your key allows 100 calls a minute shared by every script. Each check = 1 call.</div></div>
             <div class="hbs-actions"><button type="button" class="hbs-btn" data-rs="setsave">Save</button></div></div>`;
     }
@@ -6808,12 +6809,20 @@
             try { i.setSelectionRange(p, p); } catch (_) {}
         }));
         const addRow = form.querySelector('[data-rsaddrow]'), sel = form.querySelector('[data-rsaddsel]');
+        const pctSync = () => { const act = RS_CHECKS.map(([k]) => k).filter(k => !form.querySelector(`[data-rsrow="${k}"]`).hidden);
+            const wOf = k => (RS_LVLS.find(x => x[0] === form.querySelector(`[data-rsseg="${k}"]`).dataset.lvl) || [0, 0, 1])[2];
+            const W = act.reduce((a, k) => a + wOf(k), 0);
+            RS_CHECKS.forEach(([k]) => { const el = form.querySelector(`[data-rspctof="${k}"]`), lv = form.querySelector(`[data-rsseg="${k}"]`).dataset.lvl;
+                el.textContent = act.includes(k) && W ? `${lv === 'req' ? 'required · ' : ''}${Math.round(100 * wOf(k) / W)}% of score` : ''; el.classList.toggle('req', lv === 'req'); }); };
         const syncAdd = () => { const offKeys = RS_CHECKS.filter(([k]) => form.querySelector(`[data-rsrow="${k}"]`).hidden);
-            sel.innerHTML = offKeys.map(([k, l]) => `<option value="${k}">${l}</option>`).join(''); addRow.hidden = !offKeys.length; };
+            sel.innerHTML = offKeys.map(([k, l]) => `<option value="${k}">${l}</option>`).join(''); addRow.hidden = !offKeys.length; pctSync(); };
+        pctSync();
         form.addEventListener('click', e => {
+            const lv = e.target.closest('[data-rslvl]');
+            if (lv) { e.preventDefault(); e.stopPropagation(); const sg = lv.parentNode; sg.dataset.lvl = lv.dataset.rslvl;
+                sg.querySelectorAll('[data-rslvl]').forEach(x => x.classList.toggle('on', x === lv)); pctSync(); return; }
             const rm = e.target.closest('[data-rsoff]'), ad = e.target.closest('[data-rsadd]'), mo = e.target.closest('[data-rsmore]');
-            if (rm) { e.preventDefault(); e.stopPropagation(); const r = form.querySelector(`[data-rsrow="${rm.dataset.rsoff}"]`); r.hidden = true;
-                const mc = r.querySelector('[data-rsm]'); if (mc) mc.checked = false; syncAdd(); return; }
+            if (rm) { e.preventDefault(); e.stopPropagation(); const r = form.querySelector(`[data-rsrow="${rm.dataset.rsoff}"]`); r.hidden = true; syncAdd(); return; }
             if (ad) { e.preventDefault(); e.stopPropagation(); const k = sel.value; if (!k) return; const r = form.querySelector(`[data-rsrow="${k}"]`); r.hidden = false;
                 r.querySelectorAll('[data-rsc]').forEach(i => { if (!rsNum(i.value) && i.dataset.rsc !== 'maxBs') { const d = RS_CRIT0[i.dataset.rsc] || 1; i.value = i.dataset.rsint != null ? rsComma(d) : d; } });
                 syncAdd(); return; }
@@ -6825,11 +6834,11 @@
             const next = { must: {}, w: {}, offVals: Object.assign({}, rsCrit().offVals || {}) };
             RS_CHECKS.forEach(([key, , field]) => {
                 const r = form.querySelector(`[data-rsrow="${key}"]`), on = !r.hidden;
-                const wi = r.querySelector('[data-rsw]'); next.w[key] = Math.max(0, Math.min(10, rsNum(wi && wi.value)));
+                const lv = r.querySelector('[data-rsseg]').dataset.lvl; next.w[key] = (RS_LVLS.find(x => x[0] === lv) || [0, 0, 1])[2];
                 if (key === 'fac') { next.requireNoFaction = on; }
                 else r.querySelectorAll('[data-rsc]').forEach(i => { const f = i.dataset.rsc, v = rsNum(i.value);
                     if (on) { next[f] = v; delete next.offVals[f]; } else { next[f] = 0; if (v || f === 'maxBs') next.offVals[f] = v; } });
-                const mc = r.querySelector('[data-rsm]'); if (on && mc && mc.checked) next.must[key] = true;
+                if (on && lv === 'req') next.must[key] = true;
             });
             ['fitScore', 'nearScore', 'skipHospHrs', 'enemyFlag'].forEach(f => { const i = form.querySelector(`[data-rsc="${f}"]`); if (i) next[f] = rsNum(i.value); });
             store.set(K.rsCrit, next);
