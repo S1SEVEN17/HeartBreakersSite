@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.8
+// @version      0.3.9
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.9 (Nov 30 2026) - 🔎 Recruit: new criteria re-score players already checked (from the Hub's saved stats, no API calls); reused Hub checks are scored with YOUR criteria; ↻ Re-check failed button. ⚙ Criteria redesigned: compact rows, ✕ remove / ＋ add checks, numbers auto-format with commas, Message / Hub / API folded away. Armory ✕ buttons centred.
  *  v0.3.8 (Nov 30 2026) - 🧰 Armory: "items stocked" and "Minimum stock" are split into collapsible categories (tap a category to open / close it).
  *  v0.3.7 (Nov 30 2026) - 🧰 Armory → Minimum stock: ＋ Add item (category, search, market value), items grouped by category, ✕ remove on every item (built-ins too); changes apply on Save.
  *  v0.3.6 (Nov 30 2026) - 🛡 Reliability: partial war credit (full at 10 hits or half the war's average) and the 🎯 farmed-in-war penalty line on profiles.
@@ -506,7 +507,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.8';
+    const VERSION = '0.3.9';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1502,13 +1503,30 @@
             #hbs-panel .hbs-rsfld > span{font-size:9.5px;letter-spacing:.4px;text-transform:uppercase;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
             #hbs-panel .hbs-rsfld .hbs-input{width:100%;box-sizing:border-box;text-align:right;} #hbs-panel .hbs-rsfld select.hbs-input{text-align:left;}
             #hbs-panel .hbs-rsfldck{justify-content:flex-start;} #hbs-panel .hbs-rsfldck input{width:18px;height:18px;margin:4px 0 0;}
-            #hbs-panel .hbs-rscrit{padding:7px 2px;border-top:1px solid var(--edge);text-align:left;}
-            #hbs-panel .hbs-rscrit .h{display:flex;justify-content:space-between;align-items:center;gap:8px;}
-            #hbs-panel .hbs-rscrit .h b{font-size:12.5px;}
-            #hbs-panel .hbs-rscrit .f{display:grid;grid-template-columns:1fr 64px;gap:6px;margin-top:5px;}
-            #hbs-panel .hbs-rscrit .f.f3{grid-template-columns:1fr 1fr 64px;}
-            #hbs-panel .hbs-rsmust{display:flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;border:1px solid var(--edge);border-radius:12px;cursor:pointer;white-space:nowrap;}
-            #hbs-panel .hbs-rsmust:has(input:checked){border-color:var(--acc);color:var(--acc);}
+            /* (0.3.9) ⚙ Criteria - compact rows: name | limit · weight | must | ✕ (fixed widths so Torn / PDA can't stretch them) */
+            #hbs-panel .hbs-rshead,#hbs-panel .hbs-rscrit{display:grid;grid-template-columns:minmax(84px,1fr) auto 46px 26px;gap:6px;align-items:center;}
+            #hbs-panel .hbs-rshead{font-size:9.5px;letter-spacing:.4px;text-transform:uppercase;opacity:.55;padding:0 2px 3px;}
+            #hbs-panel .hbs-rshead span:nth-child(2){text-align:right;}
+            #hbs-panel .hbs-rscrit{padding:6px 2px;border-top:1px solid var(--edge);text-align:left;}
+            #hbs-panel .hbs-rscrit[hidden],#hbs-panel .hbs-rsadd[hidden]{display:none !important;}
+            #hbs-panel .hbs-rsname{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+            #hbs-panel .hbs-rsctl,#hbs-panel .hbs-rsrow2{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:nowrap;}
+            #hbs-panel .hbs-rsrow2{grid-column:1 / -1;margin-top:2px;}
+            #hbs-panel .hbs-rsu,#hbs-panel .hbs-rsx{font-size:11px;opacity:.6;white-space:nowrap;flex:0 0 auto;}
+            #hbs-panel .hbs-rsform input.hbs-rsn{flex:0 0 auto !important;height:26px !important;min-height:0 !important;padding:2px 6px !important;margin:0 !important;
+                box-sizing:border-box !important;font-size:12px !important;text-align:right !important;min-width:0 !important;max-width:none !important;}
+            #hbs-panel .hbs-rsmust{display:flex;align-items:center;justify-content:center;width:46px;height:24px;box-sizing:border-box;font-size:10.5px;border:1px solid var(--edge);
+                border-radius:12px;cursor:pointer;white-space:nowrap;opacity:.7;position:relative;touch-action:manipulation;}
+            #hbs-panel .hbs-rsmust input{position:absolute;opacity:0;width:0;height:0;margin:0;pointer-events:none;}
+            #hbs-panel .hbs-rsmust:has(input:checked){border-color:var(--acc);color:var(--acc);opacity:1;background:rgba(240,165,0,.08);}
+            #hbs-panel .hbs-rsrm,#hbs-panel .hbs-armx{display:flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;margin:0;box-sizing:border-box;
+                background:none;border:1px solid #5a2a2a;color:var(--bad);border-radius:6px;cursor:pointer;line-height:0;flex:0 0 auto;touch-action:manipulation;}
+            #hbs-panel .hbs-rsrm:hover,#hbs-panel .hbs-armx:hover{background:rgba(220,60,60,.12);}
+            #hbs-panel .hbs-rsadd{display:flex;gap:6px;align-items:center;padding:8px 2px 2px;border-top:1px solid var(--edge);}
+            #hbs-panel .hbs-rsadd select{flex:1 1 auto;min-width:0;height:28px;} #hbs-panel .hbs-rsadd .hbs-btn{margin:0;flex:0 0 auto;}
+            #hbs-panel .hbs-rsset2{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 2px;font-size:12px;}
+            #hbs-panel .hbs-rsmore{cursor:pointer;padding:6px 8px;margin:10px 0 2px;border:1px solid var(--edge);border-radius:8px;display:flex;justify-content:space-between;}
+            #hbs-panel .hbs-rsmore:hover{border-color:var(--acc);}
             #hbs-panel .hbs-rsset{grid-template-columns:1fr 96px !important;}
             #hbs-panel .hbs-rscrit input[type=number],#hbs-panel .hbs-rsset input[type=number]{-moz-appearance:textfield;appearance:textfield;}
             #hbs-panel .hbs-rscrit input::-webkit-outer-spin-button,#hbs-panel .hbs-rscrit input::-webkit-inner-spin-button,
@@ -1647,7 +1665,7 @@
             #hbs-panel .hbs-armrow{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line);font-size:11.5px;}
             #hbs-panel .hbs-armrow > span{flex:1;min-width:0;} #hbs-panel .hbs-armrow small{color:var(--mut);margin-left:4px;font-size:10.5px;}
             #hbs-panel .hbs-armrow .hbs-input{width:74px;text-align:right;flex:0 0 auto;}
-            #hbs-panel .hbs-armx{flex:0 0 auto;background:none;border:1px solid #5a2a2a;color:var(--bad);border-radius:6px;padding:2px 8px;font:11px var(--font);cursor:pointer;touch-action:manipulation;}
+            /* .hbs-armx (✕ remove) is styled with .hbs-rsrm above - 26×26, the X centred (0.3.9) */
             #hbs-panel .hbs-armadd{border:1px dashed #6b4a18;border-radius:10px;padding:8px 10px;margin-top:12px;background:#15130d;}
             #hbs-panel .hbs-armadd .hbs-input{width:100%;margin-top:3px;}
             #hbs-panel .hbs-armopts{max-height:190px;overflow-y:auto;border:1px solid var(--edge);border-radius:6px;margin-top:4px;background:var(--well);}
@@ -3221,7 +3239,7 @@
             h += `<div class="hbs-armcat" data-toggle="${k}"><b>${open[k] ? '▾' : '▸'} ${ARM_CAT_N[c]}</b><span>${L.length}</span></div><div${open[k] ? '' : ' style="display:none"'}>`
                 + L.map(e => `<div class="hbs-armrow"><span>${esc(e.name)}${e.qty != null ? `<small>stock ${int(e.qty)}</small>` : e.each ? '<small>each</small>' : '<small>read on save</small>'}</span>
                     <input type="number" class="hbs-input" inputmode="numeric" min="0" max="1000000" step="1" value="${String(minOf(e))}" data-armmin2="${esc(e.key)}">
-                    <button type="button" class="hbs-armx" data-armrm="${esc(e.key)}" title="Remove ${esc(e.name)}">✕</button></div>`).join('') + '</div>'; });
+                    <button type="button" class="hbs-armx" data-armrm="${esc(e.key)}" title="Remove ${esc(e.name)}"><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>`).join('') + '</div>'; });
         if (!ent.length) h += '<div class="hbs-hint">No items tracked - add one below.</div>';
         const rmd = armRemovedNames();
         if (rmd.length) h += `<div class="hbs-hint" style="text-align:left;margin-top:6px">Removed (tap to undo): ${rmd.map(x => `<span class="hbs-armrm" data-armun="${esc(x.k)}">↺ ${esc(x.n)}</span>`).join('')}</div>`;
@@ -7640,14 +7658,50 @@
     const rsN = () => Object.keys(rsDb.candidates).length;
     function rsNew(id, name) { return { _new: true, id: String(id), name: name || '', addedAt: Date.now(), quick: null, ff: null, deep: null, shortlisted: false, contacted: false, contactedAt: 0, note: '', error: '' }; }
     // after a quick check: the pool row gets the verdict; full data stays only for fits / near fits / shortlisted
-    function rsSettle(c) {
+    // (0.3.9, user: "When changing the criteria, do previously scanned targets get added to the Scout list? It doesn't seem
+    // like reducing the xanax/day requirement is adding any newer potential recruits." -> all 3 fixes:)
+    //   A  RE-SCORE ON SAVE: saving criteria re-scores every checked pool player that didn't fit (no fit / near / excluded)
+    //      from the Hub's saved snapshot (op rcpool "get" - the stats of the last check, kept for up to 40,000 players)
+    //      - no Torn calls. Players who now fit / nearly fit move to the scout list.
+    //   B  "Check next / all" reusing another leader's check (last 24 h) scores the Hub's snapshot with YOUR criteria
+    //      (it used to copy their old verdict, worked out under the old criteria).
+    //   C  ↻ RE-CHECK FAILED: re-reads every failed / near / excluded pool player matching the filters from Torn (1 call
+    //      each), ignoring the 24 h reuse - for players the Hub has no stats for, or to refresh them.
+    //   rsFromHub: a Hub pool row with a snapshot -> a scout candidate (quick + FFScouter fields as at that check).
+    //   Last action, status and faction are as at that check - a re-check (C) reads them fresh.
+    function rsFromHub(r) {
+        const d = r && r.data; if (!d || d.level == null) return null;
+        const c = rsDb.candidates[String(r.pid)] || rsNew(r.pid, r.name);
+        const at = num(d.checkedAt) || num(r.checked) || Date.now();
+        c.name = r.name || c.name;
+        c.quick = { name: r.name || '', level: num(d.level), age: num(d.age), factionId: num(d.factionId), factionName: d.factionName || '', lastActionTs: num(d.lastActionTs),
+            state: r.state || '', stateUntil: 0, respect: d.respect, friends: d.friends, enemies: d.enemies, rwHits: d.rwHits, xan: d.xan, refills: d.refills,
+            attacksWon: d.attacksWon, activity: d.lifeAvgSec != null && d.age ? d.lifeAvgSec * d.age : null, streak: d.streak, bestStreak: d.bestStreak, v: RS_QUICK_V, at };
+        if (d.bs != null || d.bsHuman) c.ff = { bs: d.bs == null ? null : num(d.bs), bsHuman: d.bsHuman || '', ff: d.ff == null ? null : num(d.ff), at };
+        return c;
+    }
+    async function rsRescore(pids, say) {          // A + B: score Hub snapshots with the current criteria (no Torn calls)
+        let n = 0, fit = 0, near = 0, nodata = 0;
+        for (let i = 0; i < pids.length; i += 500) {
+            let rows = [];
+            try { rows = (await rsHub({ do: 'get', pids: pids.slice(i, i + 500).map(Number) })).rows || []; } catch (e) { break; }
+            rows.forEach(r => { if (r.contacted || r.dnc != null) rsAdopt(Object.assign({}, r, { checked: null }));
+                const c = rsFromHub(r); if (!c) { nodata++; return; }
+                rsSettle(c, true); n++; const v = rsVerdict(c); if (v === 'fit') fit++; else if (v === 'near') near++; });
+            if (say) rsSay(`Re-scoring with the new criteria… ${int(Math.min(i + 500, pids.length))} / ${int(pids.length)}`);
+        }
+        rsPoolSave(); rsSave();
+        return { n, fit, near, nodata };
+    }
+    function rsSettle(c, noHub) {
         const v = rsVerdict(c), p = rsPool[c.id] || (poolPut(c.id, c.name, c.quick && c.quick.level), rsPool[c.id]);
         if (p) { const q = c.quick; p[0] = c.name || p[0]; p[1] = q.level; p[2] = q.factionId; p[3] = q.lastActionTs; p[4] = q.at; p[5] = rsPct(c); p[6] = VCODE[v]; }
         const keep = c.shortlisted || v === 'fit' || v === 'near';
         // (_new = not on the scout list before this check; the run puts it there while FFScouter fills it in)
         if (keep && c._new && rsN() > RS_DETAIL_MAX) { delete rsDb.candidates[c.id]; rsSay(`Scout list full (${RS_DETAIL_MAX}) - ${c.name || c.id} kept in the pool only.`); }
         else if (keep) { delete c._new; rsDb.candidates[c.id] = c; } else delete rsDb.candidates[c.id];
-        rsHubResult(c); rsPoolSave(); rsSave();
+        if (!noHub) rsHubResult(c);              // (0.3.9) a re-score from the Hub's own snapshot isn't sent back
+        rsPoolSave(); rsSave();
     }
 
     // ---- work queue ----
@@ -7841,6 +7895,14 @@
         if (rsPf.nocont && p[8]) return false;                                          // (0.2.9) messaged by a leader
         if (p[9]) return false;                                                         // (0.2.10) declined / joined / removed on the Hub list
         return true; });
+    // (0.3.9 C) ↻ every failed / near / excluded pool player matching the filters (except "not checked in 6 h"), from Torn
+    async function rsRecheckFailed() {
+        const keep = rsPf.todo; rsPf.todo = false; const rows = rsPoolRows(); rsPf.todo = keep;
+        const todo = rows.filter(([id, p]) => p[4] && ['x', 'n', 'e'].includes(p[6]) && !rsDnc(id) && !(rsPf.nocont && rsContacted(id))).map(([id]) => id);
+        if (!todo.length) { rsSay('No failed players in the pool match the filters.'); return; }
+        if (!confirm(`Re-check ${todo.length} players who didn't fit?\nUses ${todo.length} Torn API calls (~${Math.ceil(todo.length / rsRate())} min at ${rsRate()}/min).`)) return;
+        todo.forEach(id => rsEnqueue('quick', id)); rsRun();
+    }
     async function rsCheckNext(n) {
         const pick = rsPoolRows().sort((a, b) => num(b[1][1]) - num(a[1][1]) || b[1][7] - a[1][7]).slice(0, n).map(([id]) => id);
         if (!pick.length) { rsSay('Nobody in the pool matches - scan a page or load from the Hub.'); return; }
@@ -7851,7 +7913,9 @@
             const rows = [];
             for (let i = 0; i < pick.length; i += 500) rows.push(...((await rsHub({ do: 'get', pids: pick.slice(i, i + 500).map(Number) })).rows || []));
             rows.forEach(x => { if (x.contacted || x.dnc) rsAdopt(x);        // a leader messaged / declined them meanwhile
-                if (x.checked && Date.now() - num(x.checked) < RS_SHARED_FRESH * 3600e3) { rsAdopt(x); shared++; } });
+                if (x.checked && Date.now() - num(x.checked) < RS_SHARED_FRESH * 3600e3) {
+                    // (0.3.9 B) score their snapshot with YOUR criteria; only a row without one keeps the leader's verdict
+                    const c = rsFromHub(x); if (c) rsSettle(c, true); else rsAdopt(x); shared++; } });
         } catch (e) { /* Hub unreachable: check them all */ }
         const todo = pick.filter(id => !(rsPool[id] && rsPool[id][4] && Date.now() - rsPool[id][4] < RS_SHARED_FRESH * 3600e3) && !(rsPf.nocont && rsContacted(id)) && !rsDnc(id));
         rsPoolSave();
@@ -8136,7 +8200,8 @@
             <label class="hbs-ck"><input type="checkbox" data-rspf="nocont"${rsPf.nocont ? ' checked' : ''}> Hide anyone a leader already contacted</label>
             <div class="hbs-hint"><b>${int(rows.length)}</b> match on this device.</div>
             <div class="hbs-rsbtns">${[25, 50, 100, 250].map(n => `<button type="button" class="hbs-btn${n === 50 ? '' : ' hbs-ghost'}" data-rsnext="${n}"${rsRunning ? ' disabled' : ''}>Check ${n}</button>`).join('')}
-                <button type="button" class="hbs-btn hbs-ghost" data-rsnext="all"${rsRunning || !rows.length ? ' disabled' : ''}>Check all · ${int(rows.length)}${rows.length ? ` (~${mins(rows.length)} min)` : ''}</button></div>
+                <button type="button" class="hbs-btn hbs-ghost" data-rsnext="all"${rsRunning || !rows.length ? ' disabled' : ''}>Check all · ${int(rows.length)}${rows.length ? ` (~${mins(rows.length)} min)` : ''}</button>
+                <button type="button" class="hbs-btn hbs-ghost" data-rs="refail"${rsRunning ? ' disabled' : ''} title="Re-read players who didn't fit from Torn (1 call each)">↻ Re-check failed</button></div>
             ${(() => { const A = store.get(K.rsAtk, null); return `<div class="hbs-rsbtns"><button type="button" class="hbs-btn hbs-ghost" data-rs="atk"${rsRunning ? ' disabled' : ''}>⚔ Pull from attack logs</button></div>
                 <div class="hbs-hint">${A && A.to ? `Read up to ${fmtDT(A.to)} ${tzTagH()} (${int(A.n)} attacks so far) - the next pull continues from there.` : 'Players who attacked us or we attacked (not our members), with their level and faction. Uses your key (faction API access), up to 10 calls a tap; first pull = the last 7 days.'}</div>`; })()}
             <div class="hbs-rsbtns"><button type="button" class="hbs-btn hbs-ghost" data-rs="hubload">⇩ Load from Hub</button>
@@ -8155,6 +8220,7 @@
         pgBind(k => { rsShow[k] += RS_PAGE; render(true); });   // (0.2.23)
         const ps = bodyEl.querySelector('[data-rspass]'); if (ps) ps.addEventListener('change', () => { store.set(K.rsPassive, ps.checked); if (ps.checked) { rsPassWatch(); rsPassSoon(); } render(true); });
         bodyEl.querySelectorAll('[data-rsnext]').forEach(b => b.addEventListener('click', () => rsCheckNext(b.dataset.rsnext === 'all' ? Infinity : Number(b.dataset.rsnext))));
+        { const rf = bodyEl.querySelector('[data-rs="refail"]'); if (rf) rf.addEventListener('click', () => rsRecheckFailed()); }   // (0.3.9 C)
         const on = (sel, fn) => { const b = bodyEl.querySelector(sel); if (b) b.addEventListener('click', fn); };
         on('[data-rs="atk"]', rsPullAttacks);
         on('[data-rs="hubload"]', () => rsLoadHub(false)); on('[data-rs="hubmore"]', () => rsLoadHub(true)); on('[data-rs="exppool"]', () => rsExport('pool'));
@@ -8227,55 +8293,122 @@
     }
 
     // ---- ⚙ Criteria / template / Hub / calls per minute (never redrawn while open - see render()) ----
+    // (0.3.9, user: "The criteria page needs better formatting. Numerical values should also be automatically formatted,
+    // for example, 2000000000 should be 2,000,000,000 etc. Add/remove options for filtering/scoring users." + "Fix the sizing
+    // of the input fields. They're way too large." - layout approved from the mockups):
+    //   * only ACTIVE checks are listed, one compact row each: name | limit box (+ × weight) | must chip | ✕ remove
+    //     (battle stats puts min / max / weight on a second line). Grid: minmax(84px,1fr) auto 46px 26px.
+    //   * ✕ = the check is OFF (its limit 0 / No faction unticked - rsEvaluate skips it, so it isn't scored at all);
+    //     its last values are kept in crit.offVals so "＋ Add a check" brings it back as it was.
+    //   * whole-number boxes auto-comma while typing (2000000000 -> 2,000,000,000); decimals stay as typed;
+    //     commas are stripped on Save (rsNum).
+    //   * Message / Hub / API usage folded into one collapsible "More settings" section (closed by default).
+    //   * Add / remove / fold work on the open form only (no redraw), so unsaved edits are never lost.
+    const RS_DEC = { minAvgHrs: 1, minXanPerDay: 1, minRespDay: 1, minAtkDay: 1, minRefDay: 1 };    // decimal fields (no commas)
+    const rsNum = v => Math.max(0, Number(String(v == null ? '' : v).replace(/,/g, '')) || 0);
+    const rsComma = v => { const d = String(v == null ? '' : v).replace(/[^\d]/g, '').replace(/^0+(?=\d)/, ''); return d ? Number(d).toLocaleString('en-US') : ''; };
+    const rsOn = (cr, key, field) => key === 'fac' ? !!cr.requireNoFaction : key === 'bs' ? (num(cr.minBs) > 0 || num(cr.maxBs) > 0) : num(cr[field]) > 0;
     function rsSetHtml() {
-        const cr = rsCrit(), m = cr.must || {};
-        const numIn = (k, step, v) => `<input class="hbs-input" type="number" min="0" inputmode="decimal" ${step ? `step="${step}"` : ''} data-rsc="${k}" value="${v != null ? v : cr[k]}">`;
-        // one block per scored check (0.2.11, user: "Format this information to be better viewed"):
-        //   name ........................ [must]
-        //   [limit box] (unit)    [weight box]      (battle stats: [min] [max] [weight])
-        const box = (lab, input) => `<label class="hbs-rsfld"><span>${lab}</span>${input}</label>`;
-        const row = ([key, label, field, step, unit]) => `<div class="hbs-rscrit">
-            <div class="h"><b>${label}</b><label class="hbs-rsmust"><input type="checkbox" data-rsm="${key}"${m[key] ? ' checked' : ''}> must</label></div>
-            <div class="f${key === 'bs' ? ' f3' : ''}">${key === 'fac' ? `<label class="hbs-rsfld hbs-rsfldck"><span>required</span><input type="checkbox" data-rsc="requireNoFaction"${cr.requireNoFaction ? ' checked' : ''}></label>`
-                : key === 'bs' ? box('min', numIn('minBs', step)) + box('max (0 = none)', numIn('maxBs', step)) : box(unit + ' (0 = off)', numIn(field, step))}
-              ${box('weight', `<input class="hbs-input" type="number" min="0" max="10" inputmode="numeric" data-rsw="${key}" value="${cr.w[key] != null ? cr.w[key] : 1}">`)}</div></div>`;
-        const plain = (label, input) => `<div class="hbs-rsset"><span>${label}</span>${input}</div>`;
+        const cr = rsCrit(), m = cr.must || {}, ov = cr.offVals || {};
+        // an OFF check's boxes are pre-filled with its last values (offVals) or the defaults, ready for "＋ Add"
+        const val = (key, f) => { const on = rsOn(cr, key, RS_CHECKS.find(x => x[0] === key)[2]); const v = on ? cr[f] : (ov[f] != null ? ov[f] : RS_CRIT0[f]); return v; };
+        const numIn = (f, v, wpx, ph) => RS_DEC[f]
+            ? `<input class="hbs-input hbs-rsn" type="text" inputmode="decimal" data-rsc="${f}" style="width:${wpx}px" value="${v || v === 0 ? v : ''}"${ph ? ` placeholder="${ph}"` : ''}>`
+            : `<input class="hbs-input hbs-rsn" type="text" inputmode="numeric" data-rsint data-rsc="${f}" style="width:${wpx}px" value="${num(v) ? rsComma(v) : (ph ? '' : '0')}"${ph ? ` placeholder="${ph}"` : ''}>`;
+        const wIn = key => `<span class="hbs-rsx">×</span><input class="hbs-input hbs-rsn" type="text" inputmode="numeric" data-rsw="${key}" style="width:40px" value="${cr.w[key] != null ? cr.w[key] : 1}" title="Weight">`;
+        const op = unit => /within/.test(unit) ? '≤' : '≥';
+        const sfx = unit => /hours/.test(unit) ? ' h' : /days/.test(unit) ? ' d' : '';
+        const X = '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+        const row = ([key, label, field, step, unit]) => {
+            const on = rsOn(cr, key, field);
+            const mustChip = `<label class="hbs-rsmust" title="Must pass - failing it excludes the player"><input type="checkbox" data-rsm="${key}"${on && m[key] ? ' checked' : ''}>must</label>`;
+            const rm = `<button type="button" class="hbs-rsrm" data-rsoff="${key}" title="Remove ${label}">${X}</button>`;
+            let ctl, extra = '';
+            if (key === 'fac') ctl = `<input type="hidden" data-rsfac value="1">${wIn(key)}`;
+            else if (key === 'bs') { ctl = '<span class="hbs-rsu">range</span>';
+                extra = `<div class="hbs-rsrow2"><span class="hbs-rsu">min</span>${numIn('minBs', val(key, 'minBs'), 118)}<span class="hbs-rsu">max</span>${numIn('maxBs', val(key, 'maxBs'), 104, 'none')}${wIn(key)}</div>`; }
+            else ctl = `<span class="hbs-rsu">${op(unit)}</span>${numIn(field, val(key, field), field === 'minRespect' ? 90 : 60)}${sfx(unit) ? `<span class="hbs-rsu">${sfx(unit).trim()}</span>` : ''}${wIn(key)}`;
+            return `<div class="hbs-rscrit" data-rsrow="${key}"${on ? '' : ' hidden'}><span class="hbs-rsname" title="${label}">${label}</span><span class="hbs-rsctl">${ctl}</span>${mustChip}${rm}${extra}</div>`;
+        };
+        const off = RS_CHECKS.filter(([key, , field]) => !rsOn(cr, key, field));
+        const addRow = `<div class="hbs-rsadd" data-rsaddrow${off.length ? '' : ' hidden'}><select class="hbs-input" data-rsaddsel>${off.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+            <button type="button" class="hbs-btn hbs-ghost" data-rsadd>＋ Add check</button></div>`;
+        const plain = (label, input) => `<div class="hbs-rsset2"><span>${label}</span>${input}</div>`;
         const N = store.get(K.rsSetNote, null), at = num(store.get(K.rsSetAt, 0));
         const shared = `<div class="hbs-hint">🔗 Shared with every leader${at ? ` · last saved ${fmtDT(Math.floor(at / 1000))} ${tzTagH()}` : ' · not saved to the Hub yet'}.${N && Date.now() - N.at < 48 * 3600e3 ? `<br><b>${esc(N.by)}</b> changed: ${esc((N.diff || []).join(', ') || 'settings')}` : ''}</div>`;
-        return `<div class="hbs-card">${shared}${sec('Recruit checks')}
-            ${RS_CHECKS.map(row).join('')}
-            <div class="hbs-hint"><b>Weight</b> = how much a check counts toward the score (pass = full weight, near miss = half, 0 = ignore).
-                <b>must</b> = failing it excludes the player. Federal jail is always skipped. Per-day numbers = lifetime total ÷ account age (no extra API calls).</div>
-            ${sec('Score')}${plain('Fit at score ≥', numIn('fitScore'))}${plain('Near fit at score ≥', numIn('nearScore'))}
+        const moreOpen = !!open['rsset:more'];
+        return `<div class="hbs-card hbs-rsform">${shared}${sec('Recruit checks')}
+            <div class="hbs-rshead"><span>check</span><span>limit · weight</span><span>must</span><span></span></div>
+            ${RS_CHECKS.map(row).join('')}${addRow}
+            <div class="hbs-hint"><b>×</b> weight = how much a check counts toward the score (pass = full weight, near miss = half, 0 = ignore).
+                <b>must</b> = failing it excludes the player. <b>✕</b> removes a check (it isn't scored); ＋ Add brings it back with its last values.
+                Federal jail is always skipped. Per-day numbers = lifetime total ÷ account age (no extra API calls).</div>
+            ${sec('Score')}${plain('Fit at score ≥', numIn('fitScore', cr.fitScore, 60))}${plain('Near fit at score ≥', numIn('nearScore', cr.nearScore, 60))}
             <div class="hbs-hint">Fits and near fits stay in 🔎 Scout; below that they stay in 🗃 Pool only. The list sorts by score.</div>
-            ${sec('Other')}${plain('Flag enemies at (info only)', numIn('enemyFlag'))}${plain('Skip if in hospital over (hrs)', numIn('skipHospHrs'))}
+            ${sec('Other')}${plain('Skip if in hospital over (hrs)', numIn('skipHospHrs', cr.skipHospHrs, 60))}${plain('Flag enemies at (info only)', numIn('enemyFlag', cr.enemyFlag, 60))}
+            <div class="hbs-armcat hbs-rsmore" data-rsmore><b>${moreOpen ? '▾' : '▸'} Message · Hub · API usage</b><span></span></div>
+            <div data-rsmorebox${moreOpen ? '' : ' style="display:none"'}>
             ${sec('Message template')}<label class="hbs-rsfld"><span>Subject</span><input class="hbs-input" data-rssubj maxlength="80" style="text-align:left" value="${esc(rsSubj())}"></label>
             <label class="hbs-rsfld" style="margin-top:6px"><span>Message</span><textarea class="hbs-input" data-rstpl style="width:100%;min-height:90px;text-align:left">${esc(rsTpl())}</textarea></label>
             <div class="hbs-hint">Placeholders (subject and message): {name} {level} {bs} {id}. ✉ Message opens the mail with both filled in - you press Send.</div>
             ${sec("Hub's Recruitment list")}
             <label class="hbs-ck"><input type="checkbox" data-rshub${rsHubAuto() ? ' checked' : ''}> Send players to the Hub list after checks</label>
-            ${plain('…when the score is at least', `<input class="hbs-input" type="number" min="0" max="100" data-rspct value="${rsHubPct()}">`)}
+            ${plain('…when the score is at least', `<input class="hbs-input hbs-rsn" type="text" inputmode="numeric" style="width:60px" data-rspct value="${rsHubPct()}">`)}
             <div class="hbs-hint">Players declined, joined or removed on the Hub list are hidden from every leader's pool.</div>
-            ${sec('API usage')}${plain('Recruit Torn calls per minute', `<input class="hbs-input" type="number" min="10" max="90" data-rsrate value="${rsRate()}">`)}
-            <div class="hbs-hint">Your key allows 100 calls a minute shared by every script. Each check = 1 call.</div>
+            ${sec('API usage')}${plain('Recruit Torn calls per minute', `<input class="hbs-input hbs-rsn" type="text" inputmode="numeric" style="width:60px" data-rsrate value="${rsRate()}">`)}
+            <div class="hbs-hint">Your key allows 100 calls a minute shared by every script. Each check = 1 call.</div></div>
             <div class="hbs-actions"><button type="button" class="hbs-btn" data-rs="setsave">Save</button></div></div>`;
     }
     function rsSetBind() {
         const b = bodyEl.querySelector('[data-rs="setsave"]'); if (!b) return;
+        const form = bodyEl.querySelector('.hbs-rsform');
+        // auto-comma whole numbers while typing; keep the caret after the same digit
+        form.querySelectorAll('[data-rsint]').forEach(i => i.addEventListener('input', () => {
+            const pos = i.selectionStart == null ? i.value.length : i.selectionStart, digitsLeft = i.value.slice(0, pos).replace(/[^\d]/g, '').length;
+            const f = rsComma(i.value); if (f === i.value) return; i.value = f;
+            let p = 0, seen = 0; while (p < f.length && seen < digitsLeft) { if (/\d/.test(f[p])) seen++; p++; }
+            try { i.setSelectionRange(p, p); } catch (_) {}
+        }));
+        // add / remove / fold - on the open form only (no redraw: unsaved edits stay)
+        const addRow = form.querySelector('[data-rsaddrow]'), sel = form.querySelector('[data-rsaddsel]');
+        const syncAdd = () => { const offKeys = RS_CHECKS.filter(([k]) => form.querySelector(`[data-rsrow="${k}"]`).hidden);
+            sel.innerHTML = offKeys.map(([k, l]) => `<option value="${k}">${l}</option>`).join(''); addRow.hidden = !offKeys.length; };
+        form.addEventListener('click', e => {
+            const rm = e.target.closest('[data-rsoff]'), ad = e.target.closest('[data-rsadd]'), mo = e.target.closest('[data-rsmore]');
+            if (rm) { e.preventDefault(); e.stopPropagation(); const r = form.querySelector(`[data-rsrow="${rm.dataset.rsoff}"]`); r.hidden = true;
+                const mc = r.querySelector('[data-rsm]'); if (mc) mc.checked = false; syncAdd(); return; }
+            if (ad) { e.preventDefault(); e.stopPropagation(); const k = sel.value; if (!k) return; const r = form.querySelector(`[data-rsrow="${k}"]`); r.hidden = false;
+                // a check coming back with 0 gets its default so it's actually ON
+                r.querySelectorAll('[data-rsc]').forEach(i => { if (!rsNum(i.value) && i.dataset.rsc !== 'maxBs') { const d = RS_CRIT0[i.dataset.rsc] || 1; i.value = i.dataset.rsint != null ? rsComma(d) : d; } });
+                syncAdd(); return; }
+            if (mo) { e.preventDefault(); e.stopPropagation(); open['rsset:more'] = !open['rsset:more']; viewSave();
+                form.querySelector('[data-rsmorebox]').style.display = open['rsset:more'] ? '' : 'none';
+                mo.querySelector('b').textContent = (open['rsset:more'] ? '▾' : '▸') + ' Message · Hub · API usage'; }
+        });
         b.addEventListener('click', () => {
-            const next = { must: {} };
-            bodyEl.querySelectorAll('[data-rsc]').forEach(i => { next[i.dataset.rsc] = i.type === 'checkbox' ? i.checked : Math.max(0, Number(i.value) || 0); });
-            bodyEl.querySelectorAll('[data-rsm]').forEach(i => { if (i.checked) next.must[i.dataset.rsm] = true; });
-            next.w = {}; bodyEl.querySelectorAll('[data-rsw]').forEach(i => { next.w[i.dataset.rsw] = Math.max(0, Math.min(10, Number(i.value) || 0)); });
+            const next = { must: {}, w: {}, offVals: Object.assign({}, rsCrit().offVals || {}) };
+            RS_CHECKS.forEach(([key, , field]) => {
+                const r = form.querySelector(`[data-rsrow="${key}"]`), on = !r.hidden;
+                const wi = r.querySelector('[data-rsw]'); next.w[key] = Math.max(0, Math.min(10, rsNum(wi && wi.value)));
+                if (key === 'fac') { next.requireNoFaction = on; }
+                else r.querySelectorAll('[data-rsc]').forEach(i => { const f = i.dataset.rsc, v = rsNum(i.value);
+                    if (on) { next[f] = v; delete next.offVals[f]; } else { next[f] = 0; if (v || f === 'maxBs') next.offVals[f] = v; } });
+                const mc = r.querySelector('[data-rsm]'); if (on && mc && mc.checked) next.must[key] = true;
+            });
+            ['fitScore', 'nearScore', 'skipHospHrs', 'enemyFlag'].forEach(f => { const i = form.querySelector(`[data-rsc="${f}"]`); if (i) next[f] = rsNum(i.value); });
             store.set(K.rsCrit, next);
             const t = bodyEl.querySelector('[data-rstpl]').value.trim(); store.set(K.rsTpl, t === RS_TPL0 ? '' : t);
             const sj = bodyEl.querySelector('[data-rssubj]').value.trim(); store.set(K.rsSubj, sj === RS_SUBJ0 ? '' : sj);
             store.set(K.rsHubAuto, bodyEl.querySelector('[data-rshub]').checked);
-            store.set(K.rsHubPct, Math.max(0, Math.min(100, Number(bodyEl.querySelector('[data-rspct]').value) || 0)));
-            store.set(K.rsRate, Math.max(10, Math.min(90, Number(bodyEl.querySelector('[data-rsrate]').value) || 50)));
+            store.set(K.rsHubPct, Math.max(0, Math.min(100, rsNum(bodyEl.querySelector('[data-rspct]').value))));
+            store.set(K.rsRate, Math.max(10, Math.min(90, rsNum(bodyEl.querySelector('[data-rsrate]').value) || 50)));
             // verdicts follow the new criteria (pool rows of players with full data)
             Object.values(rsDb.candidates).forEach(c => { if (c.quick && rsPool[c.id]) { rsPool[c.id][5] = rsPct(c); rsPool[c.id][6] = VCODE[rsVerdict(c)]; } });
             rsPoolSave();
+            // (0.3.9 A) everyone checked who didn't fit: re-scored from the Hub's saved stats - no Torn calls
+            const redo = Object.keys(rsPool).filter(id => rsPool[id][4] && ['x', 'n', 'e'].includes(rsPool[id][6]) && !rsDb.candidates[id]);
+            if (redo.length) rsRescore(redo, true).then(r => { rsSay(`Re-scored ${int(r.n)} checked players with the new criteria: ${int(r.fit)} now fit, ${int(r.near)} near${r.nodata ? ` · ${int(r.nodata)} have no saved stats - use ↻ Re-check failed` : ''}.`); render(true); })
+                .catch(() => {});
             rsSay('Saving to the Hub for every leader…');
             rsUploadSettings(false).then(ok => { rsSay(ok ? 'Criteria saved - shared with every leader.' : 'Not saved - you now have the other leader\'s settings.', !ok); if (ok) { rsView = 'scout'; store.set(K.rsView, rsView); } render(true); })
                 .catch(e => { rsSay('Saved on this device, but not on the Hub: ' + e.message, true); render(true); });
