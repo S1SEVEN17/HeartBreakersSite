@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.5
+// @version      0.3.6
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.6 (Nov 30 2026) - 🛡 Reliability: partial war credit (full at 10 hits or half the war's average) and the 🎯 farmed-in-war penalty line on profiles.
  *  v0.3.5 (Nov 30 2026) - 🛡 Reliability v3 on profiles: recent 3 months count double, ⛓ Chain Watch bonus, 🕵 OC delay penalty, ▲/▼ 30-day trend and "How to raise your grade" tips; war "took part" is now 10+ hits (red under 10). REQUIRED.
  *  v0.3.4 (Nov 30 2026) - 🛡 Torn profiles of Heart Breakers members get an HB button in the Actions row: the reliability grade (your own; leaders: everyone's), else a heart - tap it to open their profile in the Suite.
  *  v0.3.3 (Nov 29 2026) - 🏷 The built-in Dock's closed tab says "HB SUITE" (vertical, under the arrow).
@@ -503,7 +504,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.5';
+    const VERSION = '0.3.6';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -2370,10 +2371,12 @@
                     if (R.score != null && R.base != null) h += '<div style="border-top:1px solid var(--edge2);margin-top:5px;padding-top:4px">' + kv([['Base score', String(Math.round(R.base))],
                         [`⛓ Chain Watch shifts kept (${B.chains || 0})`, B.cw ? `<span class="hbs-good">+${B.cw}</span>` : '0'],
                         [`🕵 OC delays over ${RU.oc_min_h} h${(PN.delays || []).length ? ' (' + PN.delays.map(d => esc(d.name) + ' ' + d.hours + ' h').join(', ') + ')' : ''}`, PN.oc ? `<span class="hbs-bad">−${PN.oc}</span>` : '0'],
+                        // (0.3.6) 🎯 farmed in wars they didn't take part in (enemy hits counted from Nov 30 2026)
+                        [`🎯 Farmed in wars${(PN.farmed || []).length ? ' (' + PN.farmed.map(f => 'vs ' + esc(f.opponent || '?') + ': ' + f.hits + ' hits, hit ' + f.hit_by + '×').join(', ') + ')' : ''}`, PN.farm ? `<span class="hbs-bad">−${PN.farm}</span>` : '0'],
                         ['Score', String(R.score)]]) + '</div>';
                     if (T.length) h += `<div class="hbs-sec" style="margin-top:8px">How to raise ${own ? 'your' : 'their'} grade${R.next ? ` · ${esc(R.next[0])} at ${R.next[1]}` : ''}</div>`
                         + T.map(t => `<div class="hbs-li"><span>${esc(t.t)}</span>${t.pts ? `<b class="hbs-good">≈ +${t.pts}</b>` : ''}</div>`).join('');
-                    return h + `<div class="hbs-hint">Last ${RU.recent_days} days count double · bonus up to +${RU.cw_bonus_max || 10} · OC penalty up to −${RU.oc_pen_max || 10} · war-time delays never count</div>`;
+                    return h + `<div class="hbs-hint">Last ${RU.recent_days} days count double · war credit: full at ${MIN_HITS} hits or half the war's average · bonus up to +${RU.cw_bonus_max || 10} · OC penalty up to −${RU.oc_pen_max || 10} · farmed penalty up to −${RU.farm_pen_max || 15} · war-time delays never count</div>`;
                 })()}
                 <div class="hbs-actions">${R.receipt ? `<button type="button" class="hbs-btn" data-rc="${pid}">🧾 Performance receipt</button>` : ''}
                 ${me.leader && !own ? `<button type="button" class="hbs-btn hbs-ghost" data-lv="${pid}">🗓 Excused leave</button>` : ''}</div>
