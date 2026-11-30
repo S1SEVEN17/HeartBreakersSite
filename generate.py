@@ -5381,7 +5381,7 @@ def rel_grade(score) -> str:
 # the same grading for the pages: relG(score) -> [grade, colour]
 REL_GRADE_JS = ("function relG(s){var G=" + json.dumps([[lo, g_, c] for lo, g_, c in REL_GRADES])
                 + ";for(var i=0;i<G.length;i++)if((s||0)>=G[i][0])return[G[i][1],G[i][2]];return['F','#e4382e'];}")
-REL_CHAIN_MIN = 500     # reliability: chains of this many hits count ("large chains") - was 100 (user, Nov 29 2026: "Large chains should be considered 500 or more.")
+REL_CHAIN_MIN = 1000    # reliability: chains of this many hits count ("large chains") - 100 -> 500 (Nov 29 2026) -> 1,000 (user, Nov 30 2026: "Large chains should be 1,000 or more.")
 # RELIABILITY REWORK (Nov 11 2026, user - used for promotion / demotion decisions, so it must be fair):
 #   * the member's WHOLE time in the faction (every war / large chain since they joined - no 10-war / 30-day window)
 #   * taking part = at least REL_MIN_HITS hits (a token hit or two doesn't count)
@@ -5391,7 +5391,8 @@ REL_CHAIN_MIN = 500     # reliability: chains of this many hits count ("large ch
 #   * EXCUSED LEAVE: config.json "leave" {member id: [{from, to, note, by, at}]} (epoch s; leaders set it on the
 #     member's profile) - wars / chains that overlap a leave period never count for that member
 #   * crimes are NOT part of the rating any more (user) - War 55 + Chains 25 + Activity 20
-REL_MIN_HITS = 5
+REL_MIN_HITS = 10        # WAR: taking part = 10+ war hits (user, Nov 30 2026: "Taking Part should require at the very least 10 war hits." - was 5)
+REL_MIN_CHAIN_HITS = 5   # LARGE CHAIN: taking part = 5+ hits in it (unchanged - the user's change was for war hits)
 REL_MIN_WARS = 3
 REL_MIN_CHAINS = 2
 REL_W_WAR, REL_W_CHAIN, REL_W_ACT = 55, 25, 20
@@ -5421,14 +5422,14 @@ def monitor_data(db: dict) -> dict:
       trend       hits in each of the last TREND_WARS wars (None = not in the faction for it), hit rate,
                   ▲/▼/► comparing the last 2 wars they were in with the 3 before
       reliability 0-100 (or None = not enough data) from the parts that have enough data:
-                    War 55       share of their wars (since joining, not on leave) with 5+ hits. TERMED wars
+                    War 55       share of their wars (since joining, not on leave) with REL_MIN_HITS (10)+ war hits. TERMED wars
                                  (Nov 16 2026, user: "Termed wars don't count against you, but they should count in
                                  your favor if you participated."): a termed war is judged ONLY for a member who
-                                 took part in it (5+ hits) - then it counts as a war they were in and took part in;
+                                 took part in it (10+ war hits) - then it counts as a war they were in and took part in;
                                  with fewer hits it is left out for them, as before
-                    Chains 25    share of large (100+) chains since joining (not on leave) with 5+ hits - half or
+                    Chains 25    share of large (REL_CHAIN_MIN = 1,000+) chains since joining (not on leave) with 5+ hits - half or
                                  more = full marks: nobody can make every chain across time zones
-                    Activity 20  last action: <=1d 20, <=2d 16, <=3d 12, <=5d 7, else 0
+                    Activity 20  last action: <=1d 20, <=2d 18, <=3d 16, <=4d 6, <5d 2, 5d+ 0 (Nov 30 2026)
                   score = points / max points of the parts used x 100
       receipt     the figures for the leaders' performance receipt (wars, last 5 wars, large chains, faction avgs)
       ledger      every member ever paid: total, wars paid, average, last payout"""
@@ -5467,7 +5468,7 @@ def monitor_data(db: dict) -> dict:
         if a and b:
             ra, rb = sum(a) / len(a), sum(b) / len(b)      # share of the war average
             trend = "▲" if ra > rb + 0.15 else "▼" if ra < rb - 0.15 else "►"
-        # ---- wars judged: since joining, not on leave; a TERMED war only when they took part (5+ hits) - it then
+        # ---- wars judged: since joining, not on leave; a TERMED war only when they took part (10+ war hits) - it then
         #      counts in their favour, and never against them (k indexes wars_all) ----
         hist_all = [None if (w.get("start") or w["end"]) < joined else next((x[1] for x in w["m"] if x[0] == i), None)
                     for w in wars_all]
@@ -5480,7 +5481,7 @@ def monitor_data(db: dict) -> dict:
         # ---- large chains judged: started after they joined, not on leave ----
         jc = [c for c in big_chains if (c.get("start") or c["end"]) >= joined and not on_leave(c.get("start") or c["end"], c["end"])]
         ch = [next((x[1] for x in c["m"] if x[0] == i), 0) for c in jc]
-        chains_in, chains_part = len(jc), sum(1 for h in ch if h >= REL_MIN_HITS)
+        chains_in, chains_part = len(jc), sum(1 for h in ch if h >= REL_MIN_CHAIN_HITS)
         chain_hits = sum(ch)
         chain_pts = REL_W_CHAIN * min(1.0, chains_part / chains_in / 0.5) if chains_in >= REL_MIN_CHAINS else None
         # ---- activity ----
@@ -5488,7 +5489,9 @@ def monitor_data(db: dict) -> dict:
         # idle time as of when the member list was READ (not this build) - the data's own moment, so rebuilds from the
         # same data give the same numbers (site deploys only on real changes, Nov 2026); ≤3 h behind at most
         idle = (members_asof(now) - int(la)) / 86400 if la else 0
-        act_pts = 20 if idle <= 1 else 16 if idle <= 2 else 12 if idle <= 3 else 7 if idle <= 5 else 0
+        # (Nov 30 2026, user: "Activity Points should begin to drop off heavily at 3 days. Once they reach 5 days, they
+        # should receive 0 points.") - was <=1d 20, <=2d 16, <=3d 12, <=5d 7
+        act_pts = 20 if idle <= 1 else 18 if idle <= 2 else 16 if idle <= 3 else 6 if idle <= 4 else 2 if idle < 5 else 0
         used = [(p_, mx) for p_, mx in ((war_pts, REL_W_WAR), (chain_pts, REL_W_CHAIN)) if p_ is not None]
         score = round(100 * (sum(p_ for p_, _m in used) + act_pts) / (sum(mx for _p, mx in used) + REL_W_ACT)) if used else None
         # ---- receipt figures ----
@@ -6455,7 +6458,7 @@ def write_monitor(out: Path, db: dict, cfg: dict = None):
     _jdump(lout / "db" / "private.json", {"generated": md["generated"], "members": priv,
                                           "grades": [[lo, g_, c] for lo, g_, c in REL_GRADES],
                                           "weights": {"war": REL_W_WAR, "chains": REL_W_CHAIN, "activity": REL_W_ACT},
-                                          "rules": {"min_hits": REL_MIN_HITS, "min_wars": REL_MIN_WARS,
+                                          "rules": {"min_hits": REL_MIN_HITS, "min_chain_hits": REL_MIN_CHAIN_HITS, "min_wars": REL_MIN_WARS,
                                                     "min_chains": REL_MIN_CHAINS, "chain_min": REL_CHAIN_MIN},
                                           "averages": {"reliability": round(sum(sc) / len(sc), 1) if sc else 0,
                                                        "parts": avg_parts}})
