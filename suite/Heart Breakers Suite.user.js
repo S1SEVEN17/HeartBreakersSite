@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.4
+// @version      0.3.5
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,14 +25,14 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.4';
+    const VERSION = '0.3.5';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
     const PDA_KEY = '###PDA-APIKEY###';
     const isPDA = () => typeof PDA_httpGet === 'function' && !PDA_KEY.includes('###');
     const CACHE_MS = 5 * 60 * 1000;
-    const MIN_HITS = 5;
+    const MIN_HITS = 10;
     const READY_POLL_MS = 60000;
     const OC_SHARE_MS = 6 * 3600000;
     const OC_SHARE_MS_OLD = 3600000;
@@ -1771,9 +1771,23 @@
             const pt = (k, mx) => R.parts && R.parts[k] != null ? `${R.parts[k]} / ${mx}` : 'not enough data';
             const G = R.score == null ? null : relG(R.score);
             out += sec('🛡 Reliability') + `<div class="hbs-card" style="border-left-color:${G ? G[1] : '#33373f'}"><div class="hbs-r1">
-                <span class="hbs-name" style="color:${G ? G[1] : '#9aa0a8'};font-size:15px">${G ? G[0] + ' · ' + R.score + ' / 100' : 'Not enough data yet'}</span></div>
-                ${kv([[`War (${MIN_HITS}+ hits in ${D.wars_hit || 0}/${D.wars_in || 0})`, pt('war', WT.war)], [`Large chains (${D.chains_hit || 0}/${D.chains_elig || 0})`, pt('chains', WT.chains)],
-                      [`Activity (idle ${D.idle_days != null ? D.idle_days : '-'} d)`, pt('activity', WT.activity)]])}
+                <span class="hbs-name" style="color:${G ? G[1] : '#9aa0a8'};font-size:15px">${G ? G[0] + ' · ' + R.score + ' / 100' : 'Not enough data yet'}</span>
+                ${R.trend30 != null && Math.abs(R.trend30) >= 5 ? `<span class="hbs-chip" style="color:${R.trend30 > 0 ? '#8ee6ae' : '#FF7676'}">${R.trend30 > 0 ? '▲ +' : '▼ '}${R.trend30} · 30 d</span>` : ''}</div>
+                ${(() => {
+                    const RU = Object.assign({ min_chain_hits: 5, chain_min: 1000, recent_days: 90, oc_min_h: 6 }, (P && P.rules) || pv.rules || {});
+                    const rc = a => a && a[1] ? ` · ${a[0]}/${a[1]} recent ×2` : '';
+                    const B = R.bonus || {}, PN = R.penalty || {}, T = R.tips || [];
+                    let h = kv([[`War (${MIN_HITS}+ hits in ${D.wars_hit || 0}/${D.wars_in || 0}${rc(D.wars_recent)})`, pt('war', WT.war)],
+                        [`Large chains ${int(RU.chain_min)}+ (${RU.min_chain_hits}+ hits in ${D.chains_hit || 0}/${D.chains_elig || 0}${rc(D.chains_recent)})`, pt('chains', WT.chains)],
+                        [`Activity (idle ${D.idle_days != null ? D.idle_days : '-'} d)`, pt('activity', WT.activity)]]);
+                    if (R.score != null && R.base != null) h += '<div style="border-top:1px solid var(--edge2);margin-top:5px;padding-top:4px">' + kv([['Base score', String(Math.round(R.base))],
+                        [`⛓ Chain Watch shifts kept (${B.chains || 0})`, B.cw ? `<span class="hbs-good">+${B.cw}</span>` : '0'],
+                        [`🕵 OC delays over ${RU.oc_min_h} h${(PN.delays || []).length ? ' (' + PN.delays.map(d => esc(d.name) + ' ' + d.hours + ' h').join(', ') + ')' : ''}`, PN.oc ? `<span class="hbs-bad">−${PN.oc}</span>` : '0'],
+                        ['Score', String(R.score)]]) + '</div>';
+                    if (T.length) h += `<div class="hbs-sec" style="margin-top:8px">How to raise ${own ? 'your' : 'their'} grade${R.next ? ` · ${esc(R.next[0])} at ${R.next[1]}` : ''}</div>`
+                        + T.map(t => `<div class="hbs-li"><span>${esc(t.t)}</span>${t.pts ? `<b class="hbs-good">≈ +${t.pts}</b>` : ''}</div>`).join('');
+                    return h + `<div class="hbs-hint">Last ${RU.recent_days} days count double · bonus up to +${RU.cw_bonus_max || 10} · OC penalty up to −${RU.oc_pen_max || 10} · war-time delays never count</div>`;
+                })()}
                 <div class="hbs-actions">${R.receipt ? `<button type="button" class="hbs-btn" data-rc="${pid}">🧾 Performance receipt</button>` : ''}
                 ${me.leader && !own ? `<button type="button" class="hbs-btn hbs-ghost" data-lv="${pid}">🗓 Excused leave</button>` : ''}</div>
                 <div data-rcbox="${pid}"></div><div data-lvbox="${pid}"></div></div>`;
@@ -1835,7 +1849,7 @@
         let pv, WT, RU;
         if (own) { const x = await hub('mine'); pv = x; WT = x.weights; RU = x.rules; }
         else { const P = await readFile('l', 'db/private.json'); pv = (P.members || {})[pid] || {}; WT = P.weights; RU = P.rules; }
-        WT = WT || { war: 55, chains: 25, activity: 20 }; RU = RU || { min_hits: 5, min_wars: 3, min_chains: 2, chain_min: 100 };
+        WT = WT || { war: 55, chains: 25, activity: 20 }; RU = Object.assign({ min_hits: 10, min_chain_hits: 5, min_wars: 3, min_chains: 2, chain_min: 1000 }, RU || {});
         const m = N.byId[pid] || { id: pid, name: String(pid) }, R = pv.reliability;
         if (!R || !R.receipt) { box.innerHTML = '<div class="hbs-msg">No receipt data yet.</div>'; return; }
         const cv = drawReceipt(m, R, WT, RU);
@@ -6955,12 +6969,12 @@
         }
         y += 12; head(`⛓  LARGE CHAINS (${RU.chain_min}+ HITS)`);
         row('Large chains while a member', String(C.in || 0));
-        row(`Large chains participated (${RU.min_hits}+ hits)`, `${C.part || 0}  (${pct(C.part || 0, C.in)})`);
+        row(`Large chains participated (${RU.min_chain_hits || 5}+ hits)`, `${C.part || 0}  (${pct(C.part || 0, C.in)})`);
         row('Large chain hits', (C.hits || 0).toLocaleString('en-US'));
         row('Hits per chain (when hitting)', C.avg == null ? '-' : String(C.avg), C.avg == null ? '' : vs(C.avg, C.fac_avg).replace('faction avg', 'faction avg per hitter'));
         y += 6;
         if (X.leave && X.leave.length) { T('Excused leave (not counted): ' + X.leave.map(l => fmtD(l.from) + ' – ' + fmtD(l.to)).join(', '), pad, y, 11, '#e8be5a'); y += 20; }
-        T(`Whole time in the faction · taking part = ${RU.min_hits}+ hits · termed wars count only when you took part · excused leave isn't counted · crimes aren't rated.`, Wd / 2, H - 22, 10, '#6f6f72', 400, 'center');
+        T(`Whole time in the faction · taking part = ${RU.min_hits}+ war / ${RU.min_chain_hits || 5}+ chain hits · last 3 months count double · termed wars count only when you took part · excused leave isn't counted · crimes aren't rated.`, Wd / 2, H - 22, 10, '#6f6f72', 400, 'center');
         return cv;
     }
 

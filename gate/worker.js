@@ -1198,6 +1198,15 @@ async function sxExport(env, req) {
     // the scripts directory's install links - the site build reads Greasy Fork for them (Greasy Fork blocks Workers)
     const sc = (await env.OC_DB.prepare("SELECT install_url FROM hub_script").all().catch(() => ({results: []}))).results || [];
     out.scripts = sc.map(r => r.install_url).filter(Boolean);
+    // ⛓ CHAIN WATCH SHIFTS (Nov 30 2026) for the reliability rating's Chain Watch bonus: every shift that ended in the
+    // last 90 days with the time the member spent in the queue during it (cw_att, written by the ChainRoom). The site
+    // build gives +3 per 1,000+ chain where the member KEPT a shift (in the queue >= half of it) - never negative.
+    try {
+      const nowS = Math.floor(Date.now() / 1000);
+      const cr = (await env.OC_DB.prepare("SELECT s.pid, s.start_at, s.end_at, a.in_queue_s FROM cw_shift s LEFT JOIN cw_att a ON a.shift_id = s.id " +
+        "WHERE s.end_at <= ? AND s.end_at > ?").bind(nowS, nowS - 90 * 86400).all()).results || [];
+      out.cw_shifts = cr.map(r => [Number(r.pid), Number(r.start_at), Number(r.end_at), Number(r.in_queue_s) || 0]);
+    } catch (e) { out.cw_shifts = null; }   // cw_att not there yet
   }
   return Response.json(out, {headers: {"Cache-Control": "no-store"}});
 }

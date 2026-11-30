@@ -5397,6 +5397,25 @@ REL_MIN_WARS = 3
 REL_MIN_CHAINS = 2
 REL_W_WAR, REL_W_CHAIN, REL_W_ACT = 55, 25, 20
 REL_RECEIPT_LAST = 10   # the receipt's "last wars" list (user, Nov 11 2026: last 10)
+# RELIABILITY v3 (Nov 30 2026, user):
+#   * RECENT COUNTS DOUBLE - "make it the last 3 months": wars / large chains that ended in the last REL_RECENT_DAYS
+#     count twice (weight 2) in the War and Chains shares; older ones once.
+#   * ⛓ CHAIN WATCH BONUS - "+3 for each 1000+ chain where scheduled and in queue", "up to +10", "never negative points":
+#     a 1,000+ chain (last 90 days) where the member KEPT a Chain Watch shift that overlaps it (in the queue for at least
+#     half of the shift - the schedule page's "kept") = +REL_CW_BONUS, total at most +REL_CW_BONUS_MAX.
+#     Shifts come from the Hub (GET /sx/export cw_shifts: [pid, start, end, seconds in the queue]).
+#   * 🕵 OC DELAY PENALTY - "Counts: over 6 hours": crimes the member held up for more than 6 h (data/crime_delays.json,
+#     last 90 days; war-time delays and the day after a war are never logged - WAR_GRACE_S) = -2 each, over 12 h -4,
+#     total at most -10. One per crime (its longest delay).
+#   * "Penalties/bonuses should be part of the overall score": score = base (the three parts, as before) + bonus -
+#     penalty, kept between 0 and 100; the grade comes from that score.
+#   * TREND - the score is saved once a day (data/rel_history.json, 40 days kept); trend = score now - score 30 days ago.
+#   * TIPS ("How to raise your grade") - what the next war / shift / activity would add, and when a delay stops counting.
+REL_RECENT_DAYS = 90
+REL_CW_BONUS, REL_CW_BONUS_MAX = 3, 10
+REL_OC_MIN_H, REL_OC_BIG_H, REL_OC_PEN, REL_OC_PEN_BIG, REL_OC_PEN_MAX = 6, 12, 2, 4, 10
+REL_HIST_PATH = ROOT / "data" / "rel_history.json"
+REL_TREND_DAYS = 30
 
 
 def leave_periods(cfg: dict = None) -> dict:
@@ -5447,6 +5466,39 @@ def monitor_data(db: dict) -> dict:
     war_mavg = [sum(x[1] for x in w["m"]) / max(1, len(w["m"])) for w in wars]
     # faction average hits per HITTER in each large chain (chain reports list the members who hit)
     chain_havg = {id(c): sum(x[1] for x in c["m"] if x[1] > 0) / max(1, sum(1 for x in c["m"] if x[1] > 0)) for c in big_chains}
+    # ---- RELIABILITY v3 inputs (see REL_RECENT_DAYS) ----
+    import time
+    recent_cut = now - REL_RECENT_DAYS * 86400
+    rw = lambda t: 2 if (t or 0) >= recent_cut else 1                    # weight: last 3 months count double
+    cw_by = {}                                                          # pid -> [(start, end, kept)]
+    for sh in (_sx_export_raw().get("cw_shifts") or []):
+        try:
+            pid_, st_, en_, q_ = int(sh[0]), int(sh[1]), int(sh[2]), int(sh[3])
+        except (TypeError, ValueError, IndexError):
+            continue
+        cw_by.setdefault(pid_, []).append((st_, en_, q_ >= max(1, en_ - st_) / 2))
+    recent_big = [c for c in big_chains if c["end"] >= recent_cut]
+    try:
+        dlog = json.loads(CRIME_DELAYS_PATH.read_text(encoding="utf-8")).get("delays", [])
+    except (OSError, ValueError):
+        dlog = []
+    oc_by = {}                                                          # pid -> {crime: (minutes, start, name)}
+    for e in dlog:
+        st_ = int(e.get("start") or 0)
+        if st_ < recent_cut:
+            continue
+        mins = e.get("minutes") if e.get("end") else (now - st_) // 60
+        mins = int(mins or 0)
+        d_ = oc_by.setdefault(str(e.get("member")), {})
+        k_ = str(e.get("crime"))
+        if mins > d_.get(k_, (0,))[0]:
+            d_[k_] = (mins, st_, e.get("name") or "a crime")
+    try:
+        rhist = json.loads(REL_HIST_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        rhist = {}
+    today = time.strftime("%Y-%m-%d", time.gmtime(now))
+    then = time.strftime("%Y-%m-%d", time.gmtime(now - REL_TREND_DAYS * 86400))
     rows = []
     for m in members:
         i = m["id"]
@@ -5477,13 +5529,21 @@ def monitor_data(db: dict) -> dict:
               and not (wars_all[k].get("termed") and h < REL_MIN_HITS)]
         wars_in, wars_part = len(jw), sum(1 for _k, h in jw if h >= REL_MIN_HITS)
         war_hits = sum(h for _k, h in jw)
-        war_pts = REL_W_WAR * wars_part / wars_in if wars_in >= REL_MIN_WARS else None
+        w_in = sum(rw(wars_all[k]["end"]) for k, _h in jw)                # (v3) recent wars count double
+        w_part = sum(rw(wars_all[k]["end"]) for k, h in jw if h >= REL_MIN_HITS)
+        war_pts = REL_W_WAR * w_part / w_in if wars_in >= REL_MIN_WARS else None
+        wr_in = sum(1 for k, _h in jw if wars_all[k]["end"] >= recent_cut)
+        wr_part = sum(1 for k, h in jw if wars_all[k]["end"] >= recent_cut and h >= REL_MIN_HITS)
         # ---- large chains judged: started after they joined, not on leave ----
         jc = [c for c in big_chains if (c.get("start") or c["end"]) >= joined and not on_leave(c.get("start") or c["end"], c["end"])]
         ch = [next((x[1] for x in c["m"] if x[0] == i), 0) for c in jc]
         chains_in, chains_part = len(jc), sum(1 for h in ch if h >= REL_MIN_CHAIN_HITS)
         chain_hits = sum(ch)
-        chain_pts = REL_W_CHAIN * min(1.0, chains_part / chains_in / 0.5) if chains_in >= REL_MIN_CHAINS else None
+        c_in = sum(rw(c["end"]) for c in jc)                               # (v3) recent chains count double
+        c_part = sum(rw(c["end"]) for c, h in zip(jc, ch) if h >= REL_MIN_CHAIN_HITS)
+        chain_pts = REL_W_CHAIN * min(1.0, c_part / c_in / 0.5) if chains_in >= REL_MIN_CHAINS else None
+        cr_in = sum(1 for c in jc if c["end"] >= recent_cut)
+        cr_part = sum(1 for c, h in zip(jc, ch) if c["end"] >= recent_cut and h >= REL_MIN_CHAIN_HITS)
         # ---- activity ----
         la = m.get("last_action")
         # idle time as of when the member list was READ (not this build) - the data's own moment, so rebuilds from the
@@ -5492,8 +5552,46 @@ def monitor_data(db: dict) -> dict:
         # (Nov 30 2026, user: "Activity Points should begin to drop off heavily at 3 days. Once they reach 5 days, they
         # should receive 0 points.") - was <=1d 20, <=2d 16, <=3d 12, <=5d 7
         act_pts = 20 if idle <= 1 else 18 if idle <= 2 else 16 if idle <= 3 else 6 if idle <= 4 else 2 if idle < 5 else 0
-        used = [(p_, mx) for p_, mx in ((war_pts, REL_W_WAR), (chain_pts, REL_W_CHAIN)) if p_ is not None]
-        score = round(100 * (sum(p_ for p_, _m in used) + act_pts) / (sum(mx for _p, mx in used) + REL_W_ACT)) if used else None
+        def base_of(wp, cp, ap):
+            u_ = [(p_, mx) for p_, mx in ((wp, REL_W_WAR), (cp, REL_W_CHAIN)) if p_ is not None]
+            return 100 * (sum(p_ for p_, _m in u_) + ap) / (sum(mx for _p, mx in u_) + REL_W_ACT) if u_ else None
+        base = base_of(war_pts, chain_pts, act_pts)
+        # ---- (v3) ⛓ Chain Watch bonus: 1,000+ chains (last 90 days) where they kept an overlapping shift ----
+        shifts = cw_by.get(i, [])
+        cw_n = sum(1 for c in recent_big if any(k_ and st_ < c["end"] and en_ > (c.get("start") or c["end"]) for st_, en_, k_ in shifts))
+        cw_bonus = min(REL_CW_BONUS_MAX, REL_CW_BONUS * cw_n)
+        # ---- (v3) 🕵 OC delays over 6 h (last 90 days, one per crime) ----
+        ocd = sorted(((m_, st_, nm_) for m_, st_, nm_ in oc_by.get(str(i), {}).values() if m_ > REL_OC_MIN_H * 60), key=lambda x: -x[0])
+        oc_list = [{"name": nm_, "hours": round(m_ / 60, 1), "pts": REL_OC_PEN_BIG if m_ > REL_OC_BIG_H * 60 else REL_OC_PEN,
+                    "until": st_ + REL_RECENT_DAYS * 86400} for m_, st_, nm_ in ocd]
+        oc_pen = min(REL_OC_PEN_MAX, sum(x["pts"] for x in oc_list))
+        fin = lambda b_: None if b_ is None else max(0, min(100, round(b_ + cw_bonus - oc_pen)))
+        score = fin(base)
+        # ---- (v3) trend: vs the score saved 30 days ago (data/rel_history.json) ----
+        hs = rhist.get(str(i), [])
+        old = [x for x in hs if x[0] <= then]
+        trend30 = (score - old[-1][1]) if (old and score is not None and old[-1][1] is not None) else None
+        if score is not None and not (hs and hs[-1][0] == today):
+            rhist[str(i)] = (hs + [[today, score]])[-40:]
+        # ---- (v3) how to raise the grade ----
+        tips, nxt = [], None
+        if score is not None:
+            nxt = next(([g_, lo] for lo, g_, _c in reversed(REL_GRADES) if lo > score), None)
+            if war_pts is not None:
+                d_ = fin(base_of(REL_W_WAR * (w_part + 2) / (w_in + 2), chain_pts, act_pts)) - score
+                if d_ > 0:
+                    tips.append({"k": "war", "t": f"Take part in your next war ({REL_MIN_HITS}+ hits)", "pts": d_})
+            elif wars_in < REL_MIN_WARS:
+                tips.append({"k": "war", "t": f"{REL_MIN_WARS - wars_in} more war{'s' if REL_MIN_WARS - wars_in != 1 else ''} to get a War score", "pts": None})
+            if cw_bonus < REL_CW_BONUS_MAX:
+                tips.append({"k": "cw", "t": "Keep a Chain Watch shift in the next 1,000+ chain", "pts": min(REL_CW_BONUS, REL_CW_BONUS_MAX - cw_bonus)})
+            if act_pts < REL_W_ACT:
+                d_ = fin(base_of(war_pts, chain_pts, REL_W_ACT)) - score
+                if d_ > 0:
+                    tips.append({"k": "act", "t": "Be active every day", "pts": d_})
+            if oc_list:
+                x_ = min(oc_list, key=lambda x: x["until"])
+                tips.append({"k": "oc", "t": f"Your {x_['hours']:g} h OC delay stops counting on " + time.strftime("%b %d", time.gmtime(x_["until"])), "pts": x_["pts"]})
         # ---- receipt figures ----
         fac_war = sum(war_mavg_all[k] for k, _h in jw) / wars_in if wars_in else None
         hit_chains = [(c, h) for c, h in zip(jc, ch) if h > 0]
@@ -5512,10 +5610,13 @@ def monitor_data(db: dict) -> dict:
         }
         rows.append({"id": i, "name": m["name"], "position": m.get("position", ""), "last": last, "rate": rate,
                      "trend": trend, "score": score,
+                     "base": None if base is None else round(base, 1), "trend30": trend30, "tips": tips, "next": nxt,
+                     "bonus": {"cw": cw_bonus, "chains": cw_n}, "penalty": {"oc": oc_pen, "delays": oc_list},
                      "parts": {"war": None if war_pts is None else round(war_pts),
                                "chains": None if chain_pts is None else round(chain_pts), "activity": act_pts},
                      "detail": {"wars_hit": wars_part, "wars_in": wars_in, "chains_hit": chains_part,
-                                "chains_elig": chains_in, "idle_days": round(idle, 1)},
+                                "chains_elig": chains_in, "idle_days": round(idle, 1),
+                                "wars_recent": [wr_part, wr_in], "chains_recent": [cr_part, cr_in]},
                      "receipt": receipt})
     ledger = []
     for m in db["members"]["members"]:
@@ -5529,6 +5630,15 @@ def monitor_data(db: dict) -> dict:
         ledger.append({"id": m["id"], "name": m["name"], "current": m["current"], "total": m["t"]["paid"],
                        "wars": m["t"]["payouts"], "avg": m["t"]["paid"] // m["t"]["payouts"], "last": last})
     ledger.sort(key=lambda x: -x["total"])
+    # (v3) the daily score snapshots for the trend - written only when today's entries were added
+    try:
+        cur_ids = {str(m["id"]) for m in members}
+        rhist = {k: v for k, v in rhist.items() if k in cur_ids}
+        new_txt = json.dumps(rhist, separators=(",", ":"))
+        if not REL_HIST_PATH.exists() or REL_HIST_PATH.read_text(encoding="utf-8").strip() != new_txt:
+            REL_HIST_PATH.write_text(new_txt + "\n", encoding="utf-8")
+    except OSError as ex:
+        print(f"Reliability history: not saved ({type(ex).__name__})")
     return {"generated": now, "wars": [{"id": w["id"], "opponent": w["opponent"], "end": w["end"]} for w in wars[-TREND_WARS:]],
             "members": rows, "ledger": ledger}
 
@@ -6448,7 +6558,10 @@ def write_monitor(out: Path, db: dict, cfg: dict = None):
     priv, sc = {}, [r["score"] for r in md["members"] if r["score"] is not None]
     for r in md["members"]:
         priv[str(r["id"])] = {"reliability": {"score": r["score"], "grade": rel_grade(r["score"]) if r["score"] is not None else None,
-                                              "parts": r["parts"], "detail": r["detail"], "receipt": r["receipt"]},
+                                              "parts": r["parts"], "detail": r["detail"], "receipt": r["receipt"],
+                                              # (v3, Nov 30 2026) base + Chain Watch bonus - OC delay penalty, trend, tips
+                                              "base": r["base"], "bonus": r["bonus"], "penalty": r["penalty"],
+                                              "trend30": r["trend30"], "tips": r["tips"], "next": r["next"]},
                               "armory": armory_own(ad, r["id"]), "optin": oi.get(str(r["id"]))}
     # part averages over the members that part was judged for (None = not enough data: left out)
     avg_parts = {}
@@ -6459,7 +6572,10 @@ def write_monitor(out: Path, db: dict, cfg: dict = None):
                                           "grades": [[lo, g_, c] for lo, g_, c in REL_GRADES],
                                           "weights": {"war": REL_W_WAR, "chains": REL_W_CHAIN, "activity": REL_W_ACT},
                                           "rules": {"min_hits": REL_MIN_HITS, "min_chain_hits": REL_MIN_CHAIN_HITS, "min_wars": REL_MIN_WARS,
-                                                    "min_chains": REL_MIN_CHAINS, "chain_min": REL_CHAIN_MIN},
+                                                    "min_chains": REL_MIN_CHAINS, "chain_min": REL_CHAIN_MIN,
+                                                    "recent_days": REL_RECENT_DAYS, "cw_bonus": REL_CW_BONUS, "cw_bonus_max": REL_CW_BONUS_MAX,
+                                                    "oc_min_h": REL_OC_MIN_H, "oc_big_h": REL_OC_BIG_H, "oc_pen": REL_OC_PEN,
+                                                    "oc_pen_big": REL_OC_PEN_BIG, "oc_pen_max": REL_OC_PEN_MAX},
                                           "averages": {"reliability": round(sum(sc) / len(sc), 1) if sc else 0,
                                                        "parts": avg_parts}})
     # HUB SCRIPT FEED (Nov 11 2026): what the "Heart Breakers Hub" userscript shows in Torn, in one small file
