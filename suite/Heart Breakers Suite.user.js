@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.7
+// @version      0.3.8
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.7';
+    const VERSION = '0.3.8';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1122,6 +1122,10 @@
             #hbs-panel .hbs-ntfh{font-size:11px;color:#FFB454;margin:6px 0 1px;text-align:left;}
             /* 0.3.7 - 🧰 Minimum stock editor: category groups, ✕ remove, ＋ Add item */
             #hbs-panel .hbs-armcat{font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:10px 0 2px;display:flex;justify-content:space-between;}
+            /* 0.3.8 - collapsible category headers (tap to open / close) */
+            #hbs-panel .hbs-armcat[data-toggle]{cursor:pointer;padding:6px 8px;margin:6px 0 2px;border:1px solid var(--edge);border-radius:8px;background:var(--card);
+                user-select:none;-webkit-user-select:none;touch-action:manipulation;}
+            #hbs-panel .hbs-armcat[data-toggle]:hover{border-color:var(--acc);} #hbs-panel .hbs-armcat b{color:var(--txt);font-weight:600;}
             #hbs-panel .hbs-armrow{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line);font-size:11.5px;}
             #hbs-panel .hbs-armrow > span{flex:1;min-width:0;} #hbs-panel .hbs-armrow small{color:var(--mut);margin-left:4px;font-size:10.5px;}
             #hbs-panel .hbs-armrow .hbs-input{width:74px;text-align:right;flex:0 0 auto;}
@@ -2455,7 +2459,9 @@
             ? `<div class="hbs-armhd"><b class="hbs-bad">${lines.length} low</b> · restock about <b style="color:#FFB454">${armMoney(armS.cost)}</b>${armS.unpriced ? ` <small>(+ ${int(armS.unpriced)} without a market value)</small>` : ''}</div>`
             : '<div class="hbs-armhd"><b class="hbs-good">✓ Every key item is stocked</b></div>';
         const row = l => `<div class="hbs-li" title="${esc(l.tip)}"><span>${esc(l.name)} <span class="hbs-bad">${esc(l.det)}</span><small class="hbs-armtip">${esc(l.tip)}</small></span><b style="color:#FFB454;white-space:nowrap">${l.cost == null ? '-' : armMoney(l.cost)}</b></div>`;
-        const okList = okR.map(r => `<div class="hbs-li"><span>${esc(r.group === 'blood' ? 'Blood bag ' + r.label : r.name)}</span><span class="hbs-good" style="white-space:nowrap">${int(r.qty)} / ${int(r.min)}</span></div>`).join('');
+        const okList = armCatOrder.filter(c => okR.some(r => (r.cat || 'medical') === c)).map(c => { const L = okR.filter(r => (r.cat || 'medical') === c), k = 'armok:' + c;
+            return `<div class="hbs-armcat" data-toggle="${k}"><b>${open[k] ? '▾' : '▸'} ${ARM_CAT_N[c] || c}</b><span>${L.length}</span></div>`
+                + (open[k] ? L.map(r => `<div class="hbs-li"><span>${esc(r.group === 'blood' ? 'Blood bag ' + r.label : r.name)}</span><span class="hbs-good" style="white-space:nowrap">${int(r.qty)} / ${int(r.min)}</span></div>`).join('') : ''); }).join('');
         const mins = armMinsHtml();
         return `<div class="hbs-card">${head}${lines.map(row).join('')}
                 <div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-armnow>↻ Check now</button></div>
@@ -2466,6 +2472,7 @@
             + `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">🔔 Low-stock line on Home</span><button type="button" class="hbs-btn ${armAlertOn() ? '' : 'hbs-ghost'}" data-armalert>${armAlertOn() ? 'On' : 'Off'}</button></div>
                 <div class="hbs-hint" style="text-align:left">Your own choice on this device - other leaders set theirs. ${armAlertOn() ? 'Home shows a line when a key item is under its minimum.' : 'Home stays quiet; this tab still shows everything.'}</div></div>`;
     }
+    const armCatOrder = ['drugs', 'medical', 'boosters', 'temporary', 'weapons', 'armor', 'utilities'];
     const ARM_CAT_N = { drugs: '💊 Drugs', medical: '🩸 Medical', boosters: '🍺 Boosters', temporary: '💣 Temporary', weapons: '🔫 Weapons', armor: '🛡 Armor', utilities: '🧰 Utilities' };
     let armEd = null, armCat = null, armCatBusy = false, armAddSel = { cat: 'medical', q: '', id: 0 };
     function armEdInit() {
@@ -2491,10 +2498,11 @@
         const minOf = e => e.key === 'blood' ? (E.min[e.keys[0]] != null ? E.min[e.keys[0]] : 250) : (E.min[e.key] != null ? E.min[e.key] : 0);
         let h = `<div class="hbs-hint" style="text-align:left;margin:0 0 4px">The stock level each item should stay above. Saved for every leader - nothing changes until you press Save changes.</div>`;
         Object.keys(ARM_CAT_N).forEach(c => { const L = ent.filter(e => e.cat === c); if (!L.length) return;
-            h += `<div class="hbs-armcat"><span>${ARM_CAT_N[c]}</span><span>${L.length}</span></div>`
+            const k = 'armset:' + c;
+            h += `<div class="hbs-armcat" data-toggle="${k}"><b>${open[k] ? '▾' : '▸'} ${ARM_CAT_N[c]}</b><span>${L.length}</span></div><div${open[k] ? '' : ' style="display:none"'}>`
                 + L.map(e => `<div class="hbs-armrow"><span>${esc(e.name)}${e.qty != null ? `<small>stock ${int(e.qty)}</small>` : e.each ? '<small>each</small>' : '<small>read on save</small>'}</span>
                     <input type="number" class="hbs-input" inputmode="numeric" min="0" max="1000000" step="1" value="${String(minOf(e))}" data-armmin2="${esc(e.key)}">
-                    <button type="button" class="hbs-armx" data-armrm="${esc(e.key)}" title="Remove ${esc(e.name)}">✕</button></div>`).join(''); });
+                    <button type="button" class="hbs-armx" data-armrm="${esc(e.key)}" title="Remove ${esc(e.name)}">✕</button></div>`).join('') + '</div>'; });
         if (!ent.length) h += '<div class="hbs-hint">No items tracked - add one below.</div>';
         const rmd = armRemovedNames();
         if (rmd.length) h += `<div class="hbs-hint" style="text-align:left;margin-top:6px">Removed (tap to undo): ${rmd.map(x => `<span class="hbs-armrm" data-armun="${esc(x.k)}">↺ ${esc(x.n)}</span>`).join('')}</div>`;
