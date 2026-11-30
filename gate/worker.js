@@ -928,12 +928,25 @@ async function sxRoute(env, ctx, req) {
   // list only when the Hub's own copy is older than this one.
   if (op === "loans_put") { if (!(who.leader || who.loans)) return leadersOnly(); return sxJson(await loansPut(env, who, b || {})); }
   if (op === "armory_now") { if (!who.leader) return leadersOnly(); return sxJson(await armoryNow(env)); }   // 🧰 read the armory now (HB Suite 0.2.80)
+  if (op === "armory_catalog") { if (!who.leader) return leadersOnly(); return sxJson(Object.assign({ok: true, cats: ARM_CATS}, await armoryCatalog(env))); }   // ➕ (Suite 0.3.7)
   if (op === "armory_cfg") {
     if (!who.leader) return leadersOnly();
-    const cur = await armoryMins(env), inb = (b && b.min && typeof b.min === "object") ? b.min : {};
-    ARMORY_ITEMS.forEach(it => { if (inb[it.key] != null && Number.isFinite(Number(inb[it.key]))) cur[it.key] = Math.max(0, Math.min(1000000, Math.round(Number(inb[it.key])))); });
+    // {min} (every Suite) + (Suite 0.3.7) {removed: [...], custom: [{id}]} = the whole list after the leader's edits.
+    // Added items are looked up in the catalog (name + category come from Torn, not from the request).
+    const cfg = await armoryCfg(env), inb = (b && b.min && typeof b.min === "object") ? b.min : {};
+    if (Array.isArray(b && b.removed)) cfg.removed = [...new Set(b.removed.map(String).filter(k => k === "blood" || ARMORY_ITEMS.some(it => it.key === k)))];
+    if (Array.isArray(b && b.custom)) {
+      const cat = new Map(((await armoryCatalog(env)).items || []).map(x => [x[0], x]));
+      const old = new Map(cfg.custom.map(c => [c.id, c]));
+      cfg.custom = [...new Set(b.custom.map(c => Number(c && c.id)).filter(i => i > 0))].slice(0, 500)
+        .map(i => cat.has(i) ? {id: i, name: cat.get(i)[1], cat: cat.get(i)[2]} : old.get(i)).filter(Boolean);
+    }
+    const items = armoryItems(cfg), cur = armoryMinsOf(cfg, items);
+    items.forEach(it => { if (inb[it.key] != null && Number.isFinite(Number(inb[it.key]))) cur[it.key] = Math.max(0, Math.min(1000000, Math.round(Number(inb[it.key])))); });
     await env.OC_DB.prepare("INSERT INTO oc_snap (env, ds, as_of, data, by) VALUES ('hub', 'armory:cfg', ?, ?, ?) ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data, by = excluded.by")
-      .bind(Date.now(), JSON.stringify({min: cur}), `${String(who.name || "").slice(0, 40)} [${Number(who.id)}]`).run();
+      .bind(Date.now(), JSON.stringify({min: cur, removed: cfg.removed, custom: cfg.custom}), `${String(who.name || "").slice(0, 40)} [${Number(who.id)}]`).run();
+    // a newly added item: read the armory now so its stock shows straight away
+    if (Array.isArray(b && b.custom)) { try { await armoryNow(env); } catch (e) { /* next run */ } }
     delete LIVE_MEMO.armory; delete LIVE_MEMO["armory:brief"];
     return sxJson(await armoryView(env));
   }
@@ -2884,6 +2897,47 @@ const ARMORY_ITEMS = [
   ...["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((t, i) => ({key: "bb" + t, name: "Blood Bag : " + t, short: t, min: 250, id: 732 + i, group: "blood"})),
   {key: "beer", name: "Bottle of Beer", min: 500, id: 180},
 ];
+// ➕ ADD / REMOVE ITEMS (Nov 30 2026, HB Suite 0.3.7 - user: "Include an 'Add Item' option on the Armory Minimum Stock
+// page. Add a dropdown ... to select the item type/category" + 1. B (every Torn item of that category) · 2. no limit,
+// "add categories for each item type that is being stored" · "All entries should have a 'remove' option, including the
+// built in defaults" · extras 1 search, 2 market value, 4 apply on Save, 5 blood bags as one entry, 6 duplicates greyed):
+//   armory:cfg {min: {key: n}, removed: [built-in key | "blood" (all 8 bag types)], custom: [{id, name, cat}]}
+//   custom item key = "i<item id>"; category = the armoury tab it lives on (ARM_CATS); stock matched by item id, then name
+//   CATALOG  sx op "armory_catalog" (leaders, when the Add form opens): every Torn item of the armoury categories
+//            [[id, name, cat, market value]] from torn/items - read at most once a day (hub 'arm:catalog')
+//   STOCK    the same ONE armory call, now also asking temporary / weapons / armor when an item there is tracked
+const ARM_CATS = ["drugs", "medical", "boosters", "temporary", "weapons", "armor", "utilities"];
+const ARM_BUILTIN_CAT = {xanax: "drugs", beer: "boosters"};                 // every other built-in item is medical
+const ARM_TYPE_CAT = {medical: "medical", drug: "drugs", booster: "boosters", alcohol: "boosters", candy: "boosters", "energy drink": "boosters",
+  temporary: "temporary", primary: "weapons", secondary: "weapons", melee: "weapons", defensive: "armor", tool: "utilities", "supply pack": "utilities"};
+const ARM_CATALOG_MS = 24 * 3600 * 1000;
+async function armoryCfg(env) {
+  const c = await ocSnapGet(env, "hub", "armory:cfg").catch(() => null), d = (c && c.data) || {};
+  return {min: d.min || {}, removed: Array.isArray(d.removed) ? d.removed.map(String) : [],
+          custom: (Array.isArray(d.custom) ? d.custom : []).filter(x => x && Number(x.id) > 0 && x.name).map(x => ({id: Number(x.id), name: String(x.name).slice(0, 60), cat: ARM_CATS.includes(x.cat) ? x.cat : "utilities"}))};
+}
+// the items being tracked now: built-ins not removed + added ones (an added item that is also a built-in is skipped)
+function armoryItems(cfg) {
+  const rm = new Set(cfg.removed);
+  const base = ARMORY_ITEMS.filter(it => !rm.has(it.group === "blood" ? "blood" : it.key)).map(it => Object.assign({cat: ARM_BUILTIN_CAT[it.key] || "medical"}, it));
+  const builtIds = new Set(ARMORY_ITEMS.map(it => it.id).filter(Boolean));
+  return base.concat(cfg.custom.filter(c => !builtIds.has(c.id)).map(c => ({key: "i" + c.id, name: c.name, min: 0, id: c.id, cat: c.cat, custom: true})));
+}
+async function armoryCatalog(env) {
+  const cur = await ocSnapGet(env, "hub", "arm:catalog").catch(() => null);
+  if (cur && cur.data && Array.isArray(cur.data.items) && Date.now() - Number(cur.as_of) < ARM_CATALOG_MS) return {items: cur.data.items, at: Number(cur.as_of)};
+  try {
+    // API: Heart Breakers Hub - item catalog for the armory's Add item list (torn/items, every item, at most once a day,
+    // only when a leader opens Add item)
+    const t = await ocTorn(env, "torn/items");
+    const items = (Array.isArray(t.items) ? t.items : Object.values(t.items || {})).map(x => {
+      const cat = ARM_TYPE_CAT[String((x && x.type) || "").toLowerCase()];
+      return cat && x.id && x.name ? [Number(x.id), String(x.name).slice(0, 60), cat, Math.round(Number((x.value || {}).market_price) || 0)] : null; }).filter(Boolean)
+      .sort((a, b) => a[1].localeCompare(b[1]));
+    if (items.length) { await ocSnapPut(env, "hub", "arm:catalog", Date.now(), JSON.stringify({items}), "hub").run(); return {items, at: Date.now()}; }
+  } catch (e) { /* fall back to the last list */ }
+  return {items: (cur && cur.data && cur.data.items) || [], at: cur ? Number(cur.as_of) : null, stale: true};
+}
 const armNorm = t => String(t || "").toLowerCase().replace(/\s+/g, " ").replace(/\s*:\s*/g, " : ").trim();
 let ARMORY_V2_BAD = 0;
 // Torn V1 (the armory selections live there) with the key in the Authorization header - never in the address
@@ -2934,28 +2988,36 @@ async function armoryPull(env, now, ops, crimes, minAge) {
     return;
   }
   const D = (cur && cur.data) || {};
-  // API: Heart Breakers Hub - armory stock + loaned utilities (faction medical + drugs + boosters + utilities, ONE call
-  // every Hub run (3 minutes) or on request; sooner when an item seat was vacated)
+  const ITEMS = armoryItems(await armoryCfg(env));                   // (Nov 30 2026) built-ins not removed + added items
+  // the armoury lists to read: always medical, drugs, boosters (+ utilities for the loans); temporary / weapons / armor only
+  // when an item there is tracked - still ONE call
+  const extra = ["temporary", "weapons", "armor"].filter(k => ITEMS.some(it => it.cat === k));
+  const SEL = ["medical", "drugs", "boosters", "utilities"].concat(extra).join(",");
+  // API: Heart Breakers Hub - armory stock + loaned utilities (faction medical + drugs + boosters + utilities [+ the
+  // categories of added items], ONE call every Hub run (3 minutes) or on request; sooner when an item seat was vacated)
   let d = null;
-  if (now - ARMORY_V2_BAD > 6 * 3600e3) { try { d = await ocTorn(env, "faction?selections=medical,drugs,boosters,utilities"); if (!d.medical && !d.drugs && !d.boosters) throw new Error("no armory in the answer"); }
+  if (now - ARMORY_V2_BAD > 6 * 3600e3) { try { d = await ocTorn(env, "faction?selections=" + SEL); if (!d.medical && !d.drugs && !d.boosters) throw new Error("no armory in the answer"); }
                                           catch (e) { ARMORY_V2_BAD = now; d = null; } }
-  if (!d) d = await tornV1(env, "faction/?selections=medical,drugs,boosters,utilities");
+  if (!d) d = await tornV1(env, "faction/?selections=" + SEL);
   { const mem = await currentMembers(env).catch(() => null), rows = loanRowsOf(d, mem && mem.size >= 5 ? mem : null);
     if (rows) { putLoans({rows, at: now, seats, kick: false}); delete LIVE_MEMO["loans:util"];
       await busNote(env, null, "loans", ocHash(JSON.stringify(rows.map(x => [x.pid, x.iid]).sort()))); }   // 📡 HUB PUSH (only when the list changed)
     else putLoans({rows: L.rows || [], at: L.at || null, seats, kick}); }    // no utilities in the answer: keep the list, try again
   // (Nov 20 2026, checked once) Torn's faction medical / drugs / boosters lists carry only ID, name, type, quantity - NO
   // loaned / loaned_to - so loans can only be read from utilities here; medical items loaned for OCs aren't visible in the API
-  const rows = [].concat(...["medical", "drugs", "boosters"].map(k => { const v = d[k]; return Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v) : []; }));
+  const rows = [].concat(...["medical", "drugs", "boosters", "utilities"].concat(extra).map(k => { const v = d[k] || (k === "armor" ? d.armour : null);
+    return Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v) : []; }));
   if (!d.medical && !d.drugs && !d.boosters) throw new Error("no armory in the answer");
   const byName = new Map(rows.filter(x => x && x.name).map(x => [armNorm(x.name), x]));
+  const byId = new Map(); rows.forEach(x => { const i = Number(x && (x.ID != null ? x.ID : x.id)); if (i > 0) byId.set(i, (byId.get(i) || 0) + (Number(x.quantity != null ? x.quantity : x.available) || 0)); });
   const stock = {}, ids = Object.assign({}, D.ids || {});
-  ARMORY_ITEMS.forEach(it => { const x = byName.get(armNorm(it.name));
+  ITEMS.forEach(it => { if (it.custom) { stock[it.key] = byId.get(it.id) || 0; ids[it.key] = it.id; return; }     // added items: by id (weapons / armor can be many rows)
+    const x = byName.get(armNorm(it.name));
     stock[it.key] = x ? Math.max(0, Number(x.quantity != null ? x.quantity : x.available) || 0) : 0;
     const id = x ? Number(x.ID != null ? x.ID : x.id) || 0 : 0; if (id) ids[it.key] = id; else if (!ids[it.key] && it.id) ids[it.key] = it.id; });
   // market values - once a day, or at once for an item that has no price yet
   let prices = Object.assign({}, D.prices || {}), pat = Number(D.prices_at) || 0;
-  const want = ARMORY_ITEMS.filter(it => ids[it.key] && (now - pat > ARMORY_PRICE_MS || prices[it.key] == null));
+  const want = ITEMS.filter(it => ids[it.key] && (now - pat > ARMORY_PRICE_MS || prices[it.key] == null));
   if (want.length) try {
     // API: Heart Breakers Hub - armory restock prices (torn/items market value, the tracked items in one call, daily)
     const t = await ocTorn(env, "torn/items?ids=" + [...new Set(want.map(it => ids[it.key]))].join(","));
@@ -3079,17 +3141,24 @@ async function armoryNow(env) {
   let failed = false; try { await ARMORY_NOW_P; } catch (e) { failed = true; }
   return Object.assign(await armoryView(env), failed ? {stale: true} : {});
 }
-const armoryMins = async env => { const c = await ocSnapGet(env, "hub", "armory:cfg").catch(() => null); const m = (c && c.data && c.data.min) || {};
-  const out = {}; ARMORY_ITEMS.forEach(it => { const v = Number(m[it.key]); out[it.key] = Number.isFinite(v) && m[it.key] != null ? Math.max(0, Math.round(v)) : it.min; }); return out; };
+// every built-in item (removed or not) for the Suite's editor: names, categories, ids - so a removed one can be put back
+const ARM_BUILTINS = ARMORY_ITEMS.map(it => ({key: it.key, name: it.name, group: it.group || null, label: it.short || null, cat: ARM_BUILTIN_CAT[it.key] || "medical", id: it.id || null, def: it.min}));
+const armoryMinsOf = (cfg, items) => { const m = cfg.min || {};
+  const out = {}; items.forEach(it => { const v = Number(m[it.key]); out[it.key] = Number.isFinite(v) && m[it.key] != null ? Math.max(0, Math.round(v)) : it.min; }); return out; };
 async function armoryView(env) {
-  const [cur, min] = await Promise.all([ocSnapGet(env, "hub", "armory").catch(() => null), armoryMins(env)]);
-  if (!cur || !cur.data || !cur.data.stock) return {ok: true, at: null, rows: [], low: 0, cost: 0};
+  const [cur, cfg] = await Promise.all([ocSnapGet(env, "hub", "armory").catch(() => null), armoryCfg(env)]);
+  const items = armoryItems(cfg), min = armoryMinsOf(cfg, items);
+  if (!cur || !cur.data || !cur.data.stock) return {ok: true, at: null, rows: [], low: 0, cost: 0, removed: cfg.removed, cats: ARM_CATS, builtins: ARM_BUILTINS, mins: min};
   const D = cur.data;
-  const rows = ARMORY_ITEMS.map(it => { const qty = Number(D.stock[it.key]) || 0, price = D.prices && D.prices[it.key] != null ? Number(D.prices[it.key]) : null, short = Math.max(0, min[it.key] - qty);
-    return {key: it.key, name: it.name, label: it.short || null, group: it.group || null, qty, min: min[it.key], def: it.min, price, short, cost: price != null ? short * price : null}; });
+  // an item added since the last reading has no stock yet (null) until the next read - shown as "-", never as low
+  const rows = items.map(it => { const has = D.stock[it.key] != null, qty = Number(D.stock[it.key]) || 0, price = D.prices && D.prices[it.key] != null ? Number(D.prices[it.key]) : null,
+    short = has ? Math.max(0, min[it.key] - qty) : 0;
+    return {key: it.key, name: it.name, label: it.short || null, group: it.group || null, cat: it.cat, custom: !!it.custom, id: it.id || null, pending: !has,
+            qty, min: min[it.key], def: it.min, price, short, cost: price != null ? short * price : null}; });
   const lowRows = rows.filter(r => r.short > 0);
   return {ok: true, at: Number(cur.as_of) || null, rows, low: lowRows.length, cost: lowRows.reduce((a, r) => a + (r.cost || 0), 0), unpriced: lowRows.filter(r => r.cost == null).length,
-          prices_at: Number(D.prices_at) || null, every: ARMORY_EVERY_MS};
+          prices_at: Number(D.prices_at) || null, every: ARMORY_EVERY_MS, removed: cfg.removed, cats: ARM_CATS, builtins: ARM_BUILTINS,
+          mins: armoryMinsOf(cfg, ARMORY_ITEMS.map(it => Object.assign({}, it)))};
 }
 // the leaders' Home line: {low, cost, names} - blood bags count as one name
 async function armoryBrief(env) {

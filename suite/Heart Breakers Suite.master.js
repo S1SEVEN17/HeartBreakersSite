@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.6
+// @version      0.3.7
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.7 (Nov 30 2026) - 🧰 Armory → Minimum stock: ＋ Add item (category, search, market value), items grouped by category, ✕ remove on every item (built-ins too); changes apply on Save.
  *  v0.3.6 (Nov 30 2026) - 🛡 Reliability: partial war credit (full at 10 hits or half the war's average) and the 🎯 farmed-in-war penalty line on profiles.
  *  v0.3.5 (Nov 30 2026) - 🛡 Reliability v3 on profiles: recent 3 months count double, ⛓ Chain Watch bonus, 🕵 OC delay penalty, ▲/▼ 30-day trend and "How to raise your grade" tips; war "took part" is now 10+ hits (red under 10). REQUIRED.
  *  v0.3.4 (Nov 30 2026) - 🛡 Torn profiles of Heart Breakers members get an HB button in the Actions row: the reliability grade (your own; leaders: everyone's), else a heart - tap it to open their profile in the Suite.
@@ -504,7 +505,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.6';
+    const VERSION = '0.3.7';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1636,6 +1637,21 @@
             #hbs-panel .hbs-ntfn{font-size:12.5px;} #hbs-panel .hbs-ntfc{opacity:.75;} #hbs-panel .hbs-ntfs{font-size:10.5px;} #hbs-panel .hbs-ntfw{color:#FFB454;}
             #hbs-panel .hbs-ntfb{display:flex;gap:4px;flex:none;} #hbs-panel .hbs-ntfb .hbs-btn{min-width:34px;padding-left:0;padding-right:0;}
             #hbs-panel .hbs-ntfh{font-size:11px;color:#FFB454;margin:6px 0 1px;text-align:left;}
+            /* 0.3.7 - 🧰 Minimum stock editor: category groups, ✕ remove, ＋ Add item */
+            #hbs-panel .hbs-armcat{font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:10px 0 2px;display:flex;justify-content:space-between;}
+            #hbs-panel .hbs-armrow{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line);font-size:11.5px;}
+            #hbs-panel .hbs-armrow > span{flex:1;min-width:0;} #hbs-panel .hbs-armrow small{color:var(--mut);margin-left:4px;font-size:10.5px;}
+            #hbs-panel .hbs-armrow .hbs-input{width:74px;text-align:right;flex:0 0 auto;}
+            #hbs-panel .hbs-armx{flex:0 0 auto;background:none;border:1px solid #5a2a2a;color:var(--bad);border-radius:6px;padding:2px 8px;font:11px var(--font);cursor:pointer;touch-action:manipulation;}
+            #hbs-panel .hbs-armadd{border:1px dashed #6b4a18;border-radius:10px;padding:8px 10px;margin-top:12px;background:#15130d;}
+            #hbs-panel .hbs-armadd .hbs-input{width:100%;margin-top:3px;}
+            #hbs-panel .hbs-armopts{max-height:190px;overflow-y:auto;border:1px solid var(--edge);border-radius:6px;margin-top:4px;background:var(--well);}
+            #hbs-panel .hbs-armopts button{display:flex;justify-content:space-between;gap:8px;width:100%;padding:6px 8px;background:none;border:0;border-bottom:1px solid var(--line);
+                color:var(--txt);font:12px var(--font);text-align:left;cursor:pointer;touch-action:manipulation;}
+            #hbs-panel .hbs-armopts button small{color:var(--mut);white-space:nowrap;} #hbs-panel .hbs-armopts button.on{background:var(--raise);color:var(--acc);}
+            #hbs-panel .hbs-armopts button:disabled{opacity:.4;cursor:default;}
+            #hbs-panel .hbs-armrm{display:inline-flex;gap:4px;align-items:center;font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--edge);margin:3px 4px 0 0;
+                background:var(--card);color:var(--mut);cursor:pointer;}
             #hbs-panel .hbs-armset{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:5px 10px;}
             #hbs-panel .hbs-armset label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px;} #hbs-panel .hbs-armset .hbs-input{width:74px;text-align:right;}
             #hbs-panel .hbs-ann{margin:0 12px 6px;padding:7px 10px;border-radius:8px;background:#2a2414;border:1px solid #6b4a18;color:#ffd9a0;font-size:12.5px;line-height:1.4;word-break:break-word;position:relative;}
@@ -3144,9 +3160,7 @@
             : '<div class="hbs-armhd"><b class="hbs-good">✓ Every key item is stocked</b></div>';
         const row = l => `<div class="hbs-li" title="${esc(l.tip)}"><span>${esc(l.name)} <span class="hbs-bad">${esc(l.det)}</span><small class="hbs-armtip">${esc(l.tip)}</small></span><b style="color:#FFB454;white-space:nowrap">${l.cost == null ? '-' : armMoney(l.cost)}</b></div>`;
         const okList = okR.map(r => `<div class="hbs-li"><span>${esc(r.group === 'blood' ? 'Blood bag ' + r.label : r.name)}</span><span class="hbs-good" style="white-space:nowrap">${int(r.qty)} / ${int(r.min)}</span></div>`).join('');
-        const mins = `<div class="hbs-hint" style="text-align:left;margin:0 0 6px">The stock level each item should stay above. Saved for every leader.</div><div class="hbs-armset">`
-            + R.map(r => `<label><span>${esc(r.group === 'blood' ? 'Blood bag ' + r.label : r.name)}</span><input type="number" class="hbs-input" inputmode="numeric" min="0" max="1000000" step="1" value="${int(r.min).replace(/,/g, '')}" data-armmin="${esc(r.key)}"></label>`).join('')
-            + `</div><div class="hbs-actions"><button type="button" class="hbs-btn" data-armsave>Save minimums</button></div>`;
+        const mins = armMinsHtml();   // (0.3.7) grouped editor with ✕ remove + ＋ Add item - see ARMORY ITEM EDITOR
         return `<div class="hbs-card">${head}${lines.map(row).join('')}
                 <div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-armnow>↻ Check now</button></div>
                 <div class="hbs-hint" style="text-align:left">Checked ${ago(Math.floor(armS.at / 1000))}${armS.stale ? ' (the Hub couldn\'t read the armory just now)' : ''} · read when you open this, on Check now, and every 3 minutes in the background · cost = the shortfall × Torn's market value${armS.prices_at ? ' (prices from ' + ago(Math.floor(armS.prices_at / 1000)) + ')' : ''}.</div>
@@ -3156,21 +3170,121 @@
             + `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">🔔 Low-stock line on Home</span><button type="button" class="hbs-btn ${armAlertOn() ? '' : 'hbs-ghost'}" data-armalert>${armAlertOn() ? 'On' : 'Off'}</button></div>
                 <div class="hbs-hint" style="text-align:left">Your own choice on this device - other leaders set theirs. ${armAlertOn() ? 'Home shows a line when a key item is under its minimum.' : 'Home stays quiet; this tab still shows everything.'}</div></div>`;
     }
+    // ---------------------------------------------------------------------
+    // 🧰 ARMORY ITEM EDITOR (0.3.7, user Nov 30 2026: "Include an 'Add Item' option on the Armory Minimum Stock page. Add a
+    // dropdown ... to select the item type/category" + B (every Torn item of that category), no limit, items grouped by
+    // category, "All entries should have a 'remove' option, including the built in defaults", extras 1 search,
+    // 2 market value, 4 nothing changes until Save, 5 blood bags as ONE entry, 6 items already tracked are greyed).
+    //   armEd   = the leader's unsaved edit {min: {key: n}, removed: [keys / "blood"], custom: [{id, name, cat, price}]}
+    //             (null = nothing edited; built from armS on first use). Saved with op "armory_cfg" {min, removed, custom}.
+    //   armCat  = the Hub's item catalog (op "armory_catalog", read when the Add form first draws) [[id, name, cat, price]]
+    // ---------------------------------------------------------------------
+    const ARM_CAT_N = { drugs: '💊 Drugs', medical: '🩸 Medical', boosters: '🍺 Boosters', temporary: '💣 Temporary', weapons: '🔫 Weapons', armor: '🛡 Armor', utilities: '🧰 Utilities' };
+    let armEd = null, armCat = null, armCatBusy = false, armAddSel = { cat: 'medical', q: '', id: 0 };
+    function armEdInit() {
+        if (armEd) return armEd;
+        const R = (armS && armS.rows) || [], min = Object.assign({}, (armS && armS.mins) || {});   // mins: every built-in's minimum (removed ones too)
+        R.forEach(r => { min[r.key] = r.min; });
+        armEd = { min, removed: ((armS && armS.removed) || []).slice(), custom: R.filter(r => r.custom).map(r => ({ id: r.id, name: r.name, cat: r.cat, price: r.price })), dirty: false };
+        return armEd;
+    }
+    // the entries the editor shows: built-in rows not removed (8 blood bag types = one "blood" entry) + added items
+    function armEntries() {
+        const E = armEdInit(), R = (armS && armS.rows) || [], out = [], rm = new Set(E.removed);
+        const BI = (armS && armS.builtins) || R.filter(r => !r.custom), qtyOf = k => { const r = R.find(x => x.key === k); return r && !r.pending ? r.qty : null; };
+        const blood = BI.filter(r => r.group === 'blood');
+        BI.filter(r => r.group !== 'blood' && !rm.has(r.key)).forEach(r => out.push({ key: r.key, name: r.name, cat: r.cat || 'medical', qty: qtyOf(r.key) }));
+        if (blood.length && !rm.has('blood')) out.push({ key: 'blood', name: `Blood bags · ${blood.length} types`, cat: 'medical', qty: null, keys: blood.map(r => r.key), each: true });
+        E.custom.forEach(c => { const r = R.find(x => x.key === 'i' + c.id); out.push({ key: 'i' + c.id, name: c.name, cat: c.cat, qty: r && !r.pending ? r.qty : null, custom: true }); });
+        return out;
+    }
+    const armRemovedNames = () => { const E = armEdInit(), R = (armS && armS.builtins) || (armS && armS.rows) || [];
+        return E.removed.map(k => k === 'blood' ? { k, n: 'Blood bags' } : { k, n: (R.find(r => r.key === k) || {}).name || k }); };
+    function armMinsHtml() {
+        const E = armEdInit(), ent = armEntries();
+        const minOf = e => e.key === 'blood' ? (E.min[e.keys[0]] != null ? E.min[e.keys[0]] : 250) : (E.min[e.key] != null ? E.min[e.key] : 0);
+        let h = `<div class="hbs-hint" style="text-align:left;margin:0 0 4px">The stock level each item should stay above. Saved for every leader - nothing changes until you press Save changes.</div>`;
+        Object.keys(ARM_CAT_N).forEach(c => { const L = ent.filter(e => e.cat === c); if (!L.length) return;
+            h += `<div class="hbs-armcat"><span>${ARM_CAT_N[c]}</span><span>${L.length}</span></div>`
+                + L.map(e => `<div class="hbs-armrow"><span>${esc(e.name)}${e.qty != null ? `<small>stock ${int(e.qty)}</small>` : e.each ? '<small>each</small>' : '<small>read on save</small>'}</span>
+                    <input type="number" class="hbs-input" inputmode="numeric" min="0" max="1000000" step="1" value="${String(minOf(e))}" data-armmin2="${esc(e.key)}">
+                    <button type="button" class="hbs-armx" data-armrm="${esc(e.key)}" title="Remove ${esc(e.name)}">✕</button></div>`).join(''); });
+        if (!ent.length) h += '<div class="hbs-hint">No items tracked - add one below.</div>';
+        const rmd = armRemovedNames();
+        if (rmd.length) h += `<div class="hbs-hint" style="text-align:left;margin-top:6px">Removed (tap to undo): ${rmd.map(x => `<span class="hbs-armrm" data-armun="${esc(x.k)}">↺ ${esc(x.n)}</span>`).join('')}</div>`;
+        h += `<div class="hbs-armadd"><div style="color:var(--acc);font-weight:700">＋ Add item</div>
+            <div class="hbs-hint" style="text-align:left;margin:4px 0 0">Category</div>
+            <select class="hbs-input" data-armcat>${Object.keys(ARM_CAT_N).map(c => `<option value="${c}"${armAddSel.cat === c ? ' selected' : ''}>${ARM_CAT_N[c].replace(/^\S+\s/, '')}</option>`).join('')}</select>
+            <div class="hbs-hint" style="text-align:left;margin:6px 0 0">Item</div>
+            <input class="hbs-input" data-armq placeholder="Search ${esc(ARM_CAT_N[armAddSel.cat].replace(/^\S+\s/, ''))} items…" value="${esc(armAddSel.q)}">
+            <div class="hbs-armopts" data-armopts><div class="hbs-hint">Loading Torn's item list…</div></div>
+            <div class="hbs-row" style="margin-top:6px"><input type="number" class="hbs-input" inputmode="numeric" min="0" max="1000000" step="1" data-armnewmin placeholder="Minimum" style="flex:1">
+                <button type="button" class="hbs-btn" data-armadd>Add</button></div></div>
+            <div class="hbs-actions"><button type="button" class="hbs-btn" data-armsave>Save changes</button></div>
+            ${E.dirty ? '<div class="hbs-hint" style="text-align:left">Unsaved changes.</div>' : ''}`;
+        return h;
+    }
+    // the Add list (redrawn on its own while typing, so the search box keeps focus)
+    function armOptsDraw() {
+        const box = bodyEl.querySelector('[data-armopts]'); if (!box) return;
+        if (!armCat) {
+            if (!armCatBusy) { armCatBusy = true;
+                // [HB Suite] Hub API — op "armory_catalog" (leaders: every Torn item of the armoury categories + market value)
+                hub('armory_catalog').then(d => { armCat = (d && d.items) || []; }).catch(() => { armCat = []; }).finally(() => { armCatBusy = false; armOptsDraw(); }); }
+            return;
+        }
+        const E = armEdInit(), R = (armS && armS.rows) || [], rm = new Set(E.removed);
+        const BI = (armS && armS.builtins) || R.filter(r => !r.custom);
+        const tracked = new Set(E.custom.map(c => c.id).concat(BI.filter(r => !rm.has(r.group === 'blood' ? 'blood' : r.key)).map(r => r.id).filter(Boolean)));
+        const q = armAddSel.q.trim().toLowerCase();
+        const L = armCat.filter(x => x[2] === armAddSel.cat && (!q || x[1].toLowerCase().includes(q)));
+        box.innerHTML = L.length ? L.slice(0, 60).map(x => `<button type="button" data-armpick="${x[0]}" class="${armAddSel.id === x[0] ? 'on' : ''}"${tracked.has(x[0]) ? ' disabled' : ''}>
+                <span>${esc(x[1])}${tracked.has(x[0]) ? ' · tracked' : ''}</span><small>${x[3] ? armMoney(x[3]) : '-'}</small></button>`).join('')
+                + (L.length > 60 ? `<div class="hbs-hint">${L.length - 60} more - type to narrow the list.</div>` : '')
+            : `<div class="hbs-hint">${armCat.length ? 'No items match.' : 'Torn\'s item list could not be read - try again later.'}</div>`;
+    }
     function armBind() {
+        // ---- (0.3.7) item editor ----
+        const E = () => armEdInit(), dirty = () => { E().dirty = true; };
+        bodyEl.querySelectorAll('[data-armmin2]').forEach(i => i.addEventListener('input', () => { const k = i.dataset.armmin2, v = i.value;
+            if (k === 'blood') ((armS && armS.builtins) || (armS && armS.rows) || []).filter(r => r.group === 'blood').forEach(r => { E().min[r.key] = v; }); else E().min[k] = v; dirty(); }));
+        bodyEl.querySelectorAll('[data-armrm]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.armrm;
+            if (/^i\d+$/.test(k)) E().custom = E().custom.filter(c => 'i' + c.id !== k); else if (!E().removed.includes(k)) E().removed.push(k);
+            dirty(); render(true); }));
+        bodyEl.querySelectorAll('[data-armun]').forEach(b => b.addEventListener('click', () => { E().removed = E().removed.filter(k => k !== b.dataset.armun); dirty(); render(true); }));
+        const cs = bodyEl.querySelector('[data-armcat]');
+        if (cs) cs.addEventListener('change', () => { armAddSel = { cat: cs.value, q: '', id: 0 }; render(true); });
+        const qi = bodyEl.querySelector('[data-armq]');
+        if (qi) qi.addEventListener('input', () => { armAddSel.q = qi.value; armAddSel.id = 0; armOptsDraw(); });
+        const ob = bodyEl.querySelector('[data-armopts]');
+        if (ob) ob.addEventListener('click', e => { const b = e.target.closest('[data-armpick]'); if (!b || b.disabled) return; armAddSel.id = Number(b.dataset.armpick); armOptsDraw(); });
+        const ad = bodyEl.querySelector('[data-armadd]');
+        if (ad) ad.addEventListener('click', () => {
+            const x = (armCat || []).find(y => y[0] === armAddSel.id), mi = bodyEl.querySelector('[data-armnewmin]'), v = String((mi && mi.value) || '').trim();
+            if (!x) { armMsg = 'Pick an item from the list first.'; render(true); return; }
+            if (!/^\d+$/.test(v) || +v > 1000000) { armMsg = 'Enter a minimum from 0 to 1,000,000.'; render(true); return; }
+            // a removed built-in picked again comes back (same item), otherwise it's an added item
+            const BI = (armS && armS.builtins) || ((armS && armS.rows) || []).filter(r => !r.custom), bi = BI.find(r => r.id === x[0]);
+            if (bi) { const k = bi.group === 'blood' ? 'blood' : bi.key; E().removed = E().removed.filter(y => y !== k); E().min[bi.key] = +v; }
+            else if (!E().custom.some(c => c.id === x[0])) { E().custom.push({ id: x[0], name: x[1], cat: x[2], price: x[3] }); E().min['i' + x[0]] = +v; }
+            armAddSel.id = 0; armAddSel.q = ''; dirty(); render(true);
+        });
+        armOptsDraw();
         const nw = bodyEl.querySelector('[data-armnow]');       // (0.2.80) read again right away
         if (nw) nw.addEventListener('click', () => { nw.disabled = true; nw.textContent = 'Reading…'; armAt = 0; render(true); });
         const al = bodyEl.querySelector('[data-armalert]');
         if (al) al.addEventListener('click', () => { store.set(K.armAlert, !armAlertOn()); render(true); });
         const sv = bodyEl.querySelector('[data-armsave]');
         if (sv) sv.addEventListener('click', async () => {
-            const min = {}; let bad = false;
-            bodyEl.querySelectorAll('[data-armmin]').forEach(i => { const v = String(i.value).trim(); if (v === '' || !/^\d+$/.test(v) || +v > 1000000) bad = true; else min[i.dataset.armmin] = +v; });
+            const ed = E(), min = {}; let bad = false;
+            Object.entries(ed.min).forEach(([k, v]) => { v = String(v).trim(); if (v === '' || !/^\d+$/.test(v) || +v > 1000000) bad = true; else min[k] = +v; });
             if (bad) { armMsg = 'Enter whole numbers from 0 to 1,000,000.'; render(true); return; }
             sv.disabled = true;
             try {
-                // [HB Suite] Hub API — op "armory_cfg" (leaders: the minimum stock per item)
-                armS = await hub('armory_cfg', { min }); armAt = Date.now(); delete liveMemo.armory; delete liveMemo.now; nowAt = 0; refreshNow(true);
-                armMsg = 'Minimums saved.';
+                // [HB Suite] Hub API — op "armory_cfg" (leaders: the minimum stock per item + (0.3.7) removed built-ins and added items)
+                armS = await hub('armory_cfg', { min, removed: ed.removed, custom: ed.custom.map(c => ({ id: c.id })) }); armAt = Date.now(); armEd = null;
+                delete liveMemo.armory; delete liveMemo.now; nowAt = 0; refreshNow(true);
+                armMsg = 'Changes saved.';
             } catch (e) { armMsg = e.message || 'Could not save.'; }
             render(true);
         });
