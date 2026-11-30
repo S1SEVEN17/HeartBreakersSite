@@ -561,13 +561,23 @@ def war_attack_stats(key: str, start: int, end: int, my_id, opp_id=None) -> dict
         inside = [a for a in new if start <= int(a.get("started") or a.get("ended") or 0) <= end]
         for a in inside:
             att = a.get("attacker") or {}
+            # (Nov 30 2026, reliability "farmed" penalty - user: "Count hits going forward") enemy hits ON our members:
+            # the war's enemy faction attacked one of ours successfully -> that member's hit_by / resp_given
+            dfd = a.get("defender") or {}
+            if (str((dfd.get("faction") or {}).get("id")) == str(my_id) and str((att.get("faction") or {}).get("id")) != str(my_id)
+                    and (str((att.get("faction") or {}).get("id")) == str(opp_id) if opp_id else bool(a.get("is_ranked_war")))
+                    and str(a.get("result", "")).lower() in ("attacked", "hospitalized", "mugged")):
+                d_ = out.setdefault(str(dfd.get("id")), {})
+                d_["hit_by"] = d_.get("hit_by", 0) + 1
+                d_["resp_given"] = d_.get("resp_given", 0.0) + float(a.get("respect_gain") or 0)
             if str((att.get("faction") or {}).get("id")) != str(my_id):
                 continue
             res = str(a.get("result", "")).lower()
-            t = out.setdefault(str(att.get("id")), {"assists": 0, "hosps": 0, "best": 0.0,
-                                                    "bonus_resp": 0.0, "bonus_hits": 0, "war_hits": 0,
-                                                    "resp_war": 0.0, "out": 0, "out_all": 0, "resp_out": 0.0,
-                                                    "out_bonus_resp": 0.0, "mugs": 0, "stealth": 0, "losses": 0})
+            t = out.setdefault(str(att.get("id")), {})
+            for k0, v0 in (("assists", 0), ("hosps", 0), ("best", 0.0), ("bonus_resp", 0.0), ("bonus_hits", 0), ("war_hits", 0),
+                           ("resp_war", 0.0), ("out", 0), ("out_all", 0), ("resp_out", 0.0), ("out_bonus_resp", 0.0),
+                           ("mugs", 0), ("stealth", 0), ("losses", 0)):
+                t.setdefault(k0, v0)
             ok_hit = res in ("attacked", "hospitalized", "mugged")   # "special" results don't count
             # war targets: the defender must be in THIS war's enemy faction
             # (falls back to the ranked-war flag if the id is unknown)
@@ -624,7 +634,8 @@ def war_attack_stats(key: str, start: int, end: int, my_id, opp_id=None) -> dict
     tot_ = {}
     for st in out.values():
         for k_, v_ in st.items():
-            tot_[k_] = tot_.get(k_, 0) + v_
+            if k_ not in ("hit_by", "resp_given"):            # counts only (member figures never go in the log)
+                tot_[k_] = tot_.get(k_, 0) + v_
     print(f"  on war targets: {tot_}")
     return out
 
@@ -665,6 +676,8 @@ def fill_war_attack_log(hist: dict, key: str, my_id) -> bool:
                 m[k_] = st.get(k_, 0)
             for k_ in ("resp_war", "resp_out", "out_bonus_resp"):
                 m[k_] = round(st.get(k_, 0.0), 2)
+            # (Nov 30 2026) enemy hits on this member + the respect they gave the enemy - wars read from now on only
+            m["hit_by"], m["resp_given"] = st.get("hit_by", 0), round(st.get("resp_given", 0.0), 2)
         w["attack_log"] = ATTACK_LOG_V     # see ATTACK_LOG_V
         print(f"War attack log: war {wid} filled")
         return True
@@ -5415,6 +5428,15 @@ REL_RECENT_DAYS = 90
 REL_CW_BONUS, REL_CW_BONUS_MAX = 3, 10
 REL_OC_MIN_H, REL_OC_BIG_H, REL_OC_PEN, REL_OC_PEN_BIG, REL_OC_PEN_MAX = 6, 12, 2, 4, 10
 REL_HIST_PATH = ROOT / "data" / "rel_history.json"
+# (Nov 30 2026, user picked "A" + "Count hits going forward"):
+#   * PARTIAL WAR CREDIT (A) - each war gives 0..1: full at REL_MIN_HITS hits or HALF the war's average hits per member,
+#     whichever is higher; fewer hits = that share (5 hits with a bar of 10 = 0.5). A termed war only counts when they
+#     took part (10+) = 1. War points = 55 x weighted credit / weighted wars. "Took part" (10+) is still shown.
+#   * 🎯 FARMED PENALTY - a war where they made fewer than REL_MIN_HITS war hits and the enemy hit them REL_FARM_HITS+
+#     times = farmed (-3); REL_FARM_HEAVY_HITS+ times or REL_FARM_HEAVY_RESP+ respect given = heavily farmed (-6);
+#     last 3 months count double; total at most -15. Only wars whose attack log counted enemy hits (from Nov 30 2026).
+REL_FARM_HITS, REL_FARM_HEAVY_HITS, REL_FARM_HEAVY_RESP = 5, 10, 30
+REL_FARM_PEN, REL_FARM_PEN_HEAVY, REL_FARM_PEN_MAX = 3, 6, 15
 REL_TREND_DAYS = 30
 
 
@@ -5493,6 +5515,14 @@ def monitor_data(db: dict) -> dict:
         k_ = str(e.get("crime"))
         if mins > d_.get(k_, (0,))[0]:
             d_[k_] = (mins, st_, e.get("name") or "a crime")
+    hitby = {}                                                          # (war id, member id) -> (hit_by, resp_given)
+    try:
+        for wid_, w_ in json.loads(WAR_HIST_PATH.read_text(encoding="utf-8")).get("wars", {}).items():
+            for x_ in w_.get("members", []):
+                if "hit_by" in x_:
+                    hitby[(str(wid_), int(x_["id"]))] = (int(x_.get("hit_by") or 0), float(x_.get("resp_given") or 0))
+    except (OSError, ValueError):
+        pass
     try:
         rhist = json.loads(REL_HIST_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -5530,8 +5560,20 @@ def monitor_data(db: dict) -> dict:
         wars_in, wars_part = len(jw), sum(1 for _k, h in jw if h >= REL_MIN_HITS)
         war_hits = sum(h for _k, h in jw)
         w_in = sum(rw(wars_all[k]["end"]) for k, _h in jw)                # (v3) recent wars count double
-        w_part = sum(rw(wars_all[k]["end"]) for k, h in jw if h >= REL_MIN_HITS)
+        # (A) partial credit vs the war's average (see REL_FARM_HITS notes); termed wars in jw were 10+ = full
+        credit = lambda k, h: 1.0 if wars_all[k].get("termed") else min(1.0, h / max(REL_MIN_HITS, 0.5 * war_mavg_all[k]))
+        w_part = sum(rw(wars_all[k]["end"]) * credit(k, h) for k, h in jw)
         war_pts = REL_W_WAR * w_part / w_in if wars_in >= REL_MIN_WARS else None
+        # 🎯 farmed: under 10 hits and hit by the enemy (wars with the count only)
+        farm = []
+        for k, h in jw:
+            hb_ = hitby.get((str(wars_all[k]["id"]), int(i)))
+            if not hb_ or h >= REL_MIN_HITS or hb_[0] < REL_FARM_HITS:
+                continue
+            heavy = hb_[0] >= REL_FARM_HEAVY_HITS or hb_[1] >= REL_FARM_HEAVY_RESP
+            farm.append({"opponent": wars_all[k].get("opponent"), "end": wars_all[k]["end"], "hits": h, "hit_by": hb_[0],
+                         "resp": round(hb_[1], 1), "pts": (REL_FARM_PEN_HEAVY if heavy else REL_FARM_PEN) * rw(wars_all[k]["end"])})
+        farm_pen = min(REL_FARM_PEN_MAX, sum(x["pts"] for x in farm))
         wr_in = sum(1 for k, _h in jw if wars_all[k]["end"] >= recent_cut)
         wr_part = sum(1 for k, h in jw if wars_all[k]["end"] >= recent_cut and h >= REL_MIN_HITS)
         # ---- large chains judged: started after they joined, not on leave ----
@@ -5565,7 +5607,7 @@ def monitor_data(db: dict) -> dict:
         oc_list = [{"name": nm_, "hours": round(m_ / 60, 1), "pts": REL_OC_PEN_BIG if m_ > REL_OC_BIG_H * 60 else REL_OC_PEN,
                     "until": st_ + REL_RECENT_DAYS * 86400} for m_, st_, nm_ in ocd]
         oc_pen = min(REL_OC_PEN_MAX, sum(x["pts"] for x in oc_list))
-        fin = lambda b_: None if b_ is None else max(0, min(100, round(b_ + cw_bonus - oc_pen)))
+        fin = lambda b_: None if b_ is None else max(0, min(100, round(b_ + cw_bonus - oc_pen - farm_pen)))
         score = fin(base)
         # ---- (v3) trend: vs the score saved 30 days ago (data/rel_history.json) ----
         hs = rhist.get(str(i), [])
@@ -5580,7 +5622,7 @@ def monitor_data(db: dict) -> dict:
             if war_pts is not None:
                 d_ = fin(base_of(REL_W_WAR * (w_part + 2) / (w_in + 2), chain_pts, act_pts)) - score
                 if d_ > 0:
-                    tips.append({"k": "war", "t": f"Take part in your next war ({REL_MIN_HITS}+ hits)", "pts": d_})
+                    tips.append({"k": "war", "t": f"Full credit in your next war ({REL_MIN_HITS}+ hits, or half the war's average if that's more)", "pts": d_})
             elif wars_in < REL_MIN_WARS:
                 tips.append({"k": "war", "t": f"{REL_MIN_WARS - wars_in} more war{'s' if REL_MIN_WARS - wars_in != 1 else ''} to get a War score", "pts": None})
             if cw_bonus < REL_CW_BONUS_MAX:
@@ -5611,7 +5653,7 @@ def monitor_data(db: dict) -> dict:
         rows.append({"id": i, "name": m["name"], "position": m.get("position", ""), "last": last, "rate": rate,
                      "trend": trend, "score": score,
                      "base": None if base is None else round(base, 1), "trend30": trend30, "tips": tips, "next": nxt,
-                     "bonus": {"cw": cw_bonus, "chains": cw_n}, "penalty": {"oc": oc_pen, "delays": oc_list},
+                     "bonus": {"cw": cw_bonus, "chains": cw_n}, "penalty": {"oc": oc_pen, "delays": oc_list, "farm": farm_pen, "farmed": farm[-5:]},
                      "parts": {"war": None if war_pts is None else round(war_pts),
                                "chains": None if chain_pts is None else round(chain_pts), "activity": act_pts},
                      "detail": {"wars_hit": wars_part, "wars_in": wars_in, "chains_hit": chains_part,
@@ -6575,7 +6617,10 @@ def write_monitor(out: Path, db: dict, cfg: dict = None):
                                                     "min_chains": REL_MIN_CHAINS, "chain_min": REL_CHAIN_MIN,
                                                     "recent_days": REL_RECENT_DAYS, "cw_bonus": REL_CW_BONUS, "cw_bonus_max": REL_CW_BONUS_MAX,
                                                     "oc_min_h": REL_OC_MIN_H, "oc_big_h": REL_OC_BIG_H, "oc_pen": REL_OC_PEN,
-                                                    "oc_pen_big": REL_OC_PEN_BIG, "oc_pen_max": REL_OC_PEN_MAX},
+                                                    "oc_pen_big": REL_OC_PEN_BIG, "oc_pen_max": REL_OC_PEN_MAX,
+                                                    "partial": True, "farm_hits": REL_FARM_HITS, "farm_heavy_hits": REL_FARM_HEAVY_HITS,
+                                                    "farm_heavy_resp": REL_FARM_HEAVY_RESP, "farm_pen": REL_FARM_PEN,
+                                                    "farm_pen_heavy": REL_FARM_PEN_HEAVY, "farm_pen_max": REL_FARM_PEN_MAX},
                                           "averages": {"reliability": round(sum(sc) / len(sc), 1) if sc else 0,
                                                        "parts": avg_parts}})
     # HUB SCRIPT FEED (Nov 11 2026): what the "Heart Breakers Hub" userscript shows in Torn, in one small file

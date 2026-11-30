@@ -419,6 +419,8 @@ Promise.all(["members", "wars", "chains", "crimes", "payouts"].map(get)
           : `Grade <b style="color:${G[1]}">${G[0]}</b> from <b>${sc}</b> of 100. `)
         + `War up to ${WT.war} · large chains (${RU.chain_min}+ hits) up to ${WT.chains} · activity up to ${WT.activity} pts. `
         + `Wars and large chains from the last ${RU.recent_days || 90} days count double. `
+        + `Each war gives partial credit: full at ${RU.min_hits} hits or half the war's average hits (whichever is higher), less for fewer hits. `
+        + `Farmed: under ${RU.min_hits} hits and hit by the enemy ${RU.farm_hits || 5}+ times = -${RU.farm_pen || 3} (${RU.farm_heavy_hits || 10}+ times or ${RU.farm_heavy_resp || 30}+ respect given = -${RU.farm_pen_heavy || 6}), up to -${RU.farm_pen_max || 15} (wars from Nov 30 2026). `
         + `Bonus: +${RU.cw_bonus || 3} per ${RU.chain_min}+ chain with a kept Chain Watch shift (up to +${RU.cw_bonus_max || 10}). `
         + `Penalty: -${RU.oc_pen || 2} per OC delay over ${RU.oc_min_h || 6} h (-${RU.oc_pen_big || 4} over ${RU.oc_big_h || 12} h, up to -${RU.oc_pen_max || 10}), last ${RU.recent_days || 90} days - delays during a war or the day after never count. `
         + `Their whole time in the faction; taking part = ${RU.min_hits}+ war hits / ${RU.min_chain_hits}+ chain hits; a termed war only counts when they took part (never against them); excused leave isn't counted; a part without enough data is left out and the score comes from the rest.`
@@ -435,6 +437,8 @@ Promise.all(["members", "wars", "chains", "crimes", "payouts"].map(get)
         x += `<div class="hn" style="margin-top:10px">` + ln("Base score (the three parts)", Math.round(R.base))
           + ln(`⛓️ Chain Watch shifts kept in ${RU.chain_min}+ chains (${B.chains || 0})`, B.cw ? "+" + B.cw : "0", B.cw ? "#8ee6ae" : "#9a9a9c")
           + ln(`🕵️ OC delays over ${RU.oc_min_h || 6} h${(PN.delays || []).length ? " (" + PN.delays.map(d => esc(d.name) + " " + d.hours + " h").join(", ") + ")" : ""}`, PN.oc ? "−" + PN.oc : "0", PN.oc ? "#f08a84" : "#9a9a9c")
+          // (Nov 30 2026) 🎯 farmed in wars they didn't take part in (enemy hits counted from Nov 30 2026)
+          + ln(`🎯 Farmed in wars (under ${RU.min_hits} hits, hit ${RU.farm_hits || 5}+ times)${(PN.farmed || []).length ? " (" + PN.farmed.map(f => "vs " + esc(f.opponent || "?") + ": " + f.hits + " hits, hit " + f.hit_by + "×").join(", ") + ")" : ""}`, PN.farm ? "−" + PN.farm : "0", PN.farm ? "#f08a84" : "#9a9a9c")
           + ln("<b>Score</b>", sc) + `</div>`;
       }
       if (tips.length) {
