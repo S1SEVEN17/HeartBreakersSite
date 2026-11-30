@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.3
+// @version      0.3.4
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.4 (Nov 30 2026) - 🛡 Torn profiles of Heart Breakers members get an HB button in the Actions row: the reliability grade (your own; leaders: everyone's), else a heart - tap it to open their profile in the Suite.
  *  v0.3.3 (Nov 29 2026) - 🏷 The built-in Dock's closed tab says "HB SUITE" (vertical, under the arrow).
  *  v0.3.2 (Nov 29 2026) - 🔗 More → OC Management / Panel Editor / Payout calculator open as normal links (they took up to a minute to load as pop-ups).
  *  v0.3.1 (Nov 27 2026) - 🧲 The built-in Dock starts with the Suite (no 1.5 s wait) and hides icons until it has taken them, so nothing flashes outside the dock.
@@ -501,7 +502,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.3';
+    const VERSION = '0.3.4';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1310,6 +1311,13 @@
             #hbs-launcher .hbs-loc.t{bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);} #hbs-launcher .hbs-loc.t::after{top:100%;left:50%;margin-left:-4px;border-top-color:#3ecf6e;}
             #hbs-launcher .hbs-loc.b{top:calc(100% + 9px);left:50%;transform:translateX(-50%);} #hbs-launcher .hbs-loc.b::after{bottom:100%;left:50%;margin-left:-4px;border-bottom-color:#3ecf6e;}
             #hbs-launcher.hbs-l-oc:hover::after{opacity:0;}
+            /* 0.3.4 - 🛡 the HB button in a Torn profile's Actions row (sized like Torn's buttons at run time) */
+            #hbs-profbtn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;vertical-align:top;
+                min-width:34px;min-height:34px;background:#333;border:1px solid #a8742c;border-radius:5px;color:#FFB454;text-decoration:none;
+                cursor:pointer;touch-action:manipulation;font-family:Arial,sans-serif;line-height:1;overflow:hidden;}
+            #hbs-profbtn:hover{border-color:#FFB454;background:#3b3b3b;}
+            #hbs-profbtn b{font-size:15px;font-weight:700;} #hbs-profbtn i{font-style:normal;font-size:9px;font-weight:700;margin-top:2px;color:#FFB454;}
+            #hbs-profbtn svg{width:20px;height:20px;}
             /* 0.3.3 - 🏷 "HB SUITE" on the built-in dock's closed tab: chevron on top, vertical lettering reading upward */
             #torn-dock[data-hbs="1"] .torn-dock-tab{flex-direction:column;gap:6px;height:auto;min-height:104px;padding:8px 0;}
             #torn-dock[data-hbs="1"] .torn-dock-tab .hbs-dock-word{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;
@@ -6677,6 +6685,79 @@
         profileBack = null; viewSave(); render();
     }
 
+    // ---------- 🛡 HB BUTTON ON TORN PROFILES (0.3.4) ----------
+    // (user, Nov 30 2026: "On member profiles, it should show their reliability rating, or a button to their Hub Profile"
+    // -> picked option C + "Clicking this should bring up the Suite and the players profile." + "Ratings should be private
+    // to each member still, with leaders seeing all."):
+    //   - ONE button at the end of Torn's profile Actions row, only on Heart Breakers members' profiles (current or former -
+    //     the Hub's member list db/members.json); other players' profiles are left alone.
+    //   - What it shows: the reliability GRADE + score (grade colour) when you may see it - your OWN profile (op "mine",
+    //     your own figures) or, for leaders, anyone's (leaders' db/private.json); "–" + "HB" when there isn't enough data
+    //     yet; otherwise an amber heart. Members never get someone else's grade (nothing is read for it).
+    //   - Tap: the Suite opens (expanded if minimized) on that member's profile (Members tab, "← back" returns where you
+    //     were), or on the Me tab for your own profile. Nothing on Torn is clicked for you.
+    //   - Cost: NO Torn API calls; Hub files are the cached ones the panel already uses (mineCache 10 min, CACHE_MS).
+    //   - Sized from Torn's own action buttons at run time (desktop + TornPDA); re-added if Torn redraws the row; works only
+    //     while the page is visible.
+    let profBtnT = null, profBtnBusy = false;
+    const profPid = () => { const m = location.href.match(/profiles\.php\?(?:[^#]*&)?XID=(\d+)/i); return m ? Number(m[1]) : 0; };
+    const profRow = () => { const a = document.querySelector('.profile-buttons a[class*="profile-button"], .buttons-list a[class*="profile-button"], a.profile-button');
+        return a ? a.parentElement : null; };
+    // -> {g, col, sc} | {none:true} (may see it, no data yet) | null (not yours to see)
+    async function profGrade(pid) {
+        let R;
+        if (pid === me.id) {
+            if (!(mineCache && Date.now() - mineCache.at < 600000)) mineCache = { at: Date.now(), d: await hub('mine') };   // [HB Suite] Hub API — op "mine" (your own reliability)
+            R = mineCache.d && mineCache.d.reliability;
+        } else if (me.leader) {
+            const P = await readOpt('l', 'db/private.json');                       // [HB Suite] Hub API — leaders' private.json (cached)
+            if (!P) return null;
+            R = ((P.members || {})[pid] || {}).reliability;
+        } else return null;
+        if (!R || R.score == null) return { none: true };
+        const g = relG(R.score); return { g: g[0], col: g[1], sc: R.score };
+    }
+    async function profBtnRun() {
+        if (profBtnBusy || document.visibilityState !== 'visible' || !me) return;
+        const pid = profPid(), row = profRow(), old = document.getElementById('hbs-profbtn');
+        if (!pid || !row) return;
+        if (old && num(old.dataset.pid) === pid && row.contains(old)) return;          // already there
+        profBtnBusy = true;
+        try {
+            if (old) old.remove();
+            const N = await names().catch(() => null);                                 // [HB Suite] Hub API — db/members.json (cached)
+            const m = N && N.byId[pid];
+            if (!m || profPid() !== pid) return;                                       // not a Heart Breakers member
+            const G = await profGrade(pid).catch(() => null);
+            const r2 = profRow(); if (!r2 || document.getElementById('hbs-profbtn')) return;
+            const ref = r2.querySelector('a[class*="profile-button"]'), cs = ref ? getComputedStyle(ref) : null;
+            const b = document.createElement('a');
+            b.id = 'hbs-profbtn'; b.href = '#'; b.dataset.pid = String(pid); b.setAttribute('role', 'button');
+            const who = String(m.name || pid);
+            b.title = G && G.g ? `Reliability ${G.g} · ${G.sc} - open ${who}'s profile in the HB Suite`
+                : G && G.none ? `Reliability: not enough data yet - open ${who}'s profile in the HB Suite` : `Open ${who}'s profile in the HB Suite`;
+            b.setAttribute('aria-label', b.title);
+            if (cs) { ['width', 'height', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'cssFloat'].forEach(k => { if (cs[k] && cs[k] !== 'auto') b.style[k] = cs[k]; }); }
+            b.innerHTML = G && G.g ? `<b style="color:${G.col}">${esc(G.g)}</b><i>${esc(G.sc)}</i>`
+                : G && G.none ? '<b style="color:#98a1ab">–</b><i>HB</i>' : ICON_SVG;
+            b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); profBtnOpen(pid); });
+            r2.appendChild(b);
+        } finally { profBtnBusy = false; }
+    }
+    function profBtnOpen(pid) {
+        showSettings = false;
+        if (pid === me.id) { tab = 'me'; }
+        else { if (!(tab === 'members' && profileId)) profileBack = tab === 'members' ? null : tab; profileId = pid; tab = 'members'; }
+        store.set(K.tab, tab); viewSave();
+        if (collapsed) setCollapsed(false); else render();
+        bodyEl.scrollTop = 0;
+    }
+    function profBtnWatch() {
+        const sched = () => { clearTimeout(profBtnT); profBtnT = setTimeout(() => { if (/profiles\.php/i.test(location.href)) profBtnRun().catch(() => {}); }, 400); };
+        new MutationObserver(sched).observe(document.body, { childList: true, subtree: true });
+        window.addEventListener('hashchange', sched); document.addEventListener('visibilitychange', sched); sched();
+    }
+
     // ---------- ⚔ your war summary (War tab) ----------
     async function warSummaryHtml() {
         const W = await readOpt('m', 'db/wars.json');
@@ -8659,6 +8740,7 @@
             refreshBadges(true); checkUpdate();
             if (modOn('chain')) cwWatch();
             if (modOn('ocpage') && /factions\.php/.test(location.href)) ocPageWatch();
+            if (/profiles\.php/i.test(location.href)) profBtnWatch();   // 🛡 HB button on Torn profiles (0.3.4)
             if (me.leader) loanPageWatch();
             if (me.leader) { names().catch(() => {}); rsPassWatch(); }   // 🛰 recruit collector (does nothing unless switched on) (0.2.13)                     // 🧰 Loans: outline Armoury rows to loan / retrieve (0.2.4)
         })();

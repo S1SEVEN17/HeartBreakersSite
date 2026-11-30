@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.3
+// @version      0.3.4
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -20,11 +20,12 @@
 // @updateURL    https://update.greasyfork.org/scripts/605562/Heart%20Breakers%20Suite.meta.js
 // ==/UserScript==
 
+
 (function () {
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.3';
+    const VERSION = '0.3.4';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -796,6 +797,13 @@
             #hbs-launcher .hbs-loc.t{bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);} #hbs-launcher .hbs-loc.t::after{top:100%;left:50%;margin-left:-4px;border-top-color:#3ecf6e;}
             #hbs-launcher .hbs-loc.b{top:calc(100% + 9px);left:50%;transform:translateX(-50%);} #hbs-launcher .hbs-loc.b::after{bottom:100%;left:50%;margin-left:-4px;border-bottom-color:#3ecf6e;}
             #hbs-launcher.hbs-l-oc:hover::after{opacity:0;}
+            /* 0.3.4 - 🛡 the HB button in a Torn profile's Actions row (sized like Torn's buttons at run time) */
+            #hbs-profbtn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;vertical-align:top;
+                min-width:34px;min-height:34px;background:#333;border:1px solid #a8742c;border-radius:5px;color:#FFB454;text-decoration:none;
+                cursor:pointer;touch-action:manipulation;font-family:Arial,sans-serif;line-height:1;overflow:hidden;}
+            #hbs-profbtn:hover{border-color:#FFB454;background:#3b3b3b;}
+            #hbs-profbtn b{font-size:15px;font-weight:700;} #hbs-profbtn i{font-style:normal;font-size:9px;font-weight:700;margin-top:2px;color:#FFB454;}
+            #hbs-profbtn svg{width:20px;height:20px;}
             /* 0.3.3 - 🏷 "HB SUITE" on the built-in dock's closed tab: chevron on top, vertical lettering reading upward */
             #torn-dock[data-hbs="1"] .torn-dock-tab{flex-direction:column;gap:6px;height:auto;min-height:104px;padding:8px 0;}
             #torn-dock[data-hbs="1"] .torn-dock-tab .hbs-dock-word{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;
@@ -2321,6 +2329,7 @@
         return out;
     }
 
+
     const FACTION_ID = 51384;
     const MOD_DEF = { chain: true, ocpage: true, recruit: true };
     const MOD = Object.assign({}, MOD_DEF, store.get(K.mods, {}) || {});
@@ -3583,6 +3592,7 @@
         }));
         box.querySelector('[data-lreset]').addEventListener('click', () => { LAY = LAY_DEF(); redraw(); });
     }
+
 
     function showFull(url) {
         let ov = document.getElementById('hbs-full');
@@ -4861,6 +4871,7 @@
           return null;
         }
 
+
         buildDock();
         const pending = new Set(); let scanTimer = null;
         const flushScan = () => { scanTimer = null; const items = [...pending]; pending.clear(); items.forEach(x => { if (x.isConnected) adopt(x); }); updateVisibility(); };
@@ -5149,6 +5160,7 @@
         const rs = bodyEl.querySelector('[data-alreset]'); if (rs) rs.addEventListener('click', () => { if (confirm('Put every alert back to the defaults?')) { alSave(AL_DEF()); render(true); } });
     }
 
+
     const CV_DEF = { on: false, size: 'l', side: 'right', y: 140, open: true };
     const cvGet = () => Object.assign({}, CV_DEF, store.get(K.cwCompact, {}) || {});
     function cvSet(p) { store.set(K.cwCompact, Object.assign(cvGet(), p)); cvSig = ''; cvDraw(); }
@@ -5384,6 +5396,64 @@
         profileId = null;
         if (profileBack && tabOk(profileBack)) { tab = profileBack; store.set(K.tab, tab); }
         profileBack = null; viewSave(); render();
+    }
+
+    let profBtnT = null, profBtnBusy = false;
+    const profPid = () => { const m = location.href.match(/profiles\.php\?(?:[^#]*&)?XID=(\d+)/i); return m ? Number(m[1]) : 0; };
+    const profRow = () => { const a = document.querySelector('.profile-buttons a[class*="profile-button"], .buttons-list a[class*="profile-button"], a.profile-button');
+        return a ? a.parentElement : null; };
+    async function profGrade(pid) {
+        let R;
+        if (pid === me.id) {
+            if (!(mineCache && Date.now() - mineCache.at < 600000)) mineCache = { at: Date.now(), d: await hub('mine') };   // [HB Suite] Hub API — op "mine" (your own reliability)
+            R = mineCache.d && mineCache.d.reliability;
+        } else if (me.leader) {
+            const P = await readOpt('l', 'db/private.json');                       // [HB Suite] Hub API — leaders' private.json (cached)
+            if (!P) return null;
+            R = ((P.members || {})[pid] || {}).reliability;
+        } else return null;
+        if (!R || R.score == null) return { none: true };
+        const g = relG(R.score); return { g: g[0], col: g[1], sc: R.score };
+    }
+    async function profBtnRun() {
+        if (profBtnBusy || document.visibilityState !== 'visible' || !me) return;
+        const pid = profPid(), row = profRow(), old = document.getElementById('hbs-profbtn');
+        if (!pid || !row) return;
+        if (old && num(old.dataset.pid) === pid && row.contains(old)) return;
+        profBtnBusy = true;
+        try {
+            if (old) old.remove();
+            const N = await names().catch(() => null);                                 // [HB Suite] Hub API — db/members.json (cached)
+            const m = N && N.byId[pid];
+            if (!m || profPid() !== pid) return;
+            const G = await profGrade(pid).catch(() => null);
+            const r2 = profRow(); if (!r2 || document.getElementById('hbs-profbtn')) return;
+            const ref = r2.querySelector('a[class*="profile-button"]'), cs = ref ? getComputedStyle(ref) : null;
+            const b = document.createElement('a');
+            b.id = 'hbs-profbtn'; b.href = '#'; b.dataset.pid = String(pid); b.setAttribute('role', 'button');
+            const who = String(m.name || pid);
+            b.title = G && G.g ? `Reliability ${G.g} · ${G.sc} - open ${who}'s profile in the HB Suite`
+                : G && G.none ? `Reliability: not enough data yet - open ${who}'s profile in the HB Suite` : `Open ${who}'s profile in the HB Suite`;
+            b.setAttribute('aria-label', b.title);
+            if (cs) { ['width', 'height', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'cssFloat'].forEach(k => { if (cs[k] && cs[k] !== 'auto') b.style[k] = cs[k]; }); }
+            b.innerHTML = G && G.g ? `<b style="color:${G.col}">${esc(G.g)}</b><i>${esc(G.sc)}</i>`
+                : G && G.none ? '<b style="color:#98a1ab">–</b><i>HB</i>' : ICON_SVG;
+            b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); profBtnOpen(pid); });
+            r2.appendChild(b);
+        } finally { profBtnBusy = false; }
+    }
+    function profBtnOpen(pid) {
+        showSettings = false;
+        if (pid === me.id) { tab = 'me'; }
+        else { if (!(tab === 'members' && profileId)) profileBack = tab === 'members' ? null : tab; profileId = pid; tab = 'members'; }
+        store.set(K.tab, tab); viewSave();
+        if (collapsed) setCollapsed(false); else render();
+        bodyEl.scrollTop = 0;
+    }
+    function profBtnWatch() {
+        const sched = () => { clearTimeout(profBtnT); profBtnT = setTimeout(() => { if (/profiles\.php/i.test(location.href)) profBtnRun().catch(() => {}); }, 400); };
+        new MutationObserver(sched).observe(document.body, { childList: true, subtree: true });
+        window.addEventListener('hashchange', sched); document.addEventListener('visibilitychange', sched); sched();
     }
 
     async function warSummaryHtml() {
@@ -7083,6 +7153,7 @@
             refreshBadges(true); checkUpdate();
             if (modOn('chain')) cwWatch();
             if (modOn('ocpage') && /factions\.php/.test(location.href)) ocPageWatch();
+            if (/profiles\.php/i.test(location.href)) profBtnWatch();
             if (me.leader) loanPageWatch();
             if (me.leader) { names().catch(() => {}); rsPassWatch(); }
         })();
