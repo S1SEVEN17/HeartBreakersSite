@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.11
+// @version      0.3.12
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.12 (Dec 1 2026) - 🧰 Loans: ↻ Refresh on both To loan and Unused loans - reads what's loaned now (your key) and updates the Hub; To loan drops anyone who already has the item.
  *  v0.3.11 (Dec 1 2026) - 🔎 Recruit: "Skip if in hospital" removed from ⚙ Criteria.
  *  v0.3.10 (Nov 30 2026) - 🔎 Recruit ⚙ Criteria fits narrow panels / PDA: one field per line, and a Basic / Important / Required priority bar replaces the weight box and must chip (shows each check's % of the score).
  *  v0.3.9 (Nov 30 2026) - 🔎 Recruit: new criteria re-score players already checked (from the Hub's saved stats, no API calls); reused Hub checks are scored with YOUR criteria; ↻ Re-check failed button. ⚙ Criteria redesigned: compact rows, ✕ remove / ＋ add checks, numbers auto-format with commas, Message / Hub / API folded away. Armory ✕ buttons centred.
@@ -509,7 +510,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.11';
+    const VERSION = '0.3.12';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -6985,13 +6986,18 @@
                     <br><span style="opacity:.75">open: ${esc((c.open || []).join(', ') || '?')}${c.expired_at ? ` · expires ${new Date(c.expired_at * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</span></span></div>`).join('')
                 : '<div class="hbs-hint">✅ No crime is waiting on an empty seat.</div>') + '</div>');
         // 🧰 LOANS (OC Optimizer) - To loan (Hub) / Unused loans (your key, on Refresh)
-        const missing = Array.isArray(S.missing) ? S.missing : (loanRead().missing || []);
+        const missing0 = Array.isArray(S.missing) ? S.missing : (loanRead().missing || []);
         // (0.2.15 FIX, user: "Some entries were showing up that were actively used by crimes ... when I was ignoring certain
         // entries, they would show up in between items"): every Ignore / tab redraw re-reads the Hub; when that read
         // failed (or came back without the lists) the saved "needs" were overwritten with an EMPTY list, so tools in use
         // briefly counted as unused. Now the lists are only replaced by a good answer.
-        if (ocLead && Array.isArray(S.needs)) loanWrite({ missing, needs: S.needs, mts: Date.now() });
+        if (ocLead && Array.isArray(S.needs)) loanWrite({ missing: missing0, needs: S.needs, mts: Date.now() });
         if (ocLead && Array.isArray(S.loaned)) loanFromHub(S, N);    // (0.2.79) the Hub's own 15-minute utilities reading
+        // (0.3.12, user: "These items were loaned but have not disappeared yet" + "Make the refresh button work for both
+        // loans and retrieved items lists") To loan leaves out a member who already has that item loaned to them in the
+        // newest loaned-utilities reading (the Hub's, or your own ↻ Refresh) - the crimes data can lag a few minutes.
+        const heldNow = new Set((loanRead().unused || []).map(e => e.pid + ':' + e.iid));
+        const missing = missing0.filter(m => !heldNow.has(m.pid + ':' + m.item_id));
         loanHighlight();
         const C = loanRead(), ig = loanIgnored(), unused = (C.unused || []).filter(e => !ig.has(e.pid + ':' + e.iid) && !(C.needs || []).includes(e.pid + ':' + e.iid));
         const onArm = onArmoury();
@@ -7001,15 +7007,17 @@
             ${chips('loanv', [['toloan', `To loan · ${missing.length}`], ['unused', `Unused loans${C.unused ? ' · ' + unused.length : ''}`]], loanView)}
             <div class="hbs-hint">${onArm ? `You're on the Armoury: rows to <b style="color:#7cfc9a">loan</b> / <b style="color:#ff7a70">retrieve</b> are outlined. Loan opens Torn's form with the member filled in, Retrieve opens Torn's confirm - you press Torn's own LOAN / Yes.`
                 : `Open your faction <a href="https://www.torn.com/factions.php?step=your&type=1#/tab=armoury&sub=utilities&start=0">Armoury → Utilities</a>, then press Loan / Retrieve here to jump to the row.`}</div>`;
+        // (0.3.12) ↻ Refresh (+ when it was last checked) on both lists - it re-reads loaned items AND the To loan list
+        out += `<div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-loanref${loanBusy ? ' disabled' : ''}>${loanBusy ? 'Reading…' : '↻ Refresh'}</button>
+                ${loanView !== 'toloan' && ig.size ? `<button type="button" class="hbs-btn hbs-ghost" data-loanreset>Reset ignored (${ig.size})</button>` : ''}</div>
+                ${C.uts ? `<div class="hbs-hint">Loans checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub' : C.usrc === 'me' ? ' with your key' : ''} · utilities only (temporary items ignored)</div>` : ''}
+                ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}`;
         if (loanView === 'toloan') out += missing.length ? missing.map(m => `<div class="hbs-li"><span><b>${esc(m.item || '#' + m.item_id)}</b> → ${pl(m.pid, m.name)}
                 <br><span style="opacity:.75">${esc(m.crime)} #${esc(m.crime_id)} · ${esc(m.position)} · ${esc(m.status)}</span></span>
                 <button type="button" class="hbs-btn" data-loan="loan" data-iid="${m.item_id}" data-pid="${m.pid}" data-name="${esc(m.name)}">Loan</button></div>`).join('')
             : '<div class="hbs-hint">✅ Every member in a crime has their item.</div>';
         else {
-            out += `<div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-loanref${loanBusy ? ' disabled' : ''}>${loanBusy ? 'Reading…' : '↻ Refresh'}</button>
-                ${ig.size ? `<button type="button" class="hbs-btn hbs-ghost" data-loanreset>Reset ignored (${ig.size})</button>` : ''}</div>
-                ${C.uts ? `<div class="hbs-hint">Checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub - it reads every 15 minutes, and right away when an item seat empties' : C.usrc === 'me' ? ' with your key' : ''} · utilities only (temporary items ignored)</div>` : '<div class="hbs-hint">The Hub reads the loaned utilities every 15 minutes. Refresh reads them once with your key (needs faction API access).</div>'}
-                ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}`;
+            out += C.uts ? '' : '<div class="hbs-hint">Press ↻ Refresh to read which utilities are out on loan.</div>';
             out += C.unused ? (unused.length ? unused.map(e => `<div class="hbs-li"><span><b>${esc(e.item)}</b> · loaned to ${pl(e.pid, e.name)}<br><span style="opacity:.75">not needed for any OC</span></span>
                 <span style="white-space:nowrap"><button type="button" class="hbs-btn" data-loan="retrieve" data-iid="${e.iid}" data-pid="${e.pid}" data-name="${esc(e.name)}">Retrieve</button>
                 <button type="button" class="hbs-btn hbs-ghost" data-loanign="${e.pid}:${e.iid}">Ignore</button></span></div>`).join('')
@@ -7146,7 +7154,8 @@
             liveClear();
             // [HB Suite] Hub API — op live "spawn" / "loans": the Hub's loaned-utilities list (+ its age)
             const S = await live(me.leader ? 'spawn' : 'loans').catch(() => null), N0 = await names().catch(() => ({ byId: {} }));
-            if (S && num(S.loaned_at) && Date.now() - num(S.loaned_at) < 180000) { loanFromHub(S, N0, true); loanBusy = false; loanHighlight(); render(true); return; }
+            // (0.3.12) a press means "check now": the Hub's copy is only reused when it's under 30 s old (was 3 min)
+            if (S && num(S.loaned_at) && Date.now() - num(S.loaned_at) < 30000) { loanFromHub(S, N0, true); loanBusy = false; liveClear(); loanHighlight(); render(true); return; }
             const [d, N] = await Promise.all([
                 // [HB Suite] Torn API — Loans: faction utilities with loaned_to (leaders, on Refresh only)
                 tornGet('https://api.torn.com/faction/?selections=utilities'), names()]);
@@ -7162,9 +7171,10 @@
             loanWrite({ unused: out, uts: Date.now(), usrc: 'me' });   // (0.2.79) usrc: kept until the Hub has a newer reading
             // (0.2.89) 4. the Hub's copy was outdated: hand it these rows for every loan staff member
             // [HB Suite] Hub API — op "loans_put": the loaned utilities [{pid, iid, item}] (ids + item names only)
-            hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item })) }).catch(() => {});
+            // (0.3.12) waited for, then the Hub's lists are read again so To loan drops what's now loaned (for every leader)
+            await hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item })) }).catch(() => {});
         } catch (e) { loanErr = 'Couldn\'t read the armoury: ' + e.message; }
-        loanBusy = false; loanHighlight(); render(true);
+        liveClear(); loanBusy = false; loanHighlight(); render(true);
     }
     // ---- the faction Armoury page (read only while Torn is focused + visible; nothing is ever clicked to finish) ----
     const onArmoury = () => /factions\.php/.test(location.href) && /tab=armou?ry/i.test(location.hash + location.href);
