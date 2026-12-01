@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.10
+// @version      0.3.11
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.11 (Dec 1 2026) - 🔎 Recruit: "Skip if in hospital" removed from ⚙ Criteria.
  *  v0.3.10 (Nov 30 2026) - 🔎 Recruit ⚙ Criteria fits narrow panels / PDA: one field per line, and a Basic / Important / Required priority bar replaces the weight box and must chip (shows each check's % of the score).
  *  v0.3.9 (Nov 30 2026) - 🔎 Recruit: new criteria re-score players already checked (from the Hub's saved stats, no API calls); reused Hub checks are scored with YOUR criteria; ↻ Re-check failed button. ⚙ Criteria redesigned: compact rows, ✕ remove / ＋ add checks, numbers auto-format with commas, Message / Hub / API folded away. Armory ✕ buttons centred.
  *  v0.3.8 (Nov 30 2026) - 🧰 Armory: "items stocked" and "Minimum stock" are split into collapsible categories (tap a category to open / close it).
@@ -508,7 +509,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.10';
+    const VERSION = '0.3.11';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -7566,7 +7567,8 @@
     function rsExclusion(c, ev) {
         const q = c.quick; if (q && /federal/i.test(q.state || '')) return 'Federal jail';
         const cr = rsCrit();
-        if (q && cr.skipHospHrs > 0 && /hospital/i.test(q.state || '') && q.stateUntil) { const h = (q.stateUntil - Date.now() / 1000) / 3600; if (h > cr.skipHospHrs) return `In hospital ${Math.round(h)}h`; }
+        // (0.3.11, user: "Remove 'Skip if in hospital'") the setting is gone; a saved value is ignored
+        if (false && q && cr.skipHospHrs > 0 && /hospital/i.test(q.state || '') && q.stateUntil) { const h = (q.stateUntil - Date.now() / 1000) / 3600; if (h > cr.skipHospHrs) return `In hospital ${Math.round(h)}h`; }
         const bad = (ev || rsEvaluate(c)).filter(e => e.must && (e.state === 'fail' || e.state === 'near'));
         return bad.length ? 'Must-have: ' + bad.map(e => e.label).join(', ') : '';
     }
@@ -8352,7 +8354,7 @@
                 Federal jail is always skipped. Per-day numbers = lifetime total ÷ account age (no extra API calls).</div>
             ${sec('Score')}${plain('Fit at score ≥', numIn('fitScore', cr.fitScore, 118))}${plain('Near fit at score ≥', numIn('nearScore', cr.nearScore, 118))}
             <div class="hbs-hint">Fits and near fits stay in 🔎 Scout; below that they stay in 🗃 Pool only. The list sorts by score.</div>
-            ${sec('Other')}${plain('Skip if in hospital over (hrs)', numIn('skipHospHrs', cr.skipHospHrs, 118))}${plain('Flag enemies at (info only)', numIn('enemyFlag', cr.enemyFlag, 118))}
+            ${sec('Other')}${plain('Flag enemies at (info only)', numIn('enemyFlag', cr.enemyFlag, 118))}
             <div class="hbs-armcat hbs-rsmore" data-rsmore><b>${moreOpen ? '▾' : '▸'} Message · Hub · API usage</b><span></span></div>
             <div data-rsmorebox${moreOpen ? '' : ' style="display:none"'}>
             ${sec('Message template')}<label class="hbs-rsfld"><span>Subject</span><input class="hbs-input" data-rssubj maxlength="80" style="text-align:left" value="${esc(rsSubj())}"></label>
@@ -8411,7 +8413,7 @@
                     if (on) { next[f] = v; delete next.offVals[f]; } else { next[f] = 0; if (v || f === 'maxBs') next.offVals[f] = v; } });
                 if (on && lv === 'req') next.must[key] = true;
             });
-            ['fitScore', 'nearScore', 'skipHospHrs', 'enemyFlag'].forEach(f => { const i = form.querySelector(`[data-rsc="${f}"]`); if (i) next[f] = rsNum(i.value); });
+            ['fitScore', 'nearScore', 'enemyFlag'].forEach(f => { const i = form.querySelector(`[data-rsc="${f}"]`); if (i) next[f] = rsNum(i.value); });
             store.set(K.rsCrit, next);
             const t = bodyEl.querySelector('[data-rstpl]').value.trim(); store.set(K.rsTpl, t === RS_TPL0 ? '' : t);
             const sj = bodyEl.querySelector('[data-rssubj]').value.trim(); store.set(K.rsSubj, sj === RS_SUBJ0 ? '' : sj);
