@@ -619,7 +619,9 @@ async function sxRoute(env, ctx, req) {
     if (what === "schedule") return sxPass(await cwSchedule(env, get, u, who));
     if (what === "scripts") return sxPass(await scriptsRoute(env, get, u, who));
     if (what === "readiness") return who.leader ? sxPass(await readiness(env, ctx)) : leadersOnly();
-    if (what === "spawn") return who.leader ? sxJson(Object.assign({}, await ocSpawnAlerts(env), await loansUtil(env))) : leadersOnly();   // + loaned utilities (0.2.79)
+    if (what === "spawn") { if (!who.leader) return leadersOnly();
+      const [A, U] = await Promise.all([ocSpawnAlerts(env), loansUtil(env)]);
+      return sxJson(Object.assign({}, A, U, {missing: missingNotLoaned(A.missing, U)})); }   // + loaned utilities (0.2.79)   // + loaned utilities (0.2.79)
     // 🧰 "loans" (HB Suite 0.2.62): the item-loan lists ONLY (missing = member in / planned for a crime without the
     // role's item; needs = "pid:itemId" in use) for loan staff (isLoanStaff: Heart Stopper / HR + leaders). Nothing else
     // from the leaders' spawn read (notify list, delays, paused crimes) is included.
@@ -631,8 +633,8 @@ async function sxRoute(env, ctx, req) {
     }
     if (what === "loans") {
       if (!(who.leader || who.loans)) return leadersOnly();
-      const A = await ocSpawnAlerts(env);
-      return sxJson(Object.assign({ok: true, as_of: A.as_of || null, missing: A.missing || [], needs: A.needs || []}, await loansUtil(env)));
+      const [A, U] = await Promise.all([ocSpawnAlerts(env), loansUtil(env)]);
+      return sxJson(Object.assign({ok: true, as_of: A.as_of || null, missing: missingNotLoaned(A.missing, U), needs: A.needs || []}, U));
     }
     // 🚀 DEPLOYED CRIMES (HB Suite 0.2.23, Nov 15 2026, user: "Show Deployed Crimes in the OC Tab within a dropdown. Put
     // this under the Loans tab. This should only be seen by leadership."): the live OC plan's teams - crime, status
@@ -3029,6 +3031,12 @@ async function armoryPull(env, now, ops, crimes, minAge) {
   await busNote(env, null, "armory", ocHash(JSON.stringify(stock)), "leaders");   // 📡 HUB PUSH (only when the stock changed)
 }
 // what loan staff get: {loaned: [{pid, iid, item}], loaned_at}
+// (Suite 0.3.12, user: "These items were loaned but have not disappeared yet") To loan leaves out a member who already
+// has that item loaned to them in the newest loaned-utilities reading - the crimes data can lag a few minutes behind
+function missingNotLoaned(missing, U) {
+  const held = new Set(((U && U.loaned) || []).map(x => Number(x.pid) + ":" + Number(x.iid)));
+  return (missing || []).filter(m => !held.has(Number(m.pid) + ":" + Number(m.item_id)));
+}
 async function loansUtil(env) {
   const [r, t] = await Promise.all([ocSnapGet(env, "hub", "loans:util").catch(() => null), ocSnapGet(env, "hub", "arm:tabs").catch(() => null)]);
   const L = (r && r.data) || {}, tabs = (t && t.data && t.data.map) || null;
@@ -3103,9 +3111,12 @@ async function loansPut(env, who, b) {
     return {ok: false, error: "bad rows"};
   const [r, mem] = await Promise.all([ocSnapGet(env, "hub", "loans:util").catch(() => null), currentMembers(env).catch(() => null)]);
   const L = (r && r.data) || {};
-  if (L.at && now - Number(L.at) < 60000) return {ok: true, kept: true};    // the Hub read it in the last minute itself
   const out = rows.filter(x => !(mem && mem.size >= 5) || mem.has(Number(x.pid)))
     .map(x => ({pid: Number(x.pid), iid: Number(x.iid), item: String(x.item || "#" + Number(x.iid)).slice(0, 60)}));
+  // (Suite 0.3.12, user: "Make the refresh button work for both loans and retrieved items lists") a leader's ↻ Refresh
+  // is a fresh Torn read, so it's always kept - unless the Hub read the very same loans in the last minute (no write)
+  const sig = a => JSON.stringify(a.map(x => [x.pid, x.iid]).sort());
+  if (L.at && now - Number(L.at) < 60000 && sig(L.rows || []) === sig(out)) return {ok: true, kept: true};
   await ocSnapPut(env, "hub", "loans:util", now, JSON.stringify(Object.assign({}, L, {rows: out, at: now, kick: false})), `${String(who.name || "").slice(0, 40)} [${Number(who.id)}]`).run();
   delete LIVE_MEMO["loans:util"];
   await busNote(env, null, "loans", ocHash(JSON.stringify(out.map(x => [x.pid, x.iid]).sort())));   // 📡 HUB PUSH
