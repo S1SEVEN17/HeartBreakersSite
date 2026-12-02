@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.13
+// @version      0.3.14
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.14 (Dec 2 2026) - 🧲 Dock: no "New OC" / "Join an OC!" label on the arrow tab either - the Suite icon handles alerts.
  *  v0.3.13 (Dec 2 2026) - 🧲 Dock: the arrow tab no longer turns green / red or shakes for OC alerts - the Suite icon already does.
  *  v0.3.12 (Dec 1 2026) - 🧰 Loans: ↻ Refresh on both To loan and Unused loans - reads what's loaned now (your key) and updates the Hub; To loan drops anyone who already has the item.
  *  v0.3.11 (Dec 1 2026) - 🔎 Recruit: "Skip if in hospital" removed from ⚙ Criteria.
@@ -511,7 +512,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.13';
+    const VERSION = '0.3.14';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -6288,7 +6289,10 @@
     }
     // (0.3.0) the Torn Dock (built-in or the separate script) hides its icons while closed - copy the alert label onto its
     // edge tab / Top Mount pill: the label points away from the edge, red for "Join an OC!", green otherwise
+    // (0.3.14, user: "Remove that also. The icon shakes and alerts enough.") the dock tab gets no label any more - this
+    // only clears any label / class an older version left behind
     function dockTabAlert(kind, txt) {
+        kind = null;
         const d = launcher.closest('#torn-dock');
         document.querySelectorAll('#torn-dock .hbs-dtl').forEach(n => { if (!d || !d.contains(n) || !kind) n.remove(); });
         document.querySelectorAll('#torn-dock.hbs-d-al').forEach(x => { if (x !== d || !kind) x.classList.remove('hbs-d-al', 'hbs-d-join'); });

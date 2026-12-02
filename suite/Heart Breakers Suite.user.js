@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.13
+// @version      0.3.14
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.13';
+    const VERSION = '0.3.14';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -5075,6 +5075,7 @@
         if (store.get(K.ocAlToast, '') !== tk) { store.set(K.ocAlToast, tk); toast(kind === 'oc' ? 'New Organized Crime Assignment!' : 'New Notification Pending.', true); }
     }
     function dockTabAlert(kind, txt) {
+        kind = null;
         const d = launcher.closest('#torn-dock');
         document.querySelectorAll('#torn-dock .hbs-dtl').forEach(n => { if (!d || !d.contains(n) || !kind) n.remove(); });
         document.querySelectorAll('#torn-dock.hbs-d-al').forEach(x => { if (x !== d || !kind) x.classList.remove('hbs-d-al', 'hbs-d-join'); });
