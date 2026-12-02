@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.12
+// @version      0.3.13
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.12';
+    const VERSION = '0.3.13';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -814,8 +814,8 @@
                 font:700 11px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.5);}
             #torn-dock .hbs-dtl.r{left:calc(100% + 8px);} #torn-dock .hbs-dtl.l{right:calc(100% + 8px);} #torn-dock .hbs-dtl.b{top:calc(100% + 8px);left:50%;transform:translateX(-50%);}
             #torn-dock.hbs-d-join .hbs-dtl{background:#e53935;color:#fff;}
-            #torn-dock.hbs-d-al .torn-dock-tab,#torn-dock.hbs-d-al .torn-dock-pill{color:#3ecf6e;border-color:#3ecf6e;animation:hbsOcHop 2s ease-in-out infinite;}
-            #torn-dock.hbs-d-join .torn-dock-tab,#torn-dock.hbs-d-join .torn-dock-pill{color:#ff4d4d;border-color:#ff4d4d;animation:hbsOcShake 2.2s ease-in-out infinite;}
+            /* (0.3.13, user: "HB Suite dock arrow tab doesn't need a notify highlight and shake effect. The icon already has it.")
+               the tab / pill is no longer recoloured or animated - only the small label stays */
             #torn-dock[data-open="true"] .torn-dock-tab .hbs-dtl{display:none;}
             /* 0.2.99 - 🧲 built-in Dock: the Home card + the two-docks warning */
             #hbs-panel .hbs-docknote{border-color:#FFB454 !important;}
