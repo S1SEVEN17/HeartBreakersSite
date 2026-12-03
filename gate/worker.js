@@ -1583,39 +1583,47 @@ async function scoutUpdate(env, ranked, now, ops) {
   const cur = await ocSnapGet(env, "hub", "scout").catch(() => null);
   let S = cur && cur.data && Number(cur.data.wid) === wid && Number(cur.data.fid) === fid ? cur.data : null;
   let changed = false;
-  if (!S || !S.built) {
+  if (!S || !S.built || S.v !== 2) {                                // v2 (0.3.17): 10 wars with per-war details
     if (now - SCOUT_TRY < 10 * 60e3) return;                       // a failed build is retried every 10 min at most
     SCOUT_TRY = now;
-    S = Object.assign({wid, fid, name: String(them.name || "?"), act: {h: Array(24).fill(0), n: Array(24).fill(0), samples: 0, last: 0, peak: 0}}, S || {});
+    S = Object.assign({wid, fid, name: String(them.name || "?"), act: {h: Array(24).fill(0), n: Array(24).fill(0), samples: 0, last: 0, peak: 0}}, S || {});   // samples kept on a rebuild
     // API: Heart Breakers Hub - Enemy Scout: the enemy's ranked war history (1 call)
-    const H = await ocTorn(env, `faction/${fid}/rankedwars?limit=8`);
-    const past = (H.rankedwars || []).filter(w => w.end && w.end < nowS && Number(w.id) !== wid).sort((a, b) => b.end - a.end).slice(0, 5);
+    // (0.3.17, user: "Use a summary of their last 10 wars." + "Clicking wars could give individual war details" -> A)
+    const H = await ocTorn(env, `faction/${fid}/rankedwars?limit=12`);
+    const past = (H.rankedwars || []).filter(w => w.end && w.end < nowS && Number(w.id) !== wid).sort((a, b) => b.end - a.end).slice(0, 10);
     const rec = [], hit = {};
     for (let i = 0; i < past.length; i++) {
       const w = past[i];
       const P = (w.factions || []), me = P.find(f => Number(f.id) === fid) || {}, op = P.find(f => Number(f.id) !== fid) || {};
-      const r = {id: Number(w.id), end: w.end, vs: String(op.name || "?"), us: Number(me.score) || 0, them: Number(op.score) || 0,
-                 win: Number(w.winner) === fid, forfeit: false, rank: null};
+      const r = {id: Number(w.id), start: Number(w.start) || 0, end: w.end, vs: String(op.name || "?"), us: Number(me.score) || 0, them: Number(op.score) || 0,
+                 win: Number(w.winner) === fid, forfeit: false, rank: null,
+                 tpl: w.template ? {mode: w.template.mode || null, rules: (w.template.rules || []).map(String)} : null};
       try {
-        // API: Heart Breakers Hub - Enemy Scout: one past war's report (5 calls, once per war)
+        // API: Heart Breakers Hub - Enemy Scout: one past war's report (10 calls, once per war)
         const R = (await ocTorn(env, `faction/${w.id}/rankedwarreport`)).rankedwarreport || {};
         r.forfeit = !!R.forfeit;
         const RF = (R.factions || []).find(f => Number(f.id) === fid);
         if (RF) {
           r.rank = RF.rank ? {before: RF.rank.before || "", after: RF.rank.after || ""} : null;
+          if (!r.tpl && R.template) r.tpl = {mode: R.template.mode || null, rules: (R.template.rules || []).map(String)};
+          r.attacks = Number(RF.attacks) || 0; r.respect = Number(RF.rewards && RF.rewards.respect) || 0;
+          const M = Array.isArray(RF.members) ? RF.members : Object.entries(RF.members || {}).map(([id, m]) => Object.assign({id}, m));
+          let hitters = 0, any = 0;
+          M.forEach(m => { const a = Number(m.attacks) || 0; if (a > 0) any++; if (a >= 10) hitters++; });
+          r.active = hitters; r.anyHit = any;
+          // this war's top 3 (war details) - names, hits, score
+          r.top = M.slice().sort((a, b) => (Number(b.attacks) || 0) - (Number(a.attacks) || 0)).slice(0, 3)
+            .map(m => ({name: String(m.name || "#" + m.id), hits: Number(m.attacks) || 0, score: Math.round(Number(m.score) || 0)}));
           if (i < 3) {                                            // who carries them = their last 3 wars
-            const M = Array.isArray(RF.members) ? RF.members : Object.entries(RF.members || {}).map(([id, m]) => Object.assign({id}, m));
-            let hitters = 0, any = 0;
-            M.forEach(m => { const a = Number(m.attacks) || 0, sc = Number(m.score) || 0; if (a > 0) any++; if (a >= 10) hitters++;
+            M.forEach(m => { const a = Number(m.attacks) || 0, sc = Number(m.score) || 0;
               const k = String(m.id); hit[k] = hit[k] || {name: String(m.name || "#" + k), hits: 0, score: 0}; hit[k].hits += a; hit[k].score += sc; });
-            r.active = hitters; r.anyHit = any;
           }
         }
       } catch (e) { /* a missing report leaves that war without rank / hitters */ }
       rec.push(r);
     }
     const all = Object.values(hit).sort((a, b) => b.hits - a.hits), tot = all.reduce((a, x) => a + x.hits, 0);
-    const withH = rec.filter(r => r.active != null);
+    const withH = rec.slice(0, 3).filter(r => r.active != null);
     S.record = rec;
     S.hitters = {top: all.slice(0, 5).map(x => ({name: x.name, hits: x.hits, score: Math.round(x.score)})),
                  active: withH.length ? Math.round(withH.reduce((a, r) => a + r.active, 0) / withH.length) : null,
@@ -1626,7 +1634,7 @@ async function scoutUpdate(env, ranked, now, ops) {
     const L = (C.chains || []).filter(c => Number(c.chain) >= 10), lens = L.map(c => Number(c.chain)).sort((a, b) => a - b);
     const hrs = Array(24).fill(0); L.forEach(c => { if (c.start) hrs[new Date(c.start * 1000).getUTCHours()]++; });
     S.chains = {count: L.length, biggest: lens.length ? lens[lens.length - 1] : 0, typical: lens.length ? lens[Math.floor(lens.length / 2)] : 0, hours: hrs};
-    S.built = now; changed = true;
+    S.built = now; S.v = 2; changed = true;
   }
   // activity sample: from the match until the war starts, every 30 min
   if (start > nowS && now - Number(S.act.last || 0) >= SCOUT_SAMPLE_MS) {
