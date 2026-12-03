@@ -218,7 +218,7 @@
             const t1 = Date.now(); if (helloT0) S.offset = num(m.now) - (helloT0 + t1) / 2;
             if (num(m.seq) >= S.seq || !S.seq) {
                 Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers) });
-                if (m.me) { me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }
+                if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }   // null = the Hub hasn't read the member list yet
             }
             setLive(true); return;
         }

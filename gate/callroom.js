@@ -296,7 +296,7 @@ export class CallRoom {
     const en = {}; Object.entries(S.en).forEach(([id, e]) => { en[id] = [e.st, e.loc || "Torn", e.until || 0]; });
     const ours = {}; Object.entries(S.ours).forEach(([id, o]) => { ours[id] = [o.st, o.loc]; });
     return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, en, ours,
-             me: { pid, lead: !!(me && me.lead), name: me ? me.name : "" }, log: S.log.slice(0, 20),
+             me: { pid, lead: me ? !!me.lead : null, name: me ? me.name : "" }   // lead null = not read yet, log: S.log.slice(0, 20),
              testers: this.state.getWebSockets().length };
   }
 
