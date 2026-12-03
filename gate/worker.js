@@ -395,6 +395,8 @@ export default {
     if (area === "m" && rest === "cw/live.json") return cwLive(env);
     // Hub homepage "Right now" (Nov 12 2026): live ranked war + chain from the Hub - no key from the member
     if (area === "m" && rest === "now.json") return hubNow(env);
+    // 🔎 Enemy Scout for signed-in members (same answer as the Suite's op "scout"; no Torn call) - Dec 3 2026
+    if (area === "m" && rest === "scout.json") return Response.json(await scoutView(env), {headers: {"Cache-Control": "no-store"}});
     // War targets page (Nov 12 2026): the ranked-war enemy's members right now (status, last action) - Hub key
     if (area === "m" && rest === "war/enemy.json") return warEnemy(env);
     // Scripts directory (scripts.html): every member reads the listings; leaders add / edit / remove them
