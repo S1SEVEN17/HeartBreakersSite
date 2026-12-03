@@ -181,7 +181,7 @@ function jsonResponse(obj, status = 200) {
 }
 function errResponse(error, status = 400) { return jsonResponse({ ok: false, error }, status); }
 function factionId(env) { return Number(env.FACTION_ID) || 51384; }
-function leaderPos(env, position) {
+export function leaderPos(env, position) {   // (Dec 3 2026) also used by callroom.js
   // same rule as worker.js isLeader (LEADER_POSITIONS from config.json gate.leader_positions)
   const want = String(env.LEADER_POSITIONS || "Leader,Co-leader").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
   return want.includes(String(position || "").toLowerCase());
@@ -205,7 +205,7 @@ async function makeToken(env, pid) {
   const body = `${pid}.${exp}`;
   return { token: `${body}.${await hmac(env, body)}`, exp };
 }
-async function verifyToken(env, token) {
+export async function verifyToken(env, token) {   // (Dec 3 2026) also used by callroom.js (HB Calls test)
   if (!token || typeof token !== "string") return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;

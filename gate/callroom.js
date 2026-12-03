@@ -1,0 +1,370 @@
+/* ============================================================================
+ * HB CALLS (TEST) — Hub backend: the CallRoom Durable Object + /calls/* routes
+ *
+ * (Dec 3 2026, user: "I want to create this calling script, but I want it to be in a secondary script that works
+ * alongside the Suite when installed, this is only for testing and will eventually be embedded into the Suite
+ * script." + the rules picked from the approved mockups - see the script "HB Calls (Test)" (calls/ in this repo) and
+ * the project memory area "hb-calls-module".)
+ *
+ * WHAT IT IS
+ *   One CallRoom per faction. It is the ONE referee for war hit calls: every call / cancel / release goes through it,
+ *   one message at a time (a Durable Object handles one event at a time), so two members can never both win the same
+ *   target. Every change is pushed at once to every connected tester over WebSocket (hibernation API - the object
+ *   sleeps between messages), with a numbered `seq` so a late message can never undo a newer one.
+ *   It is SEPARATE from the Chain Watch room (chainroom.js): that room allows one connection per member, and a second
+ *   connection from the test script would knock the Suite's Chain Watch offline.
+ *
+ * RULES (user's decisions, Dec 3 2026)
+ *   - 1 call per member; first tap wins ("taken" otherwise); calling another target needs a second tap (switch).
+ *   - Enemies in hospital (or jail) can be called = QUEUED. A queued call becomes live when they come out (alert to
+ *     the caller: "out" or "revived" when it was well before the timer).
+ *   - Travelling enemies can't be called. Abroad enemies can be called ONLY by members in the same country, and
+ *     members abroad can only call enemies in that country (both directions).
+ *   - A LIVE call is released when its target becomes unavailable for ANY reason (hospital, jail, federal,
+ *     travelling): the caller's own win (the script reads Torn's fight result), a status change seen in any tester's
+ *     war list, or the Hub's own read below. A loss / stalemate / escape keeps the call.
+ *   - A call is released when the CALLER becomes unavailable: hospital, jail, federal, travelling, or Offline 5+ min.
+ *   - Leaders can clear anyone's call.
+ *
+ * TORN API (Hub key HUB_TORN_KEY, V2, key in the Authorization header, comment "HB Calls"):
+ *   while a ranked war is matched AND (a tester is connected or a call exists), every 30 s:
+ *     faction/{enemy}/members (their status + where they are) and faction/members (our callers' status / last action)
+ *   = 4 calls a minute at most; nothing at all while nobody is connected and no call is open.
+ *
+ * IDENTITY: the script gets a session token from /cw/hello (the Chain Watch hello - client-reported {pid, faction},
+ *   checked against the Hub's member list; no Torn key is ever sent) and opens /calls/ws?token=... The same token is
+ *   used by /calls/sync (the no-WebSocket fallback, polled every 2 s).
+ * ========================================================================== */
+import { verifyToken, leaderPos } from "./chainroom.js";
+
+const TORN_COMMENT = "HB Calls";
+const READ_EVERY_MS = 30e3;                 // the Hub's backup read (enemy + our members) while needed
+const IDLE_READ_EVERY_MS = 120e3;           // before the war starts with nobody calling: every 2 min
+const OFFLINE_RELEASE_MS = 5 * 60e3;        // caller Offline for this long -> call released
+const CLIENT_TRUST_MS = 60e3;               // a tester's fresh status report beats an older-looking Hub read for this long
+const REVIVE_EARLY_S = 60;                  // out of hospital this much before the timer = "revived"
+const MAX_LOG = 40;
+
+const CORS = {
+  "Access-Control-Allow-Origin": "https://www.torn.com",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Max-Age": "86400",
+};
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: Object.assign({ "Content-Type": "application/json", "Cache-Control": "no-store" }, CORS) });
+const facId = env => Number(env.FACTION_ID) || 51384;
+const stub = env => env.CALLROOM.get(env.CALLROOM.idFromName(String(facId(env))));
+
+// state groups: who can be hit (Okay at home, or Abroad) vs not
+const AVAIL = new Set(["Okay", "Abroad"]);
+const QUEUEABLE = new Set(["Hospital", "Jail"]);      // can be called now, live when they come out
+// "In a Chinese hospital" -> China. Torn's travel destinations.
+const ADJ = { mexican: "Mexico", canadian: "Canada", hawaiian: "Hawaii", caymanian: "Cayman Islands", british: "United Kingdom",
+  argentinian: "Argentina", argentine: "Argentina", swiss: "Switzerland", japanese: "Japan", chinese: "China", emirati: "UAE",
+  "south african": "South Africa" };
+const PLACES = ["Mexico", "Canada", "Hawaii", "Cayman Islands", "United Kingdom", "Argentina", "Switzerland", "Japan", "China", "UAE", "South Africa"];
+function whereFrom(st, desc) {
+  const d = String(desc || "");
+  if (st === "Traveling") return "air";
+  if (st === "Abroad") { const p = PLACES.find(x => new RegExp("^In (the )?" + x, "i").test(d)); return p || "Abroad"; }
+  const m = /^In an? ([a-z ]+?) (hospital|jail)/i.exec(d);
+  if (m && ADJ[m[1].toLowerCase()]) return ADJ[m[1].toLowerCase()];
+  return "Torn";
+}
+
+/* ----------------------------------------------------------------------------
+ * ROUTER — /calls/ws (WebSocket), /calls/sync (fallback). Identity = the /cw/hello session token.
+ * -------------------------------------------------------------------------- */
+export async function callRoute(request, env, url) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (!env.CALLROOM) return json({ ok: false, error: "calls aren't set up on the Hub yet" }, 503);
+  const p = url.pathname;
+  if (p === "/calls/ws") {
+    if (request.headers.get("Upgrade") !== "websocket") return json({ ok: false, error: "expected_websocket" }, 426);
+    const pid = await verifyToken(env, url.searchParams.get("token"));
+    if (!pid) return json({ ok: false, error: "bad_token" }, 403);
+    return stub(env).fetch(new Request(`https://do/ws?pid=${pid}`, request));
+  }
+  if (p === "/calls/sync" && request.method === "POST") {
+    let b; try { b = await request.json(); } catch (e) { return json({ ok: false, error: "bad_json" }, 400); }
+    const pid = await verifyToken(env, b && b.token);
+    if (!pid) return json({ ok: false, error: "bad_token" }, 403);
+    const r = await stub(env).fetch("https://do/sync", { method: "POST", body: JSON.stringify({ pid, out: Array.isArray(b.out) ? b.out.slice(0, 20) : [], since: Number(b.since) || 0 }) });
+    return json(await r.json());
+  }
+  return json({ ok: false, error: "not_found" }, 404);
+}
+
+/* ============================================================================
+ * THE DURABLE OBJECT
+ * ========================================================================== */
+export class CallRoom {
+  constructor(state, env) {
+    this.state = state; this.env = env;
+    this.s = null;                                   // loaded from storage on first use (survives hibernation)
+    try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong")); } catch (e) { /* older runtime */ }
+  }
+  async load() {
+    if (this.s) return this.s;
+    this.s = (await this.state.storage.get("s")) || {};
+    this.s = Object.assign({ seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, enAt: 0, ours: {}, oursAt: 0, log: [] }, this.s);
+    return this.s;
+  }
+  async save() { await this.state.storage.put("s", this.s); }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    await this.load();
+    if (url.pathname === "/ws") {
+      const pid = Number(url.searchParams.get("pid"));
+      // one connection per member: a new one replaces the old (a second tab / a reconnect)
+      for (const old of this.state.getWebSockets(String(pid))) { try { old.close(4000, "replaced"); } catch (e) { /* */ } }
+      const pair = new WebSocketPair();
+      this.state.acceptWebSocket(pair[1], [String(pid)]);
+      await this.ensureAlarm();
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    if (url.pathname === "/sync") {
+      const b = await request.json(), pid = Number(b.pid), out = [];
+      this.syncAt = this.syncAt || {}; this.syncAt[pid] = Date.now();
+      for (const m of b.out || []) { const r = await this.onMsg(pid, m); if (r) out.push(r); }
+      await this.ensureAlarm();
+      // the full state every time (small) - the client ignores it when its seq is already newer
+      out.push(await this.snap(pid));
+      return Response.json({ ok: true, in: out });
+    }
+    return new Response("not found", { status: 404 });
+  }
+
+  /* ---- WebSocket events (hibernation) ---------------------------------------- */
+  async webSocketMessage(ws, raw) {
+    await this.load();
+    const pid = Number((this.state.getTags(ws) || [])[0]) || 0;
+    let m; try { m = JSON.parse(String(raw)); } catch (e) { return; }
+    const r = await this.onMsg(pid, m);
+    if (r) { try { ws.send(JSON.stringify(r)); } catch (e) { /* closed */ } }
+  }
+  async webSocketClose(ws) { try { ws.close(); } catch (e) { /* */ } }
+  async webSocketError() { /* the client reconnects */ }
+
+  /* ---- war context from the Hub's own "Right now" reading (D1, no Torn call) -- */
+  async warCtx() {
+    const S = this.s, now = Date.now();
+    if (this.ctxAt && now - this.ctxAt < 20e3) return;
+    this.ctxAt = now;
+    try {
+      const row = await this.env.OC_DB.prepare("SELECT data FROM oc_snap WHERE env = 'hub' AND ds = 'now'").first();
+      const d = row ? JSON.parse(row.data) : null;
+      let w = d && d.wars && d.wars.ranked; if (Array.isArray(w)) w = w[0];
+      const nowS = Math.floor(now / 1000);
+      const wid = w && !(w.end && w.end <= nowS) ? Number(w.war_id || w.id) || 0 : 0;
+      let fid = 0;
+      if (wid && w.factions) {
+        const F = Array.isArray(w.factions) ? w.factions : Object.entries(w.factions).map(([id, f]) => Object.assign({ id }, f));
+        const them = F.find(f => Number(f.id) !== facId(this.env)); fid = Number(them && them.id) || 0;
+      }
+      if (wid !== S.wid) {                               // a new war (or the war ended): start clean
+        S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.seq++;
+        await this.save(); this.broadcastState();
+      } else { S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; }
+    } catch (e) { /* keep the last context */ }
+  }
+
+  /* ---- messages from a tester -------------------------------------------------- */
+  async onMsg(pid, m) {
+    if (!m || !pid) return null;
+    const S = this.s, now = Date.now(), t = String(m.t || "");
+    if (t === "hello") { await this.warCtx(); return await this.snap(pid); }
+    if (t === "st") { await this.warCtx(); this.applyReports(pid, Array.isArray(m.list) ? m.list.slice(0, 120) : [], now); await this.commitIfChanged(); return null; }
+    const res = (ok, extra) => Object.assign({ t: "res", rid: m.rid || null, ok, at: now }, extra || {});
+    if (t === "call") {
+      await this.warCtx();
+      if (!S.wid || !S.fid) return res(false, { why: "nowar" });
+      const tid = Number(m.tid) || 0; if (!tid) return res(false, { why: "bad" });
+      // statuses / locations older than a minute are read again first (at most 1 call each, once a minute)
+      this.pending = [];
+      if (now - (S.oursAt || 0) > 60e3) await this.readOurs(now);
+      if (now - (S.enAt || 0) > 60e3) await this.readEnemy(now);
+      const pre = this.pending.filter(Boolean); this.pending = [];
+      const E = S.en[tid] || null, tst = E ? E.st : String(m.tst || "Okay");
+      const refuse = async extra => { if (pre.length) await this.commit(pre); return res(false, extra); };
+      if (tst === "Traveling") return refuse({ why: "travel" });
+      if (tst === "Federal" || tst === "Fallen") return refuse({ why: "gone" });
+      const C = S.ours[pid];
+      if (C && !AVAIL.has(C.st)) return refuse({ why: "you", st: C.st });
+      const tloc = E ? E.loc : "Torn", cloc = C ? C.loc : "Torn";
+      if (tloc !== cloc) return refuse({ why: "loc", tloc, cloc });
+      const cur = S.calls[tid];
+      if (cur && cur.pid !== pid) return refuse({ why: "taken", by: cur.name, byPid: cur.pid });
+      if (cur && cur.pid === pid) { if (pre.length) await this.commit(pre); return res(true, { tid, same: true }); }
+      const mine = Object.keys(S.calls).find(k => S.calls[k].pid === pid);
+      if (mine && !m.sw) return refuse({ why: "have", cur: Number(mine), curName: S.calls[mine].tname });
+      const ev = pre.slice();
+      if (mine) { ev.push(this.release(Number(mine), "switch", pid, now)); }
+      const name = (C && C.name) || String(m.name || "").slice(0, 40) || ("#" + pid);
+      S.calls[tid] = { pid, name, tname: String(m.tname || (E && E.name) || "#" + tid).slice(0, 40), at: now, q: !!(E && QUEUEABLE.has(E.st)), loc: tloc };
+      ev.push({ k: "call", tid, tname: S.calls[tid].tname, by: name, byPid: pid, q: S.calls[tid].q, at: now });
+      await this.commit(ev);
+      return res(true, { tid, q: S.calls[tid].q });
+    }
+    if (t === "cancel") {
+      const mine = Object.keys(S.calls).find(k => S.calls[k].pid === pid);
+      if (!mine) return res(true, { none: true });
+      await this.commit([this.release(Number(mine), "cancel", pid, now)]);
+      return res(true, {});
+    }
+    if (t === "win") {
+      const tid = Number(m.tid) || 0, c = S.calls[tid];
+      // the attacker's own fight result: the target is in hospital now - releases ANY live call on them
+      S.en[tid] = Object.assign({}, S.en[tid] || { loc: "Torn" }, { st: "Hospital", t: now, src: "win" });
+      if (c) { await this.commit([this.release(tid, c.pid === pid ? "win" : "hit", pid, now)]); }
+      else { await this.save(); }
+      return res(true, {});
+    }
+    if (t === "clear") {
+      const tid = Number(m.tid) || 0;
+      if (Date.now() - S.oursAt > 10 * 60e3) await this.readOurs(now);
+      if (!(S.ours[pid] && S.ours[pid].lead)) return res(false, { why: "leaders" });
+      if (!S.calls[tid]) return res(true, { none: true });
+      await this.commit([this.release(tid, "leader", pid, now)]);
+      return res(true, {});
+    }
+    return null;
+  }
+
+  /* ---- releasing a call -> an event (committed by the caller of this) ------- */
+  release(tid, why, byPid, now) {
+    const S = this.s, c = S.calls[tid]; if (!c) return null;
+    delete S.calls[tid];
+    const by = byPid ? ((S.ours[byPid] && S.ours[byPid].name) || ("#" + byPid)) : null;
+    return { k: "rel", tid, tname: c.tname, owner: c.name, ownerPid: c.pid, why, by, byPid: byPid || 0, at: now };
+  }
+
+  /* ---- status reports from testers' war lists: [[tid, state, until]] -------- */
+  applyReports(pid, list, now) {
+    const S = this.s; this.pending = this.pending || [];
+    for (const r of list) {
+      const tid = Number(r && r[0]) || 0, st = String(r && r[1] || ""); if (!tid || !st) continue;
+      const prev = S.en[tid] || { st: "Okay", loc: "Torn" };
+      if (prev.st === st) { continue; }
+      // the war list says "Abroad" without the country - keep the Hub's country
+      S.en[tid] = Object.assign({}, prev, { st, until: Number(r[2]) || prev.until || 0, t: now, src: "client" });
+      if (st === "Okay") S.en[tid].loc = "Torn";
+      this.onEnemyChange(tid, prev, S.en[tid], now, pid);
+    }
+  }
+  onEnemyChange(tid, prev, cur, now, byPid) {
+    const S = this.s, c = S.calls[tid]; if (!c) return;
+    this.pending = this.pending || [];
+    if (c.q) {
+      if (AVAIL.has(cur.st)) {                                         // came out: the queued call is live now
+        c.q = false; c.loc = cur.loc || c.loc;
+        const early = prev.until && prev.until - Math.floor(now / 1000) > REVIVE_EARLY_S;
+        this.pending.push({ k: "live", tid, tname: c.tname, owner: c.name, ownerPid: c.pid, why: early ? "revived" : "out", at: now });
+      } else if (cur.st === "Traveling" || cur.st === "Federal" || cur.st === "Fallen") {
+        this.pending.push(this.release(tid, "t_" + cur.st.toLowerCase(), 0, now));
+      }
+      return;
+    }
+    if (!AVAIL.has(cur.st)) this.pending.push(this.release(tid, "t_" + cur.st.toLowerCase(), 0, now));
+    else if (cur.st === "Abroad" && cur.loc && c.loc && cur.loc !== c.loc) this.pending.push(this.release(tid, "t_moved", 0, now));
+  }
+  async commitIfChanged() {
+    const ev = (this.pending || []).filter(Boolean); this.pending = [];
+    if (ev.length) await this.commit(ev); else await this.save();
+  }
+
+  /* ---- save + push to everyone --------------------------------------------------- */
+  async commit(events) {
+    const S = this.s, ev = (events || []).filter(Boolean);
+    S.seq++;
+    ev.forEach(e => { S.log.unshift(e); });
+    S.log = S.log.slice(0, MAX_LOG);
+    await this.save();
+    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, ev });
+    for (const ws of this.state.getWebSockets()) { try { ws.send(msg); } catch (e) { /* closed */ } }
+    await this.ensureAlarm();
+  }
+  broadcastState() {
+    for (const ws of this.state.getWebSockets()) {
+      const pid = Number((this.state.getTags(ws) || [])[0]) || 0;
+      this.snap(pid).then(m => { try { ws.send(JSON.stringify(m)); } catch (e) { /* */ } });
+    }
+  }
+  async snap(pid) {
+    const S = this.s, me = S.ours[pid] || null;
+    const en = {}; Object.entries(S.en).forEach(([id, e]) => { en[id] = [e.st, e.loc || "Torn", e.until || 0]; });
+    const ours = {}; Object.entries(S.ours).forEach(([id, o]) => { ours[id] = [o.st, o.loc]; });
+    return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, en, ours,
+             me: { pid, lead: !!(me && me.lead), name: me ? me.name : "" }, log: S.log.slice(0, 20),
+             testers: this.state.getWebSockets().length };
+  }
+
+  /* ---- the Hub's backup read (alarm) ---------------------------------------------- */
+  async ensureAlarm() {
+    const cur = await this.state.storage.getAlarm();
+    if (!cur) await this.state.storage.setAlarm(Date.now() + 5000);
+  }
+  async alarm() {
+    await this.load(); await this.warCtx();
+    const S = this.s, now = Date.now();
+    const recentSync = Object.values(this.syncAt || {}).some(t => now - t < 30e3);
+    const live = this.state.getWebSockets().length > 0 || recentSync, hasCalls = Object.keys(S.calls).length > 0;
+    if (!S.wid || !S.fid || (!live && !hasCalls)) { await this.save(); return; }       // nothing to watch: stop
+    const started = S.start && S.start <= Math.floor(now / 1000);
+    const every = hasCalls || started ? READ_EVERY_MS : IDLE_READ_EVERY_MS;
+    if (now - Math.min(S.enAt || 0, S.oursAt || 0) >= every - 2000) {
+      this.pending = [];
+      await this.readEnemy(now);
+      await this.readOurs(now);
+      this.checkCallers(now);
+      const ev = this.pending.filter(Boolean); this.pending = [];
+      if (ev.length) await this.commit(ev);
+      else { S.seq++; await this.save(); this.broadcastState(); }                  // new statuses / locations
+    }
+    await this.state.storage.setAlarm(Date.now() + (hasCalls || started ? READ_EVERY_MS : IDLE_READ_EVERY_MS));
+  }
+  async tornGet(path) {
+    // API: Heart Breakers Hub - HB Calls (faction/{enemy}/members, faction/members) - every 30 s only while needed
+    const key = this.env.HUB_TORN_KEY; if (!key) return null;
+    const base = this.env.TORN_API_BASE || "https://api.torn.com", sep = path.includes("?") ? "&" : "?";
+    try {
+      const r = await fetch(`${base}/v2/${path}${sep}comment=${encodeURIComponent(TORN_COMMENT)}`,
+        { headers: { Authorization: "ApiKey " + String(key).trim(), Accept: "application/json" } });
+      const d = await r.json(); return d && !d.error ? d : null;
+    } catch (e) { return null; }
+  }
+  async readEnemy(now) {
+    const S = this.s, d = await this.tornGet(`faction/${S.fid}/members`); if (!d) return;
+    const M = Array.isArray(d.members) ? d.members : Object.values(d.members || {});
+    this.pending = this.pending || [];
+    M.forEach(m => {
+      const id = Number(m.id) || 0; if (!id) return;
+      const st = String((m.status || {}).state || "Okay"), loc = whereFrom(st, (m.status || {}).description);
+      const prev = S.en[id] || null, cur = { st, loc, until: Number((m.status || {}).until) || 0, name: String(m.name || ""), t: now, src: "hub" };
+      // a tester's fresher report wins for a minute (Torn's API can lag a little behind the war page)
+      if (prev && prev.src !== "hub" && now - (prev.t || 0) < CLIENT_TRUST_MS && prev.st !== st) { prev.name = cur.name; if (prev.st === "Abroad" || st === "Abroad") prev.loc = loc; return; }
+      S.en[id] = cur;
+      if (prev && (prev.st !== st || prev.loc !== loc)) this.onEnemyChange(id, prev, cur, now, 0);
+    });
+    S.enAt = now;
+  }
+  async readOurs(now) {
+    const S = this.s, d = await this.tornGet("faction/members"); if (!d) return;
+    const M = Array.isArray(d.members) ? d.members : Object.values(d.members || {});
+    const o = {};
+    M.forEach(m => { const id = Number(m.id) || 0; if (!id) return;
+      const st = String((m.status || {}).state || "Okay"), la = m.last_action || {};
+      o[id] = { name: String(m.name || ""), st, loc: whereFrom(st, (m.status || {}).description), lead: leaderPos(this.env, m.position),
+                off: String(la.status) === "Offline" ? Number(la.timestamp) || 0 : 0 }; });
+    if (Object.keys(o).length) { S.ours = o; S.oursAt = now; }
+  }
+  checkCallers(now) {
+    const S = this.s; this.pending = this.pending || [];
+    Object.keys(S.calls).forEach(k => {
+      const c = S.calls[k], o = S.ours[c.pid]; if (!o) return;
+      if (!AVAIL.has(o.st)) this.pending.push(this.release(Number(k), "c_" + o.st.toLowerCase(), 0, now));
+      else if (o.off && now - o.off * 1000 >= OFFLINE_RELEASE_MS) this.pending.push(this.release(Number(k), "c_offline", 0, now));
+    });
+  }
+}

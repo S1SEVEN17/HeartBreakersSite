@@ -31,3 +31,13 @@ class_name = "ChainRoom"
 [[migrations]]
 tag = "v-chainwatch-1"
 new_sqlite_classes = ["ChainRoom"]
+
+# 📞 HB Calls (test module, Dec 3 2026): one CallRoom Durable Object per faction (gate/callroom.js) - the referee for
+# war hit calls, separate from the Chain Watch room. SQLite-backed (Free plan). This tag must never change once deployed.
+[[durable_objects.bindings]]
+name = "CALLROOM"
+class_name = "CallRoom"
+
+[[migrations]]
+tag = "v-calls-1"
+new_sqlite_classes = ["CallRoom"]

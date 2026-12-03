@@ -49,6 +49,8 @@ import {ocPlan} from "./oc_planner.js";   // shared OC team planner (also inline
 import {SUITE_LATEST} from "./suite_version.js";   // the published Suite version (OC Management Sharing tab: who is behind)
 import {cwRoute, cwStub, CW_DEFAULT_CONFIG, CW_ROLES, CW_MAX_HOURS, CW_MAX_SHIFTS, CW_AHEAD_S, cwShiftRows, cwStatsFor, cwShiftAdd, cwShiftDelete} from "./chainroom.js";   // Faction Chain Watch room (Durable Object)
 export {ChainRoom} from "./chainroom.js";   // the Durable Object class (wrangler.toml CHAINROOM binding)
+import {callRoute} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
+export {CallRoom} from "./callroom.js";     // the Durable Object class (wrangler.toml CALLROOM binding)
 
 const COOKIE = "hb_s";
 const API_COMMENT = "Heart Breakers Hub";        // on every Torn API call the site makes
@@ -355,6 +357,8 @@ export default {
     if (p === "/oc/history/stats") return ocHistStats(env);
     // Faction Chain Watch script (client-reported identity, no key) -> the ChainRoom Durable Object (chainroom.js)
     if (p.startsWith("/cw/")) return cwRoute(req, env, url);
+    // 📞 HB Calls test script (same /cw/hello session token, no key) -> the CallRoom Durable Object (callroom.js)
+    if (p.startsWith("/calls/")) return callRoute(req, env, url);
     // Torn Recruit Scout script (client-reported identity, no key; leaders only) -> the Recruitment page (RECRUITMENT below)
     if (p.startsWith("/rc/")) return rcScriptRoute(env, req, p);
     // Heart Breakers Hub userscript (leaders, in Torn): its own session (op "hello") instead of the pass cookie
