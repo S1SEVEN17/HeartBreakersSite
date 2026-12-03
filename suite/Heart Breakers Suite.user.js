@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.17
+// @version      0.3.18
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.17';
+    const VERSION = '0.3.18';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -987,6 +987,9 @@
             #hbs-panel .hbs-rsfldck{justify-content:flex-start;} #hbs-panel .hbs-rsfldck input{width:18px;height:18px;margin:4px 0 0;}
             /* (0.3.9) ⚙ Criteria - compact rows: name | limit · weight | must | ✕ (fixed widths so Torn / PDA can't stretch them) */
             /* (0.3.16) 🔎 Enemy Scout - hourly bars + strength bands */
+            #hbs-panel .hbs-ibtn.hbs-spin{animation:hbsRefSpin .9s linear infinite;}   /* (0.3.18) ↻ while refreshing */
+            @keyframes hbsRefSpin{to{transform:rotate(360deg);}}
+            #hbs-panel [data-h="reload"]{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
             #hbs-panel .hbs-scchart{position:relative;height:76px;margin:8px 0 0 20px;}
             #hbs-panel .hbs-scchart .g{position:absolute;left:0;right:0;border-top:1px dashed var(--edge);}
             #hbs-panel .hbs-scchart .y{position:absolute;left:-20px;width:16px;text-align:right;font-size:9px;opacity:.55;transform:translateY(50%);}
@@ -1325,7 +1328,7 @@
             <div class="hbs-head">
                 <span><span class="hbs-title">${SCRIPT_NAME}</span><span class="hbs-ver">v${VERSION}</span><span class="hbs-who"></span></span>
                 <span class="hbs-ctrls">
-                    <button type="button" class="hbs-ibtn" data-h="reload" title="Reload from the Hub">↻</button>
+                    <button type="button" class="hbs-ibtn" data-h="reload" title="Refresh this tab (hold to see what it refreshes)">↻</button>
                     <button type="button" class="hbs-ibtn" data-h="gear" title="Settings">⚙</button>
                     <button type="button" class="hbs-ibtn" data-h="min" title="Minimize">–</button>
                 </span>
@@ -1356,7 +1359,11 @@
             tab = b.dataset.gotab; store.set(K.tab, tab); showSettings = false; render(); });
         panel.querySelector('[data-h="min"]').addEventListener('click', () => setCollapsed(true));
         gearBtn.addEventListener('click', () => { showSettings = !showSettings; render(); });
-        panel.querySelector('[data-h="reload"]').addEventListener('click', () => { Object.keys(cache).forEach(k => delete cache[k]); liveClear(); Object.keys(optMiss).forEach(k => delete optMiss[k]); render(); });
+        { const rb = panel.querySelector('[data-h="reload"]'); let hold = 0, held = false;
+          rb.addEventListener('pointerdown', () => { held = false; clearTimeout(hold); hold = setTimeout(() => { held = true; toast(refreshInfo(), false); }, 600); });
+          ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => rb.addEventListener(ev, () => clearTimeout(hold)));
+          rb.addEventListener('contextmenu', e => e.preventDefault());
+          rb.addEventListener('click', () => { if (held) { held = false; return; } tabRefresh(); }); }
         tabsEl.addEventListener('click', e => {
             const b = e.target.closest('button[data-tab]'); if (!b || hrefTab(b.dataset.tab)) return;
             if (tab === b.dataset.tab && b.dataset.tab === 'members') profileId = null;
@@ -2112,6 +2119,61 @@
         out += chips('ws', [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']], sub);
         out += sub === 'scout' ? await scoutHtml(W) : warTargetsHtml(compact);
         return out;
+    }
+    let refBusy = false;
+    const SITE_TABS = ['members', 'stats', 'history', 'payouts', 'boards', 'me', 'news'];
+    function refreshInfo() {
+        const L = !!(me && me.leader), t = tab;
+        if (t === 'home' || t === 'chain') return '↻ refreshes: chain + war score (Hub, at most once a minute).';
+        if (t === 'oc') return '↻ refreshes: faction crimes (your key, else the Hub - once a minute)' + (me && (me.leader || me.loans) ? ' + loaned items.' : '.');
+        if (t === 'wars') return (warSub === 'scout' || (!warSub && nowData && nowData.war && nowData.war.kind !== 'ongoing'))
+            ? '↻ refreshes: an online sample of the enemy (every 10 min, before the war)' + (L ? ' + the war history / chains (every 6 h).' : '.')
+            : '↻ refreshes: the enemy member list (every 30 s).';
+        if (t === 'armory') return L ? '↻ refreshes: armoury stock + loans (every 10 min).' : '↻ re-reads the Hub.';
+        if (SITE_TABS.includes(t)) return L ? '↻ starts a site update (every 15 min, ready in ~4-6 min) and re-reads it.' : '↻ re-reads the Hub\'s latest site data (leaders can start a site update).';
+        return '↻ re-reads this tab from the Hub.';
+    }
+    async function tabRefresh() {
+        if (refBusy) return;
+        if (document.visibilityState !== 'visible') return;
+        refBusy = true; const rb = panel && panel.querySelector('[data-h="reload"]'); if (rb) rb.classList.add('hbs-spin');
+        const L = !!(me && me.leader), say = [];
+        const ask = async what => { try { return await hub('refresh', { what }); } catch (e) { return { ok: false, error: e.message }; } };
+        const note = (r, done, label) => { if (!r) return; if (r.ok === false) say.push(r.error || ('Couldn\'t refresh ' + label));
+            else if (r.fresh) say.push(`${label} already updated ${r.at ? ago(Math.floor(r.at / 1000)) : 'just now'}${r.note ? ' - ' + r.note : ''}`); else if (!r.none) say.push(done); };
+        const reread = () => { Object.keys(cache).forEach(k => delete cache[k]); liveClear(); Object.keys(optMiss).forEach(k => delete optMiss[k]); };
+        try {
+            const t = tab;
+            if (t === 'home' || t === 'chain') { note(await ask('now'), 'Chain + war score updated', 'Chain + war score'); }
+            else if (t === 'oc') {
+                let r = null;
+                try {
+                    // [HB Suite] Torn API — ↻ Refresh (OC tab): the faction's recruiting + planning crimes with your key (1 call)
+                    const d = await tornGet('https://api.torn.com/v2/faction/crimes?cat=available&limit=100&sort=ASC');
+                    // [HB Suite] Hub API — op "oc_feed" put (refresh): that crime list for everyone (no key) - taken only when the Hub's copy is over a minute old
+                    r = await hub('oc_feed', { do: 'put', refresh: true, crimes: Array.isArray(d.crimes) ? d.crimes : [] });
+                    if (r && r.fresh) note(r, '', 'Crimes'); else if (r && r.dropped) r = null; else say.push('Crimes updated with your key');
+                } catch (e) { r = null; }
+                // [HB Suite] Hub API — op "refresh" crimes: your key can't read faction crimes -> the Hub reads them (1 call, shared)
+                if (!r) note(await ask('crimes'), 'Crimes updated by the Hub', 'Crimes');
+                if (me && (me.leader || me.loans)) { try { await loanRefresh(); say.push('loans checked'); } catch (e) {   } }
+            } else if (t === 'wars') {
+                const W = nowData && nowData.war, scoutOn = warSub === 'scout' || (!warSub && W && W.kind !== 'ongoing');
+                if (!W) say.push('No war right now');
+                else if (scoutOn) {
+                    note(await ask('scout_sample'), 'Online sample taken', 'Online sample');
+                    if (L) note(await ask('scout_rebuild'), 'Scout war history rebuilt', 'Scout war history');
+                    sc.at = 0;
+                } else { note(await ask('enemy'), 'Enemy list updated', 'Enemy list'); wt.memAt = 0; }
+            } else if (t === 'armory' && L) note(await ask('armory'), 'Armoury updated', 'Armoury');
+            else if (SITE_TABS.includes(t) && L) { const r = await ask('site'); note(r, 'Site update started - ready in about 4-6 minutes', 'Site update'); }
+            else say.push('Re-read from the Hub');
+        } catch (e) { say.push(e.message || 'Refresh failed'); }
+        reread();
+        if (rb) rb.classList.remove('hbs-spin');
+        refBusy = false;
+        toast('↻ ' + (say.filter(Boolean).join(' · ') || 'Refreshed'), false);
+        render();
     }
     let warSub = null, scSel = null, scHr = null;
     const sc = { at: 0, d: null, busy: false, err: '' };

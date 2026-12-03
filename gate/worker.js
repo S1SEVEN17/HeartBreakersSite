@@ -919,6 +919,8 @@ async function sxRoute(env, ctx, req) {
   }
   // 🛰 SCRIPT-FIRST CRIME FEED (HB Suite 0.2.69) - see ocFeedSx
   if (op === "oc_feed") return sxJson(await ocFeedSx(env, ctx, who, b || {}));
+  // ↻ PER-TAB REFRESH (HB Suite 0.3.18) - see hubRefresh
+  if (op === "refresh") return sxJson(await hubRefresh(env, ctx, who, b || {}));
   // 🔎 ENEMY SCOUT (HB Suite 0.3.16) - see scoutView (members; no Torn call here)
   if (op === "scout") return sxJson(await scoutView(env));
   // ⚔ WAR ENEMY FEED (HB Suite 0.2.71) - see warFeedSx
@@ -1563,6 +1565,88 @@ async function rwTemplateFor(env, tpl) {
   if (tpl.mode) info.push({kind: "mode", name: String(tpl.mode), description: desc(D.modes, tpl.mode)});
   (tpl.rules || []).forEach(r => info.push({kind: "rule", name: String(r), description: desc(D.rules, r)}));
   return {mode: tpl.mode || null, rules: (tpl.rules || []).map(String), info};
+}
+
+// ↻ PER-TAB REFRESH (HB Suite 0.3.18, Dec 3 2026, user: "I want to add the ability for members to use their Suite to
+// refresh hub data, per tab." -> "1. C" (one ↻ in the panel header refreshes the open tab) "2. Leaders only" (site
+// rebuild) "3. These are fine"). op "refresh" {what}. Every limit is SHARED: a refresh inside it just answers fresh.
+//   now           Home / Chain: chain + ranked war (+ war windows) - Hub key, 1 call, once a minute
+//   crimes        OC (fallback when the member's own key can't read faction crimes) - Hub key, 1 call, once a minute
+//   enemy         War Targets: the enemy member list - the war feed's 30 s rule (warFeedSx)
+//   scout_sample  War Enemy Scout: an online sample now (before the war starts) - once every 10 min
+//   scout_rebuild leaders: the scout's war history + chains again (~12 calls) - once every 6 h
+//   armory        leaders: armoury stock + loaned utilities - once every 10 min
+//   site          leaders: a full site run (Members, Stats, History, Payouts, Boards) - once every 15 min, ~4-6 min to land
+const REFRESH_GAP = {now: 60e3, crimes: 60e3, scout_sample: 10 * 60e3, scout_rebuild: 6 * 3600e3, armory: 10 * 60e3, site: 15 * 60e3};
+async function hubRefresh(env, ctx, who, b) {
+  if (!env.OC_DB) return {ok: false, error: "not set up"};
+  const what = String(b.what || ""), now = Date.now();
+  const lead = ["scout_rebuild", "armory", "site"].includes(what);
+  if (lead && !who.leader) return {ok: false, error: "Leaders only."};
+  const fresh = at => ({ok: true, fresh: true, at, next: at + (REFRESH_GAP[what] || 0)});
+  if (what === "now") {
+    const n0 = await ocSnapGet(env, "hub", "now").catch(() => null);
+    if (n0 && now - Number(n0.as_of) < REFRESH_GAP.now) return fresh(Number(n0.as_of));
+    // API: Heart Breakers Hub - ↻ Refresh (Home / Chain): faction chain + wars (1 call, once a minute shared)
+    const d = await ocTorn(env, "faction?selections=chain,wars");
+    const ops = [ocSnapPut(env, "hub", "now", now, JSON.stringify({chain: d.chain || null, wars: d.wars || null}), "hub")];
+    try { await warWinUpdate(env, d.wars && d.wars.ranked, now, ops); } catch (e) { /* next run */ }
+    await env.OC_DB.batch(ops); delete LIVE_MEMO.now;
+    return {ok: true, at: now};
+  }
+  if (what === "crimes") {
+    const c0 = await ocSnapGet(env, "prod", "crimes").catch(() => null);
+    if (c0 && now - Number(c0.as_of) < REFRESH_GAP.crimes) return fresh(Number(c0.as_of));
+    // API: Heart Breakers Hub - ↻ Refresh (OC): faction crimes, recruiting + planning (1 call, once a minute shared)
+    const d = await ocTorn(env, "faction/crimes?cat=available&limit=100&sort=ASC");
+    const cl = (d.crimes || []).map(ocFeedCleanCrime);
+    try { ocApplyMe(cl, await ocMeGet(env), now); } catch (e) { /* */ }
+    const txt = JSON.stringify(cl);
+    await env.OC_DB.batch([ocSnapPut(env, "prod", "crimes", now, txt, "hub"), ocSnapPut(env, "test", "crimes", now, txt, "hub")]);
+    try { await busNote(env, ctx, "crimes", ocCrimeSig(cl)); } catch (e) { /* */ }
+    return {ok: true, at: now};
+  }
+  const nowSnap = await ocSnapGet(env, "hub", "now").catch(() => null);
+  let ranked = nowSnap && nowSnap.data && nowSnap.data.wars && nowSnap.data.wars.ranked; if (Array.isArray(ranked)) ranked = ranked[0];
+  if (what === "enemy") {
+    const F = ranked && ranked.factions ? (Array.isArray(ranked.factions) ? ranked.factions : Object.entries(ranked.factions).map(([id, f]) => Object.assign({id}, f))) : [];
+    const them = F.find(f => String(f.id) !== String(env.FACTION_ID || "51384"));
+    if (!them) return {ok: true, none: true};
+    const r = await warFeedSx(env, who, {do: "get", fid: Number(them.id)});
+    return Object.assign({ok: true}, r.at ? {at: r.at} : {}, r.read ? {read: true} : {});
+  }
+  if (what === "scout_sample" || what === "scout_rebuild") {
+    const cur = await ocSnapGet(env, "hub", "scout").catch(() => null), S = cur && cur.data;
+    if (!ranked || !S) return {ok: true, none: true};
+    const ops = [];
+    if (what === "scout_sample") {
+      const last = Number(S.act && S.act.last) || 0;
+      if (now - last < REFRESH_GAP.scout_sample) return fresh(last);
+      if (Number(ranked.start) <= Math.floor(now / 1000)) return {ok: true, fresh: true, at: last, note: "Sampling stops when the war starts."};
+      S.act.last = 0;                                              // makes scoutUpdate take a sample now
+    } else {
+      if (now - Number(S.built || 0) < REFRESH_GAP.scout_rebuild) return fresh(Number(S.built));
+      S.built = 0; SCOUT_TRY = 0;                                  // makes scoutUpdate rebuild (activity samples are kept)
+    }
+    await env.OC_DB.prepare("UPDATE oc_snap SET data = ? WHERE env = 'hub' AND ds = 'scout'").bind(JSON.stringify(S)).run();
+    await scoutUpdate(env, ranked, now, ops);
+    if (ops.length) await env.OC_DB.batch(ops);
+    return {ok: true, at: now};
+  }
+  if (what === "armory") {
+    const a0 = await ocSnapGet(env, "hub", "armory").catch(() => null);
+    if (a0 && now - Number(a0.as_of) < REFRESH_GAP.armory) return fresh(Number(a0.as_of));
+    await armoryNow(env);
+    return {ok: true, at: now};
+  }
+  if (what === "site") {
+    const s0 = await ocSnapGet(env, "hub", "refresh:site").catch(() => null);
+    if (s0 && now - Number(s0.as_of) < REFRESH_GAP.site) return fresh(Number(s0.as_of));
+    await ocSnapPut(env, "hub", "refresh:site", now, JSON.stringify({by: `${String(who.name || "").slice(0, 40)} [${Number(who.id)}]`}), "hub").run();
+    await dispatch(env, "banner.yml", {});                         // a full site run - no Torn call from the member
+    return {ok: true, at: now, site: true};
+  }
+  return {ok: false, error: "Nothing to refresh here."};
 }
 
 // 🔎 ENEMY SCOUT (HB Suite 0.3.16, Dec 2 2026, user: "1, 3, 4, 5, 6, 7" + "This can be displayed under the War tab
@@ -2867,7 +2951,12 @@ async function ocFeedSx(env, ctx, who, b) {
     .bind(at, JSON.stringify({pid, name: String(who.name || "").slice(0, 40), sig: sig || null}));
   if (what === "me") return ocFeedMe(env, ctx, who, b, now);
   if (what === "stop") { if (held === pid) await lease(ls.data.sig, 0).run(); return {ok: true, feed: false}; }
-  if (held && held !== pid) return {ok: true, feed: false, every: OC_FEED_EVERY_S};
+  // ↻ (Suite 0.3.18) a member's own-key crime read from the OC tab's Refresh is taken like a feeder's upload, without the
+  // lease (the feeder keeps its job) - only when the stored list is over a minute old
+  const viaRefresh = what === "put" && b.refresh === true && held !== pid;
+  if (viaRefresh) { const c0 = await ocSnapGet(env, "prod", "crimes").catch(() => null);
+    if (c0 && now - Number(c0.as_of) < 60e3) return {ok: true, fresh: true, at: Number(c0.as_of)}; }
+  if (held && held !== pid && !viaRefresh) return {ok: true, feed: false, every: OC_FEED_EVERY_S};
   // FEEDER BACKUP (Nov 19 2026, user picked "5. Yes" - "the feeder skips its crime read when the Hub's own read is under
   // a minute old"): every answer to the feeder carries hub_at = when the Hub's OWN key last wrote each reading the
   // feeder supplies {crimes, now, recent} (ms epoch; 0 = the latest one came from a Suite). Suite 0.2.89+ skips a read
@@ -2895,7 +2984,8 @@ async function ocFeedSx(env, ctx, who, b) {
   const sig = ocCrimeSig(cl), txt = JSON.stringify(cl);
   const by = `${String(who.name || "").slice(0, 40)} [${pid}]`;
   const changed = !(ls && ls.data && ls.data.sig === sig);
-  const fops = [ocSnapPut(env, "prod", "crimes", now, txt, by), ocSnapPut(env, "test", "crimes", now, txt, by), lease(sig, now)];
+  const fops = [ocSnapPut(env, "prod", "crimes", now, txt, by), ocSnapPut(env, "test", "crimes", now, txt, by)];
+  if (!viaRefresh) fops.push(lease(sig, now));
   // FEEDER EXTRAS (Nov 16 2026, user: "Players should serve as the main feeders of information, while the hub updates
   // at regular intervals in the background"): the feeder may add
   //   completed  the newest completed crimes -> the Recently completed list (payout state) between the Hub's own reads
