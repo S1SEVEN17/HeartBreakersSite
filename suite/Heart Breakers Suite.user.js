@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.18
+// @version      0.3.19
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.18';
+    const VERSION = '0.3.19';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -997,6 +997,10 @@
             #hbs-panel .hbs-scbars i{cursor:pointer;touch-action:manipulation;} #hbs-panel .hbs-scbars i.sel{outline:1.5px solid #fff;outline-offset:0;}
             #hbs-panel .hbs-sctip{position:absolute;top:-4px;background:#2a2f37;border:1px solid var(--acc);border-radius:6px;padding:2px 6px;font-size:10.5px;white-space:nowrap;pointer-events:none;}
             #hbs-panel .hbs-scchart + .hbs-scax{margin-left:20px;}
+            #hbs-panel .hbs-sec2{font-size:10.5px;letter-spacing:.4px;text-transform:uppercase;color:var(--acc);margin:8px 0 3px;text-align:left;}
+            #hbs-panel .hbs-scpace{display:grid;grid-template-columns:40px 1fr 52px;gap:6px;align-items:center;font-size:11.5px;margin:3px 0;text-align:left;}
+            #hbs-panel .hbs-scpace div{min-width:0;} #hbs-panel .hbs-scpace i{display:block;height:9px;border-radius:3px;min-width:2px;}
+            #hbs-panel .hbs-scpace i.t{background:var(--bad);} #hbs-panel .hbs-scpace i.u{background:#3ecf6e;} #hbs-panel .hbs-scpace b{text-align:right;}
             #hbs-panel .hbs-scwl{display:flex;gap:4px;margin-top:6px;}
             #hbs-panel .hbs-scwl button{flex:1;min-width:0;height:22px;padding:0;margin:0;border:0;border-radius:4px;font:600 10.5px var(--font);cursor:pointer;touch-action:manipulation;}
             #hbs-panel .hbs-scwl button.w{background:rgba(62,207,110,.18);color:#3ecf6e;} #hbs-panel .hbs-scwl button.l{background:rgba(255,77,77,.18);color:#ff6b6b;}
@@ -2219,10 +2223,18 @@
         if ((H.top || []).length) out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Who carries them</span><span class="hbs-chip">last ${H.wars || 3} wars</span></div>
             ${H.top.map((x, i) => `<div class="hbs-li"><span>${i + 1}. ${esc(x.name)}</span><b>${int(x.hits)} hits · ${int(x.score)} score</b></div>`).join('')}
             ${tiles([[H.active != null ? int(H.active) : '-', 'Active (10+ hits)', 'avg per war'], [H.anyHit != null ? int(H.anyHit) : '-', 'Hit at all', 'avg per war'], [H.top5 != null ? H.top5 + '%' : '-', 'Hits by top 5']])}</div>`;
-        const C = D.chains || {};
-        out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Chain habits</span><span class="hbs-chip">last 30 days</span></div>
-            ${C.count ? tiles([[int(C.biggest), 'Biggest'], ['~' + int(C.typical), 'Typical'], [int(C.count), 'Chains']]) + (C.window ? `<div class="hbs-hint">Usually starts ${hh(C.window[0])}–${hh(C.window[1])} TCT.</div>` : '')
-                : '<div class="hbs-hint">No chains of 10+ in the last 30 days.</div>'}</div>`;
+        const C = D.chains;
+        if (C) { const ph = C.pace || {}, po = C.ours || {}, mx = Math.max(1, num(ph.perHour), num(po.perHour));
+            const dur = s0 => { s0 = num(s0); const h = Math.floor(s0 / 3600), m = Math.round(s0 % 3600 / 60); return (h ? h + 'h ' : '') + m + 'm'; };
+            out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Chain habits in wars</span><span class="hbs-chip">their last ${R.length || 10} wars</span></div>
+                ${C.warChains ? `<div class="hbs-sec2">Chain pace in wars</div>
+                    <div class="hbs-scpace"><span>Them</span><div><i class="t" style="width:${Math.round(100 * num(ph.perHour) / mx)}%"></i></div><b>${ph.perHour != null ? int(ph.perHour) + '/h' : '-'}</b></div>
+                    <div class="hbs-scpace"><span>Us</span><div><i class="u" style="width:${Math.round(100 * num(po.perHour) / mx)}%"></i></div><b>${po.perHour != null ? int(po.perHour) + '/h' : '-'}</b></div>
+                    <div class="hbs-hint">${ph.fastest ? `Their fastest war chain: ${int(ph.fastest.hits)} hits in ${dur(ph.fastest.secs)}. ` : ''}${int(C.warChains)} war chain${C.warChains === 1 ? '' : 's'}, biggest ${int(C.biggest)}.${po.perHour == null ? ' Our pace shows once we have war chains on record.' : ''}</div>
+                    ${(C.who || []).length ? `<div class="hbs-sec2">Who chains for them</div>${C.who.map((x, i) => `<div class="hbs-li"><span>${i + 1}. ${esc(x.name)}</span><span>${x.pct}% of chain hits</span></div>`).join('')}
+                        ${(C.bonus || []).length ? `<div class="hbs-hint" style="text-align:left">Bonus hits taken by: ${C.bonus.map(x => `${esc(x.name)} (${x.n})`).join(', ')}</div>` : ''}
+                        <div class="hbs-hint" style="text-align:left">From their ${C.reports} biggest war chain${C.reports === 1 ? '' : 's'}.</div>` : ''}`
+                : '<div class="hbs-hint">They didn\'t chain in any of these wars.</div>'}</div>`; }
         const A = D.act || {}, av = A.avg || [], top = Math.max(10, Math.ceil(Math.max(0, ...av.filter(v => v != null)) / 10) * 10);
         const quiet = h => A.quiet && ((A.quiet[0] <= A.quiet[1]) ? (h >= A.quiet[0] && h < A.quiet[1]) : (h >= A.quiet[0] || h < A.quiet[1]));
         const lines = []; for (let y = 0; y <= top; y += 10) lines.push(y);
