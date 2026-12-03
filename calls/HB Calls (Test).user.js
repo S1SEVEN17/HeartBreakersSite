@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.1.0
+// @version      0.1.1
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -52,10 +52,18 @@
  * TORN RULES: page reading (war list statuses, the fight result) only while this Torn tab is visible; nothing is ever
  * clicked or sent to Torn for you. IDENTITY: only the userID from Torn's page (#websocketConnectionData - its chat
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
+ *
+ * CHANGES
+ *   0.1.1 (Dec 3 2026, user picked "#2 3 and 5" to increase responsiveness): the Hub never reads Torn while answering
+ *         a tap (no more ~0.5 s spikes) and doesn't hold replies for its storage write; the test log splits each of
+ *         your own calls into network time + Hub time, shows "Hub → you" for teammates' events, and the header shows
+ *         the live ping to the Hub (measured every 20 s). Torn's war list: Call is now its OWN column before Attack
+ *         (user: "The UI is also kinda broken with the layout." - it was squeezed into the Attack cell).
+ *   0.1.0 (Dec 3 2026) first test build.
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.1.0';
+    const VERSION = '0.1.1';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -164,7 +172,7 @@
             if (++wsFails >= 2) { store.set('noWs', true); startPolling(); } else setTimeout(connect, 1000); };
         const openT = setTimeout(() => { if (!opened) { const w = ws; ws = null; try { w && w.close(); } catch (e) { /* */ } failed(); } }, 8000);
         ws.onopen = () => { opened = true; wsFails = 0; clearTimeout(openT); connecting = false; lastErr = ''; helloT0 = Date.now(); send({ t: 'hello' }); heartbeat(); };
-        ws.onmessage = e => { lastMsg = Date.now(); if (e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch (x) { return; } onIn(m); };
+        ws.onmessage = e => { lastMsg = Date.now(); if (e.data === 'pong') { if (pingAt) { pingMs = Date.now() - pingAt; pingAt = 0; drawPanel(); } return; } let m; try { m = JSON.parse(e.data); } catch (x) { return; } onIn(m); };
         ws.onclose = ev => { clearTimeout(openT); const was = ws; connecting = false; setLive(false);
             if (!opened) { if (was) failed(); return; }
             ws = null;
@@ -172,11 +180,13 @@
             setTimeout(connect, 2000); };
         ws.onerror = () => { lastErr = 'Live connection error.'; };
     }
+    let pingAt = 0, pingMs = null;                       // (0.1.1) network round trip to the Hub's room (its auto "pong")
+    function ping() { if (!ws || ws.readyState !== 1) return; pingAt = Date.now(); try { ws.send('ping'); } catch (e) { /* */ } }
     function heartbeat() {
-        clearInterval(hbT);
+        clearInterval(hbT); setTimeout(ping, 500);
         hbT = setInterval(() => {
             if (!ws || ws.readyState !== 1) return;
-            try { ws.send('ping'); } catch (e) { /* */ }
+            ping();
             if (Date.now() - lastMsg > 45000) { setLive(false); try { ws.close(); } catch (e) { /* */ } }     // dead link
         }, 20000);
     }
@@ -240,14 +250,14 @@
     function onEvent(e) {
         if (!e) return;
         const ms = lat(e.at);
-        if (e.k === 'call') { addLog(`${e.by} ${e.q ? 'queued' : 'called'} ${e.tname}`, ms); return; }
+        if (e.k === 'call') { if (num(e.byPid) !== me.pid) addLog(`${e.by} ${e.q ? 'queued' : 'called'} ${e.tname}`, ms, 'Hub → you'); return; }
         if (e.k === 'live') {
-            addLog(`${e.tname} ${e.why === 'revived' ? 'was revived' : 'is out of hospital'} (${e.owner}'s queued call is live)`, ms);
+            addLog(`${e.tname} ${e.why === 'revived' ? 'was revived' : 'is out of hospital'} (${e.owner}'s queued call is live)`, ms, 'Hub → you');
             if (num(e.ownerPid) === me.pid) { toast(`🔔 ${e.tname} ${e.why === 'revived' ? 'was revived' : 'is out of hospital'}. Your queued call is live, hit now!`, 'q', 9000); alertMe(); }
             return;
         }
         if (e.k === 'rel') {
-            addLog(`${e.tname} released: ${WHY[e.why] || e.why}${e.owner ? ` (${e.owner}'s call)` : ''}`, ms);
+            addLog(`${e.tname} released: ${WHY[e.why] || e.why}${e.owner ? ` (${e.owner}'s call)` : ''}`, ms, 'Hub → you');
             const own = num(e.ownerPid) === me.pid;
             if (e.why === 'leader') toast(`${e.tname}'s call was cleared by leader ${e.by || ''}.`, 'inf');
             else if (own && e.why === 'win') toast(`✔ ${e.tname} released: you won.`, 'ok');
@@ -255,7 +265,7 @@
             else if (own && /^t_|^hit$/.test(e.why)) toast(`${e.tname} released: ${WHY[e.why]}.`, 'inf');
         }
     }
-    function addLog(text, ms) { logList.unshift({ at: Date.now(), text, ms }); logList.length = Math.min(logList.length, 30); }
+    function addLog(text, ms, det) { logList.unshift({ at: Date.now(), text, ms, det }); logList.length = Math.min(logList.length, 30); }
 
     // ---------------------------------------------------------------------------------------------------------------
     // CALL / CANCEL / CLEAR (the Hub decides; the button says "Calling…" until it answers)
@@ -276,14 +286,15 @@
         // [HB Calls] Hub API — CallRoom "call": first tap wins (the Hub decides)
         const r = await ask({ t: 'call', tid, tname, tst: domSt || '', sw, name: me.name });
         delete pending[tid];
-        if (r.ok) { addLog(`Your call on ${tname} confirmed${r.q ? ' (queued)' : ''}`, r.rtt != null ? r.rtt : Date.now() - t0); }
+        if (r.ok) { const total = r.rtt != null ? r.rtt : Date.now() - t0, hubMs = num(r.pt);
+            addLog(`Your call on ${tname} confirmed${r.q ? ' (queued)' : ''}`, total, `network ${Math.max(0, total - hubMs)}ms · Hub ${hubMs}ms`); }
         else {
             const MSG = { taken: `Couldn't call ${tname}: ${r.by} called them first.`, travel: `Can't call ${tname}: travelling.`,
                 loc: `Can't call ${tname}: they're ${r.tloc === 'Torn' ? 'in Torn' : 'in ' + r.tloc} and you're ${r.cloc === 'Torn' ? 'in Torn' : 'in ' + r.cloc}.`,
                 you: `You can't call while you're ${String(r.st || '').toLowerCase()}.`, nowar: 'No ranked war right now.', gone: `Can't call ${tname}.`,
                 offline: 'Not live - try again in a moment.', timeout: 'The Hub didn\'t answer - try again.' };
             if (r.why === 'have') { armed = { tid, until: Date.now() + 6000 }; toast(`You already have a call (${r.curName}). Tap Call on ${tname} again to switch.`, 'inf', 6000); }
-            else toast(MSG[r.why] || 'Couldn\'t call - try again.', 'err');
+            else toast(MSG[r.why] || 'Couldn\'t call - try again.', 'err');   // (0.1.1) "notyet" only for Clear, below
             if (r.why === 'taken') addLog(`You failed to call ${tname} (${r.by} first)`, r.rtt);
         }
         drawAll();
@@ -295,7 +306,7 @@
     async function doClear(tid) {
         // [HB Calls] Hub API — CallRoom "clear": a leader releases someone's call
         const r = await ask({ t: 'clear', tid: num(tid) });
-        if (!r.ok) toast(r.why === 'leaders' ? 'Leaders only.' : 'Couldn\'t clear that call.', 'err');
+        if (!r.ok) toast(r.why === 'leaders' ? 'Leaders only.' : r.why === 'notyet' ? 'The Hub is still reading the member list - try again in a few seconds.' : 'Couldn\'t clear that call.', 'err');
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -338,10 +349,14 @@
             // status change seen on this page -> the Hub (only while you're looking at it)
             if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
                 const e = enOf(r.tid); if (was !== undefined || (e && e.st !== r.st)) repQ[r.tid] = r.st; }
-            const cell = li.querySelector('[class*="attack"]') || li.querySelector('[class*="status"]');
-            if (!cell) return;
-            let b = cell.querySelector('.hbc-cb');
-            if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-cb'; cell.classList.add('hbc-cell'); cell.insertBefore(b, cell.firstChild);
+            // (0.1.1, user: "The UI is also kinda broken with the layout." - the button was squeezed into Torn's narrow
+            // Attack cell) its OWN "Call" column before Attack: the row becomes a flex row, Level / Score / Status /
+            // Attack get fixed widths and the member column gives up the space (see .hbc-row in css()).
+            let col = li.querySelector(':scope > .hbc-col'), b = col && col.querySelector('.hbc-cb');
+            if (!col) { col = document.createElement('div'); col.className = 'hbc-col';
+                b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-cb'; col.appendChild(b);
+                const atk = li.querySelector(':scope > [class*="attack"]'); if (atk) li.insertBefore(col, atk); else { const cl = li.querySelector(':scope > .clear'); li.insertBefore(col, cl || null); }
+                li.classList.add('hbc-row');
                 b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
             paintBtn(b, r.tid, r.st);
             const c = S.calls[r.tid], other = c && num(c.pid) !== me.pid;
@@ -349,8 +364,16 @@
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
             li.classList.toggle('hbc-mine', !!(c && !other));
         });
+        // the header row above the enemy list gets the matching "Call" column (same flex layout as the rows)
+        const list = rows[0].closest('ul');
+        const head = list && list.previousElementSibling && !list.previousElementSibling.classList.contains('hbc-bar') ? list.previousElementSibling
+            : list && list.previousElementSibling && list.previousElementSibling.previousElementSibling;
+        if (head && !head.querySelector(':scope > .hbc-col') && head.querySelector(':scope > [class*="attack"]')) {
+            const hc = document.createElement('div'); hc.className = 'hbc-col hbc-colh'; hc.textContent = 'Call';
+            head.insertBefore(hc, head.querySelector(':scope > [class*="attack"]')); head.classList.add('hbc-row');
+        }
         // the strip above the enemy list: live state + Hide called
-        const list = rows[0].closest('ul'); if (list && !list.previousElementSibling?.classList?.contains('hbc-bar')) {
+        if (list && !list.previousElementSibling?.classList?.contains('hbc-bar')) {
             const bar = document.createElement('div'); bar.className = 'hbc-bar';
             list.parentNode.insertBefore(bar, list);
             bar.addEventListener('change', e => { if (e.target.matches('[data-hide]')) { set.hide = e.target.checked; store.set('hide', set.hide); drawAll(); } });
@@ -480,7 +503,7 @@
         #hbc-panel .hbc-best{border:1px solid #FFB454;background:rgba(255,180,84,.07);border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;}
         #hbc-panel .hbc-warn{border:1px solid #a55;background:#3a2222;color:#f2c9c9;border-radius:6px;padding:5px 7px;margin-bottom:7px;display:flex;justify-content:space-between;align-items:center;gap:6px;}
         #hbc-panel .hbc-log{display:grid;grid-template-columns:56px 1fr 44px;gap:3px 6px;font-size:10.5px;color:#c9ced4;}
-        #hbc-panel .hbc-log .ms{text-align:right;color:#57d98a;} #hbc-panel .hbc-log .ms.slow{color:#ffd454;}
+        #hbc-panel .hbc-log .ms{text-align:right;color:#57d98a;} #hbc-panel .hbc-det{font-style:normal;color:#7d8590;font-size:10px;} #hbc-panel .hbc-log .ms.slow{color:#ffd454;}
         #hbc-panel label.hbc-set{display:flex;align-items:center;gap:6px;font-size:11px;color:#c9ced4;margin:3px 0;}
         .hbc-ok{color:#57d98a;} .hbc-bad{color:#ff7676;}
         .torn-launcher#hbc-launcher{position:fixed;z-index:999989;width:44px;height:44px;border-radius:50%;background:#14171c;border:2px solid #FFB454;display:none;align-items:center;
@@ -494,7 +517,20 @@
         .hbc-toast.hbc-err{background:#241b1b;border-color:#ff7676;color:#f2c2c2;} .hbc-toast.hbc-ok{background:#1b2420;border-color:#57d98a;color:#bfe8cf;}
         .hbc-toast.hbc-q{background:#221b2c;border-color:#c9a6ff;color:#e4d4ff;}
         /* Torn's war list + the Suite's rows */
-        .hbc-cell{display:flex !important;align-items:center;gap:4px;justify-content:flex-end;}
+        /* (0.1.1) Torn's war list: own Call column. The row is a flex row; fixed widths for Level / Score / Status /
+           Call / Attack, the member column shrinks; anything else other scripts add (TornTools' "Stats Estimate"
+           line etc.) wraps onto its own full-width line below, as before. */
+        .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
+        .hbc-row > [class*="member"]{flex:1 1 0 !important;width:auto !important;min-width:0 !important;overflow:hidden;}
+        .hbc-row > [class*="level"]{flex:0 0 36px !important;width:36px !important;box-sizing:border-box;}
+        .hbc-row > [class*="points"]{flex:0 0 44px !important;width:44px !important;box-sizing:border-box;}
+        .hbc-row > [class*="status"]{flex:0 0 58px !important;width:58px !important;box-sizing:border-box;}
+        .hbc-row > [class*="attack"]{flex:0 0 46px !important;width:46px !important;box-sizing:border-box;}
+        .hbc-row > .hbc-col{flex:0 0 68px;width:68px;box-sizing:border-box;padding:0 3px;display:flex;align-items:center;justify-content:center;align-self:stretch;}
+        .hbc-row > .hbc-colh{font-weight:bold;}
+        .hbc-row > .clear{display:none !important;}
+        .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear){flex:0 0 100% !important;}
+        .hbc-col .hbc-cb{width:100%;max-width:100%;padding:0 3px;font-size:10px;}
         .hbc-cb{flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
             text-overflow:ellipsis;background:#444;border:1px solid #777;color:#eee;touch-action:manipulation;box-sizing:border-box;}
         .hbc-cb.hbc-me{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-cb.hbc-them{background:#9a2a2a;border-color:#c44;color:#fff;}
@@ -587,7 +623,7 @@
     function drawPanel() {
         if (!panel || collapsed) return;
         const st = panel.querySelector('[data-st]');
-        st.innerHTML = live ? `<span class="hbc-ok" style="font-size:10.5px">● live · ${S.testers || 1} tester${S.testers === 1 ? '' : 's'}${polling ? ' · polling' : ''}</span>` : '<span class="hbc-bad" style="font-size:10.5px">● not live</span>';
+        st.innerHTML = live ? `<span class="hbc-ok" style="font-size:10.5px">● live · ${S.testers || 1} tester${S.testers === 1 ? '' : 's'}${pingMs != null && !polling ? ` · ping ${pingMs}ms` : ''}${polling ? ' · polling' : ''}</span>` : '<span class="hbc-bad" style="font-size:10.5px">● not live</span>';
         let h = '';
         if (!me.pid) h += '<div class="hbc-warn"><span>Couldn\'t find your player ID on this page yet.</span></div>';
         if (!live) h += `<div class="hbc-warn"><span>⚠ Not live - calls may be out of date. ${esc(lastErr || 'Reconnecting…')}</span><button type="button" class="hbc-btn red" data-retry>Retry</button></div>`;
@@ -605,7 +641,7 @@
             ${shown.map(([t, c]) => { const e = enOf(t); return `<div class="hbc-r"><span>${esc(c.tname)} <span class="hbc-m">← ${num(c.pid) === me.pid ? 'you' : esc(c.name)}${c.loc && c.loc !== 'Torn' ? ' · ' + esc(c.loc) : ''}</span></span>
                 ${me.lead && num(c.pid) !== me.pid ? `<button type="button" class="hbc-btn red" data-clear="${t}">Clear</button>` : `<span class="${c.q ? 'hbc-q' : 'hbc-m'}">${c.q ? 'queued' : esc((e && e.st) || 'Okay')}</span>`}</div>`; }).join('') || '<div class="hbc-m">No calls.</div>'}
             ${me.lead ? '<div class="hbc-m" style="margin-top:3px">Clear = leader override.</div>' : ''}</div>`;
-        h += `<div class="hbc-card"><div class="hbc-h">Test log<small>how fast each event reached you</small></div>${logList.length ? `<div class="hbc-log">${logList.slice(0, 15).map(l => `<span>${hhmmss(l.at)}</span><span>${esc(l.text)}</span><span class="ms${l.ms != null && l.ms > 2000 ? ' slow' : ''}">${l.ms == null ? '' : l.ms >= 1000 ? (l.ms / 1000).toFixed(1) + 's' : l.ms + 'ms'}</span>`).join('')}</div>` : '<div class="hbc-m">Nothing yet.</div>'}</div>`;
+        h += `<div class="hbc-card"><div class="hbc-h">Test log<small>how fast each event reached you</small></div>${logList.length ? `<div class="hbc-log">${logList.slice(0, 15).map(l => `<span>${hhmmss(l.at)}</span><span>${esc(l.text)}${l.det ? `<br><i class="hbc-det">${esc(l.det)}</i>` : ''}</span><span class="ms${l.ms != null && l.ms > 2000 ? ' slow' : ''}">${l.ms == null ? '' : l.ms >= 1000 ? (l.ms / 1000).toFixed(1) + 's' : l.ms + 'ms'}</span>`).join('')}</div>` : '<div class="hbc-m">Nothing yet.</div>'}</div>`;
         h += `<div class="hbc-card"><div class="hbc-h">Settings</div>
             <label class="hbc-set"><input type="checkbox" data-sound${set.sound ? ' checked' : ''}> Sound when your queued target comes out</label>
             <label class="hbc-set"><input type="checkbox" data-vib${set.vib ? ' checked' : ''}> Vibrate (phones / PDA)</label>

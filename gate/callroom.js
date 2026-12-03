@@ -110,7 +110,8 @@ export class CallRoom {
     this.s = Object.assign({ seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, enAt: 0, ours: {}, oursAt: 0, log: [] }, this.s);
     return this.s;
   }
-  async save() { await this.state.storage.put("s", this.s); }
+  // (0.1.1, user picked "#3") allowUnconfirmed: replies / pushes go out without waiting for the write to be confirmed
+  async save() { await this.state.storage.put("s", this.s, { allowUnconfirmed: true }); }
 
   async fetch(request) {
     const url = new URL(request.url);
@@ -127,7 +128,7 @@ export class CallRoom {
     if (url.pathname === "/sync") {
       const b = await request.json(), pid = Number(b.pid), out = [];
       this.syncAt = this.syncAt || {}; this.syncAt[pid] = Date.now();
-      for (const m of b.out || []) { const r = await this.onMsg(pid, m); if (r) out.push(r); }
+      for (const m of b.out || []) { const t0 = Date.now(); const r = await this.onMsg(pid, m); if (r) { if (r.t === "res") r.pt = Date.now() - t0; out.push(r); } }
       await this.ensureAlarm();
       // the full state every time (small) - the client ignores it when its seq is already newer
       out.push(await this.snap(pid));
@@ -141,7 +142,9 @@ export class CallRoom {
     await this.load();
     const pid = Number((this.state.getTags(ws) || [])[0]) || 0;
     let m; try { m = JSON.parse(String(raw)); } catch (e) { return; }
+    const t0 = Date.now();
     const r = await this.onMsg(pid, m);
+    if (r && r.t === "res") r.pt = Date.now() - t0;                  // (0.1.1) Hub processing time, for the test log
     if (r) { try { ws.send(JSON.stringify(r)); } catch (e) { /* closed */ } }
   }
   async webSocketClose(ws) { try { ws.close(); } catch (e) { /* */ } }
@@ -181,11 +184,9 @@ export class CallRoom {
       await this.warCtx();
       if (!S.wid || !S.fid) return res(false, { why: "nowar" });
       const tid = Number(m.tid) || 0; if (!tid) return res(false, { why: "bad" });
-      // statuses / locations older than a minute are read again first (at most 1 call each, once a minute)
-      this.pending = [];
-      if (now - (S.oursAt || 0) > 60e3) await this.readOurs(now);
-      if (now - (S.enAt || 0) > 60e3) await this.readEnemy(now);
-      const pre = this.pending.filter(Boolean); this.pending = [];
+      // (0.1.1, user picked "#2": never read Torn while answering a tap) - answered from what the room already knows;
+      // the alarm keeps statuses fresh every 30 s while any tester is connected
+      const pre = [];
       const E = S.en[tid] || null, tst = E ? E.st : String(m.tst || "Okay");
       const refuse = async extra => { if (pre.length) await this.commit(pre); return res(false, extra); };
       if (tst === "Traveling") return refuse({ why: "travel" });
@@ -223,8 +224,7 @@ export class CallRoom {
     }
     if (t === "clear") {
       const tid = Number(m.tid) || 0;
-      if (Date.now() - S.oursAt > 10 * 60e3) await this.readOurs(now);
-      if (!(S.ours[pid] && S.ours[pid].lead)) return res(false, { why: "leaders" });
+      if (!(S.ours[pid] && S.ours[pid].lead)) return res(false, { why: S.oursAt ? "leaders" : "notyet" });   // no Torn read on a tap (0.1.1)
       if (!S.calls[tid]) return res(true, { none: true });
       await this.commit([this.release(tid, "leader", pid, now)]);
       return res(true, {});
@@ -312,7 +312,8 @@ export class CallRoom {
     const live = this.state.getWebSockets().length > 0 || recentSync, hasCalls = Object.keys(S.calls).length > 0;
     if (!S.wid || !S.fid || (!live && !hasCalls)) { await this.save(); return; }       // nothing to watch: stop
     const started = S.start && S.start <= Math.floor(now / 1000);
-    const every = hasCalls || started ? READ_EVERY_MS : IDLE_READ_EVERY_MS;
+    // (0.1.1) every 30 s while any tester is connected or a call is open (taps never wait for Torn any more)
+    const every = live || hasCalls || started ? READ_EVERY_MS : IDLE_READ_EVERY_MS;
     if (now - Math.min(S.enAt || 0, S.oursAt || 0) >= every - 2000) {
       this.pending = [];
       await this.readEnemy(now);
@@ -322,7 +323,7 @@ export class CallRoom {
       if (ev.length) await this.commit(ev);
       else { S.seq++; await this.save(); this.broadcastState(); }                  // new statuses / locations
     }
-    await this.state.storage.setAlarm(Date.now() + (hasCalls || started ? READ_EVERY_MS : IDLE_READ_EVERY_MS));
+    await this.state.storage.setAlarm(Date.now() + every);
   }
   async tornGet(path) {
     // API: Heart Breakers Hub - HB Calls (faction/{enemy}/members, faction/members) - every 30 s only while needed
