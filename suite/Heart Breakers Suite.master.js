@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.19
+// @version      0.3.20
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.20 (Dec 3 2026) - ⚔ War tab Targets: 🚨 High priority list on top (their war hitters, chainers, who's online, strong members and who's hitting us; leaders can add a note per target) and FFScouter difficulty tags (Easy / Moderately difficult / Difficult / May be impossible) on every target row and tile.
  *  v0.3.19 (Dec 3 2026) - 🔎 Enemy Scout: Chain habits now looks at their wars only - chain pace (them vs us, hits/hour) and who chains for them (share of chain hits, bonus hits).
  *  v0.3.18 (Dec 3 2026) - ↻ The header ↻ now refreshes the open tab's Hub data (hold it to see what it refreshes): Home/Chain chain + war score, OC crimes (your key) + loans, War enemy list / scout sample, leaders: armoury, scout rebuild, site update. Shared limits so the Hub's key is never overused.
  *  v0.3.17 (Dec 3 2026) - 🔎 Enemy Scout: their last 10 wars as a W/L summary - tap a war for its details (score, rank, rules, hits, top 3); Online by hour has scale lines and tap-a-bar counts.
@@ -517,7 +518,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.19';
+    const VERSION = '0.3.20';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1527,6 +1528,27 @@
             #hbs-panel .hbs-scbars i{cursor:pointer;touch-action:manipulation;} #hbs-panel .hbs-scbars i.sel{outline:1.5px solid #fff;outline-offset:0;}
             #hbs-panel .hbs-sctip{position:absolute;top:-4px;background:#2a2f37;border:1px solid var(--acc);border-radius:6px;padding:2px 6px;font-size:10.5px;white-space:nowrap;pointer-events:none;}
             #hbs-panel .hbs-scchart + .hbs-scax{margin-left:20px;}
+            /* (0.3.20) FFScouter difficulty tags (rows, tiles, High priority) + the 🚨 High priority card */
+            #hbs-panel .hbs-fd{display:inline-block;font:600 10px/1.5 var(--font);border-radius:9px;padding:0 6px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;}
+            #hbs-panel .hbs-fd.e{background:rgba(62,207,110,.18);color:#57d98a;} #hbs-panel .hbs-fd.m{background:rgba(255,212,84,.18);color:#ffd454;}
+            #hbs-panel .hbs-fd.d{background:rgba(255,150,70,.2);color:#ff9646;} #hbs-panel .hbs-fd.i{background:rgba(255,90,90,.22);color:#ff5a5a;}
+            #hbs-panel .hbs-wrow .n .hbs-fd{margin-top:2px;}
+            #hbs-panel .hbs-wgrid a span.hbs-fd{display:inline-block;font-size:10px;margin-top:2px;} #hbs-panel .hbs-wgrid a span.hbs-fd.e{color:#57d98a;} #hbs-panel .hbs-wgrid a span.hbs-fd.m{color:#ffd454;}
+            #hbs-panel .hbs-wgrid a span.hbs-fd.d{color:#ff9646;} #hbs-panel .hbs-wgrid a span.hbs-fd.i{color:#ff5a5a;}
+            #hbs-panel .hbs-wgrid a.fd-e{border-left:3px solid #57d98a;} #hbs-panel .hbs-wgrid a.fd-m{border-left:3px solid #ffd454;}
+            #hbs-panel .hbs-wgrid a.fd-d{border-left:3px solid #ff9646;} #hbs-panel .hbs-wgrid a.fd-i{border-left:3px solid #ff5a5a;}
+            #hbs-panel .hbs-card.hbs-prio{border-color:#7a3030;background:rgba(255,90,90,.04);}
+            #hbs-panel .hbs-prow{padding:6px 0;border-top:1px solid var(--edge);text-align:left;min-width:0;} #hbs-panel .hbs-prow.off{opacity:.55;}
+            #hbs-panel .hbs-prow .a{display:flex;align-items:center;gap:6px;min-width:0;}
+            #hbs-panel .hbs-prow .a .n{flex:1 1 auto;min-width:0;font-weight:bold;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+            #hbs-panel .hbs-prow .a .hbs-btn{flex:0 0 auto;text-decoration:none;margin:0;}
+            #hbs-panel .hbs-psc{flex:0 0 auto;font:700 10px/1.5 var(--font);color:#14171c;background:#ff7676;border-radius:8px;padding:0 6px;}
+            #hbs-panel .hbs-ptags{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;} #hbs-panel .hbs-ptags span{font-size:10px;border-radius:9px;padding:1px 6px;background:var(--well);color:#c9ced4;white-space:nowrap;}
+            #hbs-panel .hbs-ptags span.fire{background:rgba(255,90,90,.18);color:#ff7676;}
+            #hbs-panel .hbs-pmeta{display:flex;flex-wrap:wrap;align-items:center;gap:3px 7px;margin-top:3px;font-size:10.5px;color:#999;}
+            #hbs-panel .hbs-pnote{margin-top:4px;border-left:3px solid var(--acc);background:rgba(255,180,84,.07);padding:3px 6px;font-size:11px;border-radius:0 5px 5px 0;overflow-wrap:anywhere;}
+            #hbs-panel .hbs-pin{width:100%;box-sizing:border-box;margin-top:5px;text-align:left;} #hbs-panel .hbs-pact{display:flex;gap:6px;justify-content:flex-end;margin-top:5px;}
+            #hbs-panel .hbs-pall{display:block;margin:6px auto 2px;}
             #hbs-panel .hbs-sec2{font-size:10.5px;letter-spacing:.4px;text-transform:uppercase;color:var(--acc);margin:8px 0 3px;text-align:left;}
             #hbs-panel .hbs-scpace{display:grid;grid-template-columns:40px 1fr 52px;gap:6px;align-items:center;font-size:11.5px;margin:3px 0;text-align:left;}
             #hbs-panel .hbs-scpace div{min-width:0;} #hbs-panel .hbs-scpace i{display:block;height:9px;border-radius:3px;min-width:2px;}
@@ -1988,6 +2010,7 @@
         if (!panel || collapsed) return;
         if (quiet && showSettings && Date.now() - userActAt > 5000) return;   // (0.2.27) ⚙ open: no background redraws
         if (quiet && tab === 'recruit' && rsView === 'set' && !showSettings) return;   // (0.2.9) don't redraw the Criteria form
+        if (quiet && tab === 'wars' && prEdit != null && cwBusy()) return;              // (0.3.20) a leader is typing a target note
         const seq = ++renderSeq;
         gearBtn.classList.toggle('hbs-on', showSettings);
         if (showSettings || !getKey()) { markTab(); renderSettings(); stopTimers(); viewSave(); return; }
@@ -2715,12 +2738,80 @@
     setInterval(() => { if (warVisible()) warLoad(); }, 15000);
     const warStat = x => x.state === 'Okay' ? ['', 'Okay'] : x.state === 'Hospital' ? ['no', `Hosp <span data-until="${x.until}" data-zero="out">-</span>`]
         : x.state === 'Jail' ? ['no', `Jail <span data-until="${x.until}" data-zero="out">-</span>`] : ['aw', esc(x.state || '?')];
+    // =====================================================================
+    // FFScouter DIFFICULTY TAGS (0.3.20, user: 'Change "Too strong for you" to match the FFScouter tags, "May be
+    // impossible," "Difficult" "Moderately Difficult," "Easy" with the same color coordination.' + "Add these same tags
+    // to the normal Targets tab and member tiles."). Bands by YOUR fair fight against the target (FFScouter's own scale;
+    // their "Extremely easy" is folded into Easy): under 2.5 Easy (green) · 2.5-3.5 Moderately difficult (yellow) ·
+    // 3.5-4.5 Difficult (orange) · 4.5+ May be impossible (red). No call - the FF is already in K.warFF.
+    // =====================================================================
+    const ffDiff = ff => ff == null || !isFinite(ff) ? null : ff < 2.5 ? ['e', 'Easy', 'Easy'] : ff < 3.5 ? ['m', 'Moderately difficult', 'Mod. difficult']
+        : ff < 4.5 ? ['d', 'Difficult', 'Difficult'] : ['i', 'May be impossible', 'May be impossible'];
+    const ffTag = (ff, short) => { const d = ffDiff(ff); return d ? `<span class="hbs-fd ${d[0]}">${short ? d[2] : d[1]}</span>` : ''; };
+    // "4.1b" / "980m" / "12.3k" (FFScouter's bs_estimate_human) -> a number, 0 when it can't be read
+    const estNum = t => { const m = /([\d.,]+)\s*([kmbtq])?/i.exec(String(t || '')); if (!m) return 0;
+        return (parseFloat(m[1].replace(/,/g, '')) || 0) * ({ k: 1e3, m: 1e6, b: 1e9, t: 1e12, q: 1e15 }[(m[2] || '').toLowerCase()] || 1); };
+    // =====================================================================
+    // 🚨 HIGH PRIORITY TARGETS (0.3.20, Dec 3 2026, user: "Brainstorm a 'High Priority Targets' list. These targets would be
+    // their main war hitters, their chainers, online members and anyone that could be considered a reasonable threat."
+    // -> "1. 1, 2, 4, 5, 6.  2. B.  3. Yes, notes per target.  4. No." then "1. Yes. 2. Clear on war end. 3. 5 Rows is
+    // fine. 4. Optional." - layout from the approved mockups). A card at the TOP of the Targets view:
+    //   tags + score: 🔥 Hitting us +3 (attacked us in the last 15 min - Hub) · ⚔ Hitter +3 (their top war hitters, last
+    //   3 wars - scout) · ⛓ Chainer +2 (top share of their war-chain hits - scout) · 🟢 Online +1 (online / idle now) ·
+    //   💪 Strong +1 (top 20% of their roster by FFScouter's stat estimate). Anyone with a tag is listed.
+    //   order: hittable (Okay) first by score; hospital / travelling / jail greyed out below. 5 rows + "Show all".
+    //   each row: status · difficulty tag · your FF · estimate · Attack link (a plain link - nothing is started for you).
+    //   leaders: ✎ = a short note on that target, shared through the Hub, cleared when the war ends. No alerts.
+    // DATA: Hub op "war_prio" (kept 60 s here; no Torn call from this Suite) + the enemy list and FF the tab already has.
+    // =====================================================================
+    const pr = { at: 0, d: null, busy: false };
+    let prAll = false, prEdit = null, prDraft = '', prFocus = false;   // prFocus: put the cursor in the note box once, right after ✎
+    async function prLoad() {
+        if (pr.busy || Date.now() - pr.at < 60000 || !warNow()) return;
+        pr.busy = true; pr.at = Date.now();
+        // [HB Suite] Hub API — op "war_prio" get: their hitters / chainers, who's hitting us, leaders' notes (no Torn call here)
+        try { const r = await hub('war_prio', { do: 'get' }); const was = JSON.stringify(pr.d); pr.d = r;
+            if (JSON.stringify(r) !== was && warVisible() && !cwBusy() && prEdit == null) render(true); } catch (e) { /* next minute */ }
+        pr.busy = false;
+    }
+    function warPrioHtml(all) {
+        prLoad();
+        const P = pr.d; if (!P || P.none || !P.ok) return '';
+        const H = new Set((P.hitters || []).map(Number)), CH = new Set((P.chainers || []).map(Number)), HIT = P.hitting || {}, NOTES = P.notes || {};
+        const ests = all.map(x => estNum(x.est)).filter(v => v > 0).sort((a, b) => b - a);
+        const cut = ests.length >= 5 ? ests[Math.max(0, Math.ceil(ests.length * 0.2) - 1)] : Infinity;      // top 20% by estimate
+        const lead = !!(me && me.leader), atk = pid => `https://www.torn.com/page.php?sid=attack&user2ID=${pid}`;
+        const rows = all.map(x => { const tags = []; let sc = 0;
+            if (HIT[x.pid]) { tags.push('<span class="fire">🔥 Hitting us</span>'); sc += 3; }
+            if (H.has(x.pid)) { tags.push('<span>⚔ Hitter</span>'); sc += 3; }
+            if (CH.has(x.pid)) { tags.push('<span>⛓ Chainer</span>'); sc += 2; }
+            if (/^(online|idle)$/i.test(x.la || '')) { tags.push('<span>🟢 Online</span>'); sc += 1; }
+            if (estNum(x.est) >= cut) { tags.push('<span>💪 Strong</span>'); sc += 1; }
+            return Object.assign({ sc, tags }, x); }).filter(x => x.sc > 0 || NOTES[x.pid]);
+        if (!rows.length) return '';
+        const ok = rows.filter(x => x.state === 'Okay').sort((a, b) => b.sc - a.sc || num(HIT[b.pid]) - num(HIT[a.pid]) || String(a.name).localeCompare(String(b.name)));
+        const off = rows.filter(x => x.state !== 'Okay').sort((a, b) => b.sc - a.sc || (a.until || 9e12) - (b.until || 9e12));
+        const list = ok.concat(off), show = prAll ? list : list.slice(0, 5);
+        const row = x => { const s = warStat(x), note = NOTES[x.pid], ed = lead && prEdit === x.pid;
+            return `<div class="hbs-prow${x.state === 'Okay' ? '' : ' off'}"><div class="a"><a href="#" data-prof="${x.pid}" class="n">${esc(x.name)}</a><span class="hbs-psc" title="Threat score">${x.sc}</span>
+                ${lead ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-prnote="${x.pid}" title="Note for every member">✎</button>` : ''}<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a></div>
+                ${x.tags.length ? `<div class="hbs-ptags">${x.tags.join('')}</div>` : ''}
+                <div class="hbs-pmeta"><span class="hbs-wst ${s[0]}">${s[1]}</span>${ffTag(x.ff)}${x.ff != null ? `<span>FF ${x.ff.toFixed(2)}</span>` : ''}${x.est ? `<span>est ${esc(x.est)}</span>` : ''}${x.la && !/^online$/i.test(x.la) ? `<span>${esc(x.la.toLowerCase())}</span>` : ''}</div>
+                ${ed ? `<input type="text" class="hbs-input hbs-pin" data-prin maxlength="80" placeholder="Short note for every member" value="${esc(prDraft)}">
+                        <div class="hbs-pact"><button type="button" class="hbs-btn hbs-ghost hbs-mini" data-prclear="${x.pid}">Clear</button><button type="button" class="hbs-btn hbs-mini" data-prsave="${x.pid}">Save note</button></div>
+                        <div class="hbs-hint" style="text-align:left">Shared with every member through the Hub · cleared when the war ends.</div>`
+                    : note ? `<div class="hbs-pnote">📌 ${esc(note)}</div>` : ''}</div>`; };
+        return `<div class="hbs-card hbs-prio"><div class="hbs-r1"><span class="hbs-name">🚨 High priority</span><span class="hbs-chip">${list.length} · hittable first</span></div>
+            ${show.map(row).join('')}
+            ${list.length > 5 ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini hbs-pall" data-prall>${prAll ? 'Show top 5 ▴' : `Show all ${list.length} ▾`}</button>` : ''}
+            <div class="hbs-hint">🔥 Hitting us +3 · ⚔ Hitter +3 · ⛓ Chainer +2 · 🟢 Online +1 · 💪 Strong +1${P.on ? '' : ' · 🔥 starts when the war does'}</div></div>`;
+    }
     function warTargetsHtml(compact) {
         const R = warRange(), key = ffKey(), C = store.get(K.warFF, null) || {}, FM = num(C.fid) === wt.fid ? C.m || {} : {};
         const rng = `FF ${R.lo.toFixed(1)} – ${R.hi.toFixed(1)}`;
         const inputs = `<div class="hbs-wrange"><span>Your FF range</span><input type="number" class="hbs-input" data-wrange="lo" min="1" max="10" step="0.1" value="${R.lo}"><span>to</span>
             <input type="number" class="hbs-input" data-wrange="hi" min="1" max="10" step="0.1" value="${R.hi}"></div>`;
-        let head = `<div class="hbs-r1"><span class="hbs-name">🎯 Priority targets</span>${compact ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-cfold="warrange">${rng} ✎</button>` : `<span class="hbs-chip">${rng}</span>`}</div>`;
+        let head = `<div class="hbs-r1"><span class="hbs-name">🎯 Your targets</span>${compact ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-cfold="warrange">${rng} ✎</button>` : `<span class="hbs-chip">${rng}</span>`}</div>`;
         if (!key) return `<div class="hbs-card">${head}<div class="hbs-hint">Add your <b>FFScouter key</b> in ⚙ Settings to see the enemy members in your fair-fight range - the hits that pay the most respect. The key stays on this device.</div></div>`;
         head += !compact || cfOpen('warrange') ? inputs : '';
         if (!wt.mem) return `<div class="hbs-card">${head}<div class="hbs-hint">${wt.err ? esc(wt.err) : 'Reading the enemy faction…'}</div></div>`;
@@ -2733,11 +2824,12 @@
         let list;
         if (!Object.keys(FM).length && wt.ffBusy) list = '<div class="hbs-hint">Asking FFScouter…</div>';
         else if (!show.length) list = `<div class="hbs-hint">Nobody in ${rng} right now. Widen your range to see more targets.</div>`;
-        else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}" href="${atk(x.pid)}"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>${s[1]}</i></span></a>`; }).join('')}</div>`;
+        else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);   // (0.3.20) difficulty tag + a left edge in its colour
+            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" href="${atk(x.pid)}"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>${s[1]}</i></span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
         else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}"><span class="n"><a href="#" data-prof="${x.pid}">${esc(x.name)}</a>
-            <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small></span>
+            <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
             <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span><a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a></div>`; }).join('');
-        return `<div class="hbs-card">${head}${list}
+        return `${warPrioHtml(all)}<div class="hbs-card">${head}${list}
             <div class="hbs-hint">Higher FF = more respect per hit. ${inR.length} in range · <b>${ok.length}</b> hittable now${ok.length > slots ? ` (top ${slots} shown)` : ''}${noFF ? ` · ${noFF} without FF data` : ''}${wt.memAt ? ` · checked ${ago(Math.floor(wt.memAt / 1000))}` : ''}</div>
             ${wt.ffErr ? `<div class="hbs-msg">${esc(wt.ffErr)}</div>` : ''}${wt.err ? `<div class="hbs-msg">${esc(wt.err)}</div>` : ''}</div>`;
     }
@@ -2832,7 +2924,7 @@
                     note(await ask('scout_sample'), 'Online sample taken', 'Online sample');
                     if (L) note(await ask('scout_rebuild'), 'Scout war history rebuilt', 'Scout war history');
                     sc.at = 0;
-                } else { note(await ask('enemy'), 'Enemy list updated', 'Enemy list'); wt.memAt = 0; }
+                } else { note(await ask('enemy'), 'Enemy list updated', 'Enemy list'); wt.memAt = 0; pr.at = 0; }
             } else if (t === 'armory' && L) note(await ask('armory'), 'Armoury updated', 'Armoury');
             else if (SITE_TABS.includes(t) && L) { const r = await ask('site'); note(r, 'Site update started - ready in about 4-6 minutes', 'Site update'); }
             else say.push('Re-read from the Hub');
@@ -2941,6 +3033,19 @@
     }
     function warTabBind() {
         bindChips('ws', v => { warSub = v; });
+        // (0.3.20) 🚨 High priority: show all / top 5; leaders' note editor (the draft survives a redraw)
+        const prAllBtn = bodyEl.querySelector('[data-prall]'); if (prAllBtn) prAllBtn.addEventListener('click', () => { prAll = !prAll; render(true); });
+        bodyEl.querySelectorAll('[data-prnote]').forEach(b => b.addEventListener('click', () => { const pid = Number(b.dataset.prnote);
+            if (prEdit === pid) prEdit = null; else { prEdit = pid; prDraft = String(((pr.d || {}).notes || {})[pid] || ''); prFocus = true; } render(true); }));
+        const prIn = bodyEl.querySelector('[data-prin]'); if (prIn) { prIn.addEventListener('input', () => { prDraft = prIn.value; });
+            if (prFocus) { prFocus = false; try { prIn.focus(); } catch (e) { /* */ } } }
+        const prSend = async (pid, note) => {
+            // [HB Suite] Hub API — op "war_prio" note: a leader's note on one enemy (text only), shared with every member
+            try { const r = await hub('war_prio', { do: 'note', pid, note }); if (r && r.ok) { pr.d = r; pr.at = Date.now(); } else toast((r && r.error) || 'The note was not saved.', true); }
+            catch (e) { toast(e.message || 'The note was not saved.', true); }
+            prEdit = null; prDraft = ''; render(true); };
+        bodyEl.querySelectorAll('[data-prsave]').forEach(b => b.addEventListener('click', () => prSend(Number(b.dataset.prsave), prDraft.trim())));
+        bodyEl.querySelectorAll('[data-prclear]').forEach(b => b.addEventListener('click', () => prSend(Number(b.dataset.prclear), '')));
         // (0.3.17) Enemy Scout: tap a W/L box -> that war's details (again = close); tap an hour bar -> its count
         bodyEl.querySelectorAll('[data-scw]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.scw); scSel = scSel === i ? null : i; render(true); }));
         bodyEl.querySelectorAll('[data-schr]').forEach(b => b.addEventListener('click', () => { const h = Number(b.dataset.schr); scHr = scHr === h ? null : h; render(true); }));

@@ -923,6 +923,8 @@ async function sxRoute(env, ctx, req) {
   if (op === "refresh") return sxJson(await hubRefresh(env, ctx, who, b || {}));
   // 🔎 ENEMY SCOUT (HB Suite 0.3.16) - see scoutView (members; no Torn call here)
   if (op === "scout") return sxJson(await scoutView(env));
+  // 🚨 HIGH PRIORITY TARGETS (HB Suite 0.3.20) - see warPrio (members read; leaders write notes)
+  if (op === "war_prio") return sxJson(await warPrio(env, who, b || {}));
   // ⚔ WAR ENEMY FEED (HB Suite 0.2.71) - see warFeedSx
   if (op === "war_feed") return sxJson(await warFeedSx(env, who, b || {}));
   // 🧰 ARMORY MINIMUMS (HB Suite 0.2.78): leaders set the stock level each tracked item should stay above.
@@ -1567,6 +1569,60 @@ async function rwTemplateFor(env, tpl) {
   return {mode: tpl.mode || null, rules: (tpl.rules || []).map(String), info};
 }
 
+// 🚨 HIGH PRIORITY TARGETS (HB Suite 0.3.20, Dec 3 2026, user: "1. 1, 2, 4, 5, 6." "2. B." "3. Yes, notes per target."
+// "4. No." + "2. Clear on war end."). op "war_prio":
+//   {do:"get"}             -> {wid, fid, hitters: [ids], chainers: [ids], hitting: {pid: last hit (s)}, notes: {pid: text}}
+//   {do:"note", pid, note} -> leaders: set / clear (empty) a short note on one enemy; answers like get
+// hitters / chainers come from the scout (no call). HITTING US = enemy-faction members who attacked us in the last
+// 15 min: the Hub reads faction/attacks?filters=incoming with its own key ONLY while the war is on, at most once a
+// minute however many members ask (a refused read is not tried again for 10 min). Online / Strong / the FF tags are
+// worked out by each Suite from data it already has. Stored in oc_snap hub 'war:prio' {wid, notes, hitting, atkAt};
+// a new war id starts it empty, so NOTES CLEAR WHEN THE WAR ENDS.
+const PRIO_ATK_GAP_MS = 60e3, PRIO_HIT_WINDOW_S = 15 * 60;
+let PRIO_ATK_BAD = 0;
+async function warPrio(env, who, b) {
+  if (!env.OC_DB) return {ok: false, error: "not set up"};
+  const now = Date.now(), nowS = Math.floor(now / 1000);
+  const snap = await ocSnapGet(env, "hub", "now").catch(() => null);
+  let w = snap && snap.data && snap.data.wars && snap.data.wars.ranked; if (Array.isArray(w)) w = w[0];
+  const wid = w ? Number(w.war_id || w.id) || 0 : 0;
+  if (!wid || !w.factions || (w.end && w.end <= nowS)) return {ok: true, none: true};
+  const F = Array.isArray(w.factions) ? w.factions : Object.entries(w.factions).map(([id, f]) => Object.assign({id}, f));
+  const them = F.find(f => String(f.id) !== String(env.FACTION_ID || "51384")), fid = Number(them && them.id) || 0;
+  const cur = await ocSnapGet(env, "hub", "war:prio").catch(() => null);
+  const P = cur && cur.data && Number(cur.data.wid) === wid ? cur.data : {wid, notes: {}, hitting: {}, atkAt: 0};
+  P.notes = P.notes || {}; P.hitting = P.hitting || {};
+  const save = () => ocSnapPut(env, "hub", "war:prio", now, JSON.stringify(P), "hub").run();
+  let dirty = false;
+  if (b.do === "note") {
+    if (!who.leader) return {ok: false, error: "Leaders only."};
+    const pid = Number(b.pid) || 0; if (!(pid > 0)) return {ok: false, error: "Which target?"};
+    const t = String(b.note == null ? "" : b.note).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (t) { if (!P.notes[pid] && Object.keys(P.notes).length >= 60) return {ok: false, error: "Too many notes - clear one first."};
+      P.notes[pid] = {t, by: `${String(who.name || "").slice(0, 40)} [${Number(who.id)}]`, at: now}; }
+    else delete P.notes[pid];
+    dirty = true;
+  }
+  const on = Number(w.start) > 0 && Number(w.start) <= nowS;
+  if (on && fid && env.HUB_TORN_KEY && now - Number(P.atkAt || 0) >= PRIO_ATK_GAP_MS && now - PRIO_ATK_BAD > 10 * 60e3) {
+    P.atkAt = now; await save(); dirty = false;                       // claimed first: one read a minute, not one per member
+    try {
+      // API: Heart Breakers Hub - High priority targets: attacks on our faction in the last 15 min (1 call a minute, war only)
+      const d = await ocTorn(env, `faction/attacks?filters=incoming&limit=100&sort=DESC&from=${nowS - PRIO_HIT_WINDOW_S}`);
+      const hit = {};
+      (d.attacks || []).forEach(a => { const at = a && a.attacker; if (!at || !at.faction || Number(at.faction.id) !== fid) return;
+        const ts = Number(a.ended || a.started) || 0; if (ts >= nowS - PRIO_HIT_WINDOW_S && ts > (hit[at.id] || 0)) hit[at.id] = ts; });
+      P.hitting = hit; dirty = true;
+    } catch (e) { PRIO_ATK_BAD = now; }
+  }
+  if (dirty) await save();
+  const hitting = {}; Object.entries(P.hitting).forEach(([id, ts]) => { if (Number(ts) >= nowS - PRIO_HIT_WINDOW_S) hitting[id] = Number(ts); });
+  const sc = await ocSnapGet(env, "hub", "scout").catch(() => null), S = sc && sc.data && Number(sc.data.wid) === wid ? sc.data : null;
+  const pr = (S && S.prio) || {}, notes = {};
+  Object.entries(P.notes).forEach(([id, n]) => { if (n && n.t) notes[id] = String(n.t); });
+  return {ok: true, wid, fid, on, hitters: pr.hit || [], chainers: pr.chain || [], hitting, notes};
+}
+
 // ↻ PER-TAB REFRESH (HB Suite 0.3.18, Dec 3 2026, user: "I want to add the ability for members to use their Suite to
 // refresh hub data, per tab." -> "1. C" (one ↻ in the panel header refreshes the open tab) "2. Leaders only" (site
 // rebuild) "3. These are fine"). op "refresh" {what}. Every limit is SHARED: a refresh inside it just answers fresh.
@@ -1669,7 +1725,7 @@ async function scoutUpdate(env, ranked, now, ops) {
   const cur = await ocSnapGet(env, "hub", "scout").catch(() => null);
   let S = cur && cur.data && Number(cur.data.wid) === wid && Number(cur.data.fid) === fid ? cur.data : null;
   let changed = false;
-  if (!S || !S.built || S.v !== 3) {                                // v2 (0.3.17): 10 wars with details; v3 (0.3.19): war chains
+  if (!S || !S.built || S.v !== 4) {                                // v2 (0.3.17): 10 wars with details; v3 (0.3.19): war chains; v4 (0.3.20): priority ids
     if (now - SCOUT_TRY < 10 * 60e3) return;                       // a failed build is retried every 10 min at most
     SCOUT_TRY = now;
     S = Object.assign({wid, fid, name: String(them.name || "?"), act: {h: Array(24).fill(0), n: Array(24).fill(0), samples: 0, last: 0, peak: 0}}, S || {});   // samples kept on a rebuild
@@ -1703,7 +1759,7 @@ async function scoutUpdate(env, ranked, now, ops) {
             .map(m => ({name: String(m.name || "#" + m.id), hits: Number(m.attacks) || 0, score: Math.round(Number(m.score) || 0)}));
           if (i < 3) {                                            // who carries them = their last 3 wars
             M.forEach(m => { const a = Number(m.attacks) || 0, sc = Number(m.score) || 0;
-              const k = String(m.id); hit[k] = hit[k] || {name: String(m.name || "#" + k), hits: 0, score: 0}; hit[k].hits += a; hit[k].score += sc; });
+              const k = String(m.id); hit[k] = hit[k] || {id: Number(m.id), name: String(m.name || "#" + k), hits: 0, score: 0}; hit[k].hits += a; hit[k].score += sc; });
           }
         }
       } catch (e) { /* a missing report leaves that war without rank / hitters */ }
@@ -1760,7 +1816,10 @@ async function scoutUpdate(env, ranked, now, ops) {
     S.chains = {pace: pace(theirs), ours, warChains: theirs.length, biggest: theirs.reduce((m, c) => Math.max(m, Number(c.chain) || 0), 0), reports: used,
       who: Object.entries(share).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([id, n]) => ({name: nm(id), pct: total ? Math.round(100 * n / total) : 0})),
       bonus: Object.entries(bonus).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([id, n]) => ({name: nm(id), n}))};
-    S.built = now; S.v = 3; changed = true;
+    // 🚨 (0.3.20) ids for the High priority list: their top 8 war hitters (10+ hits over the last 3 wars) and top 8 chainers
+    S.prio = {hit: all.filter(x => x.id && x.hits >= 10).slice(0, 8).map(x => x.id),
+              chain: Object.entries(share).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([id]) => Number(id)).filter(Boolean)};
+    S.built = now; S.v = 4; changed = true;
   }
   // activity sample: from the match until the war starts, every 30 min
   if (start > nowS && now - Number(S.act.last || 0) >= SCOUT_SAMPLE_MS) {
@@ -1806,7 +1865,7 @@ async function scoutView(env) {
   if (R.length) bits.push(`won ${wins} of their last ${R.length}`);
   if (quiet) bits.push(`quiet ${hh(quiet[0])}–${hh(quiet[1])} TCT`);
   const summary = bits.length ? bits.join(", ").replace(/^./, c => c.toUpperCase()) + "." : "";
-  return {ok: true, as_of: Number(cur.as_of) || 0, name: S.name, fid: S.fid, record: R, hitters: H,
+  return {ok: true, as_of: Number(cur.as_of) || 0, name: S.name, fid: S.fid, record: R, hitters: H, prio: S.prio || null,
           chains: C.warChains != null ? C : null,
           act: {avg: avg.map(v => v == null ? null : Math.round(v * 10) / 10), samples: A.samples || 0, total: A.total || 0, quiet, peak: peak ? {h: peak[0], n: Math.round(peak[1])} : null},
           summary};
