@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.20
+// @version      0.3.21
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.21 (Dec 3 2026) - ⚔ War tab: enemy names in 🚨 High priority and Your targets open their Torn profile (they did nothing before).
  *  v0.3.20 (Dec 3 2026) - ⚔ War tab Targets: 🚨 High priority list on top (their war hitters, chainers, who's online, strong members and who's hitting us; leaders can add a note per target) and FFScouter difficulty tags (Easy / Moderately difficult / Difficult / May be impossible) on every target row and tile.
  *  v0.3.19 (Dec 3 2026) - 🔎 Enemy Scout: Chain habits now looks at their wars only - chain pace (them vs us, hits/hour) and who chains for them (share of chain hits, bonus hits).
  *  v0.3.18 (Dec 3 2026) - ↻ The header ↻ now refreshes the open tab's Hub data (hold it to see what it refreshes): Home/Chain chain + war score, OC crimes (your key) + loans, War enemy list / scout sample, leaders: armoury, scout rebuild, site update. Shared limits so the Hub's key is never overused.
@@ -518,7 +519,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.20';
+    const VERSION = '0.3.21';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -2793,7 +2794,7 @@
         const off = rows.filter(x => x.state !== 'Okay').sort((a, b) => b.sc - a.sc || (a.until || 9e12) - (b.until || 9e12));
         const list = ok.concat(off), show = prAll ? list : list.slice(0, 5);
         const row = x => { const s = warStat(x), note = NOTES[x.pid], ed = lead && prEdit === x.pid;
-            return `<div class="hbs-prow${x.state === 'Okay' ? '' : ' off'}"><div class="a"><a href="#" data-prof="${x.pid}" class="n">${esc(x.name)}</a><span class="hbs-psc" title="Threat score">${x.sc}</span>
+            return `<div class="hbs-prow${x.state === 'Okay' ? '' : ' off'}"><div class="a"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" class="n" title="Torn profile">${esc(x.name)}</a><span class="hbs-psc" title="Threat score">${x.sc}</span>
                 ${lead ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-prnote="${x.pid}" title="Note for every member">✎</button>` : ''}<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a></div>
                 ${x.tags.length ? `<div class="hbs-ptags">${x.tags.join('')}</div>` : ''}
                 <div class="hbs-pmeta"><span class="hbs-wst ${s[0]}">${s[1]}</span>${ffTag(x.ff)}${x.ff != null ? `<span>FF ${x.ff.toFixed(2)}</span>` : ''}${x.est ? `<span>est ${esc(x.est)}</span>` : ''}${x.la && !/^online$/i.test(x.la) ? `<span>${esc(x.la.toLowerCase())}</span>` : ''}</div>
@@ -2826,7 +2827,7 @@
         else if (!show.length) list = `<div class="hbs-hint">Nobody in ${rng} right now. Widen your range to see more targets.</div>`;
         else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);   // (0.3.20) difficulty tag + a left edge in its colour
             return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" href="${atk(x.pid)}"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>${s[1]}</i></span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
-        else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}"><span class="n"><a href="#" data-prof="${x.pid}">${esc(x.name)}</a>
+        else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
             <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span><a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a></div>`; }).join('');
         return `${warPrioHtml(all)}<div class="hbs-card">${head}${list}
@@ -9079,7 +9080,11 @@
         bodyEl.addEventListener('click', e => {
             const t = e.target;
             const pr = t.closest('[data-prof]');
-            if (pr) { e.preventDefault(); openProfile(pr.dataset.prof); return; }
+            // (0.3.21, user: "clicking a members name doesn't lead anywhere. It should lead to their profile if anything.")
+            // someone who isn't a Heart Breakers member (an enemy, a recruit) -> their Torn profile, not an empty Suite profile
+            if (pr) { e.preventDefault(); const id = pr.dataset.prof;
+                const ML = cache['m:db/members.json'] && cache['m:db/members.json'].data;   // only when the member list is loaded
+                if (ML && !isMemberId(id)) location.href = 'https://www.torn.com/profiles.php?XID=' + encodeURIComponent(id); else openProfile(id); return; }
             // (0.2.4, user: "Clicking a members name on the Suite should open their profile in the suite") a Torn
             // profile link on a faction member's NAME opens the Suite profile; buttons (Torn profile) still go to Torn
             const pa = t.closest('a[href*="profiles.php?XID="]');
