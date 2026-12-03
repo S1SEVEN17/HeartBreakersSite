@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.20
+// @version      0.3.22
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.20';
+    const VERSION = '0.3.22';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1018,6 +1018,15 @@
             #hbs-panel .hbs-pnote{margin-top:4px;border-left:3px solid var(--acc);background:rgba(255,180,84,.07);padding:3px 6px;font-size:11px;border-radius:0 5px 5px 0;overflow-wrap:anywhere;}
             #hbs-panel .hbs-pin{width:100%;box-sizing:border-box;margin-top:5px;text-align:left;} #hbs-panel .hbs-pact{display:flex;gap:6px;justify-content:flex-end;margin-top:5px;}
             #hbs-panel .hbs-pall{display:block;margin:6px auto 2px;}
+            /* (0.3.21) scout names with difficulty tag + estimate, Show more, them-vs-us bars */
+            #hbs-panel .hbs-scrow{align-items:center;} #hbs-panel .hbs-scrow > span:first-child{min-width:0;text-align:left;}
+            #hbs-panel .hbs-scnm{display:inline;} #hbs-panel .hbs-scmeta{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;margin-top:2px;}
+            #hbs-panel .hbs-scest{font-size:10.5px;color:#999;}
+            #hbs-panel .hbs-scmore{display:flex;gap:6px;justify-content:center;margin:6px 0 2px;}
+            #hbs-panel .hbs-sccmp{display:grid;grid-template-columns:minmax(84px,1fr) 1fr 1fr;gap:6px;align-items:center;padding:4px 0;font-size:11px;text-align:left;border-top:1px solid var(--edge);}
+            #hbs-panel .hbs-sccmp.hbs-sccmph{border-top:0;padding:0;font-size:10px;color:#999;}
+            #hbs-panel .hbs-sccmp div{display:flex;align-items:center;gap:4px;min-width:0;} #hbs-panel .hbs-sccmp i{display:block;height:8px;border-radius:3px;min-width:2px;max-width:70%;}
+            #hbs-panel .hbs-sccmp .t i{background:var(--bad);} #hbs-panel .hbs-sccmp .u i{background:#3ecf6e;} #hbs-panel .hbs-sccmp b{font-size:11.5px;}
             #hbs-panel .hbs-sec2{font-size:10.5px;letter-spacing:.4px;text-transform:uppercase;color:var(--acc);margin:8px 0 3px;text-align:left;}
             #hbs-panel .hbs-scpace{display:grid;grid-template-columns:40px 1fr 52px;gap:6px;align-items:center;font-size:11.5px;margin:3px 0;text-align:left;}
             #hbs-panel .hbs-scpace div{min-width:0;} #hbs-panel .hbs-scpace i{display:block;height:9px;border-radius:3px;min-width:2px;}
@@ -2127,7 +2136,7 @@
         const off = rows.filter(x => x.state !== 'Okay').sort((a, b) => b.sc - a.sc || (a.until || 9e12) - (b.until || 9e12));
         const list = ok.concat(off), show = prAll ? list : list.slice(0, 5);
         const row = x => { const s = warStat(x), note = NOTES[x.pid], ed = lead && prEdit === x.pid;
-            return `<div class="hbs-prow${x.state === 'Okay' ? '' : ' off'}"><div class="a"><a href="#" data-prof="${x.pid}" class="n">${esc(x.name)}</a><span class="hbs-psc" title="Threat score">${x.sc}</span>
+            return `<div class="hbs-prow${x.state === 'Okay' ? '' : ' off'}"><div class="a"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" class="n" title="Torn profile">${esc(x.name)}</a><span class="hbs-psc" title="Threat score">${x.sc}</span>
                 ${lead ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-prnote="${x.pid}" title="Note for every member">✎</button>` : ''}<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a></div>
                 ${x.tags.length ? `<div class="hbs-ptags">${x.tags.join('')}</div>` : ''}
                 <div class="hbs-pmeta"><span class="hbs-wst ${s[0]}">${s[1]}</span>${ffTag(x.ff)}${x.ff != null ? `<span>FF ${x.ff.toFixed(2)}</span>` : ''}${x.est ? `<span>est ${esc(x.est)}</span>` : ''}${x.la && !/^online$/i.test(x.la) ? `<span>${esc(x.la.toLowerCase())}</span>` : ''}</div>
@@ -2160,7 +2169,7 @@
         else if (!show.length) list = `<div class="hbs-hint">Nobody in ${rng} right now. Widen your range to see more targets.</div>`;
         else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);
             return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" href="${atk(x.pid)}"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>${s[1]}</i></span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
-        else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}"><span class="n"><a href="#" data-prof="${x.pid}">${esc(x.name)}</a>
+        else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
             <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span><a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a></div>`; }).join('');
         return `${warPrioHtml(all)}<div class="hbs-card">${head}${list}
@@ -2250,6 +2259,21 @@
         render();
     }
     let warSub = null, scSel = null, scHr = null;
+    const scMore = {};
+    function scName(id, name) {
+        id = num(id);
+        const C = store.get(K.warFF, null) || {}, F = num(C.fid) === wt.fid ? (C.m || {})[id] : null;
+        const inFac = !wt.mem ? null : wt.mem.some(m => num(m.pid) === id);
+        const link = id ? `<a href="https://www.torn.com/profiles.php?XID=${id}" title="Torn profile">${esc(name)}</a>` : esc(name);
+        let meta = '';
+        if (inFac === false) meta = '<span class="hbs-scest">no longer in their faction</span>';
+        else if (F) meta = `${ffTag(F.ff)}${F.est ? `<span class="hbs-scest">est ${esc(F.est)}</span>` : ''}`;
+        return `<span class="hbs-scnm">${link}${meta ? `<span class="hbs-scmeta">${meta}</span>` : ''}</span>`;
+    }
+    function scList(key, list, start, rowFn) {
+        const n = Math.min(list.length, scMore[key] || start);
+        return list.slice(0, n).map(rowFn).join('') + (list.length > start ? `<div class="hbs-scmore">${n < list.length ? `<button type="button" class="hbs-btn hbs-mini" data-scmore="${key}" data-scstart="${start}">Show more (+5)</button>` : ''}${n > start ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-scless="${key}">Show less</button>` : ''}</div>` : '');
+    }
     const sc = { at: 0, d: null, busy: false, err: '' };
     async function scoutLoad() {
         if (sc.busy || Date.now() - sc.at < 5 * 60e3) return;
@@ -2282,7 +2306,7 @@
                     ${sel.rank ? `<div class="hbs-li"><span>Rank</span><span>${esc(sel.rank.before)} → ${esc(sel.rank.after)}</span></div>` : ''}
                     ${tp.length ? `<div style="text-align:left;margin:3px 0">${tp.map(t => `<span class="hbs-chip" style="margin:2px 3px 0 0">${esc(t)}</span>`).join('')}</div>` : ''}
                     ${tiles([[sel.attacks != null ? int(sel.attacks) : '-', 'Their hits'], [sel.active != null ? int(sel.active) : '-', '10+ hitters'], [sel.respect != null ? int(sel.respect) : '-', 'Respect won']])}
-                    ${(sel.top || []).length ? `<div class="hbs-hint" style="text-align:left;margin:4px 0 2px">Their top ${sel.top.length} that war</div>` + sel.top.map((x, i) => `<div class="hbs-li"><span>${i + 1}. ${esc(x.name)}</span><span>${int(x.hits)} hits · ${int(x.score)}</span></div>`).join('') : ''}
+                    ${(sel.top || []).length ? `<div class="hbs-hint" style="text-align:left;margin:4px 0 2px">Their hitters that war</div>` + scList('war' + sel.id, sel.top, 3, (x, i) => `<div class="hbs-li hbs-scrow"><span>${i + 1}. ${scName(x.id, x.name)}</span><span>${int(x.hits)} hits · ${int(x.score)}</span></div>`) : ''}
                     <div class="hbs-hint">Tap the box again to close.</div></div>`; }
             out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Last ${R.length} wars</span><span class="hbs-chip">${w}W · ${R.length - w}L</span></div>
                 <div class="hbs-scwl">${R.map((r, i) => `<button type="button" data-scw="${i}" class="${r.win ? 'w' : 'l'}${scSel === i ? ' on' : ''}" title="vs ${esc(r.vs)}: ${int(r.us)}–${int(r.them)}">${r.win ? 'W' : 'L'}</button>`).join('')}</div>
@@ -2290,9 +2314,18 @@
                 ${tiles([[int(avgS), 'Avg score'], [(margin >= 0 ? '+' : '−') + int(Math.abs(margin)), 'Avg margin'], [int(ff), 'Forfeits']])}
                 <div class="hbs-hint">${oldest && oldest.rank && newest && newest.rank ? `${esc(oldest.rank.before)} → ${esc(newest.rank.after)} over these ${R.length}` : ''}${best ? ` · best win ${int(best.us)}–${int(best.them)}` : ''}${worst ? ` · worst loss ${int(worst.us)}–${int(worst.them)}` : ''}</div></div>`; }
         const H = D.hitters || {};
-        if ((H.top || []).length) out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Who carries them</span><span class="hbs-chip">last ${H.wars || 3} wars</span></div>
-            ${H.top.map((x, i) => `<div class="hbs-li"><span>${i + 1}. ${esc(x.name)}</span><b>${int(x.hits)} hits · ${int(x.score)} score</b></div>`).join('')}
-            ${tiles([[H.active != null ? int(H.active) : '-', 'Active (10+ hits)', 'avg per war'], [H.anyHit != null ? int(H.anyHit) : '-', 'Hit at all', 'avg per war'], [H.top5 != null ? H.top5 + '%' : '-', 'Hits by top 5']])}</div>`;
+        if ((H.top || []).length) { const U = D.us;
+            const rows3 = [['Active (10+ hits)', H.active, U && U.active, false, ''], ['Hit at all', H.anyHit, U && U.anyHit, false, ''], ['Hits by top 5', H.top5, U && U.top5, true, '%']];
+            let lead = 0, known = 0;
+            const cmp = rows3.map(([lab, t, u, lowWins, sfx]) => { const both = t != null && u != null, mx = Math.max(1, num(t), num(u));
+                if (both) { known++; if (lowWins ? u < t : u > t) lead++; }
+                return `<div class="hbs-sccmp"><span>${lab}</span><div class="t"><i style="width:${Math.round(100 * num(t) / mx)}%"></i><b>${t != null ? int(t) + sfx : '-'}</b></div>
+                    <div class="u"><i style="width:${Math.round(100 * num(u) / mx)}%"></i><b>${u != null ? int(u) + sfx : '-'}</b></div></div>`; }).join('');
+            out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Who carries them</span><span class="hbs-chip">${Math.min(H.top.length, scMore.hit || 5)} of ${H.top.length} · last ${H.wars || 3} wars</span></div>
+            ${scList('hit', H.top, 5, (x, i) => `<div class="hbs-li hbs-scrow"><span>${i + 1}. ${scName(x.id, x.name)}</span><b>${int(x.hits)} hits · ${int(x.score)}</b></div>`)}
+            <div class="hbs-sec2">Them vs us · average per war</div>
+            <div class="hbs-sccmp hbs-sccmph"><span></span><span>Them</span><span>Us</span></div>${cmp}
+            <div class="hbs-hint" style="text-align:left">${U ? `${known ? `<span class="${lead * 2 >= known ? 'hbs-good' : 'hbs-bad'}">${lead * 2 >= known ? '▲' : '▼'} We lead ${lead} of ${known}</span> · ` : ''}Ours: our last ${U.wars} war${U.wars === 1 ? '' : 's'}. For hits by top 5, lower is better (less reliance on a few players).` : 'Our side shows once the Hub has read our last wars.'}</div></div>`; }
         const C = D.chains;
         if (C) { const ph = C.pace || {}, po = C.ours || {}, mx = Math.max(1, num(ph.perHour), num(po.perHour));
             const dur = s0 => { s0 = num(s0); const h = Math.floor(s0 / 3600), m = Math.round(s0 % 3600 / 60); return (h ? h + 'h ' : '') + m + 'm'; };
@@ -2301,8 +2334,8 @@
                     <div class="hbs-scpace"><span>Them</span><div><i class="t" style="width:${Math.round(100 * num(ph.perHour) / mx)}%"></i></div><b>${ph.perHour != null ? int(ph.perHour) + '/h' : '-'}</b></div>
                     <div class="hbs-scpace"><span>Us</span><div><i class="u" style="width:${Math.round(100 * num(po.perHour) / mx)}%"></i></div><b>${po.perHour != null ? int(po.perHour) + '/h' : '-'}</b></div>
                     <div class="hbs-hint">${ph.fastest ? `Their fastest war chain: ${int(ph.fastest.hits)} hits in ${dur(ph.fastest.secs)}. ` : ''}${int(C.warChains)} war chain${C.warChains === 1 ? '' : 's'}, biggest ${int(C.biggest)}.${po.perHour == null ? ' Our pace shows once we have war chains on record.' : ''}</div>
-                    ${(C.who || []).length ? `<div class="hbs-sec2">Who chains for them</div>${C.who.map((x, i) => `<div class="hbs-li"><span>${i + 1}. ${esc(x.name)}</span><span>${x.pct}% of chain hits</span></div>`).join('')}
-                        ${(C.bonus || []).length ? `<div class="hbs-hint" style="text-align:left">Bonus hits taken by: ${C.bonus.map(x => `${esc(x.name)} (${x.n})`).join(', ')}</div>` : ''}
+                    ${(C.who || []).length ? `<div class="hbs-sec2">Who chains for them</div>${scList('chain', C.who, 5, (x, i) => `<div class="hbs-li hbs-scrow"><span>${i + 1}. ${scName(x.id, x.name)}</span><span>${x.pct}% of chain hits</span></div>`)}
+                        ${(C.bonus || []).length ? `<div class="hbs-sec2">Bonus hits taken by</div>${scList('bonus', C.bonus, 5, (x, i) => `<div class="hbs-li hbs-scrow"><span>${i + 1}. ${scName(x.id, x.name)}</span><span>${int(x.n)} bonus hit${x.n === 1 ? '' : 's'}</span></div>`)}` : ''}
                         <div class="hbs-hint" style="text-align:left">From their ${C.reports} biggest war chain${C.reports === 1 ? '' : 's'}.</div>` : ''}`
                 : '<div class="hbs-hint">They didn\'t chain in any of these wars.</div>'}</div>`; }
         const A = D.act || {}, av = A.avg || [], top = Math.max(10, Math.ceil(Math.max(0, ...av.filter(v => v != null)) / 10) * 10);
@@ -2343,6 +2376,8 @@
             prEdit = null; prDraft = ''; render(true); };
         bodyEl.querySelectorAll('[data-prsave]').forEach(b => b.addEventListener('click', () => prSend(Number(b.dataset.prsave), prDraft.trim())));
         bodyEl.querySelectorAll('[data-prclear]').forEach(b => b.addEventListener('click', () => prSend(Number(b.dataset.prclear), '')));
+        bodyEl.querySelectorAll('[data-scmore]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.scmore; scMore[k] = (scMore[k] || Number(b.dataset.scstart) || 5) + 5; render(true); }));
+        bodyEl.querySelectorAll('[data-scless]').forEach(b => b.addEventListener('click', () => { delete scMore[b.dataset.scless]; render(true); }));
         bodyEl.querySelectorAll('[data-scw]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.scw); scSel = scSel === i ? null : i; render(true); }));
         bodyEl.querySelectorAll('[data-schr]').forEach(b => b.addEventListener('click', () => { const h = Number(b.dataset.schr); scHr = scHr === h ? null : h; render(true); }));
         bodyEl.querySelectorAll('[data-wrange]').forEach(i => i.addEventListener('change', () => {
@@ -7382,7 +7417,9 @@
         bodyEl.addEventListener('click', e => {
             const t = e.target;
             const pr = t.closest('[data-prof]');
-            if (pr) { e.preventDefault(); openProfile(pr.dataset.prof); return; }
+            if (pr) { e.preventDefault(); const id = pr.dataset.prof;
+                const ML = cache['m:db/members.json'] && cache['m:db/members.json'].data;
+                if (ML && !isMemberId(id)) location.href = 'https://www.torn.com/profiles.php?XID=' + encodeURIComponent(id); else openProfile(id); return; }
             const pa = t.closest('a[href*="profiles.php?XID="]');
             if (pa && !pa.classList.contains('hbs-btn')) { const id = (pa.href.match(/XID=(\d+)/) || [])[1]; if (id && isMemberId(id)) { e.preventDefault(); openProfile(id); return; } }
             if (t.closest('a')) return;
@@ -7665,4 +7702,3 @@
     if (document.body) init();
     else document.addEventListener('DOMContentLoaded', init);
 })();
-
