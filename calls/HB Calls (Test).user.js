@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.1.1
+// @version      0.2.0
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -49,11 +49,30 @@
  * "⚠ Not live" and the full state is fetched again on every reconnect and whenever the tab comes back into view.
  * If a page refuses the WebSocket, the script polls the Hub every 2 s instead (GM_xmlhttpRequest / PDA_httpPost).
  *
+ * CAT (0.2.0, Dec 3 2026 - user: "Is there a way I can make this compatible with the CAT calling system while we
+ * transition over to using the Suite as a primary method?" -> picked options 1 + 2, "Can there be a way to determine
+ * what the user used to call the hit, Suite or CAT?" -> source labels; "1. Optional for now." (one Call column);
+ * "2. Yes." (testers with CAT pass CAT's calls to the Hub); "3. Yes, it's fine." (pressing CAT's buttons))
+ *   1. CAT's own column stays as it is. HB's column shows every call with its source: HB (amber) = made with HB Calls /
+ *      the Suite (also when it was copied into CAT), CAT (blue) = made in CAT only. Testers who have CAT on their war
+ *      list send what CAT shows as called to the Hub, so testers WITHOUT CAT see CAT calls too.
+ *   2. Two-way: your HB call goes to the Hub first (first tap wins). Then, if CAT's button is on that row, HB presses it
+ *      so CAT makes the call itself (with CAT's own login) and CAT-only members see it. If CAT says someone else has it,
+ *      your HB call is cancelled ("called in CAT by X"). Cancel / switch press CAT's button the same way. Only on YOUR
+ *      taps - nothing is pressed in CAT by itself.
+ *   Optional: "One Call column" hides CAT's buttons (CAT keeps running underneath).
+ *   HB NEVER reads CAT's login / saved token or talks to CAT's server: it only reads CAT's buttons on the war list
+ *   (.call-button, my-call / other-call, the caller's name in data-tooltip) and clicks them.
+ *   TO VERIFY with a saved war page with CAT running: CAT's exact button classes / tooltip text and where its column sits.
+ *
  * TORN RULES: page reading (war list statuses, the fight result) only while this Torn tab is visible; nothing is ever
  * clicked or sent to Torn for you. IDENTITY: only the userID from Torn's page (#websocketConnectionData - its chat
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.2.0 (Dec 3 2026) CAT link (see "CAT" above): source labels HB / CAT on every call, CAT-only calls passed to
+ *         the Hub for testers without CAT, two-way call / cancel / switch through CAT's own buttons, conflict =
+ *         "called in CAT by X" (your HB call is cancelled), optional One Call column, CAT settings in the panel.
  *   0.1.1 (Dec 3 2026, user picked "#2 3 and 5" to increase responsiveness): the Hub never reads Torn while answering
  *         a tap (no more ~0.5 s spikes) and doesn't hold replies for its storage write; the test log splits each of
  *         your own calls into network time + Hub time, shows "Hub → you" for teammates' events, and the header shows
@@ -63,7 +82,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.1.1';
+    const VERSION = '0.2.0';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -136,9 +155,11 @@
     // ---------------------------------------------------------------------------------------------------------------
     // STATE (from the Hub) + the local test log
     // ---------------------------------------------------------------------------------------------------------------
-    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, ours: {}, testers: 0, offset: 0 };
+    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, cat: {}, en: {}, ours: {}, testers: 0, offset: 0 };
     const logList = [];                                 // [{at, text, ms, slow}]
-    const set = { sound: store.get('sound', true), vib: store.get('vib', true), hide: store.get('hide', false) };
+    const set = { sound: store.get('sound', true), vib: store.get('vib', true), hide: store.get('hide', false),
+        // (0.2.0) CAT: show CAT's calls · also call / cancel in CAT when I use HB · one Call column (optional, off)
+        catShow: store.get('catShow', true), catMirror: store.get('catMirror', true), catOne: store.get('catOne', false) };
     const myCall = () => { const k = Object.keys(S.calls).find(t => num(S.calls[t].pid) === me.pid); return k ? num(k) : 0; };
     const myLoc = () => { const o = S.ours[me.pid]; return o ? o[1] : 'Torn'; };
     const mySt = () => { const o = S.ours[me.pid]; return o ? o[0] : 'Okay'; };
@@ -227,7 +248,7 @@
         if (m.t === 'snap') {
             const t1 = Date.now(); if (helloT0) S.offset = num(m.now) - (helloT0 + t1) / 2;
             if (num(m.seq) >= S.seq || !S.seq) {
-                Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers) });
+                Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, cat: m.cat || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers) });
                 if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }   // null = the Hub hasn't read the member list yet
             }
             setLive(true); return;
@@ -235,7 +256,7 @@
         if (m.t === 'up') {
             if (num(m.seq) <= S.seq) return;                         // older than what we have
             const gap = num(m.seq) > S.seq + 1 && S.seq;
-            S.seq = num(m.seq); S.calls = m.calls || {};
+            S.seq = num(m.seq); S.calls = m.calls || {}; if (m.cat) S.cat = m.cat;
             (m.ev || []).forEach(onEvent);
             if (gap) { helloT0 = Date.now(); send({ t: 'hello' }); }  // missed something: full state again
             drawAll(); return;
@@ -250,6 +271,10 @@
     function onEvent(e) {
         if (!e) return;
         const ms = lat(e.at);
+        if (e.k === 'cat') {                                         // (0.2.0) CAT calls passed on by a tester with CAT
+            if (num(e.rp) !== me.pid) addLog(e.stale ? `CAT call on ${e.tname} dropped (no CAT report for 2 min)` : `${e.by} ${e.on ? 'called' : 'released'} ${e.tname} in CAT`, e.stale ? null : ms, e.stale ? '' : 'CAT → a tester → Hub → you');
+            return;
+        }
         if (e.k === 'call') { if (num(e.byPid) !== me.pid) addLog(`${e.by} ${e.q ? 'queued' : 'called'} ${e.tname}`, ms, 'Hub → you'); return; }
         if (e.k === 'live') {
             addLog(`${e.tname} ${e.why === 'revived' ? 'was revived' : 'is out of hospital'} (${e.owner}'s queued call is live)`, ms, 'Hub → you');
@@ -275,23 +300,25 @@
     async function doCall(tid, tname, domSt) {
         tid = num(tid); if (!tid || pending[tid]) return;
         if (!live) return toast('Not live - calls are paused until the connection is back.', 'err');
-        const c = S.calls[tid];
-        if (c && num(c.pid) === me.pid) return doCancel();
-        if (c) return toast(`${tname} is called by ${c.name}.`, 'err');
+        const c = callOf(tid, catRaw());
+        if (c && c.mine) return c.src === 'HB' ? doCancel() : catCancelOwn(tid, tname);
+        if (c) return toast(`${tname} is called by ${c.name}${c.src === 'CAT' ? ' in CAT' : ''}.`, 'err');
         const can = callable(tid, domSt);
         if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.label.replace(' only', '') === 'Torn' ? 'in Torn' : 'in ' + can.label.replace(' only', '')} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
         const sw = armed.tid === tid && Date.now() < armed.until; armed = { tid: 0, until: 0 };
         pending[tid] = true; drawAll();
+        const prevTid = myCall();
         const t0 = Date.now();
         // [HB Calls] Hub API — CallRoom "call": first tap wins (the Hub decides)
         const r = await ask({ t: 'call', tid, tname, tst: domSt || '', sw, name: me.name });
         delete pending[tid];
         if (r.ok) { const total = r.rtt != null ? r.rtt : Date.now() - t0, hubMs = num(r.pt);
-            addLog(`Your call on ${tname} confirmed${r.q ? ' (queued)' : ''}`, total, `network ${Math.max(0, total - hubMs)}ms · Hub ${hubMs}ms`); }
+            addLog(`Your call on ${tname} confirmed${r.q ? ' (queued)' : ''}`, total, `network ${Math.max(0, total - hubMs)}ms · Hub ${hubMs}ms`);
+            if (!r.same) catMirror(tid, tname, prevTid); }
         else {
             const MSG = { taken: `Couldn't call ${tname}: ${r.by} called them first.`, travel: `Can't call ${tname}: travelling.`,
                 loc: `Can't call ${tname}: they're ${r.tloc === 'Torn' ? 'in Torn' : 'in ' + r.tloc} and you're ${r.cloc === 'Torn' ? 'in Torn' : 'in ' + r.cloc}.`,
-                you: `You can't call while you're ${String(r.st || '').toLowerCase()}.`, nowar: 'No ranked war right now.', gone: `Can't call ${tname}.`,
+                you: `You can't call while you're ${String(r.st || '').toLowerCase()}.`, cat: `Couldn't call ${tname}: called in CAT by ${r.by}.`, nowar: 'No ranked war right now.', gone: `Can't call ${tname}.`,
                 offline: 'Not live - try again in a moment.', timeout: 'The Hub didn\'t answer - try again.' };
             if (r.why === 'have') { armed = { tid, until: Date.now() + 6000 }; toast(`You already have a call (${r.curName}). Tap Call on ${tname} again to switch.`, 'inf', 6000); }
             else toast(MSG[r.why] || 'Couldn\'t call - try again.', 'err');   // (0.1.1) "notyet" only for Clear, below
@@ -299,9 +326,17 @@
         }
         drawAll();
     }
-    async function doCancel() {
+    async function doCancel(quiet) {
+        const t = myCall(), tn = t && S.calls[t] ? S.calls[t].tname : '';
         // [HB Calls] Hub API — CallRoom "cancel": release your call
-        await ask({ t: 'cancel' }); drawAll();
+        const r = await ask({ t: 'cancel' }); drawAll();
+        // (0.2.0) cancel it in CAT too (only when CAT's button on that row shows it as your call)
+        if (!quiet && r.ok && t && set.catMirror && catPress(t, 'my-call')) toast(`You cancelled ${tn}: cancelled in HB and CAT.`, 'inf');
+    }
+    // (0.2.0) your own call made in CAT (not HB): tapping it presses CAT's button to cancel it there
+    function catCancelOwn(tid, tname) {
+        if (set.catMirror && catPress(tid, 'my-call')) return toast(`Cancelled your CAT call on ${tname}.`, 'inf');
+        toast(`That call on ${tname} was made in CAT - cancel it with CAT's button.`, 'inf');
     }
     async function doClear(tid) {
         // [HB Calls] Hub API — CallRoom "clear": a leader releases someone's call
@@ -314,8 +349,9 @@
     // ---------------------------------------------------------------------------------------------------------------
     function bestTarget() {
         const L = store.get('yt', null); if (!L || !Array.isArray(L.ids)) return null;
+        const cr = catRaw();                                // (0.2.0) targets called in CAT aren't free either
         for (const x of L.ids) {
-            const tid = num(x[0]); if (!tid || S.calls[tid]) continue;
+            const tid = num(x[0]); if (!tid || S.calls[tid] || cr[tid]) continue;
             const e = enOf(tid), st = (e && e.st) || x[2] || 'Okay';
             if (st !== 'Okay' && st !== 'Abroad') continue;
             if (((e && e.loc) || 'Torn') !== myLoc()) continue;
@@ -327,6 +363,67 @@
     // ---------------------------------------------------------------------------------------------------------------
     // TORN'S WAR LIST (factions.php - the enemy side): a Call button in each row's Attack cell + status reports
     // ---------------------------------------------------------------------------------------------------------------
+    // ---------------------------------------------------------------------------------------------------------------
+    // CAT (0.2.0) - reading and pressing CAT's buttons on Torn's war list. Never its login or its server.
+    // ---------------------------------------------------------------------------------------------------------------
+    const CAT = { on: false, since: 0, at: 0, local: {}, sent: '', sentAt: 0, everSeen: store.get('catSeen', false) };
+    const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const catBtn = li => li && li.querySelector('.call-button');
+    // what CAT's button says: {free} | {mine, name} | {name} (someone else) - null when there's no CAT button
+    function catRead(b) {
+        if (!b) return null;
+        if (b.classList.contains('my-call')) return { mine: true, name: me.name || 'You' };
+        if (b.classList.contains('other-call')) {
+            let n = String(b.getAttribute('data-tooltip') || '').trim().replace(/^called by:?\s*/i, '').replace(/\s*\(.*$/, '');
+            if (!n) n = String(b.textContent || '').trim();
+            return { mine: false, name: n.slice(0, 40) || '?' };
+        }
+        return { free: true };
+    }
+    function catRow(tid) { return [...document.querySelectorAll('li.enemy')].find(li => { const r = rowInfo(li); return r && r.tid === tid; }) || null; }
+    // CAT calls as {tid: {name, tname, mine}}: this page's CAT buttons when they're here (freshest), else the Hub's copy
+    function catRaw() {
+        if (CAT.on && Date.now() - CAT.at < 15000) return CAT.local;
+        const o = {}; Object.entries(S.cat || {}).forEach(([t, v]) => { const a = Array.isArray(v) ? v : [v, '']; o[t] = { name: a[0], tname: a[1], mine: same(a[0], me.name) }; });
+        return o;
+    }
+    const catMap = () => set.catShow ? catRaw() : {};
+    const showTags = () => set.catShow && (CAT.on || CAT.everSeen || Object.keys(S.cat || {}).length > 0);
+    // one call per target as the buttons show it: HB first (an HB call copied into CAT is still HB), else CAT
+    function callOf(tid, cm) {
+        const h = S.calls[tid], c = (cm || catMap())[tid];
+        if (h) return { src: 'HB', name: h.name, mine: num(h.pid) === me.pid, q: h.q, also: c && !same(c.name, h.name) ? c.name : '' };
+        if (c) return { src: 'CAT', name: c.name, mine: !!c.mine, q: false, tname: c.tname };
+        return null;
+    }
+    function catPress(tid, need) { const b = catBtn(catRow(tid)); if (b && b.classList.contains(need)) { b.click(); return true; } return false; }
+    // after the Hub confirmed your HB call: press CAT's Call on the same row and watch what CAT says (up to 4 s)
+    async function catMirror(tid, tname, prevTid) {
+        if (!set.catMirror) return;
+        const b0 = catBtn(catRow(tid));
+        if (!b0) { if (CAT.on || CAT.everSeen) toast(`Called ${tname} in HB. CAT isn't on this page, so CAT-only members won't see it.`, 'inf'); return; }
+        if (prevTid && prevTid !== tid) catPress(prevTid, 'my-call');            // switch: your old call goes in CAT too
+        const s0 = catRead(b0);
+        if (s0.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
+        if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
+        // [HB Calls] CAT — presses CAT's own Call button (CAT sends the call with its own login; HB never sees it)
+        b0.click();
+        const t0 = Date.now();
+        while (Date.now() - t0 < 4000) {
+            await sleep(150);
+            const s = catRead(catBtn(catRow(tid))); if (!s || s.free) continue;
+            if (s.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); addLog(`CAT confirmed your call on ${tname}`, Date.now() - t0, 'CAT button → CAT'); return; }
+            await catConflict(tid, tname, s.name); return;
+        }
+        toast(`Called ${tname} in HB. CAT didn't confirm in time - check CAT's button.`, 'inf');
+    }
+    async function catConflict(tid, tname, by) {
+        if (myCall() === tid) await doCancel(true);
+        toast(`Couldn't call ${tname}: called in CAT by ${by}. Your HB call was cancelled.`, 'err', 6000);
+        addLog(`Your HB call on ${tname} lost to ${by} in CAT`, null);
+    }
+
     const ST_OF = cl => /\bhospital\b/.test(cl) ? 'Hospital' : /\btraveling\b/.test(cl) ? 'Traveling' : /\babroad\b/.test(cl) ? 'Abroad'
         : /\bfederal\b/.test(cl) ? 'Federal' : /\bjail\b/.test(cl) ? 'Jail' : /\bokay\b/.test(cl) ? 'Okay' : '';
     const seen = {};                                    // tid -> last status this page showed (reports only real changes)
@@ -344,6 +441,16 @@
         const rows = document.querySelectorAll('li.enemy');
         if (!rows.length) return;
         const best = bestTarget();
+        // (0.2.0) CAT's buttons on this page (read only while you're looking at it)
+        const cLocal = {}; let cFound = 0;
+        rows.forEach(li => { const cb = catBtn(li); if (!cb) return; cFound++; const r = rowInfo(li); const c = r && catRead(cb);
+            if (c && !c.free) cLocal[r.tid] = { name: c.name, mine: c.mine, tname: r.name }; });
+        if (cFound && visible()) { if (!CAT.on) { CAT.on = true; CAT.since = Date.now();
+                setTimeout(() => { try { warListTick(); } catch (e) { /* */ } }, 3200); }       // first report right after the 3 s wait
+            CAT.at = Date.now(); CAT.local = cLocal;
+            if (!CAT.everSeen) { CAT.everSeen = true; store.set('catSeen', true); } }
+        else if (!cFound) CAT.on = false;
+        const cm = catMap();
         rows.forEach(li => {
             const r = rowInfo(li); if (!r) return;
             // status change seen on this page -> the Hub (only while you're looking at it)
@@ -358,8 +465,8 @@
                 const atk = li.querySelector(':scope > [class*="attack"]'); if (atk) li.insertBefore(col, atk); else { const cl = li.querySelector(':scope > .clear'); li.insertBefore(col, cl || null); }
                 li.classList.add('hbc-row');
                 b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
-            paintBtn(b, r.tid, r.st);
-            const c = S.calls[r.tid], other = c && num(c.pid) !== me.pid;
+            paintBtn(b, r.tid, r.st, cm);
+            const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other));
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
             li.classList.toggle('hbc-mine', !!(c && !other));
@@ -380,28 +487,39 @@
         }
         const bar = list && list.previousElementSibling;
         if (bar && bar.classList.contains('hbc-bar')) {
-            const hidden = Object.values(S.calls).filter(c => num(c.pid) !== me.pid).length;
+            const hidden = [...rows].filter(li => li.classList.contains('hbc-hide')).length;
             const html = `<span class="${live ? 'hbc-ok' : 'hbc-bad'}">${live ? '● HB Calls live' : '⚠ HB Calls not live - calls paused'}</span>
-                <label><input type="checkbox" data-hide${set.hide ? ' checked' : ''}> Hide called${set.hide && hidden ? ` (${hidden} hidden)` : ''}</label>${best ? '<span>★ = best free target</span>' : ''}`;
+                <label><input type="checkbox" data-hide${set.hide ? ' checked' : ''}> Hide called${set.hide && hidden ? ` (${hidden} hidden)` : ''}</label>${best ? '<span>★ = best free target</span>' : ''}${CAT.on ? '<span>CAT linked</span>' : ''}`;
             if (bar.dataset.h !== html) { bar.dataset.h = html; bar.innerHTML = html; }
         }
         if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
             const list2 = Object.entries(repQ).map(([t, st]) => [num(t), st, 0]); repQ = {};
             // [HB Calls] Hub API — CallRoom "st": statuses this war list just showed (only changes)
             send({ t: 'st', list: list2 }); }, 300); }
+        // (0.2.0, user "2. Yes") pass what CAT shows as called to the Hub - on a change, and every 30 s while anything
+        // is called (so it doesn't go stale). Waits 3 s after CAT appears so its first load isn't sent as "nobody".
+        if (CAT.on && visible() && live && Date.now() - CAT.since > 3000) {
+            const list3 = Object.entries(cLocal).map(([t, c]) => [num(t), c.mine ? '' : c.name, c.mine ? 1 : 0, c.tname]).sort((a, b) => a[0] - b[0]);
+            const key = JSON.stringify(list3);
+            if (key !== CAT.sent || (list3.length && Date.now() - CAT.sentAt > 30000)) { CAT.sent = key; CAT.sentAt = Date.now();
+                // [HB Calls] Hub API — CallRoom "cat": the calls CAT's buttons show on this war list
+                send({ t: 'cat', list: list3, name: me.name }); }
+        }
     }
-    function paintBtn(b, tid, domSt) {
-        const c = S.calls[tid], can = callable(tid, domSt);
-        let cls = 'hbc-cb', txt = 'Call', dis = false;
+    function paintBtn(b, tid, domSt, cm) {
+        const c = callOf(tid, cm), can = callable(tid, domSt);
+        let cls = 'hbc-cb', txt = 'Call', dis = false, src = '';
         if (pending[tid]) { cls += ' hbc-pend'; txt = 'Calling…'; }
-        else if (c && num(c.pid) === me.pid) { cls += ' hbc-me'; txt = c.name || me.name || 'You'; }
-        else if (c) { cls += ' hbc-them'; txt = c.name; }
+        else if (c && c.mine) { cls += ' hbc-me'; txt = c.name || me.name || 'You'; src = c.src; }
+        else if (c) { cls += ' hbc-them'; txt = c.name; src = c.src; }
         else if (!can.ok) { cls += ' hbc-no'; txt = can.label; dis = true; }
         else if (!live) { cls += ' hbc-no'; txt = 'Call'; dis = true; }
         if (b.className !== cls) b.className = cls;
-        if (b.textContent !== txt) b.textContent = txt;
+        // (0.2.0) source label: HB (amber) = HB Calls / the Suite, CAT (blue) = CAT only
+        const html = `<span class="hbc-cn">${esc(txt)}</span>${src && showTags() ? `<b class="hbc-src hbc-s-${src.toLowerCase()}">${src}</b>` : ''}`;
+        if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
         b.disabled = dis;
-        b.title = c ? (num(c.pid) === me.pid ? 'Your call - tap to cancel' : `Called by ${c.name}${c.q ? ' (queued)' : ''}`) : (can.ok ? (can.queued ? 'Queue a call (they\'re out soon)' : 'Call this target') : '');
+        b.title = c ? (c.mine ? `Your call (${c.src}) - tap to cancel` : `Called by ${c.name} in ${c.src}${c.q ? ' (queued)' : ''}${c.also ? ` · CAT shows ${c.also}` : ''}`) : (can.ok ? (can.queued ? 'Queue a call (they\'re out soon)' : 'Call this target') : '');
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -419,7 +537,7 @@
             yt.push([num(m[1]), nm.trim(), st, ff ? ff[1] : '']);
         });
         if (yt.length) { const old = store.get('yt', null); if (!old || JSON.stringify(old.ids) !== JSON.stringify(yt)) store.set('yt', { at: Date.now(), ids: yt }); }
-        const best = bestTarget();
+        const best = bestTarget(), cm = catMap();
         P.querySelectorAll('.hbs-wrow, .hbs-prow, .hbs-wgrid a').forEach(n => {
             const a = n.matches('a') ? n : n.querySelector('a[href*="user2ID="]'); const m = a && /user2ID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
             const tid = num(m[1]);
@@ -431,9 +549,9 @@
                 if (n.matches('a')) n.appendChild(b);
                 else { const atk = n.querySelector('a.hbs-btn[href*="user2ID="]') || a; atk.parentNode.insertBefore(b, atk); }
             }
-            paintBtn(b, tid, '');
+            paintBtn(b, tid, '', cm);
             n.classList.toggle('hbc-best', !!(best && best.tid === tid));
-            const c = S.calls[tid]; n.classList.toggle('hbc-hide', !!(set.hide && c && num(c.pid) !== me.pid));
+            const c = callOf(tid, cm); n.classList.toggle('hbc-hide', !!(set.hide && c && !c.mine));
         });
     }
 
@@ -529,17 +647,23 @@
         .hbc-row > .hbc-col{flex:0 0 68px;width:68px;box-sizing:border-box;padding:0 3px;display:flex;align-items:center;justify-content:center;align-self:stretch;}
         .hbc-row > .hbc-colh{font-weight:bold;}
         .hbc-row > .clear{display:none !important;}
-        .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear){flex:0 0 100% !important;}
+        /* (0.2.0) CAT's own Call column keeps a fixed slot in the same row (hidden in "One Call column" mode) */
+        .hbc-row > .call-column{flex:0 0 50px !important;width:50px !important;box-sizing:border-box;}
+        html.hbc-catone .call-column{display:none !important;}
+        .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.call-column):not(.clear){flex:0 0 100% !important;}
         .hbc-col .hbc-cb{width:100%;max-width:100%;padding:0 3px;font-size:10px;}
-        .hbc-cb{flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
+        .hbc-cb{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
             text-overflow:ellipsis;background:#444;border:1px solid #777;color:#eee;touch-action:manipulation;box-sizing:border-box;}
+        .hbc-cb .hbc-cn{overflow:hidden;text-overflow:ellipsis;min-width:0;}
+        .hbc-src{flex:0 0 auto;font:bold 8.5px/12px Arial,sans-serif;border-radius:3px;padding:0 3px;}
+        .hbc-s-hb{background:#FFB454;color:#2a1a00;} .hbc-s-cat{background:#8fb0ff;color:#0d1a3a;}
         .hbc-cb.hbc-me{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-cb.hbc-them{background:#9a2a2a;border-color:#c44;color:#fff;}
         .hbc-cb.hbc-pend{border-style:dashed;color:#cfd8e6;background:#3a3f47;} .hbc-cb.hbc-no{background:transparent;border-color:#555;color:#777;font-weight:normal;cursor:default;}
         li.enemy.hbc-hide,.hbc-hide{display:none !important;}
         li.enemy.hbc-best{box-shadow:inset 3px 0 0 #FFB454;}
         .hbc-bar{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:4px 8px;font:11px Arial,sans-serif;color:#bbb;background:#262626;border-bottom:1px solid #3a3a3a;}
         .hbc-bar label{display:flex;align-items:center;gap:4px;cursor:pointer;}
-        #hbs-panel .hbs-wgrid a .hbc-cb{display:block;margin-top:3px;max-width:100%;}
+        #hbs-panel .hbs-wgrid a .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
         #hbs-panel .hbc-best{box-shadow:inset 3px 0 0 #FFB454;}
         #hbs-panel .hbs-wrow .hbc-cb,#hbs-panel .hbs-prow .hbc-cb{flex:0 0 auto;margin-right:4px;height:24px;line-height:22px;}`;
         document.head.appendChild(s);
@@ -571,9 +695,13 @@
             if (i.matches('[data-hide]')) { set.hide = i.checked; store.set('hide', set.hide); }
             if (i.matches('[data-sound]')) { set.sound = i.checked; store.set('sound', set.sound); }
             if (i.matches('[data-vib]')) { set.vib = i.checked; store.set('vib', set.vib); }
+            if (i.matches('[data-catshow]')) { set.catShow = i.checked; store.set('catShow', set.catShow); }
+            if (i.matches('[data-catmirror]')) { set.catMirror = i.checked; store.set('catMirror', set.catMirror); }
+            if (i.matches('[data-catone]')) { set.catOne = i.checked; store.set('catOne', set.catOne); catOneApply(); }
             drawAll();
         });
     }
+    function catOneApply() { document.documentElement.classList.toggle('hbc-catone', !!set.catOne); }
     function clampPanel() { if (!panel) return; panel.style.left = clamp(parseInt(panel.style.left, 10) || 0, 0, Math.max(0, window.innerWidth - panel.offsetWidth)) + 'px';
         panel.style.top = clamp(parseInt(panel.style.top, 10) || 0, 0, Math.max(0, window.innerHeight - 60)) + 'px'; }
     const launcherDragged = () => { const p = store.get('launchPos', null); return !!(p && Number.isFinite(p.left)); };
@@ -635,16 +763,26 @@
         h += `<div class="hbc-card"><div class="hbc-h">Your call<small>1 per member</small></div>${mc ? `<div class="hbc-r"><span><b>${esc(mc.tname)}</b> ${mc.q ? `<span class="hbc-q">· queued${(() => { const e = enOf(mt); return e && e.until ? ' · out in ' + mmss(e.until - Math.floor((Date.now() + S.offset) / 1000)) : ''; })()}</span>` : `<span class="hbc-m">· ${esc((enOf(mt) || {}).st || 'Okay')}</span>`}</span><button type="button" class="hbc-btn g" data-cancel>Cancel</button></div>`
             : '<div class="hbc-m">None - tap Call on a target in Torn\'s war list or the Suite\'s War tab.</div>'}
             <div class="hbc-m" style="margin-top:3px">Released on a win or when they become unavailable; also if you're hospitalised, jailed, travelling or offline 5+ min.</div></div>`;
-        const all = Object.entries(S.calls).sort((a, b) => num(a[1].at) - num(b[1].at));
-        const shown = set.hide ? all.filter(([, c]) => num(c.pid) === me.pid) : all;
-        h += `<div class="hbc-card"><div class="hbc-h">Team calls<small>${all.length} active</small><label class="hbc-set" style="margin:0"><input type="checkbox" data-hide${set.hide ? ' checked' : ''}> Hide called</label></div>
-            ${shown.map(([t, c]) => { const e = enOf(t); return `<div class="hbc-r"><span>${esc(c.tname)} <span class="hbc-m">← ${num(c.pid) === me.pid ? 'you' : esc(c.name)}${c.loc && c.loc !== 'Torn' ? ' · ' + esc(c.loc) : ''}</span></span>
-                ${me.lead && num(c.pid) !== me.pid ? `<button type="button" class="hbc-btn red" data-clear="${t}">Clear</button>` : `<span class="${c.q ? 'hbc-q' : 'hbc-m'}">${c.q ? 'queued' : esc((e && e.st) || 'Okay')}</span>`}</div>`; }).join('') || '<div class="hbc-m">No calls.</div>'}
-            ${me.lead ? '<div class="hbc-m" style="margin-top:3px">Clear = leader override.</div>' : ''}</div>`;
+        // (0.2.0) HB calls + calls made in CAT only, each with its source label
+        const cm = catMap(), tags = showTags();
+        const all = Object.entries(S.calls).map(([t, c]) => [t, Object.assign({ src: 'HB', mine: num(c.pid) === me.pid }, c)]).sort((a, b) => num(a[1].at) - num(b[1].at));
+        Object.entries(cm).forEach(([t, c]) => { if (!S.calls[t]) all.push([t, { src: 'CAT', name: c.name, tname: c.tname || ('#' + t), mine: !!c.mine }]); });
+        const nCat = all.filter(x => x[1].src === 'CAT').length;
+        const shown = set.hide ? all.filter(([, c]) => c.mine) : all;
+        const tag = s => tags ? `<b class="hbc-src hbc-s-${s.toLowerCase()}">${s}</b>` : '';
+        h += `<div class="hbc-card"><div class="hbc-h">Team calls<small>${all.length}${tags ? ` · ${all.length - nCat} HB · ${nCat} CAT` : ' active'}</small><label class="hbc-set" style="margin:0"><input type="checkbox" data-hide${set.hide ? ' checked' : ''}> Hide called</label></div>
+            ${shown.map(([t, c]) => { const e = enOf(t); return `<div class="hbc-r"><span>${esc(c.tname)} <span class="hbc-m">← ${c.mine ? 'you' : esc(c.name)}${c.loc && c.loc !== 'Torn' ? ' · ' + esc(c.loc) : ''}</span></span>
+                <span style="display:flex;gap:4px;align-items:center">${c.src === 'HB' && me.lead && !c.mine ? `<button type="button" class="hbc-btn red" data-clear="${t}">Clear</button>` : `<span class="${c.q ? 'hbc-q' : 'hbc-m'}">${c.q ? 'queued' : esc((e && e.st) || 'Okay')}</span>`}${tag(c.src)}</span></div>`; }).join('') || '<div class="hbc-m">No calls.</div>'}
+            ${me.lead ? '<div class="hbc-m" style="margin-top:3px">Clear = leader override (HB calls only).</div>' : ''}</div>`;
         h += `<div class="hbc-card"><div class="hbc-h">Test log<small>how fast each event reached you</small></div>${logList.length ? `<div class="hbc-log">${logList.slice(0, 15).map(l => `<span>${hhmmss(l.at)}</span><span>${esc(l.text)}${l.det ? `<br><i class="hbc-det">${esc(l.det)}</i>` : ''}</span><span class="ms${l.ms != null && l.ms > 2000 ? ' slow' : ''}">${l.ms == null ? '' : l.ms >= 1000 ? (l.ms / 1000).toFixed(1) + 's' : l.ms + 'ms'}</span>`).join('')}</div>` : '<div class="hbc-m">Nothing yet.</div>'}</div>`;
         h += `<div class="hbc-card"><div class="hbc-h">Settings</div>
             <label class="hbc-set"><input type="checkbox" data-sound${set.sound ? ' checked' : ''}> Sound when your queued target comes out</label>
             <label class="hbc-set"><input type="checkbox" data-vib${set.vib ? ' checked' : ''}> Vibrate (phones / PDA)</label>
+            <div class="hbc-h" style="margin-top:6px">CAT<small>${CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'}</small></div>
+            <label class="hbc-set"><input type="checkbox" data-catshow${set.catShow ? ' checked' : ''}> Show CAT's calls</label>
+            <label class="hbc-set"><input type="checkbox" data-catmirror${set.catMirror ? ' checked' : ''}> Also call / cancel in CAT when I use HB</label>
+            <label class="hbc-set"><input type="checkbox" data-catone${set.catOne ? ' checked' : ''}> One Call column (hide CAT's buttons)</label>
+            <div class="hbc-m">HB never reads your CAT login. It only reads and presses CAT's buttons on the war list.</div>
             <div class="hbc-m">v${VERSION} · test module - works alongside the Heart Breakers Suite.</div></div>`;
         if (bodyEl.dataset.h !== h) { const top = bodyEl.scrollTop; bodyEl.dataset.h = h; bodyEl.innerHTML = h; bodyEl.scrollTop = top; }
     }
@@ -655,7 +793,7 @@
     // ---------------------------------------------------------------------------------------------------------------
     function init() {
         try { const mt = document.createElement('meta'); mt.name = 'hb-script'; mt.content = 'HB Calls (Test)'; mt.dataset.version = VERSION; (document.head || document.documentElement).appendChild(mt); } catch (e) { /* */ }
-        css(); buildPanel(); buildLauncher(); setCollapsed(collapsed);
+        css(); catOneApply(); buildPanel(); buildLauncher(); setCollapsed(collapsed);
         window.addEventListener('resize', () => { clampPanel(); placeLauncher(); });
         // re-slot the launcher when other scripts' launchers appear
         let slotT = 0; new MutationObserver(() => { if (launcherDragged() || slotT) return; slotT = setTimeout(() => { slotT = 0; placeLauncher(); }, 200); }).observe(document.body, { childList: true });
@@ -667,6 +805,7 @@
         document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); } drawAll(); });
         setInterval(() => { if (visible() && (ws && ws.readyState === 1 || polling)) { helloT0 = Date.now(); send({ t: 'hello' }); } }, 5 * 60e3);   // full state now and then
         setInterval(() => { if (!collapsed) drawPanel(); }, 1000);                                             // countdowns
+        setInterval(() => { if (visible()) { try { warListTick(); } catch (e) { /* */ } } }, 10000);           // (0.2.0) CAT report heartbeat
         attackWatch();
         // who am I (the userID from the page) -> the Hub
         let tries = 0;

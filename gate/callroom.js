@@ -31,6 +31,15 @@
  *     faction/{enemy}/members (their status + where they are) and faction/members (our callers' status / last action)
  *   = 4 calls a minute at most; nothing at all while nobody is connected and no call is open.
  *
+ * CAT (0.2.0, Dec 3 2026 - user: "Is there a way I can make this compatible with the CAT calling system while we
+ *   transition over to using the Suite as a primary method?", picked options 1 + 2 with source labels; "2. Yes" =
+ *   testers who have CAT pass CAT's calls to the Hub). Testers whose war list shows CAT's buttons send what CAT shows
+ *   as called ("cat": [[tid, caller name, mine, target name]], the whole list, only on a change + every 30 s while
+ *   something is called). The room keeps the latest list (S.cat, last report wins - every CAT user sees the same CAT
+ *   state), pushes it to every tester (so testers WITHOUT CAT see CAT calls, labelled CAT), and refuses an HB call on a
+ *   target CAT shows as called by someone else (why "cat") - first tap wins across both systems. The list goes stale
+ *   (and is dropped) 2 min after the last report. The Hub never talks to CAT's server and never sees a CAT login.
+ *
  * IDENTITY: the script gets a session token from /cw/hello (the Chain Watch hello - client-reported {pid, faction},
  *   checked against the Hub's member list; no Torn key is ever sent) and opens /calls/ws?token=... The same token is
  *   used by /calls/sync (the no-WebSocket fallback, polled every 2 s).
@@ -44,6 +53,7 @@ const OFFLINE_RELEASE_MS = 5 * 60e3;        // caller Offline for this long -> c
 const CLIENT_TRUST_MS = 60e3;               // a tester's fresh status report beats an older-looking Hub read for this long
 const REVIVE_EARLY_S = 60;                  // out of hospital this much before the timer = "revived"
 const MAX_LOG = 40;
+const CAT_STALE_MS = 120e3;                 // (0.2.0) CAT calls nobody has reported for this long are dropped
 
 const CORS = {
   "Access-Control-Allow-Origin": "https://www.torn.com",
@@ -71,6 +81,8 @@ function whereFrom(st, desc) {
   if (m && ADJ[m[1].toLowerCase()]) return ADJ[m[1].toLowerCase()];
   return "Torn";
 }
+
+const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
 
 /* ----------------------------------------------------------------------------
  * ROUTER — /calls/ws (WebSocket), /calls/sync (fallback). Identity = the /cw/hello session token.
@@ -107,7 +119,7 @@ export class CallRoom {
   async load() {
     if (this.s) return this.s;
     this.s = (await this.state.storage.get("s")) || {};
-    this.s = Object.assign({ seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, enAt: 0, ours: {}, oursAt: 0, log: [] }, this.s);
+    this.s = Object.assign({ seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, enAt: 0, ours: {}, oursAt: 0, log: [], cat: {}, catAt: 0 }, this.s);
     return this.s;
   }
   // (0.1.1, user picked "#3") allowUnconfirmed: replies / pushes go out without waiting for the write to be confirmed
@@ -167,7 +179,7 @@ export class CallRoom {
         const them = F.find(f => Number(f.id) !== facId(this.env)); fid = Number(them && them.id) || 0;
       }
       if (wid !== S.wid) {                               // a new war (or the war ended): start clean
-        S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.seq++;
+        S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.seq++;
         await this.save(); this.broadcastState();
       } else { S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; }
     } catch (e) { /* keep the last context */ }
@@ -198,6 +210,10 @@ export class CallRoom {
       const cur = S.calls[tid];
       if (cur && cur.pid !== pid) return refuse({ why: "taken", by: cur.name, byPid: cur.pid });
       if (cur && cur.pid === pid) { if (pre.length) await this.commit(pre); return res(true, { tid, same: true }); }
+      // (0.2.0) CAT shows someone else's call on this target -> refused (first tap wins across HB and CAT)
+      const cname = (C && C.name) || String(m.name || "");
+      const cc = this.catFresh(now) && S.cat[tid];
+      if (cc && !sameName(cc[0], cname)) return refuse({ why: "cat", by: cc[0] });
       const mine = Object.keys(S.calls).find(k => S.calls[k].pid === pid);
       if (mine && !m.sw) return refuse({ why: "have", cur: Number(mine), curName: S.calls[mine].tname });
       const ev = pre.slice();
@@ -221,6 +237,24 @@ export class CallRoom {
       if (c) { await this.commit([this.release(tid, c.pid === pid ? "win" : "hit", pid, now)]); }
       else { await this.save(); }
       return res(true, {});
+    }
+    if (t === "cat") {
+      // (0.2.0) what CAT's buttons show on this tester's war list: [[tid, caller name, mine (1/0), target name]]
+      await this.warCtx();
+      if (!S.wid) return null;
+      const meName = (S.ours[pid] && S.ours[pid].name) || String(m.name || "").slice(0, 40);
+      const next = {};
+      (Array.isArray(m.list) ? m.list.slice(0, 120) : []).forEach(r => {
+        const tid = Number(r && r[0]) || 0; if (!tid) return;
+        const nm = r[2] ? meName : String(r[1] || "").trim().slice(0, 40);
+        if (nm) next[tid] = [nm, String(r[3] || (S.en[tid] && S.en[tid].name) || ("#" + tid)).slice(0, 40)];
+      });
+      const prev = this.catFresh(now) ? S.cat : {}, ev = [];
+      Object.keys(prev).forEach(k => { if (!next[k]) ev.push({ k: "cat", tid: Number(k), tname: prev[k][1], by: prev[k][0], on: false, rp: pid, at: now }); });
+      Object.keys(next).forEach(k => { if (!prev[k] || prev[k][0] !== next[k][0]) ev.push({ k: "cat", tid: Number(k), tname: next[k][1], by: next[k][0], on: true, rp: pid, at: now }); });
+      S.cat = next; S.catAt = now;
+      if (ev.length) await this.commit(ev); else await this.save();
+      return null;
     }
     if (t === "clear") {
       const tid = Number(m.tid) || 0;
@@ -281,7 +315,7 @@ export class CallRoom {
     ev.forEach(e => { S.log.unshift(e); });
     S.log = S.log.slice(0, MAX_LOG);
     await this.save();
-    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, ev });
+    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), ev });
     for (const ws of this.state.getWebSockets()) { try { ws.send(msg); } catch (e) { /* closed */ } }
     await this.ensureAlarm();
   }
@@ -295,10 +329,14 @@ export class CallRoom {
     const S = this.s, me = S.ours[pid] || null;
     const en = {}; Object.entries(S.en).forEach(([id, e]) => { en[id] = [e.st, e.loc || "Torn", e.until || 0]; });
     const ours = {}; Object.entries(S.ours).forEach(([id, o]) => { ours[id] = [o.st, o.loc]; });
-    return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, en, ours,
+    return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), en, ours,
              me: { pid, lead: me ? !!me.lead : null, name: me ? me.name : "" } /* lead null = the member list isn't read yet */, log: S.log.slice(0, 20),
              testers: this.state.getWebSockets().length };
   }
+
+  /* ---- (0.2.0) CAT calls: fresh only (a report in the last 2 min) ------------------- */
+  catFresh(now) { return now - (this.s.catAt || 0) < CAT_STALE_MS; }
+  catOut() { return this.catFresh(Date.now()) ? (this.s.cat || {}) : {}; }
 
   /* ---- the Hub's backup read (alarm) ---------------------------------------------- */
   async ensureAlarm() {
@@ -311,6 +349,11 @@ export class CallRoom {
     const recentSync = Object.values(this.syncAt || {}).some(t => now - t < 30e3);
     const live = this.state.getWebSockets().length > 0 || recentSync, hasCalls = Object.keys(S.calls).length > 0;
     if (!S.wid || !S.fid || (!live && !hasCalls)) { await this.save(); return; }       // nothing to watch: stop
+    // (0.2.0) nobody with CAT has reported for 2 min: drop the CAT calls (they'd be out of date)
+    if (Object.keys(S.cat || {}).length && !this.catFresh(now)) {
+      const ev = Object.keys(S.cat).map(k => ({ k: "cat", tid: Number(k), tname: S.cat[k][1], by: S.cat[k][0], on: false, rp: 0, stale: true, at: now }));
+      S.cat = {}; await this.commit(ev);
+    }
     const started = S.start && S.start <= Math.floor(now / 1000);
     // (0.1.1) every 30 s while any tester is connected or a call is open (taps never wait for Torn any more)
     const every = live || hasCalls || started ? READ_EVERY_MS : IDLE_READ_EVERY_MS;
