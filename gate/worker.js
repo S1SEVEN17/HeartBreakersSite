@@ -1678,7 +1678,8 @@ async function scoutView(env) {
   const R = S.record || [], wins = R.filter(r => r.win).length, H = S.hitters || {}, C = S.chains || {};
   const hh = h => String(h).padStart(2, "0") + ":00";
   const bits = [];
-  if (C.count) bits.push(C.biggest >= 2500 || C.count >= 8 ? "Strong chainers" : C.biggest >= 1000 ? "Regular chainers" : "Light chainers");
+  // (Dec 3 2026 fix) judged by chain SIZE only - many small chains (e.g. 21 chains, biggest 187) is not "strong"
+  if (C.count) bits.push(C.biggest >= 2500 ? "Strong chainers" : C.biggest >= 1000 ? "Regular chainers" : "Light chainers");
   if (H.active != null) bits.push(`~${H.active} active hitters`);
   if (R.length) bits.push(`won ${wins} of their last ${R.length}`);
   if (quiet) bits.push(`quiet ${hh(quiet[0])}–${hh(quiet[1])} TCT`);
