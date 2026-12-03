@@ -1528,6 +1528,39 @@ async function ocOptinPull(env, now, crimes) {
     "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data").bind(now, JSON.stringify(st)).run();
 }
 
+// 📜 RANKED WAR RULES (Suite 0.3.15, Dec 2 2026, user picked "1. show the war's rules" from the new API war endpoints):
+// Torn's war readings now carry a `template` {mode, rules} (e.g. "Tug of War", ["Day War", "Frying Pans"]). The NAMES
+// come free with the Right now read; their DESCRIPTIONS come from torn/rankedwartemplates - read at most once a day,
+// and only while we have a ranked war matched (oc_snap hub 'rw-templates' = {modes:[{name,description}], rules:[...]}).
+let RW_TPL_MEMO = null;
+async function rwTemplatesGet(env) {
+  if (!RW_TPL_MEMO) { const o = await ocSnapGet(env, "hub", "rw-templates").catch(() => null); RW_TPL_MEMO = o ? {at: Number(o.as_of) || 0, data: o.data || null} : {at: 0, data: null}; }
+  return RW_TPL_MEMO;
+}
+async function rwTemplatesRefresh(env, ranked, now, ops) {
+  if (Array.isArray(ranked)) ranked = ranked[0];
+  if (!ranked || !ranked.template) return;                              // no war matched - no call
+  const T = await rwTemplatesGet(env);
+  if (T.data && now - T.at < 24 * 3600e3) return;
+  // API: Heart Breakers Hub - ranked war modes / rules descriptions (once a day at most, only while a war is matched)
+  const d = await ocTorn(env, "torn/rankedwartemplates");
+  const x = d && d.rankedwartemplates; if (!x) return;
+  const pick = a => (Array.isArray(a) ? a : []).map(e => ({name: String(e.name || ""), description: e.description == null ? null : String(e.description)}));
+  RW_TPL_MEMO = {at: now, data: {modes: pick(x.modes), rules: pick(x.rules)}};
+  ops.push(env.OC_DB.prepare("INSERT INTO oc_snap (env, ds, as_of, data, by) VALUES ('hub', 'rw-templates', ?, ?, 'hub') " +
+    "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data").bind(now, JSON.stringify(RW_TPL_MEMO.data)));
+}
+// the war's template with each mode / rule's description: {mode, rules, info: [{kind mode|rule, name, description}]}
+async function rwTemplateFor(env, tpl) {
+  if (!tpl || (!tpl.mode && !(tpl.rules || []).length)) return null;
+  const T = (await rwTemplatesGet(env).catch(() => null)) || {}, D = T.data || {modes: [], rules: []};
+  const desc = (list, n) => { const e = (list || []).find(x => x.name === n); return e ? e.description : null; };
+  const info = [];
+  if (tpl.mode) info.push({kind: "mode", name: String(tpl.mode), description: desc(D.modes, tpl.mode)});
+  (tpl.rules || []).forEach(r => info.push({kind: "rule", name: String(r), description: desc(D.rules, r)}));
+  return {mode: tpl.mode || null, rules: (tpl.rules || []).map(String), info};
+}
+
 // ⚔ WAR WINDOWS - the faction's ranked wars, from the Right now read (no extra call): oc_snap hub 'war-win'
 // [{id, start, end}] (end 0 = still going; a war that drops out of Torn's answer without an end gets the time it was
 // last seen as its end). Window = start .. end + 24 h. Read by ocDelayCheck and sent to the site's crime check
@@ -3248,6 +3281,7 @@ async function ocFeedPull(env) {
     if (!d) d = await ocTorn(env, "faction?selections=chain,wars");
     ops.push(ocSnapPut(env, "hub", "now", now, JSON.stringify({chain: d.chain || null, wars: d.wars || null}), "hub"));
     try { warWins = await warWinUpdate(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("war-win", e); }   // ⚔
+    try { await rwTemplatesRefresh(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("rw-templates", e); }   // 📜
     if (d.members) {
       const out = {};
       (Array.isArray(d.members) ? d.members : Object.values(d.members)).forEach(m => { if (m && m.id) out[String(m.id)] = String(m.name || ""); });
@@ -5230,7 +5264,9 @@ async function hubNowData(env) {
            our: me.score || 0, their: them.score || 0,
            // (HB Suite 0.2.64, Nov 16 2026: War tab priority targets) the enemy faction's id - each member's script reads
            // that faction's member list with their OWN key while their War tab is open - and the war's target score
-           opponent_id: Number(them.id) || 0, target: Number(w.target) || 0};
+           opponent_id: Number(them.id) || 0, target: Number(w.target) || 0,
+           // 📜 (Suite 0.3.15) the war's mode + special rules, with Torn's descriptions
+           template: await rwTemplateFor(env, w.template).catch(() => null)};
   }
   const sAt = snap ? Number(snap.as_of) / 1e3 : 0, c = d.chain || null;
   const secs = (v, base) => !v ? 0 : (+v > 1e9 ? +v : base + +v);

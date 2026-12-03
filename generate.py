@@ -4718,7 +4718,10 @@ function nowCards(){const el=$("hbNow");if(!el)return;el.hidden=false;
   if(WAR){const live_=WAR.kind==="ongoing"||(WAR.start&&WAR.start<=t);
     h+=`<a class="war" href="${L.torn_war}" target="_blank" rel="noopener"><i>⚔️</i><div class="x"><b>Ranked war vs ${esc(WAR.opponent)}</b>`
       +(live_?`<span>Live · <em>${WAR.our.toLocaleString("en-US")} - ${WAR.their.toLocaleString("en-US")}</em></span>`
-             :`<span>Starts in <em>${dur(WAR.start-t)}</em></span>`)+`</div><span class="go">${live_?"Fight":"Plan"}</span></a>`}
+             :`<span>Starts in <em>${dur(WAR.start-t)}</em></span>`)
+      // 📜 (Dec 2 2026) this war's mode + special rules (Torn's template) - descriptions on hover / long-press
+      +(WAR.template&&WAR.template.info&&WAR.template.info.length?`<span>Rules: ${WAR.template.info.map(r=>`<em title="${esc(r.description||"")}">${esc(r.name)}</em>`).join(" · ")}</span>`:"")
+      +`</div><span class="go">${live_?"Fight":"Plan"}</span></a>`}
   const c=CHAIN;
   if(c&&c.current>0&&c.timeout_at>t-20){const nx=BONUS.find(b=>b>c.current)||c.max||c.current,pv=[0].concat(BONUS).filter(b=>b<=c.current).pop()||0;
     const pc=Math.max(3,Math.min(100,Math.round(100*(c.current-pv)/Math.max(1,nx-pv))));

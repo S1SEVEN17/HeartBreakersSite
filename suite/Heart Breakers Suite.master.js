@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.14
+// @version      0.3.15
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.15 (Dec 2 2026) - ⚔ War tab: 📜 War rules card - this week's ranked war mode and special rules with Torn's descriptions (from the Hub, no extra call).
  *  v0.3.14 (Dec 2 2026) - 🧲 Dock: no "New OC" / "Join an OC!" label on the arrow tab either - the Suite icon handles alerts.
  *  v0.3.13 (Dec 2 2026) - 🧲 Dock: the arrow tab no longer turns green / red or shakes for OC alerts - the Suite icon already does.
  *  v0.3.12 (Dec 1 2026) - 🧰 Loans: ↻ Refresh on both To loan and Unused loans - reads what's loaned now (your key) and updates the Hub; To loan drops anyone who already has the item.
@@ -512,7 +513,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.14';
+    const VERSION = '0.3.15';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -2713,6 +2714,12 @@
             : `<div class="hbs-wscore"><span data-until="${num(W.start)}" data-zero="now">-</span><small>until the war starts${num(W.start) ? ' · ' + ocWhen(num(W.start)) : ''}</small></div>`;
         let out = compact ? cFold('warhead', '⚔', `vs ${esc(W.opponent || '?')}`, on ? `<b class="hbs-foldn">${lead >= 0 ? '+' : '−'}${int(Math.abs(lead))}</b><small>${int(W.our)} – ${int(W.their)}</small>` : `<small>starts in <span data-until="${num(W.start)}" data-zero="now">-</span></small>`, hBody, false)
             : `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span><span class="hbs-chip">${on ? 'Ongoing' : 'Upcoming'}</span></div>${hBody}</div>`;
+        // ---- 📜 this war's rules (0.3.15, user picked "show the war's rules" from Torn's new war API) ----
+        // the mode + special rules Torn set for this week's ranked war, with Torn's own descriptions (from the Hub - no call here)
+        const TP = W.template && Array.isArray(W.template.info) ? W.template.info : [];
+        if (TP.length) out += cFold('warrules', '📜', 'War rules', `<small>${TP.map(r => esc(r.name)).join(' · ')}</small>`,
+            TP.map(r => `<div class="hbs-li" style="display:block"><b>${esc(r.name)}</b>${r.kind === 'mode' ? ' <span class="hbs-chip">mode</span>' : ''}
+                <div class="hbs-hint" style="margin:2px 0 0;text-align:left">${r.description ? esc(r.description) : 'No description from Torn.'}</div></div>`).join(''), false, !compact);
         // ---- your war so far (ongoing only) ----
         if (on) { const M = store.get(K.warMine, null) || {}, mine = M.key === num(W.opponent_id) + ':' + num(W.start) ? M : null;
             out += cFold('warmine', '🗡', 'Your war so far', mine ? `<small>${int(mine.hits)} hit${mine.hits === 1 ? '' : 's'} · ${num(mine.resp).toFixed(1)} respect</small>` : '<small>reading…</small>',
