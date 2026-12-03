@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.14
+// @version      0.3.16
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.14';
+    const VERSION = '0.3.16';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -142,6 +142,7 @@
     const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
     const pnum = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[$,\s]/g, '')); return Number.isFinite(n) ? n : 0; };
     const int = n => Math.round(num(n)).toLocaleString('en-US');
+    const shortNum = n => { n = num(n); return n >= 1e12 ? +(n / 1e12).toFixed(1) + 't' : n >= 1e9 ? +(n / 1e9).toFixed(1) + 'b' : n >= 1e6 ? +(n / 1e6).toFixed(1) + 'm' : n >= 1e3 ? +(n / 1e3).toFixed(1) + 'k' : String(Math.round(n)); };
     const tzLocal = () => store.get(K.schTz, 'tct') === 'local';
     const tzTag = () => tzLocal() ? 'local' : 'TCT';
     const tzTagH = () => tzLocal() ? 'local' : '<span class="hbs-tct" aria-label="TCT"></span>';
@@ -985,6 +986,16 @@
             #hbs-panel .hbs-rsfld .hbs-input{width:100%;box-sizing:border-box;text-align:right;} #hbs-panel .hbs-rsfld select.hbs-input{text-align:left;}
             #hbs-panel .hbs-rsfldck{justify-content:flex-start;} #hbs-panel .hbs-rsfldck input{width:18px;height:18px;margin:4px 0 0;}
             /* (0.3.9) ⚙ Criteria - compact rows: name | limit · weight | must | ✕ (fixed widths so Torn / PDA can't stretch them) */
+            /* (0.3.16) 🔎 Enemy Scout - hourly bars + strength bands */
+            #hbs-panel .hbs-scbars{display:flex;align-items:flex-end;gap:2px;height:56px;margin-top:6px;}
+            #hbs-panel .hbs-scbars i{flex:1;background:var(--acc);border-radius:2px 2px 0 0;opacity:.85;min-width:0;}
+            #hbs-panel .hbs-scbars i.lo{background:#3ecf6e;opacity:1;} #hbs-panel .hbs-scbars i.na{background:var(--edge);opacity:.6;}
+            #hbs-panel .hbs-scax{display:flex;justify-content:space-between;font-size:10px;opacity:.55;margin-top:2px;}
+            #hbs-panel .hbs-scband{display:grid;grid-template-columns:78px 1fr 1fr;gap:6px;align-items:center;padding:3px 0;font-size:11px;text-align:left;}
+            #hbs-panel .hbs-scband > span{opacity:.7;white-space:nowrap;}
+            #hbs-panel .hbs-scband div{display:flex;align-items:center;gap:4px;min-width:0;}
+            #hbs-panel .hbs-scband i{display:block;height:9px;border-radius:3px;min-width:2px;} #hbs-panel .hbs-scband i.t{background:var(--bad);} #hbs-panel .hbs-scband i.u{background:#3ecf6e;}
+            #hbs-panel .hbs-scband em{font-style:normal;font-size:10.5px;opacity:.75;}
             /* (0.3.10) stacked rows: name · % · ✕ on top, one field per line (label left, box right), priority bar */
             #hbs-panel .hbs-rscrit{padding:7px 2px;border-top:1px solid var(--edge);text-align:left;}
             #hbs-panel .hbs-rscrit[hidden],#hbs-panel .hbs-rsadd[hidden]{display:none !important;}
@@ -2075,16 +2086,77 @@
             : `<div class="hbs-wscore"><span data-until="${num(W.start)}" data-zero="now">-</span><small>until the war starts${num(W.start) ? ' · ' + ocWhen(num(W.start)) : ''}</small></div>`;
         let out = compact ? cFold('warhead', '⚔', `vs ${esc(W.opponent || '?')}`, on ? `<b class="hbs-foldn">${lead >= 0 ? '+' : '−'}${int(Math.abs(lead))}</b><small>${int(W.our)} – ${int(W.their)}</small>` : `<small>starts in <span data-until="${num(W.start)}" data-zero="now">-</span></small>`, hBody, false)
             : `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span><span class="hbs-chip">${on ? 'Ongoing' : 'Upcoming'}</span></div>${hBody}</div>`;
+        const TP = W.template && Array.isArray(W.template.info) ? W.template.info : [];
+        if (TP.length) out += cFold('warrules', '📜', 'War rules', `<small>${TP.map(r => esc(r.name)).join(' · ')}</small>`,
+            TP.map(r => `<div class="hbs-li" style="display:block"><b>${esc(r.name)}</b>${r.kind === 'mode' ? ' <span class="hbs-chip">mode</span>' : ''}
+                <div class="hbs-hint" style="margin:2px 0 0;text-align:left">${r.description ? esc(r.description) : 'No description from Torn.'}</div></div>`).join(''), false, !compact);
         if (on) { const M = store.get(K.warMine, null) || {}, mine = M.key === num(W.opponent_id) + ':' + num(W.start) ? M : null;
             out += cFold('warmine', '🗡', 'Your war so far', mine ? `<small>${int(mine.hits)} hit${mine.hits === 1 ? '' : 's'} · ${num(mine.resp).toFixed(1)} respect</small>` : '<small>reading…</small>',
                 (mine ? tiles([[int(mine.hits), 'Your hits', mine.hits >= MIN_HITS ? `<span class="hbs-good">min ${MIN_HITS} met</span>` : `<span class="hbs-bad">${MIN_HITS - mine.hits} more to reach ${MIN_HITS}</span>`],
                                 [num(mine.resp).toFixed(1), 'Your respect'], [mine.hits ? (num(mine.resp) / mine.hits).toFixed(2) : '-', 'Respect / hit']])
                        : `<div class="hbs-hint">${wt.mineErr ? esc(wt.mineErr) : 'Reading your attack log…'}</div>`)
                 + '<div class="hbs-hint">Counted from your own attack log on this device (attacks on the enemy faction with respect gained) - the official figures are in the war report.</div>', false, !compact); }
-        out += warTargetsHtml(compact);
+        const sub = warSub || (on ? 'targets' : 'scout');
+        out += chips('ws', [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']], sub);
+        out += sub === 'scout' ? await scoutHtml(W) : warTargetsHtml(compact);
+        return out;
+    }
+    let warSub = null;
+    const sc = { at: 0, d: null, busy: false, err: '' };
+    async function scoutLoad() {
+        if (sc.busy || Date.now() - sc.at < 5 * 60e3) return;
+        sc.busy = true;
+        // [HB Suite] Hub API — op "scout": the Enemy Scout the Hub built for this war (no Torn call)
+        try { const r = await hub('scout'); sc.d = r; sc.err = ''; } catch (e) { sc.err = e.message || 'Could not reach the Hub.'; }
+        sc.at = Date.now(); sc.busy = false;
+        if (warVisible() && !cwBusy()) render(true);
+    }
+    async function scoutHtml(W) {
+        scoutLoad();
+        const D = sc.d;
+        if (!D) return `<div class="hbs-card"><div class="hbs-hint">${sc.err ? esc(sc.err) : 'Loading the scout report…'}</div></div>`;
+        if (D.none) return `<div class="hbs-card"><div class="hbs-hint">The Hub is putting together the scout report for this war - check back in a few minutes.</div></div>`;
+        const hh = h => String(h).padStart(2, '0') + ':00';
+        let out = '';
+        if (D.summary) out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">🔎 Summary</span><span class="hbs-chip">vs ${esc(D.name || W.opponent || '?')}</span></div>
+            <div style="text-align:left;line-height:1.45">${esc(D.summary)}</div></div>`;
+        const R = D.record || [];
+        if (R.length) { const w = R.filter(r => r.win).length, avgS = Math.round(R.reduce((a, r) => a + r.us, 0) / R.length),
+                margin = Math.round(R.reduce((a, r) => a + (r.us - r.them), 0) / R.length), first = R[R.length - 1], last = R[0];
+            out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Last ${R.length} wars</span><span class="hbs-chip">${w}W · ${R.length - w}L</span></div>
+                ${R.map(r => `<div class="hbs-li"><span>vs ${esc(r.vs)}${r.forfeit ? ' <small style="opacity:.7">· forfeit</small>' : ''}</span>
+                    <b class="${r.win ? 'hbs-good' : 'hbs-bad'}">${r.win ? 'W' : 'L'} ${int(r.us)}–${int(r.them)}</b></div>`).join('')}
+                <div class="hbs-hint">Avg score ${int(avgS)} · avg margin ${margin >= 0 ? '+' : '−'}${int(Math.abs(margin))}${first && first.rank && last && last.rank ? ` · ${esc(first.rank.before)} → ${esc(last.rank.after)}` : ''}</div></div>`; }
+        const H = D.hitters || {};
+        if ((H.top || []).length) out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Who carries them</span><span class="hbs-chip">last ${H.wars || 3} wars</span></div>
+            ${H.top.map((x, i) => `<div class="hbs-li"><span>${i + 1}. ${esc(x.name)}</span><b>${int(x.hits)} hits · ${int(x.score)} score</b></div>`).join('')}
+            ${tiles([[H.active != null ? int(H.active) : '-', 'Active (10+ hits)', 'avg per war'], [H.anyHit != null ? int(H.anyHit) : '-', 'Hit at all', 'avg per war'], [H.top5 != null ? H.top5 + '%' : '-', 'Hits by top 5']])}</div>`;
+        const C = D.chains || {};
+        out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Chain habits</span><span class="hbs-chip">last 30 days</span></div>
+            ${C.count ? tiles([[int(C.biggest), 'Biggest'], ['~' + int(C.typical), 'Typical'], [int(C.count), 'Chains']]) + (C.window ? `<div class="hbs-hint">Usually starts ${hh(C.window[0])}–${hh(C.window[1])} TCT.</div>` : '')
+                : '<div class="hbs-hint">No chains of 10+ in the last 30 days.</div>'}</div>`;
+        const A = D.act || {}, av = A.avg || [], mx = Math.max(1, ...av.filter(v => v != null));
+        const quiet = h => A.quiet && ((A.quiet[0] <= A.quiet[1]) ? (h >= A.quiet[0] && h < A.quiet[1]) : (h >= A.quiet[0] || h < A.quiet[1]));
+        out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Online by hour (TCT)</span><span class="hbs-chip">${int(A.samples || 0)} sample${A.samples === 1 ? '' : 's'}</span></div>
+            ${A.samples ? `<div class="hbs-scbars">${av.map((v, h) => `<i class="${v == null ? 'na' : quiet(h) ? 'lo' : ''}" style="height:${v == null ? 4 : Math.max(4, Math.round(100 * v / mx))}%" title="${hh(h)} TCT: ${v == null ? 'no sample yet' : v + ' online'}"></i>`).join('')}</div>
+                <div class="hbs-scax"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+                <div class="hbs-hint">${A.quiet ? `Green = their quietest stretch (${hh(A.quiet[0])}–${hh(A.quiet[1])}). ` : 'Quiet hours show once half the day is sampled. '}${A.peak ? `Peak ${hh(A.peak.h)} TCT (~${A.peak.n} online${A.total ? ` of ${A.total}` : ''}).` : ''}</div>`
+                : '<div class="hbs-hint">The Hub checks who\'s online every 30 minutes until the war starts - the chart fills in as it goes.</div>'}</div>`;
+        const T = await readOpt('m', 'db/war_targets.json').catch(() => null);
+        const ST = T && T.strength;
+        if (ST && (ST.them || []).some(Boolean)) {
+            const big = Math.max(1, ...ST.them, ...ST.us), lab = ([lo, hi]) => hi ? `${shortNum(lo)}–${shortNum(hi)}` : `${shortNum(lo)}+`;
+            const mine = T.members && T.members[String(me.id)], easy = mine && Array.isArray(mine.t) ? mine.t.filter(r => num(r[1]) <= 3).length : null;
+            out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Roster strength</span><span class="hbs-chip"><span class="hbs-bad">them</span> · <span class="hbs-good">us</span></span></div>
+                ${ST.bands.map((b, i) => `<div class="hbs-scband"><span>${i === 0 ? '&lt; ' + shortNum(b[1]) : lab(b)}</span><div><i class="t" style="width:${Math.round(100 * ST.them[i] / big)}%"></i><em>${ST.them[i]}</em></div>
+                    <div><i class="u" style="width:${Math.round(100 * ST.us[i] / big)}%"></i><em>${ST.us[i]}</em></div></div>`).join('')}
+                <div class="hbs-hint">${easy != null ? `<b>${easy}</b> of theirs are FF ≤ 3 for you. ` : ''}Estimated total battle stats (FFScouter; ours use shared stats where members share them).</div></div>`;
+        }
+        out += `<div class="hbs-hint">Scout built by the Hub ${D.as_of ? ago(Math.floor(D.as_of / 1000)) : ''} · no API calls from your key.</div>`;
         return out;
     }
     function warTabBind() {
+        bindChips('ws', v => { warSub = v; });
         bodyEl.querySelectorAll('[data-wrange]').forEach(i => i.addEventListener('change', () => {
             const R = warRange(), v = Math.round(Number(i.value) * 10) / 10; if (!(v >= 1 && v <= 10)) { i.value = R[i.dataset.wrange]; return; }
             R[i.dataset.wrange] = v; if (R.hi < R.lo) { if (i.dataset.wrange === 'lo') R.hi = R.lo; else R.lo = R.hi; }

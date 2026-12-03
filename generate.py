@@ -6385,6 +6385,8 @@ def optin_publish(out: Path, opt: dict, st: dict) -> dict:
 # ==========================================================================
 FFS_CACHE_PATH = ROOT / "data" / "ffs_cache.json"
 WAR_FF_BAND = (2.5, 3.0)
+# Enemy Scout roster-strength bands (total battle stats estimate) - [low, high) ; 0 high = no top
+SCOUT_BANDS = [(0, 250e6), (250e6, 1e9), (1e9, 5e9), (5e9, 20e9), (20e9, float("inf"))]
 
 
 def _bss(st, de, sp, dx) -> float:
@@ -6501,9 +6503,27 @@ def write_war_targets(out: Path, raw: dict):
             t.append([int(eid), round(ff, 2), round((1 + e["l"] / 200) * min(ff, 3), 2)])   # [enemy id, FF, est. respect]
         t.sort(key=lambda r: (-r[2], r[1]))
         members[pid] = {"n": m.get("name") or "?", "s": src, "t": t}
+    # 🔎 ROSTER STRENGTH (HB Suite 0.3.16 Enemy Scout, Dec 2 2026): how many of them / of us sit in each estimated
+    # total-battle-stats band - counts only (no one's stats are published). Ours: shared stats, else FFScouter.
+    def _band_counts(vals):
+        c = [0] * len(SCOUT_BANDS)
+        for v in vals:
+            if v and v > 0:
+                c[next((i for i, (lo, hi) in enumerate(SCOUT_BANDS) if lo <= v < hi), len(SCOUT_BANDS) - 1)] += 1
+        return c
+    our_tot = []
+    for m in ours:
+        pid = str(m.get("id"))
+        bs = ((oi.get(pid) or {}).get("bs") or {}).get("s") or []
+        if bs and len(bs[-1]) >= 5 and sum(bs[-1][1:5]) > 0:
+            our_tot.append(float(sum(bs[-1][1:5])))
+        elif int((cache.get(pid) or {}).get("b") or 0) > 0:
+            our_tot.append(float(cache[pid]["b"]))
+    strength = {"bands": [[lo, hi if hi != float("inf") else 0] for lo, hi in SCOUT_BANDS],
+                "them": _band_counts([float(e.get("b") or 0) for e in enemy.values()]), "us": _band_counts(our_tot)}
     for e in enemy.values():
         e.pop("_bss", None)
-    _jdump(path, dict(base, war={"kind": kind, "start": int(w.get("start") or 0), "end": int(w.get("end") or 0),
+    _jdump(path, dict(base, strength=strength, war={"kind": kind, "start": int(w.get("start") or 0), "end": int(w.get("end") or 0),
                                  "enemy_id": int(them["id"]), "enemy": them.get("name") or "?"},
                       enemy=enemy, members=members))
     print(f"War targets: {len(enemy)} enemies ({sum(1 for e in enemy.values() if e['bs'])} with estimates), "
