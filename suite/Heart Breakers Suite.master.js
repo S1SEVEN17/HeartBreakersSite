@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.22
+// @version      0.3.23
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.23 (Dec 4 2026) - 🕵️ Share Pass Rates on Torn's faction Crimes tab: a slim row under Torn's Recruiting / Planning / Completed buttons (same Hub setting as the OC tab's Share CPR).
  *  v0.3.22 (Dec 3 2026) - 🔎 Enemy Scout: them vs us (active hitters, hit at all, hits by top 5), FFScouter difficulty tags + estimates on every name, Show more (+5) on each list.
  *  v0.3.21 (Dec 3 2026) - ⚔ War tab: enemy names in 🚨 High priority and Your targets open their Torn profile (they did nothing before).
  *  v0.3.20 (Dec 3 2026) - ⚔ War tab Targets: 🚨 High priority list on top (their war hitters, chainers, who's online, strong members and who's hitting us; leaders can add a note per target) and FFScouter difficulty tags (Easy / Moderately difficult / Difficult / May be impossible) on every target row and tile.
@@ -520,7 +521,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.22';
+    const VERSION = '0.3.23';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1840,6 +1841,18 @@
             .hbs-occard{outline:2px solid #FFB454 !important;outline-offset:2px;border-radius:6px;}
             /* 0.2.96 - 💰 pay per day beside each crime's title on Torn's crimes page */
             .hbs-ocpayrow{display:block;padding:6px 10px 0;line-height:1;}
+            /* (0.3.23) 🕵️ Share Pass Rates row on Torn's Crimes tab */
+            .hbs-cprrow{display:flex;align-items:center;gap:8px;margin:6px 0 0;padding:5px 8px;border-radius:5px;background:#1c1c1c;border:1px solid #3a3a3a;font:12px Arial,sans-serif;color:#bbb;box-sizing:border-box;}
+            .hbs-cprrow .hbs-cprhb{color:#FFB454;font-weight:bold;white-space:nowrap;}
+            .hbs-cprrow .hbs-cprtx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+            .hbs-cprrow .hbs-cprmsg{color:#9be7ad;font-size:11px;white-space:nowrap;}
+            .hbs-cprrow .hbs-cprmsg:empty{display:none;}
+            .hbs-cprrow .hbs-cprbtn{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:14px;border:1px solid #666;background:transparent;color:#bbb;
+                font:bold 12px Arial,sans-serif;white-space:nowrap;cursor:pointer;touch-action:manipulation;flex:0 0 auto;}
+            .hbs-cprrow .hbs-cprbtn i{width:7px;height:7px;border-radius:50%;background:#777;}
+            .hbs-cprrow .hbs-cprbtn.on{border-color:#FFB454;background:#2a2008;color:#FFB454;} .hbs-cprrow .hbs-cprbtn.on i{background:#57d98a;}
+            .hbs-cprrow .hbs-cprbtn:disabled{opacity:.6;}
+            .hbs-cprrow.hbs-cprnarrow .hbs-cprtx{display:none;} .hbs-cprrow.hbs-cprnarrow .hbs-cprbtn{margin-left:auto;}
             .hbs-ocpay{display:inline-block;margin:0;padding:1px 7px;border-radius:9px;vertical-align:middle;white-space:nowrap;
                 font:600 11px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#181b21;border:1px solid #3a3f48;color:#c9ced6;}
             .hbs-ocpay b{font-weight:800;} .hbs-ocpay small{font-size:10px;opacity:.8;margin-left:3px;}
@@ -4813,16 +4826,18 @@
         const b = bodyEl.querySelector('[data-occpr]'); if (!b) return;
         b.addEventListener('click', async () => {
             const m = bodyEl.querySelector('[data-occprmsg]'); b.disabled = true; if (m) m.textContent = 'Saving…';
-            try {
-                // [HB Suite] Hub API — op "share_get" then "share_set": flip OC pass rates, keep every other sharing choice
-                const g = await hub('share_get'), st = Object.assign({ bs: 'off', ws: 'off', ready: false, oc: false, cw: false }, g.settings || {});
-                const v = { bs: st.bs, ws: st.ws, ready: false, oc: !st.oc, cw: false };
-                const r = await hub('share_set', v);
-                store.set(K.share, r.settings || v);
-                if (v.oc) { store.set(K.ocTag, ''); shareTick(true); }   // send your pass rates now
-                render(true);
-            } catch (e) { b.disabled = false; if (m) m.textContent = e.message; }
+            try { await shareOcToggle(); render(true); } catch (e) { b.disabled = false; if (m) m.textContent = e.message; }
         });
+    }
+    // 🕵 flip "share OC pass rates" (one Hub setting) - used by the OC tab's Share CPR card and (0.3.23) the Crimes tab row
+    async function shareOcToggle() {
+        // [HB Suite] Hub API — op "share_get" then "share_set": flip OC pass rates, keep every other sharing choice
+        const g = await hub('share_get'), st = Object.assign({ bs: 'off', ws: 'off', ready: false, oc: false, cw: false }, g.settings || {});
+        const v = { bs: st.bs, ws: st.ws, ready: false, oc: !st.oc, cw: false };
+        const r = await hub('share_set', v);
+        store.set(K.share, r.settings || v);
+        if (v.oc) { store.set(K.ocTag, ''); shareTick(true); }   // send your pass rates now
+        return v.oc;
     }
     // ⚡ INSTANT JOIN / LEAVE (0.2.70) — see build_patch_0270.py. ocMeSoon() is called when a button is pressed on the
     // crimes page; ocMeCheck reads the member's own crime and reports a change.
@@ -4923,8 +4938,38 @@
                 if (n.title !== w.tip) n.title = w.tip;
             });
         };
+        // (0.3.23, Dec 4 2026, user: 'Add a "Share Pass Rates" button to the crimes page.' -> after a preview on their own
+        // Crimes tab: "Placement is good, keep the wording. Shorten it on PDA if necessary for proper fitment.")
+        // 🕵️ SHARE PASS RATES: a slim full-width row right under Torn's Recruiting / Planning / Completed buttons (they
+        // fill the whole width, so nothing goes beside them). Same Hub setting as the OC tab's Share CPR card and
+        // ⚙ → Share from this script. Under 560px (PDA) the line is "For OC seat planning"; under 330px the button alone.
+        const cprRow = () => {
+            const btns = document.querySelector('#faction-crimes-root [class*="buttonsContainer"]');
+            let row = document.querySelector('.hbs-cprrow');
+            if (!btns || !me) { if (row) row.remove(); return; }
+            if (!row) {
+                row = el('div', 'hbs-cprrow');
+                row.addEventListener('click', async e => {
+                    const b = e.target.closest('[data-cpr]'); if (!b || b.disabled) return;
+                    const m = row.querySelector('.hbs-cprmsg'); b.disabled = true; if (m) m.textContent = 'Saving…';
+                    try { const on = await shareOcToggle(); if (m) m.textContent = on ? '✔ Sharing on.' : 'Sharing off.';
+                        setTimeout(() => { if (m) m.textContent = ''; }, 4000); try { if (tab === 'oc' && !collapsed) render(true); } catch (x) { /* */ } }
+                    catch (x) { if (m) m.textContent = x.message; }
+                    b.disabled = false; cprRow();
+                });
+            }
+            if (btns.nextElementSibling !== row) btns.insertAdjacentElement('afterend', row);
+            const on = !!(store.get(K.share, {}) || {}).oc, w = row.offsetWidth || btns.offsetWidth;
+            const html = `<span class="hbs-cprhb">🕵️ HB</span><span class="hbs-cprtx">${w < 560 ? 'For OC seat planning' : 'Share your pass rate per role, so leaders can seat you in the roles you pass best'}</span>`
+                + `<span class="hbs-cprmsg"></span><button type="button" class="hbs-cprbtn${on ? ' on' : ''}" data-cpr><i></i>Share Pass Rates: ${on ? 'On' : 'Off'}</button>`;
+            const key = html + (w < 330 ? 'n' : '');
+            if (row.dataset.h !== key) { const msg = row.querySelector('.hbs-cprmsg'), keepMsg = msg ? msg.textContent : '';
+                row.dataset.h = key; row.innerHTML = html; row.classList.toggle('hbs-cprnarrow', w < 330);
+                const m2 = row.querySelector('.hbs-cprmsg'); if (m2 && keepMsg) m2.textContent = keepMsg; }
+        };
         const run = async () => {
-            if (!/tab=crimes/.test(location.hash)) { markDisabled([]); pinTop(null); try { payTags(null); } catch (e) { /* */ } return; }
+            if (!/tab=crimes/.test(location.hash)) { markDisabled([]); pinTop(null); try { payTags(null); } catch (e) { /* */ } try { cprRow(); } catch (e) { /* */ } return; }
+            try { cprRow(); } catch (e) { /* (0.3.23) never let a page quirk break Torn */ }
             const MY = await loadMyOc(false), as = MY && MY.assignment;
             document.querySelectorAll('.hbs-ocseat,.hbs-occard').forEach(n => n.classList.remove('hbs-ocseat', 'hbs-occard'));
             markDisabled(MY && MY.disabled);
