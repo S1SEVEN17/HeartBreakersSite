@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.3.0
+// @version      0.3.1
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -103,6 +103,10 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.3.1 (Dec 4 2026, user: "My call strip needs to be smaller in PDA and not obstruct the top navigation bar." -> picked
+ *         "D") on PDA / narrow screens (< 600px) the strip is a slim ONE-LINE bar INSIDE the page, at the top of Torn's
+ *         content (below the top navigation) - it never covers anything and scrolls with the page:
+ *         "📞 RedSi Okay 0:42 [Atk] [✕]" (+ the bonus line under it when it applies). Desktop keeps the pinned strip.
  *   0.3.0 (Dec 4 2026) rally, chain bonus claims, live statuses + online dots, online counts, my-call strip on every
  *         page, next target after a win, idle-call prompt (see "0.3.0 FEATURES" above).
  *   0.2.4 (Dec 4 2026, user's PDA log: "Live connection failed: blocked by the page (The operation is insecure.)" -
@@ -136,7 +140,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.3.0';
+    const VERSION = '0.3.1';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -937,7 +941,7 @@
         const mt = myCall(), jt = mt ? 0 : myJoin(), cr = catRaw();
         const ct = mt || jt ? 0 : num(Object.keys(cr).find(t => cr[t].mine) || 0);
         const tid = mt || jt || ct;
-        if (!tid) { if (strip.dataset.h !== '') { strip.dataset.h = ''; strip.innerHTML = ''; strip.style.display = 'none'; } return; }
+        if (!tid) { if (strip.dataset.h !== '' || strip.style.display !== 'none') { strip.dataset.h = ''; strip.innerHTML = ''; strip.style.display = 'none'; } return; }
         const c = S.calls[tid], tname = (c && c.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
         const st = stripStatus(tid), okNow = /^(Okay|Abroad)/.test(st);
         const since = c && c.at ? Math.max(0, Math.floor((Date.now() + S.offset - num(c.at)) / 1000)) : 0;
@@ -946,10 +950,24 @@
         const info = `<span class="${okNow ? 'hbc-ok' : 'hbc-hos'}">${esc(st)}</span>${c && c.q ? ' <span class="hbc-dim">queued</span>' : ''}${since ? ` <span class="hbc-dim">· ${mmss(since)}</span>` : ''}${c && c.n ? ` <span class="hbc-dim">· +${c.n}</span>` : ''}${c && c.idle ? ` <span class="hbc-hos">· ⏱${c.idle}m</span>` : ''}`;
         const btns = `${onAtk ? '' : `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Attack</a>`}${mt ? '<button type="button" class="hbc-sb" data-sc>Cancel</button>' : jt ? `<button type="button" class="hbc-sb" data-sl="${tid}" data-sn="${esc(tname)}">Leave</button>` : CAT.on ? `<button type="button" class="hbc-sb" data-cc="${tid}" data-sn="${esc(tname)}">Cancel</button>` : ''}`;
         const bonus = bonusInfo(); const bl = bonus && (bonus.inWarn || bonus.mine) ? bonusHtml(true) : '';
-        const h = `<div class="hbc-srow"><span class="hbc-grip" data-grip aria-label="Drag">☰</span><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btns}</span></div>${bl}`;
+        // (0.3.1, user picked "D") PDA / narrow screens: a slim one-line bar inside the page (no grip, "Atk" + "✕")
+        const inl = stripInline();
+        const btnsI = `${onAtk ? '' : `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Atk</a>`}${mt ? '<button type="button" class="hbc-sb hbc-sx" data-sc aria-label="Cancel">✕</button>' : jt ? `<button type="button" class="hbc-sb hbc-sx" data-sl="${tid}" data-sn="${esc(tname)}" aria-label="Leave">✕</button>` : CAT.on ? `<button type="button" class="hbc-sb hbc-sx" data-cc="${tid}" data-sn="${esc(tname)}" aria-label="Cancel">✕</button>` : ''}`;
+        const h = inl ? `<div class="hbc-srow"><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btnsI}</span></div>${bl}`
+            : `<div class="hbc-srow"><span class="hbc-grip" data-grip aria-label="Drag">☰</span><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btns}</span></div>${bl}`;
+        placeStrip(inl);
         if (strip.dataset.h !== h) { strip.dataset.h = h; strip.innerHTML = h; }
         strip.style.display = 'block';
-        strip.style.top = clamp(parseInt(strip.style.top, 10) || 0, 0, Math.max(0, window.innerHeight - strip.offsetHeight)) + 'px';
+        if (!inl) strip.style.top = clamp(parseInt(strip.style.top, 10) || 0, 0, Math.max(0, window.innerHeight - strip.offsetHeight)) + 'px';
+    }
+    // (0.3.1) inline on TornPDA and narrow screens; pinned (draggable) on desktop
+    const stripInline = () => typeof PDA_httpPost === 'function' || window.innerWidth < 600;
+    // inline: the first thing in Torn's content area (below the top navigation) - put back if Torn redraws it away
+    function placeStrip(inl) {
+        strip.classList.toggle('hbc-inline', inl);
+        if (!inl) { if (strip.parentElement !== document.body) document.body.appendChild(strip); return; }
+        const host = document.querySelector('.content-wrapper') || document.getElementById('mainContainer') || document.body;
+        if (strip.parentElement !== host || host.firstElementChild !== strip) host.insertBefore(strip, host.firstElementChild);
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -1059,7 +1077,14 @@
         #hbc-strip .hbc-sbtn{display:flex;gap:5px;flex:0 0 auto;}
         #hbc-strip .hbc-sa{background:#2a6fbf;border:1px solid #4d94e6;color:#fff;border-radius:5px;padding:4px 11px;font:bold 11.5px Arial,sans-serif;text-decoration:none;}
         #hbc-strip .hbc-sb{background:transparent;border:1px solid #7a8b7d;color:#cfd8d0;border-radius:5px;padding:4px 8px;font:11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
-        #hbc-strip .hbc-ok{color:#9be7ad;} #hbc-strip .hbc-bonus{margin:0 6px 6px;}`;
+        #hbc-strip .hbc-ok{color:#9be7ad;} #hbc-strip .hbc-bonus{margin:0 6px 6px;}
+        /* (0.3.1, user picked "D") PDA / narrow: one slim line inside the page, under Torn's top navigation */
+        #hbc-strip.hbc-inline{position:static;transform:none;left:auto;top:auto;width:auto;margin:4px 6px 6px;border:1px solid #4caf50;border-radius:6px;box-shadow:none;font-size:11px;z-index:auto;}
+        #hbc-strip.hbc-inline .hbc-srow{padding:2px 3px 2px 7px;gap:5px;min-height:22px;}
+        #hbc-strip.hbc-inline .hbc-sa{padding:2px 8px;font-size:11px;}
+        #hbc-strip.hbc-inline .hbc-sx{padding:1px 7px;font-size:12px;line-height:16px;}
+        #hbc-strip.hbc-inline .hbc-bonus{margin:0 3px 3px;padding:2px 6px;font-size:10.5px;}
+        #hbc-strip.hbc-inline .hbc-bb{padding:0 6px;font-size:10px;}`;
         document.head.appendChild(s);
     }
     function buildPanel() {
