@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.2.0
+// @version      0.2.1
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -60,16 +60,28 @@
  *      so CAT makes the call itself (with CAT's own login) and CAT-only members see it. If CAT says someone else has it,
  *      your HB call is cancelled ("called in CAT by X"). Cancel / switch press CAT's button the same way. Only on YOUR
  *      taps - nothing is pressed in CAT by itself.
- *   Optional: "One Call column" hides CAT's buttons (CAT keeps running underneath).
+ *   Layout (0.2.1, user picked "Option A"): CAT's CALL sits inside Torn's Attack cell and CAT fixes the other column
+ *   widths, so a narrow list (PDA, small windows) has no room for HB's own column - there HB's Call takes CAT's CALL
+ *   slot (CAT's CALL hidden, CAT keeps running and the two-way link keeps it in sync). Wide lists show both.
+ *   Optional: "One Call column" = the CAT-slot layout at every width.
  *   HB NEVER reads CAT's login / saved token or talks to CAT's server: it only reads CAT's buttons on the war list
  *   (.call-button, my-call / other-call, the caller's name in data-tooltip) and clicks them.
- *   TO VERIFY with a saved war page with CAT running: CAT's exact button classes / tooltip text and where its column sits.
+ *   Checked against the user's saved war pages (CAT 1.9.174): .call-button inside .attack.cat-has-call, my-call /
+ *   other-call / call-locked, data-call-state, data-tooltip = caller.
  *
  * TORN RULES: page reading (war list statuses, the fight result) only while this Torn tab is visible; nothing is ever
  * clicked or sent to Torn for you. IDENTITY: only the userID from Torn's page (#websocketConnectionData - its chat
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.2.1 (Dec 4 2026, user sent the war page with CAT + HB running: the narrow desktop list overflowed) CAT's CALL +
+ *         rally buttons sit inside Torn's Attack cell, which HB had squeezed to 46px - rows with CAT now get an Attack
+ *         cell as wide as its buttons (measured). CAT gives the other columns fixed widths, so narrow lists have no
+ *         room for a second Call column: user picked "Option A" - on a list too narrow for both, HB's Call takes
+ *         CAT's CALL slot (CAT's CALL hidden there, the two-way link keeps CAT in sync); wide lists keep both columns.
+ *         "One Call column" now = that layout at every width. Reads CAT's data-call-state ("my:<caller>:<id>:" /
+ *         "none:locked"). CAT allows one call per member and locks the other CALL buttons, so calling / switching
+ *         cancels your old CAT call first and waits for CAT to unlock the new row before pressing it.
  *   0.2.0 (Dec 3 2026) CAT link (see "CAT" above): source labels HB / CAT on every call, CAT-only calls passed to
  *         the Hub for testers without CAT, two-way call / cancel / switch through CAT's own buttons, conflict =
  *         "called in CAT by X" (your HB call is cancelled), optional One Call column, CAT settings in the panel.
@@ -82,7 +94,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.2.0';
+    const VERSION = '0.2.1';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -307,14 +319,13 @@
         if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.label.replace(' only', '') === 'Torn' ? 'in Torn' : 'in ' + can.label.replace(' only', '')} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
         const sw = armed.tid === tid && Date.now() < armed.until; armed = { tid: 0, until: 0 };
         pending[tid] = true; drawAll();
-        const prevTid = myCall();
         const t0 = Date.now();
         // [HB Calls] Hub API — CallRoom "call": first tap wins (the Hub decides)
         const r = await ask({ t: 'call', tid, tname, tst: domSt || '', sw, name: me.name });
         delete pending[tid];
         if (r.ok) { const total = r.rtt != null ? r.rtt : Date.now() - t0, hubMs = num(r.pt);
             addLog(`Your call on ${tname} confirmed${r.q ? ' (queued)' : ''}`, total, `network ${Math.max(0, total - hubMs)}ms · Hub ${hubMs}ms`);
-            if (!r.same) catMirror(tid, tname, prevTid); }
+            if (!r.same) catMirror(tid, tname); }
         else {
             const MSG = { taken: `Couldn't call ${tname}: ${r.by} called them first.`, travel: `Can't call ${tname}: travelling.`,
                 loc: `Can't call ${tname}: they're ${r.tloc === 'Torn' ? 'in Torn' : 'in ' + r.tloc} and you're ${r.cloc === 'Torn' ? 'in Torn' : 'in ' + r.cloc}.`,
@@ -370,16 +381,35 @@
     const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const catBtn = li => li && li.querySelector('.call-button');
-    // what CAT's button says: {free} | {mine, name} | {name} (someone else) - null when there's no CAT button
+    // what CAT's button says: {free, locked} | {mine, name} | {name} (someone else) - null when there's no CAT button.
+    // (0.2.1, from the user's saved war pages, CAT 1.9.174) data-call-state = "none" | "none:locked" (CAT allows ONE call
+    // per member: while you have one, every other CALL is disabled + .call-locked, tooltip "You already have an active
+    // call") | "my:<caller>:<call id>:" (+ .my-call, data-tooltip = caller) | someone else's call (.other-call).
     function catRead(b) {
         if (!b) return null;
-        if (b.classList.contains('my-call')) return { mine: true, name: me.name || 'You' };
-        if (b.classList.contains('other-call')) {
-            let n = String(b.getAttribute('data-tooltip') || '').trim().replace(/^called by:?\s*/i, '').replace(/\s*\(.*$/, '');
+        const p = String(b.getAttribute('data-call-state') || '').split(':');
+        if (b.classList.contains('my-call') || p[0] === 'my') return { mine: true, name: p[1] || me.name || 'You' };
+        if (b.classList.contains('other-call') || (p[0] && p[0] !== 'none' && p[1])) {
+            let n = p[0] && p[0] !== 'none' && p[1] ? p[1] : String(b.getAttribute('data-tooltip') || '').trim().replace(/^called by:?\s*/i, '').replace(/\s*\(.*$/, '');
             if (!n) n = String(b.textContent || '').trim();
             return { mine: false, name: n.slice(0, 40) || '?' };
         }
-        return { free: true };
+        return { free: true, locked: !!(b.disabled || b.classList.contains('call-locked')) };
+    }
+    // (0.2.1) is this list too narrow for HB's own Call column next to CAT? CAT gives names / FF / status / Attack fixed
+    // widths, so the room needed is measured once in the two-column layout (names counted at 90px, + 40px for CAT's
+    // L.Act strip at the right edge) and reused while the list is in the compact layout.
+    function catNarrow(ul, li) {
+        const w = li.clientWidth; if (!w) return ul.classList.contains('hbc-compact');
+        if (!ul.classList.contains('hbc-compact')) {
+            let need = 0;
+            [...li.children].forEach(ch => { const cs = getComputedStyle(ch); if (cs.position === 'absolute' || cs.display === 'none') return;
+                const m = (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+                need += (/member/.test(ch.className) ? 90 : ch.getBoundingClientRect().width) + m; });
+            if (li.querySelector(':scope > .cat-la-col')) need += 40;
+            CAT.need = Math.ceil(need);
+        }
+        return !!CAT.need && w < CAT.need;
     }
     function catRow(tid) { return [...document.querySelectorAll('li.enemy')].find(li => { const r = rowInfo(li); return r && r.tid === tid; }) || null; }
     // CAT calls as {tid: {name, tname, mine}}: this page's CAT buttons when they're here (freshest), else the Hub's copy
@@ -399,16 +429,27 @@
     }
     function catPress(tid, need) { const b = catBtn(catRow(tid)); if (b && b.classList.contains(need)) { b.click(); return true; } return false; }
     // after the Hub confirmed your HB call: press CAT's Call on the same row and watch what CAT says (up to 4 s)
-    async function catMirror(tid, tname, prevTid) {
+    async function catMirror(tid, tname) {
         if (!set.catMirror) return;
         const b0 = catBtn(catRow(tid));
         if (!b0) { if (CAT.on || CAT.everSeen) toast(`Called ${tname} in HB. CAT isn't on this page, so CAT-only members won't see it.`, 'inf'); return; }
-        if (prevTid && prevTid !== tid) catPress(prevTid, 'my-call');            // switch: your old call goes in CAT too
-        const s0 = catRead(b0);
+        let s0 = catRead(b0);
         if (s0.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
         if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
+        // (0.2.1) CAT allows one call per member and locks every other CALL while you have one: your old CAT call
+        // (your previous HB target, or one you made in CAT itself) is cancelled first, then wait for CAT to unlock this row
+        const old = [...document.querySelectorAll('li.enemy .call-button.my-call')].find(x => { const r = rowInfo(x.closest('li.enemy')); return r && r.tid !== tid; });
+        if (old) old.click();                                                    // [HB Calls] CAT — uncall your old CAT call
+        if (old || s0.locked) {
+            const t1 = Date.now();
+            while (Date.now() - t1 < 3000) { await sleep(120); s0 = catRead(catBtn(catRow(tid))) || s0; if (!s0.free || !s0.locked) break; }
+            if (s0.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
+            if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
+            if (s0.locked) { toast(`Called ${tname} in HB. CAT still shows your other call, so it wasn't called in CAT.`, 'inf'); return; }
+        }
         // [HB Calls] CAT — presses CAT's own Call button (CAT sends the call with its own login; HB never sees it)
-        b0.click();
+        const b1 = catBtn(catRow(tid)); if (!b1) return;
+        b1.click();
         const t0 = Date.now();
         while (Date.now() - t0 < 4000) {
             await sleep(150);
@@ -470,7 +511,34 @@
             li.classList.toggle('hbc-hide', !!(set.hide && other));
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
             li.classList.toggle('hbc-mine', !!(c && !other));
+            // (0.2.1) CAT puts its CALL + rally buttons INSIDE Torn's Attack cell (.cat-has-call) and its L.Act column
+            // floats at the row's right edge (.cat-la-col, absolute). Those rows get a wider Attack cell + room for L.Act.
+            const atk = li.querySelector(':scope > [class*="attack"]'), cbtn = atk && atk.querySelector('.call-button');
+            li.classList.toggle('hbc-cat', !!cbtn);
+            // (0.2.1, user picked "Option A") a second HB button that sits in CAT's CALL slot - shown only when the
+            // list is too narrow for HB's own column (.hbc-compact on the list), with CAT's CALL hidden there
+            let bi = atk && atk.querySelector(':scope > .hbc-incell');
+            if (cbtn && !bi) { bi = document.createElement('button'); bi.type = 'button'; bi.dataset.k = ' hbc-incell'; bi.className = 'hbc-cb hbc-incell';
+                atk.insertBefore(bi, cbtn);
+                bi.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
+            if (bi) paintBtn(bi, r.tid, r.st, cm);
         });
+        // (0.2.1) Option A: one list at a time - HB's own column when there's room, CAT's CALL slot when there isn't
+        // (or always, with "One Call column" on)
+        const ul0 = rows[0].closest('ul');
+        const compact = !!(cFound && ul0 && (set.catOne || catNarrow(ul0, [...rows].find(li => li.offsetWidth) || rows[0])));
+        if (ul0) ul0.classList.toggle('hbc-compact', compact);
+        // the list changes width without any DOM change (window resize, PDA rotation, CAT's split handle): re-check then
+        if (ul0 && cFound && !ul0.__hbcRO && window.ResizeObserver) { let rT = 0; ul0.__hbcRO = new ResizeObserver(() => { clearTimeout(rT); rT = setTimeout(() => { try { warListTick(); } catch (e) { /* */ } }, 150); }); ul0.__hbcRO.observe(ul0); }
+        // (0.2.1) the Attack cell is as wide as what's in it (CAT's or HB's Call + rally + Attack), measured, so the
+        // header and the rows line up
+        if (cFound) {
+            let w = 0;
+            [...document.querySelectorAll('li.enemy.hbc-cat > [class*="attack"]')].slice(0, 6).forEach(a => {
+                let sum = 0, n = 0; [...a.children].forEach(ch => { const cw = ch.offsetWidth; if (cw) { sum += cw; n++; } });
+                w = Math.max(w, sum + Math.max(0, n - 1) * 4 + 6); });
+            if (w > 30) { w = Math.min(140, Math.ceil(w)); if (CAT.atkW !== w) { CAT.atkW = w; document.documentElement.style.setProperty('--hbc-atk', w + 'px'); } }
+        }
         // the header row above the enemy list gets the matching "Call" column (same flex layout as the rows)
         const list = rows[0].closest('ul');
         const head = list && list.previousElementSibling && !list.previousElementSibling.classList.contains('hbc-bar') ? list.previousElementSibling
@@ -478,6 +546,10 @@
         if (head && !head.querySelector(':scope > .hbc-col') && head.querySelector(':scope > [class*="attack"]')) {
             const hc = document.createElement('div'); hc.className = 'hbc-col hbc-colh'; hc.textContent = 'Call';
             head.insertBefore(hc, head.querySelector(':scope > [class*="attack"]')); head.classList.add('hbc-row');
+        }
+        if (head && head.classList.contains('hbc-row')) {                    // (0.2.1) header matches CAT's row layout
+            head.classList.toggle('hbc-cat', cFound > 0);
+            head.classList.toggle('hbc-compact', compact);
         }
         // the strip above the enemy list: live state + Hide called
         if (list && !list.previousElementSibling?.classList?.contains('hbc-bar')) {
@@ -508,7 +580,7 @@
     }
     function paintBtn(b, tid, domSt, cm) {
         const c = callOf(tid, cm), can = callable(tid, domSt);
-        let cls = 'hbc-cb', txt = 'Call', dis = false, src = '';
+        let cls = 'hbc-cb' + (b.dataset.k || ''), txt = 'Call', dis = false, src = '';
         if (pending[tid]) { cls += ' hbc-pend'; txt = 'Calling…'; }
         else if (c && c.mine) { cls += ' hbc-me'; txt = c.name || me.name || 'You'; src = c.src; }
         else if (c) { cls += ' hbc-them'; txt = c.name; src = c.src; }
@@ -647,10 +719,16 @@
         .hbc-row > .hbc-col{flex:0 0 68px;width:68px;box-sizing:border-box;padding:0 3px;display:flex;align-items:center;justify-content:center;align-self:stretch;}
         .hbc-row > .hbc-colh{font-weight:bold;}
         .hbc-row > .clear{display:none !important;}
-        /* (0.2.0) CAT's own Call column keeps a fixed slot in the same row (hidden in "One Call column" mode) */
-        .hbc-row > .call-column{flex:0 0 50px !important;width:50px !important;box-sizing:border-box;}
-        html.hbc-catone .call-column{display:none !important;}
-        .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.call-column):not(.clear){flex:0 0 100% !important;}
+        /* (0.2.1, user's saved war page with CAT 1.9.174) CAT's CALL + rally buttons live INSIDE Torn's Attack cell
+           (.cat-has-call), so with CAT that cell gets the measured width of its buttons (--hbc-atk), and CAT's L.Act
+           (absolute, right edge) gets 48px of room so nothing overlaps it. One Call column hides CAT's CALL button. */
+        .hbc-row.hbc-cat > [class*="attack"]{flex:0 0 var(--hbc-atk,96px) !important;width:var(--hbc-atk,96px) !important;overflow:hidden !important;}
+        /* (0.2.1) Option A: on a list too narrow for both (or with One Call column on), HB's Call takes CAT's CALL slot */
+        .hbc-cb.hbc-incell{display:none !important;}
+        ul.hbc-compact > li.enemy .hbc-cb.hbc-incell{display:inline-flex !important;flex:0 0 52px;width:52px;max-width:52px;height:22px;margin:0;}
+        ul.hbc-compact > li.enemy > .hbc-col, .hbc-row.hbc-compact > .hbc-col{display:none !important;}
+        .desc-wrap ul.hbc-compact > li.enemy .call-button, ul.hbc-compact > li.enemy .call-button{display:none !important;}
+        .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear):not([style*="flex: 0 0"]):not(.cat-la-col):not(.cat-la-header){flex:0 0 100% !important;}
         .hbc-col .hbc-cb{width:100%;max-width:100%;padding:0 3px;font-size:10px;}
         .hbc-cb{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
             text-overflow:ellipsis;background:#444;border:1px solid #777;color:#eee;touch-action:manipulation;box-sizing:border-box;}
@@ -697,11 +775,10 @@
             if (i.matches('[data-vib]')) { set.vib = i.checked; store.set('vib', set.vib); }
             if (i.matches('[data-catshow]')) { set.catShow = i.checked; store.set('catShow', set.catShow); }
             if (i.matches('[data-catmirror]')) { set.catMirror = i.checked; store.set('catMirror', set.catMirror); }
-            if (i.matches('[data-catone]')) { set.catOne = i.checked; store.set('catOne', set.catOne); catOneApply(); }
+            if (i.matches('[data-catone]')) { set.catOne = i.checked; store.set('catOne', set.catOne); CAT.atkW = 0; setTimeout(() => { try { warListTick(); } catch (e) { /* */ } }, 50); }
             drawAll();
         });
     }
-    function catOneApply() { document.documentElement.classList.toggle('hbc-catone', !!set.catOne); }
     function clampPanel() { if (!panel) return; panel.style.left = clamp(parseInt(panel.style.left, 10) || 0, 0, Math.max(0, window.innerWidth - panel.offsetWidth)) + 'px';
         panel.style.top = clamp(parseInt(panel.style.top, 10) || 0, 0, Math.max(0, window.innerHeight - 60)) + 'px'; }
     const launcherDragged = () => { const p = store.get('launchPos', null); return !!(p && Number.isFinite(p.left)); };
@@ -781,7 +858,8 @@
             <div class="hbc-h" style="margin-top:6px">CAT<small>${CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'}</small></div>
             <label class="hbc-set"><input type="checkbox" data-catshow${set.catShow ? ' checked' : ''}> Show CAT's calls</label>
             <label class="hbc-set"><input type="checkbox" data-catmirror${set.catMirror ? ' checked' : ''}> Also call / cancel in CAT when I use HB</label>
-            <label class="hbc-set"><input type="checkbox" data-catone${set.catOne ? ' checked' : ''}> One Call column (hide CAT's buttons)</label>
+            <label class="hbc-set"><input type="checkbox" data-catone${set.catOne ? ' checked' : ''}> One Call column (HB's Call in CAT's slot)</label>
+            <div class="hbc-m">Narrow lists (PDA, small windows) do this by themselves.</div>
             <div class="hbc-m">HB never reads your CAT login. It only reads and presses CAT's buttons on the war list.</div>
             <div class="hbc-m">v${VERSION} · test module - works alongside the Heart Breakers Suite.</div></div>`;
         if (bodyEl.dataset.h !== h) { const top = bodyEl.scrollTop; bodyEl.dataset.h = h; bodyEl.innerHTML = h; bodyEl.scrollTop = top; }
@@ -793,7 +871,7 @@
     // ---------------------------------------------------------------------------------------------------------------
     function init() {
         try { const mt = document.createElement('meta'); mt.name = 'hb-script'; mt.content = 'HB Calls (Test)'; mt.dataset.version = VERSION; (document.head || document.documentElement).appendChild(mt); } catch (e) { /* */ }
-        css(); catOneApply(); buildPanel(); buildLauncher(); setCollapsed(collapsed);
+        css(); buildPanel(); buildLauncher(); setCollapsed(collapsed);
         window.addEventListener('resize', () => { clampPanel(); placeLauncher(); });
         // re-slot the launcher when other scripts' launchers appear
         let slotT = 0; new MutationObserver(() => { if (launcherDragged() || slotT) return; slotT = setTimeout(() => { slotT = 0; placeLauncher(); }, 200); }).observe(document.body, { childList: true });
