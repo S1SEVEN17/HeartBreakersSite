@@ -23,7 +23,8 @@
  * IDENTITY MODEL (OC identity addendum, Nov 9 2026)
  *   The script NEVER sends its Torn key. It sends {pid, faction, name}; the Hub trusts it, scoped to Heart Breakers
  *   (FACTION_ID) and - when the Hub has a member list - to current members. Damage from a spoofed pid is contained:
- *     - one live connection per pid (a new one replaces the old),
+ *     - (Dec 4 2026) several live connections per pid (two browsers / PC + PDA / tabs; was: a new one replaced the old);
+ *       only past MAX_WS_PER_MEMBER is the oldest closed,
  *     - leader rights come from the Hub's own member list (LEADER_POSITIONS), never the client,
  *     - a script's chain reading can only shorten the timer, never hide a break,
  *     - the Hub's OWN Torn reads are what move the queue on hits and drive retals.
@@ -63,6 +64,10 @@ const CALL_TTL_MS = 90000;                // a "called" retal lapses if not take
 const SCRIPT_READING_FRESH_MS = 35000;    // a script reading younger than this beats the Hub's (cached) read
 const IDLE_WIPE_MS = 5 * 60 * 1000;       // chain ended + queue empty this long => clear transient data
 const CONN_STALE_MS = 70000;              // a socket with no msg/ping for this long is treated as gone
+// (Dec 4 2026, user: "Yes. Update Chain watch also." - after HB Calls' room was changed the same way) a member may keep
+// several live connections (two browsers, PC + PDA, several tabs) instead of the newest closing the older one. Only
+// past this many is their OLDEST closed (1000 "replaced" - the Suite then moves that one to /cw/sync, as before).
+const MAX_WS_PER_MEMBER = 6;
 // IDLE / OFFLINE (chainwatch-idle-offline-addendum, Nov 10 2026): a queued member whose script sends `presence`
 // heartbeats (every 45 s while the Torn tab is visible) is IDLE after 3 min without one; OFFLINE = no live socket
 // and no recent /cw/sync. Both are skipped for up / backup (like Away) but still get alert 3 and Panic.
@@ -280,7 +285,9 @@ export class ChainRoom {
     this.env = env;
     this.storage = state.storage;
     this.mem = null;          // the room, loaded lazily in ensureLoaded()
-    this.conns = new Map();   // pid -> { ws, name } live sockets (rebuilt from hibernated sockets after a wake)
+    // pid -> { ws, name, all } live sockets (rebuilt from hibernated sockets after a wake). (Dec 4 2026) `all` = every
+    // live socket of that member (several allowed); `ws` = their newest. Send with sendPid / broadcast, which reach all.
+    this.conns = new Map();
     // pings are answered by the runtime itself: no wake-up, no billed request (§8)
     try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG)); } catch (e) { /* older runtime */ }
   }
@@ -321,9 +328,36 @@ export class ChainRoom {
     // Recover live sockets after a hibernation wake.
     for (const ws of this.state.getWebSockets()) {
       const meta = ws.deserializeAttachment() || {};
-      if (meta.pid) this.conns.set(meta.pid, { ws, name: meta.name });
+      if (meta.pid) this.addConn(meta.pid, ws, meta.name, true);
     }
   }
+
+  /* ---- (Dec 4 2026) several live sockets per member ----------------------------------------------------------- */
+  addConn(pid, ws, name, noCap) {
+    let c = this.conns.get(pid);
+    if (!c) { c = { ws, name, all: new Set() }; this.conns.set(pid, c); }
+    c.all.add(ws); c.ws = ws; if (name) c.name = name;
+    if (!noCap && c.all.size > MAX_WS_PER_MEMBER) {
+      const at = (w) => { try { return Number((w.deserializeAttachment() || {}).at) || 0; } catch (e) { return 0; } };
+      [...c.all].filter((w) => w !== ws).sort((a, b) => at(a) - at(b)).slice(0, c.all.size - MAX_WS_PER_MEMBER)
+        .forEach((old) => { try { old.close(1000, "replaced"); } catch (e) { /* ignore */ } this.dropConn(pid, old); });
+    }
+  }
+  dropConn(pid, ws) {
+    const c = this.conns.get(pid);
+    if (!c) return;
+    c.all.delete(ws);
+    if (!c.all.size) this.conns.delete(pid);
+    else if (c.ws === ws) c.ws = [...c.all].pop();
+  }
+  // send one already-JSON'd message to every live socket of a member; returns how many took it
+  sendPid(pid, s) {
+    const c = this.conns.get(pid); let n = 0;
+    if (!c) return 0;
+    for (const ws of [...c.all]) { try { ws.send(s); n++; } catch (e) { this.dropConn(pid, ws); } }
+    return n;
+  }
+  socketCount() { let n = 0; for (const c of this.conns.values()) n += c.all.size; return n; }
   async save() { await this.storage.put("room", this.mem); }
 
   async loadConfig() {
@@ -388,7 +422,7 @@ export class ChainRoom {
       let n = 0;
       for (const [pid, c] of this.conns) {
         if (leadersOnly && !(this.mem.members[pid] && this.mem.members[pid].is_leader)) continue;
-        try { c.ws.send(msg); n++; } catch (e) { this.conns.delete(pid); }
+        if (this.sendPid(pid, msg)) n++;
       }
       await this.save();
       return Response.json({ ok: true, sent: n });
@@ -428,16 +462,13 @@ export class ChainRoom {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     const name = (this.mem.members[pid] && this.mem.members[pid].name) || "Unknown";
-    server.serializeAttachment({ pid, name, seen: Date.now() });
+    server.serializeAttachment({ pid, name, seen: Date.now(), at: Date.now() });   // at = opened (oldest goes first past the cap)
     this.state.acceptWebSocket(server);
     this.sendTo(server, { t: "bus", all: this.mem.bus || {} });   // 📡 HUB PUSH: what changed while this Suite was away
 
-    // One live connection per member (§1): the older one is closed.
-    const existing = this.conns.get(pid);
-    if (existing && existing.ws && existing.ws !== server) {
-      try { existing.ws.close(1000, "replaced"); } catch (e) { /* ignore */ }
-    }
-    this.conns.set(pid, { ws: server, name });
+    // (Dec 4 2026) several live connections per member (was §1 "one per member: the older one is closed", which kept
+    // two browsers / PC + PDA knocking each other off live). Only past MAX_WS_PER_MEMBER does the oldest go.
+    this.addConn(pid, server, name);
 
     await this.ensureAlarm();                       // first connection: start the read loop
     if (!this.sched) await this.reloadSchedule(false);
@@ -454,20 +485,16 @@ export class ChainRoom {
     if (!pid) return;
     meta.seen = Date.now();
     ws.serializeAttachment(meta);
-    if (!this.conns.get(pid) || this.conns.get(pid).ws !== ws) {
-      // a socket we'd replaced: ignore it (only the newest connection speaks for the member)
-      if (this.conns.get(pid)) return;
-      this.conns.set(pid, { ws, name: meta.name });
-    }
+    // (Dec 4 2026) every live socket of the member speaks for them (a socket we don't know yet - e.g. after a wake - joins)
+    { const c = this.conns.get(pid); if (!c || !c.all.has(ws)) this.addConn(pid, ws, meta.name, true); }
     let msg;
     try { msg = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw)); } catch (e) { return; }
     await this.onMessage(pid, msg);
   }
   async webSocketClose(ws) {
     const meta = ws.deserializeAttachment() || {};
-    // only forget the member if THIS was their current socket (a replaced one closing must not drop the new one)
-    const c = meta.pid && this.conns.get(meta.pid);
-    if (c && c.ws === ws) this.conns.delete(meta.pid);
+    // forget only THIS socket; the member stays connected while any other of theirs is open
+    if (meta.pid) this.dropConn(meta.pid, ws);
     try { ws.close(1000, "bye"); } catch (e) { /* already closed */ }
   }
   async webSocketError(ws) { return this.webSocketClose(ws); }
@@ -537,7 +564,7 @@ export class ChainRoom {
         this.notify(pid, { t: "diag", now, why: this.alertWhyNot(now), chain: c.current || 0,
           left: c.expires_at ? Math.round((c.expires_at - now) / 1000) : null, src: c.src || "",
           stages: this.alertStages().map((x) => x.sec), min_chain: Number((this.mem.config || {}).minChain) || 0,
-          sockets: this.conns.size, sync_devices: Object.keys(this.mem.syncSeen).length,
+          sockets: this.socketCount(), members_live: this.conns.size, sync_devices: Object.keys(this.mem.syncSeen).length,
           // (Nov 15 2026) how the Hub knows the chain: its last Torn API answer, any read error, the last page reading
           api: this.mem.apiSaid || null, api_low: this.mem.apiLow || 0, api_err: this.mem.chainErr || "",
           api_read_at: this.mem._chainAt || 0, page_at: c.page_at || 0,
@@ -860,7 +887,7 @@ export class ChainRoom {
   /* ---- a message for one member (WebSocket now, or held for their next /cw/sync) ---- */
   notify(pid, obj) {
     const c = this.conns.get(pid);
-    if (c) { this.sendTo(c.ws, obj); return; }
+    if (c) { this.sendPid(pid, JSON.stringify(obj)); return; }          // (Dec 4 2026) every open tab / browser of theirs
     const list = (this.mem.notices[pid] = (this.mem.notices[pid] || []).concat(obj).slice(-5));
     return list;
   }
@@ -1322,12 +1349,14 @@ export class ChainRoom {
   /* ---- connection pruning (sockets that stopped pinging) ------------------ */
   pruneConns(now) {
     for (const [pid, c] of this.conns) {
-      const meta = c.ws.deserializeAttachment() || {};
-      let auto = 0;
-      try { const d = this.state.getWebSocketAutoResponseTimestamp(c.ws); auto = d ? d.getTime() : 0; } catch (e) { /* none */ }
-      if (now - Math.max(meta.seen || 0, auto) > CONN_STALE_MS) {
-        try { c.ws.close(1001, "stale"); } catch (e) { /* ignore */ }
-        this.conns.delete(pid);
+      for (const ws of [...c.all]) {                                     // (Dec 4 2026) each of the member's sockets
+        let meta = {}; try { meta = ws.deserializeAttachment() || {}; } catch (e) { /* closed */ }
+        let auto = 0;
+        try { const d = this.state.getWebSocketAutoResponseTimestamp(ws); auto = d ? d.getTime() : 0; } catch (e) { /* none */ }
+        if (now - Math.max(meta.seen || 0, auto) > CONN_STALE_MS) {
+          try { ws.close(1001, "stale"); } catch (e) { /* ignore */ }
+          this.dropConn(pid, ws);
+        }
       }
     }
   }
@@ -1382,7 +1411,7 @@ export class ChainRoom {
       // schedule changed: each member gets it with their own `mine`
       this.schedDirty = false;
       for (const [pid, c] of this.conns) {
-        try { c.ws.send(JSON.stringify(Object.assign({}, base, { schedule: this.schedulePayload(pid) }))); } catch (e) { this.conns.delete(pid); }
+        this.sendPid(pid, JSON.stringify(Object.assign({}, base, { schedule: this.schedulePayload(pid) })));
       }
     } else this.broadcast(base);
     this.pushCalls(base);                                     // (HB Calls 0.3.0) chain count + bonus holder
@@ -1393,7 +1422,7 @@ export class ChainRoom {
   }
   broadcast(obj) {
     const s = JSON.stringify(obj);
-    for (const [pid, c] of this.conns) { try { c.ws.send(s); } catch (e) { this.conns.delete(pid); } }
+    for (const pid of [...this.conns.keys()]) this.sendPid(pid, s);
   }
   sendTo(ws, obj) { try { ws.send(JSON.stringify(obj)); } catch (e) { /* ignore */ } }
 

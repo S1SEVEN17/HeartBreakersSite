@@ -11,7 +11,7 @@
  *   one message at a time (a Durable Object handles one event at a time), so two members can never both win the same
  *   target. Every change is pushed at once to every connected tester over WebSocket (hibernation API - the object
  *   sleeps between messages), with a numbered `seq` so a late message can never undo a newer one.
- *   It is SEPARATE from the Chain Watch room (chainroom.js): that room allows one connection per member, and a second
+ *   It is SEPARATE from the Chain Watch room (chainroom.js): that room allowed one connection per member (until Dec 4 2026), and a second
  *   connection from the test script would knock the Suite's Chain Watch offline.
  *
  * RULES (user's decisions, Dec 3 2026)
