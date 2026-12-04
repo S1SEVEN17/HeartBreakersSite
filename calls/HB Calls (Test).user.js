@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.3.4
+// @version      0.3.5
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @downloadURL  https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/main/calls/HB%20Calls%20(Test).user.js
@@ -13,6 +13,7 @@
 // @connect      hb-gate.heartbreakers.workers.dev
 // @run-at       document-idle
 // @noframes
+// @sandbox      DOM
 // ==/UserScript==
 
 /* =====================================================================================================================
@@ -105,6 +106,13 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.3.5 (Dec 4 2026, user: "Why would it work without issue on Firefox, but not on Chrome?" / "Firefox has CAT Extension,
+ *         same with Chrome.") CAT's extension replaces the page's window.WebSocket. Firefox runs Tampermonkey scripts in
+ *         their own sealed-off space (they never see that replacement); Chrome ran HB in the page's space, so HB used
+ *         CAT's WebSocket and its connection hung ("didn't open within 8 s"). "@sandbox DOM" makes Tampermonkey run HB
+ *         in its own space on Chrome too: HB still reads and clicks the page (DOM) but uses the browser's own WebSocket.
+ *         HB never needs the page's JavaScript. PDA ignores the line. The test log now also says when another script has
+ *         replaced the WebSocket HB sees.
  *   0.3.4 (Dec 4 2026, troubleshooting in the user's Chrome) Torn's page now blocks every connection to hosts outside
  *         torn.com on desktop too (fetch / WebSocket to the Hub, GitHub, Google all fail instantly, before any request);
  *         Tampermonkey's GM_xmlhttpRequest isn't affected, so the long poll carries HB Calls. A WebSocket that fails
@@ -156,7 +164,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.3.4';
+    const VERSION = '0.3.5';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -274,6 +282,8 @@
         try { await session(); } catch (e) { connecting = false; lastErr = 'Sign-in failed: ' + e.message; setLive(false); setTimeout(connect, 15000); return; }
         if (typeof WebSocket !== 'function') { connecting = false; addLog('Live connection not available here - polling', null); startPolling(); return; }
         let opened = false;
+        // (0.3.5) say so when the WebSocket HB sees isn't the browser's own (another script / extension replaced it)
+        try { if (!connect._said && !/\[native code\]/.test(Function.prototype.toString.call(WebSocket))) { connect._said = true; addLog('Note: another script has replaced the page\'s WebSocket', null, 'HB may not connect live - long poll if it fails'); } } catch (e) { /* */ }
         // a socket that doesn't open: first try once more with a fresh session token, then poll (and retry later)
         const failed = why => { ws = null; connecting = false; token = null; store.set('ses', null);
             if (++wsFails >= 2) { wsFails = 0; addLog(`Live connection failed: ${why}`, null, wsBlocked ? 'long polling instead (this page never allows it)' : polling ? 'still long polling · next try in 3 min' : 'long polling instead · next try in 3 min'); startPolling(); }
