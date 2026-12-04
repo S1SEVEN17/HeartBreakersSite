@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.3.6
+// @version      0.3.7
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @downloadURL  https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/main/calls/HB%20Calls%20(Test).user.js
@@ -106,6 +106,10 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.3.7 (Dec 4 2026, user: "The calling script has broken the war-chain view" + screenshot of #/war/chain) Torn's chain
+ *         page "Recent attacks" rows are li.enemy too, so HB took them for war targets: Call buttons, its flex row layout
+ *         and the "HB Calls live" bar went into the attack log and broke it. HB now only touches Torn's war MEMBER lists
+ *         (ul.members-list > li.enemy - WAR_ROWS) and never on the #/war/chain view.
  *   0.3.6 (Dec 4 2026, user: "Chrome still doesn't connect correctly.") Tested in the user's Chrome: Torn's page rules
  *         (Content-Security-Policy connect-src) only allow torn.com connections, and in Chrome a blocked socket fires
  *         `error` at once but NEVER fires `close` - so 0.3.4's "fails within 150 ms" check (which lived in onclose) never
@@ -170,7 +174,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.3.6';
+    const VERSION = '0.3.7';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -664,7 +668,10 @@
         }
         return !!CAT.need && w < CAT.need;
     }
-    function catRow(tid) { return [...document.querySelectorAll('li.enemy')].find(li => { const r = rowInfo(li); return r && r.tid === tid; }) || null; }
+    // (0.3.7) the war's member lists only - NOT the chain page's "Recent attacks" log (its rows are li.enemy too)
+    const WAR_ROWS = 'ul[class*="members-list"] > li.enemy';
+    function warRows(extra) { if (/war\/chain/.test(location.hash)) return []; return [...document.querySelectorAll(extra ? WAR_ROWS + extra : WAR_ROWS)]; }
+    function catRow(tid) { return warRows().find(li => { const r = rowInfo(li); return r && r.tid === tid; }) || null; }
     // CAT calls as {tid: {name, tname, mine}}: this page's CAT buttons when they're here (freshest), else the Hub's copy
     function catRaw() {
         if (CAT.on && Date.now() - CAT.at < 15000) return CAT.local;
@@ -693,7 +700,7 @@
         if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
         // (0.2.1) CAT allows one call per member and locks every other CALL while you have one: your old CAT call
         // (your previous HB target, or one you made in CAT itself) is cancelled first, then wait for CAT to unlock this row
-        const old = [...document.querySelectorAll('li.enemy .call-button.my-call')].find(x => { const r = rowInfo(x.closest('li.enemy')); return r && r.tid !== tid; });
+        const old = warRows(' .call-button.my-call').find(x => { const r = rowInfo(x.closest('li.enemy')); return r && r.tid !== tid; });
         if (old) old.click();                                                    // [HB Calls] CAT — uncall your old CAT call
         if (old || s0.locked) {
             const t1 = Date.now();
@@ -739,7 +746,7 @@
     }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
-        const rows = document.querySelectorAll('li.enemy');
+        const rows = warRows();
         if (!rows.length) return;
         const best = bestTarget();
         // (0.2.0) CAT's buttons on this page (read only while you're looking at it)
@@ -799,7 +806,7 @@
         // header and the rows line up
         if (cFound) {
             let w = 0;
-            [...document.querySelectorAll('li.enemy.hbc-cat > [class*="attack"]')].slice(0, 6).forEach(a => {
+            warRows('.hbc-cat > [class*="attack"]').slice(0, 6).forEach(a => {
                 let sum = 0, n = 0; [...a.children].forEach(ch => { const cw = ch.offsetWidth; if (cw) { sum += cw; n++; } });
                 w = Math.max(w, sum + Math.max(0, n - 1) * 4 + 6); });
             if (w > 30) { w = Math.min(140, Math.ceil(w)); if (CAT.atkW !== w) { CAT.atkW = w; document.documentElement.style.setProperty('--hbc-atk', w + 'px'); } }
