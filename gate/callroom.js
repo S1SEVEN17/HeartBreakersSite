@@ -63,6 +63,7 @@
  *   used by /calls/sync (the no-WebSocket fallback; since 0.2.4 a long poll - held up to 20 s until something changes).
  * ========================================================================== */
 import { verifyToken, leaderPos, cwStub } from "./chainroom.js";
+import { CALLS_LATEST } from "./calls_version.js";   // (Dec 4 2026) the published HB Calls version -> its update prompt
 
 const TORN_COMMENT = "HB Calls";
 const READ_EVERY_MS = 30e3;                 // the Hub's backup read (enemy + our members) while needed
@@ -440,7 +441,7 @@ export class CallRoom {
     const ours = {}; Object.entries(S.ours).forEach(([id, o]) => { ours[id] = [o.st, o.loc]; });
     return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), chain: S.chain || null, en, ours,
              me: { pid, lead: me ? !!me.lead : null, name: me ? me.name : "" } /* lead null = the member list isn't read yet */, log: S.log.slice(0, 20),
-             testers: this.testerCount() };
+             testers: this.testerCount(), latest: CALLS_LATEST /* (Dec 4 2026) update prompt */ };
   }
 
   // (Dec 4 2026) "N testers" = members connected, not connections (one member can now hold several)

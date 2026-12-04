@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.3.7
+// @version      0.3.8
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @downloadURL  https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/main/calls/HB%20Calls%20(Test).user.js
@@ -106,6 +106,11 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.3.8 (Dec 4 2026, user: "Add a prompt to update to the test script when available.") The Hub's room sends the
+ *         published version (gate/calls_version.js CALLS_LATEST, in every state message - no extra request). When it's
+ *         newer than this script: an "Update available" card at the top of the panel (stays until updated) and a toast
+ *         with Update / Later (again after 6 h if "Later" or ignored). Update opens the install link (Tampermonkey shows
+ *         its Update page); on TornPDA it says where to update instead (PDA doesn't install from links).
  *   0.3.7 (Dec 4 2026, user: "The calling script has broken the war-chain view" + screenshot of #/war/chain) Torn's chain
  *         page "Recent attacks" rows are li.enemy too, so HB took them for war targets: Call buttons, its flex row layout
  *         and the "HB Calls live" bar went into the attack log and broke it. HB now only touches Torn's war MEMBER lists
@@ -174,7 +179,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.3.7';
+    const VERSION = '0.3.8';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -409,6 +414,7 @@
             if (num(m.seq) >= S.seq || !S.seq) {
                 Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, cat: m.cat || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers) });
                 if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
+                if (m.latest) { S.latest = String(m.latest); updCheck(); }          // (0.3.8) update prompt
                 if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }   // null = the Hub hasn't read the member list yet
             }
             setLive(true); return;
@@ -969,6 +975,27 @@
         if (set.vib) { try { navigator.vibrate && navigator.vibrate([150, 80, 150]); } catch (e) { /* */ } }
     }
     let toastBox = null;
+    // (0.3.8) UPDATE PROMPT - the Hub says which version is published (CALLS_LATEST); older scripts offer the update
+    const DL_URL = 'https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/main/calls/HB%20Calls%20(Test).user.js';
+    const UPD_AGAIN_MS = 6 * 3600e3;                     // "Later" / ignored: toast again after this (the panel card stays)
+    function verNewer(a, b) {                            // is version a newer than b ("0.3.10" > "0.3.9")
+        const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number);
+        for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; }
+        return false; }
+    function updAvail() { return !!(S.latest && verNewer(S.latest, VERSION)); }
+    function updOpen() {
+        if (typeof PDA_httpPost === 'function') {        // TornPDA: scripts live in PDA's own userscript settings
+            toast(`HB Calls v${S.latest}: in TornPDA open Settings → Userscripts and update "HB Calls (Test)" from its link.`, 'inf', 12000); return; }
+        try { window.open(DL_URL, '_blank'); } catch (e) { location.href = DL_URL; }   // Tampermonkey shows its Update page
+    }
+    function updCheck() {
+        if (!updAvail()) return;
+        try { drawPanel(); } catch (e) { /* panel not built yet */ }
+        const seen = store.get('updToast', null) || {};
+        if (seen.v === S.latest && Date.now() - num(seen.at) < UPD_AGAIN_MS) return;
+        store.set('updToast', { v: S.latest, at: Date.now() });
+        toastAct(`⬆ <b>HB Calls v${esc(S.latest)}</b> is available <span class="hbc-dim">(you have ${esc(VERSION)})</span>`, 'Update', updOpen, 'inf', 20000, 'Later', () => {});
+    }
     function toast(text, kind, ms) {
         if (!toastBox) { toastBox = document.createElement('div'); toastBox.id = 'hbc-toasts'; document.body.appendChild(toastBox); }
         const t = document.createElement('div'); t.className = 'hbc-toast hbc-' + (kind || 'inf'); t.textContent = text;
@@ -1261,6 +1288,7 @@
             else if (b.dataset.clear) doClear(b.dataset.clear);
             else if (b.dataset.best) doCall(num(b.dataset.best), b.dataset.bn, '');
             else if (b.dataset.retry != null) { wsFails = 0; connect(); }
+            else if (b.dataset.upd != null) updOpen();                                     // (0.3.8) update prompt
             else if (b.dataset.leave) doJoin(num(b.dataset.leave), b.dataset.ln || '');
             else if (b.dataset.bonus) doBonus(b.dataset.bonus);
         });
@@ -1326,6 +1354,7 @@
         const st = panel.querySelector('[data-st]');
         st.innerHTML = live ? `<span class="hbc-ok" style="font-size:10.5px">● live · ${S.testers || 1} tester${S.testers === 1 ? '' : 's'}${pingMs != null && !polling ? ` · ping ${pingMs}ms` : ''}${polling ? ' · long poll' : ''}</span>` : '<span class="hbc-bad" style="font-size:10.5px">● not live</span>';
         let h = '';
+        if (updAvail()) h += `<div class="hbc-best"><span>⬆ Update available: <b>v${esc(S.latest)}</b> <span class="hbc-m">(you have ${esc(VERSION)})</span></span><button type="button" class="hbc-btn" data-upd>Update</button></div>`;   // (0.3.8)
         if (!me.pid) h += '<div class="hbc-warn"><span>Couldn\'t find your player ID on this page yet.</span></div>';
         if (!live) h += `<div class="hbc-warn"><span>⚠ Not live - calls may be out of date. ${esc(lastErr || 'Reconnecting…')}</span><button type="button" class="hbc-btn red" data-retry>Retry</button></div>`;
         if (live && !S.wid) h += '<div class="hbc-card hbc-m">No ranked war is matched right now - calling opens when one is.</div>';
