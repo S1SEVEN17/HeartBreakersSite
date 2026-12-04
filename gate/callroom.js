@@ -74,6 +74,11 @@ const MAX_LOG = 40;
 const CAT_STALE_MS = 120e3;                 // (0.2.0) CAT calls nobody has reported for this long are dropped
 const IDLE_ASK_MS = 10 * 60e3;              // (0.3.0) caller's last action this long ago -> "still on it?"
 const IDLE_ANSWER_MS = 60e3;                // (0.3.0) no answer within this -> call released
+// (Dec 4 2026, user: "Allow multiple connections instead of replacing them for the calling script.") A member may keep
+// several live connections (two browsers, PDA + PC, several tabs). Only past this many is their OLDEST one closed
+// (code 4000 "replaced", which HB Calls already treats as "connected in another tab" and doesn't retry), so a leaked
+// or forgotten tab can't pile up connections forever.
+const MAX_WS_PER_MEMBER = 6;
 const HELP_EVERY_MS = 120e3;                // (0.3.2) one "Need help" per member this often
 
 const CORS = {
@@ -151,10 +156,18 @@ export class CallRoom {
     await this.load();
     if (url.pathname === "/ws") {
       const pid = Number(url.searchParams.get("pid"));
-      // one connection per member: a new one replaces the old (a second tab / a reconnect)
-      for (const old of this.state.getWebSockets(String(pid))) { try { old.close(4000, "replaced"); } catch (e) { /* */ } }
+      // (Dec 4 2026) several connections per member are allowed (before: a new one closed the old with 4000 "replaced",
+      // so Torn open in Firefox + Chrome, or PC + PDA, kept knocking each other off live). Over MAX_WS_PER_MEMBER the
+      // oldest goes. Each socket carries {at} (its open time) so "oldest" survives hibernation.
+      const mine = this.state.getWebSockets(String(pid));
+      if (mine.length >= MAX_WS_PER_MEMBER) {
+        const at = w => { try { return Number((w.deserializeAttachment() || {}).at) || 0; } catch (e) { return 0; } };
+        mine.sort((a, b) => at(a) - at(b)).slice(0, mine.length - MAX_WS_PER_MEMBER + 1)
+          .forEach(old => { try { old.close(4000, "replaced"); } catch (e) { /* */ } });
+      }
       const pair = new WebSocketPair();
       this.state.acceptWebSocket(pair[1], [String(pid)]);
+      try { pair[1].serializeAttachment({ at: Date.now() }); } catch (e) { /* */ }
       await this.ensureAlarm();
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
@@ -427,7 +440,14 @@ export class CallRoom {
     const ours = {}; Object.entries(S.ours).forEach(([id, o]) => { ours[id] = [o.st, o.loc]; });
     return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), chain: S.chain || null, en, ours,
              me: { pid, lead: me ? !!me.lead : null, name: me ? me.name : "" } /* lead null = the member list isn't read yet */, log: S.log.slice(0, 20),
-             testers: this.state.getWebSockets().length };
+             testers: this.testerCount() };
+  }
+
+  // (Dec 4 2026) "N testers" = members connected, not connections (one member can now hold several)
+  testerCount() {
+    const ids = new Set();
+    for (const ws of this.state.getWebSockets()) { const t = (this.state.getTags(ws) || [])[0]; if (t) ids.add(t); }
+    return ids.size;
   }
 
   /* ---- (0.2.0) CAT calls: fresh only (a report in the last 2 min) ------------------- */
