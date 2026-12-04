@@ -1,9 +1,11 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.3.2
+// @version      0.3.3
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
+// @downloadURL  https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/main/calls/HB%20Calls%20(Test).user.js
+// @updateURL    https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/main/calls/HB%20Calls%20(Test).user.js
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
@@ -103,6 +105,9 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.3.3 (Dec 4 2026, user: "The war calling script doesn't seem to work correctly with the chrome addon" - their
+ *         desktop Chrome was still on 0.2.0: the header had no update link, so Tampermonkey never updated it) added
+ *         @downloadURL / @updateURL (the GitHub raw file the testers install from), so updates now arrive by themselves.
  *   0.3.2 (Dec 4 2026, user picked "1, 4, 9" from the second brainstorm, after mockups)
  *         CALLED-TARGET WARNING ("Any time you're on a called targets attack page and it's not your call."): a banner at
  *         the top of the attack page - "⚠ X called NAME (HB · +n)" with Join rally / Leave page (CAT calls: Leave page);
@@ -147,7 +152,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.3.2';
+    const VERSION = '0.3.3';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
