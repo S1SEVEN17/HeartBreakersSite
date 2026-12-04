@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.3.3
+// @version      0.3.4
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @downloadURL  https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/main/calls/HB%20Calls%20(Test).user.js
@@ -105,6 +105,10 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.3.4 (Dec 4 2026, troubleshooting in the user's Chrome) Torn's page now blocks every connection to hosts outside
+ *         torn.com on desktop too (fetch / WebSocket to the Hub, GitHub, Google all fail instantly, before any request);
+ *         Tampermonkey's GM_xmlhttpRequest isn't affected, so the long poll carries HB Calls. A WebSocket that fails
+ *         within 150 ms is now treated as blocked: long poll for the page load, no retry every 3 min.
  *   0.3.3 (Dec 4 2026, user: "The war calling script doesn't seem to work correctly with the chrome addon" - their
  *         desktop Chrome was still on 0.2.0: the header had no update link, so Tampermonkey never updated it) added
  *         @downloadURL / @updateURL (the GitHub raw file the testers install from), so updates now arrive by themselves.
@@ -152,7 +156,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.3.3';
+    const VERSION = '0.3.4';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -276,12 +280,16 @@
             else setTimeout(connect, 1000); };
         // (0.2.4) "The operation is insecure" (iOS / TornPDA) = the page's security rules forbid it: no retries this page load
         try { ws = new WebSocket(wsUrl()); } catch (e) { connecting = false; ws = null; wsFails = 1; wsBlocked = true; failed('blocked by the page (' + (e && e.message || e) + ')'); return; }
+        const wsT0 = Date.now();
         const openT = setTimeout(() => { if (!opened) { const w = ws; ws = null; try { w && w.close(); } catch (e) { /* */ } failed("didn't open within 8 s"); } }, 8000);
         ws.onopen = () => { opened = true; wsFails = 0; clearTimeout(openT); connecting = false; lastErr = '';
             if (polling) { polling = false; clearTimeout(pollT); clearTimeout(wsRetryT); addLog('Live connection up - polling stopped', null); }
             helloT0 = Date.now(); send({ t: 'hello' }); heartbeat(); };
         ws.onmessage = e => { lastMsg = Date.now(); if (e.data === 'pong') { if (pingAt) { pingMs = Date.now() - pingAt; pingAt = 0; drawPanel(); } return; } let m; try { m = JSON.parse(e.data); } catch (x) { return; } onIn(m); };
         ws.onclose = ev => { clearTimeout(openT); const was = ws; connecting = false; setLive(false);
+            // (0.3.4) a socket that fails within ~150 ms never left the browser: Torn's page rules block connections outside
+            // torn.com (desktop Chrome too, since Dec 2026) - long poll for this page load, no retries every 3 min
+            if (!opened && Date.now() - wsT0 < 150) { wsBlocked = true; wsFails = 1; if (was) failed('blocked by the page (Torn only allows torn.com connections)'); return; }
             if (!opened) { if (was) failed(`closed before opening (code ${ev && ev.code}${ev && ev.reason ? ', ' + ev.reason : ''})`); return; }
             ws = null;
             if (ev && ev.code === 4000) { lastErr = 'Connected in another tab.'; return; }        // replaced by a newer tab
