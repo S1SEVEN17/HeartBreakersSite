@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.2.3
+// @version      0.2.4
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -47,8 +47,8 @@
  * page (~0.3 s, read from the page - see attackWatch), a status change in ANY tester's war list (~1 s), the Hub's own
  * 30 s read (backup). Numbered updates (seq) mean a late message can never undo a newer one; a dead connection shows
  * "⚠ Not live" and the full state is fetched again on every reconnect and whenever the tab comes back into view.
- * If a page refuses the WebSocket, the script polls the Hub every 2 s instead (GM_xmlhttpRequest / PDA_httpPost) and
- * tries the WebSocket again every 3 min (0.2.3 - it used to give up on it for good).
+ * If a page refuses the WebSocket (iOS TornPDA always does), the script long-polls the Hub instead (GM_xmlhttpRequest /
+ * PDA_httpPost): the Hub holds each request until the calls change (0.2.4). Other failures retry the WebSocket every 3 min.
  *
  * CAT (0.2.0, Dec 3 2026 - user: "Is there a way I can make this compatible with the CAT calling system while we
  * transition over to using the Suite as a primary method?" -> picked options 1 + 2, "Can there be a way to determine
@@ -75,6 +75,10 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.2.4 (Dec 4 2026, user's PDA log: "Live connection failed: blocked by the page (The operation is insecure.)" -
+ *         iOS TornPDA never allows the WebSocket on Torn's page) the 2 s polling is now a LONG POLL: the Hub holds the
+ *         request until the calls change and answers at once, with events (toasts, test log) like the WebSocket; your
+ *         own taps go in their own quick request. A security block is no longer retried every 3 min.
  *   0.2.3 (Dec 4 2026, user's PDA log showed "polling" + 200-550ms taps; user picked "1 and 4") the "no live
  *         connection on this device" flag is no longer remembered forever: every page load tries the live connection,
  *         a device that has to poll retries it every 3 min, and the test log says why it failed. CAT's button is
@@ -102,7 +106,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.2.3';
+    const VERSION = '0.2.4';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -205,7 +209,7 @@
     // for good any more (0.1.x-0.2.2 remembered it forever after two failed tries - e.g. while a Hub deploy was down -
     // and never tried again). Now: try the live connection on every page load; if it fails twice, poll and try it again
     // every 3 min (while the page is visible). The reason it failed goes in the test log.
-    let wsRetryT = 0;
+    let wsRetryT = 0, wsBlocked = false;
     async function connect() {
         if (connecting || (ws && ws.readyState <= 1)) return;
         connecting = true;
@@ -214,9 +218,10 @@
         let opened = false;
         // a socket that doesn't open: first try once more with a fresh session token, then poll (and retry later)
         const failed = why => { ws = null; connecting = false; token = null; store.set('ses', null);
-            if (++wsFails >= 2) { wsFails = 0; addLog(`Live connection failed: ${why}`, null, polling ? 'still polling · next try in 3 min' : 'polling instead · next try in 3 min'); startPolling(); }
+            if (++wsFails >= 2) { wsFails = 0; addLog(`Live connection failed: ${why}`, null, wsBlocked ? 'long polling instead (this page never allows it)' : polling ? 'still long polling · next try in 3 min' : 'long polling instead · next try in 3 min'); startPolling(); }
             else setTimeout(connect, 1000); };
-        try { ws = new WebSocket(wsUrl()); } catch (e) { connecting = false; ws = null; wsFails = 1; failed('blocked by the page (' + (e && e.message || e) + ')'); return; }
+        // (0.2.4) "The operation is insecure" (iOS / TornPDA) = the page's security rules forbid it: no retries this page load
+        try { ws = new WebSocket(wsUrl()); } catch (e) { connecting = false; ws = null; wsFails = 1; wsBlocked = true; failed('blocked by the page (' + (e && e.message || e) + ')'); return; }
         const openT = setTimeout(() => { if (!opened) { const w = ws; ws = null; try { w && w.close(); } catch (e) { /* */ } failed("didn't open within 8 s"); } }, 8000);
         ws.onopen = () => { opened = true; wsFails = 0; clearTimeout(openT); connecting = false; lastErr = '';
             if (polling) { polling = false; clearTimeout(pollT); clearTimeout(wsRetryT); addLog('Live connection up - polling stopped', null); }
@@ -242,25 +247,48 @@
     function startPolling() {
         if (!polling) { polling = true; setLive(false); pollRun(); }
         clearTimeout(wsRetryT);
+        if (wsBlocked) return;                                               // (0.2.4) blocked for good on this page
         const retry = () => { if (!polling) return; if (visible()) connect(); else wsRetryT = setTimeout(retry, 30000); };
         wsRetryT = setTimeout(retry, 180e3);                                 // (0.2.3) try the live connection again
     }
+    // (0.2.4, user's PDA log: "Live connection failed: blocked by the page (The operation is insecure.)") LONG POLL
+    // instead of asking every 2 s: one request the Hub holds open (up to 15 s here) and answers the moment anything
+    // changes, so other members' calls reach PDA right away. Your own taps / reports go in their own quick request
+    // (flushOut) next to it. While the page is hidden: a plain check every 10 s.
+    let lpBusy = false, flushT = 0, flushing = false;
     async function pollRun() {
-        clearTimeout(pollT);
+        if (!polling || lpBusy) return;
+        lpBusy = true; clearTimeout(pollT);
+        let ok = true;
         try {
             await session();
-            const out = outQ.splice(0, 20); if (!out.some(m => m.t === 'hello') && !S.seq) out.unshift({ t: 'hello' });
-            const t0 = Date.now();
-            // [HB Calls] Hub API — /calls/sync: send queued calls / reports, get the current calls (no-WebSocket fallback)
-            const r = await post('/calls/sync', { token, out, since: S.seq });
-            lastMsg = Date.now(); helloT0 = t0;
+            const out = S.seq ? [] : [{ t: 'hello' }];
+            // [HB Calls] Hub API — /calls/sync long poll: held by the Hub until the calls change (no-WebSocket fallback)
+            const r = await post('/calls/sync', { token, out, since: S.seq, wait: visible() ? 15 : 0 });
+            lastMsg = Date.now();
             (r.in || []).forEach(onIn);
-        } catch (e) { lastErr = e.message; setLive(false); if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); } }
-        pollT = setTimeout(pollRun, visible() ? 2000 : 10000);
+        } catch (e) { ok = false; lastErr = e.message; setLive(false); if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); } }
+        lpBusy = false;
+        if (polling) pollT = setTimeout(pollRun, !ok ? 3000 : visible() ? 0 : 10000);
+    }
+    async function flushOut() {
+        if (flushing || !outQ.length) return;
+        flushing = true;
+        const out = outQ.splice(0, 20);
+        try {
+            await session();
+            helloT0 = Date.now();
+            // [HB Calls] Hub API — /calls/sync: send your calls / cancels / reports now (answered right away)
+            const r = await post('/calls/sync', { token, out, since: S.seq });
+            lastMsg = Date.now();
+            (r.in || []).forEach(onIn);
+        } catch (e) { lastErr = e.message; if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); } }
+        flushing = false;
+        if (outQ.length) flushOut();
     }
     function send(m) {
         if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(m)); return true; } catch (e) { /* */ } }
-        if (polling) { outQ.push(m); clearTimeout(pollT); pollT = setTimeout(pollRun, 50); return true; }
+        if (polling) { outQ.push(m); clearTimeout(flushT); flushT = setTimeout(flushOut, 0); return true; }
         return false;
     }
     function ask(m) {
@@ -279,7 +307,8 @@
     function onIn(m) {
         if (!m || !m.t) return;
         if (m.t === 'snap') {
-            const t1 = Date.now(); if (helloT0) S.offset = num(m.now) - (helloT0 + t1) / 2;
+            // clock offset only from a quick answer (a held long poll would skew it)
+            const t1 = Date.now(); if (helloT0 && t1 - helloT0 < 3000) S.offset = num(m.now) - (helloT0 + t1) / 2; helloT0 = 0;
             if (num(m.seq) >= S.seq || !S.seq) {
                 Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, cat: m.cat || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers) });
                 if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }   // null = the Hub hasn't read the member list yet
@@ -867,7 +896,7 @@
     function drawPanel() {
         if (!panel || collapsed) return;
         const st = panel.querySelector('[data-st]');
-        st.innerHTML = live ? `<span class="hbc-ok" style="font-size:10.5px">● live · ${S.testers || 1} tester${S.testers === 1 ? '' : 's'}${pingMs != null && !polling ? ` · ping ${pingMs}ms` : ''}${polling ? ' · polling' : ''}</span>` : '<span class="hbc-bad" style="font-size:10.5px">● not live</span>';
+        st.innerHTML = live ? `<span class="hbc-ok" style="font-size:10.5px">● live · ${S.testers || 1} tester${S.testers === 1 ? '' : 's'}${pingMs != null && !polling ? ` · ping ${pingMs}ms` : ''}${polling ? ' · long poll' : ''}</span>` : '<span class="hbc-bad" style="font-size:10.5px">● not live</span>';
         let h = '';
         if (!me.pid) h += '<div class="hbc-warn"><span>Couldn\'t find your player ID on this page yet.</span></div>';
         if (!live) h += `<div class="hbc-warn"><span>⚠ Not live - calls may be out of date. ${esc(lastErr || 'Reconnecting…')}</span><button type="button" class="hbc-btn red" data-retry>Retry</button></div>`;
@@ -919,7 +948,9 @@
             if (muts.every(m => m.target.closest && (m.target.closest('#hbc-panel') || m.target.closest('.hbc-cb') || m.target.closest('#hbc-toasts')))) return;
             clearTimeout(obsT); obsT = setTimeout(() => { try { warListTick(); } catch (e) { /* */ } try { suiteTick(); } catch (e) { /* */ } }, 120);
         }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-        document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); } drawAll(); });
+        document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
+            if (visible() && polling && !lpBusy) { clearTimeout(pollT); pollRun(); }               // (0.2.4) back to the long poll at once
+            drawAll(); });
         setInterval(() => { if (visible() && (ws && ws.readyState === 1 || polling)) { helloT0 = Date.now(); send({ t: 'hello' }); } }, 5 * 60e3);   // full state now and then
         setInterval(() => { if (!collapsed) drawPanel(); }, 1000);                                             // countdowns
         setInterval(() => { if (visible()) { try { warListTick(); } catch (e) { /* */ } } }, 10000);           // (0.2.0) CAT report heartbeat

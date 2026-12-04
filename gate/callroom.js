@@ -42,7 +42,7 @@
  *
  * IDENTITY: the script gets a session token from /cw/hello (the Chain Watch hello - client-reported {pid, faction},
  *   checked against the Hub's member list; no Torn key is ever sent) and opens /calls/ws?token=... The same token is
- *   used by /calls/sync (the no-WebSocket fallback, polled every 2 s).
+ *   used by /calls/sync (the no-WebSocket fallback; since 0.2.4 a long poll - held up to 20 s until something changes).
  * ========================================================================== */
 import { verifyToken, leaderPos } from "./chainroom.js";
 
@@ -101,7 +101,7 @@ export async function callRoute(request, env, url) {
     let b; try { b = await request.json(); } catch (e) { return json({ ok: false, error: "bad_json" }, 400); }
     const pid = await verifyToken(env, b && b.token);
     if (!pid) return json({ ok: false, error: "bad_token" }, 403);
-    const r = await stub(env).fetch("https://do/sync", { method: "POST", body: JSON.stringify({ pid, out: Array.isArray(b.out) ? b.out.slice(0, 20) : [], since: Number(b.since) || 0 }) });
+    const r = await stub(env).fetch("https://do/sync", { method: "POST", body: JSON.stringify({ pid, out: Array.isArray(b.out) ? b.out.slice(0, 20) : [], since: Number(b.since) || 0, wait: Number(b.wait) || 0 }) });
     return json(await r.json());
   }
   return json({ ok: false, error: "not_found" }, 404);
@@ -142,6 +142,18 @@ export class CallRoom {
       this.syncAt = this.syncAt || {}; this.syncAt[pid] = Date.now();
       for (const m of b.out || []) { const t0 = Date.now(); const r = await this.onMsg(pid, m); if (r) { if (r.t === "res") r.pt = Date.now() - t0; out.push(r); } }
       await this.ensureAlarm();
+      // (0.2.4 - TornPDA on iOS can't open the WebSocket: "The operation is insecure") LONG POLL: a client that has
+      // nothing to send and is already up to date waits here until the next change (commit() answers it at once with
+      // the same "up" a WebSocket gets, events included) or until `wait` seconds pass (max 20).
+      const wait = Math.min(20, Math.max(0, Number(b.wait) || 0));
+      if (wait && !out.length && (this.s.seq || 0) <= (Number(b.since) || 0)) {
+        const up = await new Promise(res => {
+          const w = { res }; (this.waiters = this.waiters || new Set()).add(w);
+          w.t = setTimeout(() => { this.waiters.delete(w); res(null); }, wait * 1000);
+        });
+        if (up) out.push(up);
+        this.syncAt[pid] = Date.now();
+      }
       // the full state every time (small) - the client ignores it when its seq is already newer
       out.push(await this.snap(pid));
       return Response.json({ ok: true, in: out });
@@ -317,6 +329,8 @@ export class CallRoom {
     await this.save();
     const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), ev });
     for (const ws of this.state.getWebSockets()) { try { ws.send(msg); } catch (e) { /* closed */ } }
+    // (0.2.4) answer every waiting long poll with the same update
+    if (this.waiters && this.waiters.size) { const up = JSON.parse(msg); for (const w of this.waiters) { clearTimeout(w.t); w.res(up); } this.waiters.clear(); }
     await this.ensureAlarm();
   }
   broadcastState() {
