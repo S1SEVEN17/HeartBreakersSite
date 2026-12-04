@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.3.8
+// @version      0.3.9
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @downloadURL  https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/main/calls/HB%20Calls%20(Test).user.js
@@ -106,6 +106,14 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.3.9 (Dec 4 2026, user: "On Chrome, it seems like the Suite is taking a very long time to load data from the Hub."
+ *         / "Yes, disabling Calls makes this much faster.") Tampermonkey on Chrome (Manifest V3) runs GM_xmlhttpRequest
+ *         calls ONE AT A TIME unless a request sets redirect: 'manual' (Tampermonkey issue #2215, Chrome/W3C
+ *         webextensions issue #694). On Chrome HB is on the long poll (live connections are blocked there), so its
+ *         15 s held /calls/sync made every Suite Hub request wait behind it (~19 s to load the Suite). HB's requests
+ *         now set redirect: 'manual' (the Hub never redirects; older Tampermonkey / other managers ignore it), so they
+ *         run alongside the Suite's. Also: the request timeout was 15 s - the same as the long poll's hold, so a held
+ *         poll could "time out" just as the Hub answered; now 25 s.
  *   0.3.8 (Dec 4 2026, user: "Add a prompt to update to the test script when available.") The Hub's room sends the
  *         published version (gate/calls_version.js CALLS_LATEST, in every state message - no extra request). When it's
  *         newer than this script: an "Update available" card at the top of the panel (stays until updated) and a toast
@@ -179,7 +187,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.3.8';
+    const VERSION = '0.3.9';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -217,7 +225,9 @@
                     .catch(() => reject(new Error('Hub unreachable'))); return; } catch (e) { /* fall through */ }
             }
             if (typeof GM_xmlhttpRequest === 'function') {
-                GM_xmlhttpRequest({ method: 'POST', url, data: payload, timeout: 15000, headers: { 'Content-Type': 'application/json' },
+                // (0.3.9) redirect: 'manual' = Tampermonkey on Chrome runs this in parallel with other scripts' requests
+                // (without it a held long poll blocks the Suite's Hub calls). timeout 25 s > the long poll's 15 s hold.
+                GM_xmlhttpRequest({ method: 'POST', url, data: payload, timeout: 25000, redirect: 'manual', headers: { 'Content-Type': 'application/json' },
                     onload: r => done(r.status, r.responseText), onerror: () => reject(new Error('Hub unreachable')),
                     ontimeout: () => reject(new Error('Hub timed out')) });
                 return;
