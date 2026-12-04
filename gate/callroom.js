@@ -40,11 +40,25 @@
  *   target CAT shows as called by someone else (why "cat") - first tap wins across both systems. The list goes stale
  *   (and is dropped) 2 min after the last report. The Hub never talks to CAT's server and never sees a CAT login.
  *
+ * 0.3.0 (Dec 4 2026, user picked "1-4, 7, 8, 13" from the calling brainstorm, after mockups):
+ *   RALLY ("1. no limit"): other members JOIN a live call (c.j = {pid: name}, any number; one rally per member at a
+ *     time). Joining isn't a call. Joiners drop off when the call ends, or when they become unavailable themselves
+ *     (same rules as a caller). Message "join" {tid} toggles; event {k:"join", on, n}.
+ *   CHAIN BONUS ("All, but leadership can remove called bonuses. All bonuses count. Warn of bonuses the same as the
+ *     chain watching script"): the Chain Watch room (chainroom.js) owns the bonus - it pushes {cur, next, warn, pid,
+ *     name} here (/chain) whenever the chain count or the bonus holder changes (no Torn requests), and "bonus"
+ *     {do:"claim"|"drop"} from a tester is passed to its /calls-bonus: anyone claims the NEXT bonus for themselves
+ *     (first claim wins), the holder or a leader removes it. The Suite shows the same holder.
+ *   IDLE CALLERS ("Last Action > 10 minutes = prompt user for response, clear call if no response"): from the 30 s
+ *     faction/members read the room knows each caller's last action. 10+ min -> event {k:"ask"} (the caller's script
+ *     asks "still on X?") and c.idle = minutes (others see the call fade with a timer); no "keep" within 60 s ->
+ *     released (why "c_idle"). "keep" holds it for another 10 min.
+ *
  * IDENTITY: the script gets a session token from /cw/hello (the Chain Watch hello - client-reported {pid, faction},
  *   checked against the Hub's member list; no Torn key is ever sent) and opens /calls/ws?token=... The same token is
  *   used by /calls/sync (the no-WebSocket fallback; since 0.2.4 a long poll - held up to 20 s until something changes).
  * ========================================================================== */
-import { verifyToken, leaderPos } from "./chainroom.js";
+import { verifyToken, leaderPos, cwStub } from "./chainroom.js";
 
 const TORN_COMMENT = "HB Calls";
 const READ_EVERY_MS = 30e3;                 // the Hub's backup read (enemy + our members) while needed
@@ -54,6 +68,8 @@ const CLIENT_TRUST_MS = 60e3;               // a tester's fresh status report be
 const REVIVE_EARLY_S = 60;                  // out of hospital this much before the timer = "revived"
 const MAX_LOG = 40;
 const CAT_STALE_MS = 120e3;                 // (0.2.0) CAT calls nobody has reported for this long are dropped
+const IDLE_ASK_MS = 10 * 60e3;              // (0.3.0) caller's last action this long ago -> "still on it?"
+const IDLE_ANSWER_MS = 60e3;                // (0.3.0) no answer within this -> call released
 
 const CORS = {
   "Access-Control-Allow-Origin": "https://www.torn.com",
@@ -136,6 +152,17 @@ export class CallRoom {
       this.state.acceptWebSocket(pair[1], [String(pid)]);
       await this.ensureAlarm();
       return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    if (url.pathname === "/chain") {
+      // (0.3.0) the Chain Watch room's chain count + bonus holder (sent only when they change)
+      let b = {}; try { b = await request.json(); } catch (e) { /* ignore */ }
+      const S = this.s, prev = S.chain || {}, now = Date.now();
+      S.chain = { cur: Number(b.cur) || 0, next: Number(b.next) || 0, warn: Number(b.warn) || 0, pid: Number(b.pid) || 0, name: String(b.name || "").slice(0, 40), at: now };
+      const ev = [];
+      if ((prev.pid || 0) !== S.chain.pid || (prev.next || 0) !== S.chain.next && S.chain.pid)
+        ev.push({ k: "bonus", at: now, next: S.chain.next, by: S.chain.pid ? S.chain.name : (prev.name || ""), byPid: S.chain.pid || prev.pid || 0, on: !!S.chain.pid });
+      await this.commit(ev);
+      return Response.json({ ok: true });
     }
     if (url.pathname === "/sync") {
       const b = await request.json(), pid = Number(b.pid), out = [];
@@ -250,6 +277,42 @@ export class CallRoom {
       else { await this.save(); }
       return res(true, {});
     }
+    if (t === "join") {
+      // (0.3.0) RALLY: join / leave someone else's live call (any number of joiners; one rally per member)
+      await this.warCtx();
+      const tid = Number(m.tid) || 0, c = S.calls[tid];
+      if (!c) return res(false, { why: "nocall" });
+      if (c.pid === pid) return res(false, { why: "own" });
+      const C = S.ours[pid], name = (C && C.name) || String(m.name || "").slice(0, 40) || ("#" + pid), ev = [];
+      const jev = (k, o, on) => ({ k: "join", tid: Number(k), tname: o.tname, by: name, byPid: pid, on, owner: o.name, ownerPid: o.pid, n: Object.keys(o.j || {}).length, at: now });
+      if (c.j && c.j[pid]) { delete c.j[pid]; ev.push(jev(tid, c, false)); await this.commit(ev); return res(true, { on: false }); }
+      if (C && !AVAIL.has(C.st)) return res(false, { why: "you", st: C.st });
+      const E = S.en[tid], tloc = E ? E.loc : "Torn", cloc = C ? C.loc : "Torn";
+      if (tloc !== cloc) return res(false, { why: "loc", tloc, cloc });
+      Object.keys(S.calls).forEach(k => { const o = S.calls[k]; if (Number(k) !== tid && o.j && o.j[pid]) { delete o.j[pid]; ev.push(jev(k, o, false)); } });
+      c.j = c.j || {}; c.j[pid] = name;
+      ev.push(jev(tid, c, true));
+      await this.commit(ev);
+      return res(true, { on: true, n: Object.keys(c.j).length });
+    }
+    if (t === "bonus") {
+      // (0.3.0) claim / drop the next chain bonus hit - kept by the Chain Watch room (one holder for the Suite and HB)
+      const C = S.ours[pid];
+      try {
+        const r = await cwStub(this.env).fetch("https://do/calls-bonus", { method: "POST",
+          body: JSON.stringify({ pid, name: (C && C.name) || String(m.name || "").slice(0, 40), lead: !!(C && C.lead), do: m.do === "drop" ? "drop" : "claim" }) });
+        const d = await r.json();
+        return res(!!d.ok, { why: d.why || null, by: d.name || null, next: d.at || null });
+      } catch (e) { return res(false, { why: "chain" }); }
+    }
+    if (t === "keep") {
+      // (0.3.0) the caller answered "still on it?" - keep the call for another 10 minutes
+      const mine = Object.keys(S.calls).find(k => S.calls[k].pid === pid);
+      if (!mine) return res(true, { none: true });
+      const c = S.calls[mine]; c.keep = now; delete c.ask; delete c.idle;
+      await this.commit([{ k: "keep", tid: Number(mine), tname: c.tname, owner: c.name, ownerPid: pid, at: now }]);
+      return res(true, {});
+    }
     if (t === "cat") {
       // (0.2.0) what CAT's buttons show on this tester's war list: [[tid, caller name, mine (1/0), target name]]
       await this.warCtx();
@@ -283,7 +346,8 @@ export class CallRoom {
     const S = this.s, c = S.calls[tid]; if (!c) return null;
     delete S.calls[tid];
     const by = byPid ? ((S.ours[byPid] && S.ours[byPid].name) || ("#" + byPid)) : null;
-    return { k: "rel", tid, tname: c.tname, owner: c.name, ownerPid: c.pid, why, by, byPid: byPid || 0, at: now };
+    return { k: "rel", tid, tname: c.tname, owner: c.name, ownerPid: c.pid, why, by, byPid: byPid || 0, at: now,
+             j: c.j ? Object.keys(c.j).map(Number) : [] };              // (0.3.0) the rally's joiners lose it too
   }
 
   /* ---- status reports from testers' war lists: [[tid, state, until]] -------- */
@@ -294,7 +358,7 @@ export class CallRoom {
       const prev = S.en[tid] || { st: "Okay", loc: "Torn" };
       if (prev.st === st) { continue; }
       // the war list says "Abroad" without the country - keep the Hub's country
-      S.en[tid] = Object.assign({}, prev, { st, until: Number(r[2]) || prev.until || 0, t: now, src: "client" });
+      S.en[tid] = Object.assign({}, prev, { st, until: Number(r[2]) || (st === prev.st ? prev.until : 0) || 0, t: now, src: "client" });
       if (st === "Okay") S.en[tid].loc = "Torn";
       this.onEnemyChange(tid, prev, S.en[tid], now, pid);
     }
@@ -327,7 +391,7 @@ export class CallRoom {
     ev.forEach(e => { S.log.unshift(e); });
     S.log = S.log.slice(0, MAX_LOG);
     await this.save();
-    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), ev });
+    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), chain: S.chain || null, ev });
     for (const ws of this.state.getWebSockets()) { try { ws.send(msg); } catch (e) { /* closed */ } }
     // (0.2.4) answer every waiting long poll with the same update
     if (this.waiters && this.waiters.size) { const up = JSON.parse(msg); for (const w of this.waiters) { clearTimeout(w.t); w.res(up); } this.waiters.clear(); }
@@ -341,9 +405,10 @@ export class CallRoom {
   }
   async snap(pid) {
     const S = this.s, me = S.ours[pid] || null;
-    const en = {}; Object.entries(S.en).forEach(([id, e]) => { en[id] = [e.st, e.loc || "Torn", e.until || 0]; });
+    // (0.3.0) + the name, so a script away from the war list can offer "next target" by name
+    const en = {}; Object.entries(S.en).forEach(([id, e]) => { en[id] = [e.st, e.loc || "Torn", e.until || 0, e.name || ""]; });
     const ours = {}; Object.entries(S.ours).forEach(([id, o]) => { ours[id] = [o.st, o.loc]; });
-    return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), en, ours,
+    return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), chain: S.chain || null, en, ours,
              me: { pid, lead: me ? !!me.lead : null, name: me ? me.name : "" } /* lead null = the member list isn't read yet */, log: S.log.slice(0, 20),
              testers: this.state.getWebSockets().length };
   }
@@ -414,15 +479,29 @@ export class CallRoom {
     M.forEach(m => { const id = Number(m.id) || 0; if (!id) return;
       const st = String((m.status || {}).state || "Okay"), la = m.last_action || {};
       o[id] = { name: String(m.name || ""), st, loc: whereFrom(st, (m.status || {}).description), lead: leaderPos(this.env, m.position),
-                off: String(la.status) === "Offline" ? Number(la.timestamp) || 0 : 0 }; });
+                off: String(la.status) === "Offline" ? Number(la.timestamp) || 0 : 0,
+                act: Number(la.timestamp) || 0 }; });                    // (0.3.0) last action, for the idle prompt
     if (Object.keys(o).length) { S.ours = o; S.oursAt = now; }
   }
   checkCallers(now) {
     const S = this.s; this.pending = this.pending || [];
+    const gone = o => !AVAIL.has(o.st) || (o.off && now - o.off * 1000 >= OFFLINE_RELEASE_MS);
     Object.keys(S.calls).forEach(k => {
       const c = S.calls[k], o = S.ours[c.pid]; if (!o) return;
+      // (0.3.0) rally joiners who became unavailable drop off (same rules as a caller)
+      Object.keys(c.j || {}).forEach(jp => { const oj = S.ours[jp]; if (oj && gone(oj)) { const nm = c.j[jp]; delete c.j[jp];
+        this.pending.push({ k: "join", tid: Number(k), tname: c.tname, by: nm, byPid: Number(jp), on: false, auto: true, owner: c.name, ownerPid: c.pid, n: Object.keys(c.j).length, at: now }); } });
       if (!AVAIL.has(o.st)) this.pending.push(this.release(Number(k), "c_" + o.st.toLowerCase(), 0, now));
       else if (o.off && now - o.off * 1000 >= OFFLINE_RELEASE_MS) this.pending.push(this.release(Number(k), "c_offline", 0, now));
+      else if (o.act) {
+        // (0.3.0) IDLE: last action 10+ min ago -> ask the caller; no "keep" within 60 s -> released
+        const idleMs = now - o.act * 1000, kept = c.keep && now - c.keep < IDLE_ASK_MS;
+        if (idleMs >= IDLE_ASK_MS && !kept) {
+          c.idle = Math.floor(idleMs / 60000);
+          if (!c.ask) { c.ask = now; this.pending.push({ k: "ask", tid: Number(k), tname: c.tname, owner: c.name, ownerPid: c.pid, idle: c.idle, at: now }); }
+          else if (now - c.ask >= IDLE_ANSWER_MS) this.pending.push(this.release(Number(k), "c_idle", 0, now));
+        } else if (idleMs < IDLE_ASK_MS) { delete c.idle; delete c.ask; if (c.keep && !kept) delete c.keep; }
+      }
     });
   }
 }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.2.4
+// @version      0.3.0
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -70,11 +70,41 @@
  *   Checked against the user's saved war pages (CAT 1.9.174): .call-button inside .attack.cat-has-call, my-call /
  *   other-call / call-locked, data-call-state, data-tooltip = caller.
  *
+ * 0.3.0 FEATURES (Dec 4 2026, user picked "1-4, 7, 8, 13" from the calling brainstorm, approved mockups + answers):
+ *   1 RALLY ("no limit"): tap a teammate's HB call to JOIN it (tap again to leave) - any number of joiners, one rally
+ *     per member at a time; the button shows "+N", a green ring = you joined. The rally ends with the call; joiners who
+ *     become unavailable drop off (same rules as callers). Joining isn't a call (your 1 call stays free).
+ *     (The mockup showed a separate "+" button; on PDA there's no room for one next to CAT's buttons, so the called
+ *     button itself is the join button - it had no other use for anyone but the caller.)
+ *   2 CHAIN BONUS ("All, but leadership can remove called bonuses. All bonuses count. Warn of bonuses the same as the
+ *     chain watching script, these should be integrated when we merge the scripts."): anyone claims the NEXT bonus hit
+ *     (first claim wins); the holder releases it, leaders remove anyone's. The Chain Watch room keeps it (the Suite shows
+ *     the same holder). Warned like Chain Watch: from the "Bonus heads-up" point (Chain Watch setting, default 5 hits
+ *     before) "🎯 Bonus hit N in X · taken by Y", and at the hit before it "Hold - the bonus is theirs" (others) /
+ *     a toast + alert for the holder. The holder's called target gets a gold ring.
+ *   3 LIVE STATUSES ("Yes"): read from Torn's own war list, which Torn keeps live itself - the exact hospital timer in the
+ *     status cell and Torn's online marker ("X is online / idle / offline") - no extra requests. Shown as a dot in the
+ *     status cell; timers go to the Hub with the status reports. (Suite War tab: later, the same way.)
+ *   4 ONLINE COUNTS in the HB bar above the war list (from the same markers).
+ *   7 MY CALL STRIP ("On other torn pages, when a target is called it should always be readily available"): a slim bar
+ *     pinned to the top of EVERY Torn page while you have a call (or a rally): target, live status / hospital timer,
+ *     how long it's been called, Attack (opens the attack page - one tap, one action) and Cancel. Drag it up / down by
+ *     its ☰ grip (remembered).
+ *   8 NEXT TARGET after a win ("Show the next best war target that will be okay the soonest. Compare hospital timers if
+ *     all targets are hospd, pick the shortest timer."): your "Your targets" list first; otherwise any free war target
+ *     that's Okay now (easiest by the page's FFScouter estimate when there is one), else the shortest hospital timer.
+ *     A toast with a Call button (calling only - never attacks).
+ *   13 IDLE CALLS ("base the timer on the users last action. Last Action > 10 minutes = prompt user for response, clear
+ *     call if no response."): the Hub asks; this shows "⏱ Still on X?" with Keep / Release for 60 s (+ alert). No
+ *     answer = released. Teammates see the call fade with ⏱ minutes.
+ *
  * TORN RULES: page reading (war list statuses, the fight result) only while this Torn tab is visible; nothing is ever
  * clicked or sent to Torn for you. IDENTITY: only the userID from Torn's page (#websocketConnectionData - its chat
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.3.0 (Dec 4 2026) rally, chain bonus claims, live statuses + online dots, online counts, my-call strip on every
+ *         page, next target after a win, idle-call prompt (see "0.3.0 FEATURES" above).
  *   0.2.4 (Dec 4 2026, user's PDA log: "Live connection failed: blocked by the page (The operation is insecure.)" -
  *         iOS TornPDA never allows the WebSocket on Torn's page) the 2 s polling is now a LONG POLL: the Hub holds the
  *         request until the calls change and answers at once, with events (toasts, test log) like the WebSocket; your
@@ -106,7 +136,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.2.4';
+    const VERSION = '0.3.0';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -179,7 +209,10 @@
     // ---------------------------------------------------------------------------------------------------------------
     // STATE (from the Hub) + the local test log
     // ---------------------------------------------------------------------------------------------------------------
-    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, cat: {}, en: {}, ours: {}, testers: 0, offset: 0 };
+    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, cat: {}, en: {}, ours: {}, testers: 0, offset: 0, chain: null };
+    // (0.3.0) what Torn's own war list shows right now: tid -> {st, until (epoch s), on: online|idle|offline, name, est, at}
+    const DOMEN = {};
+    const srvNow = () => Math.floor((Date.now() + S.offset) / 1000);
     const logList = [];                                 // [{at, text, ms, slow}]
     const set = { sound: store.get('sound', true), vib: store.get('vib', true), hide: store.get('hide', false),
         // (0.2.0) CAT: show CAT's calls · also call / cancel in CAT when I use HB · one Call column (optional, off)
@@ -187,7 +220,12 @@
     const myCall = () => { const k = Object.keys(S.calls).find(t => num(S.calls[t].pid) === me.pid); return k ? num(k) : 0; };
     const myLoc = () => { const o = S.ours[me.pid]; return o ? o[1] : 'Torn'; };
     const mySt = () => { const o = S.ours[me.pid]; return o ? o[0] : 'Okay'; };
-    const enOf = tid => { const e = S.en[tid]; return e ? { st: e[0], loc: e[1], until: e[2] } : null; };
+    // a target's status: Torn's war list when it showed it in the last minute (live), else the Hub's (30 s read + reports)
+    const enOf = tid => { const e = S.en[tid], d = DOMEN[tid], fresh = d && Date.now() - d.at < 60000;
+        if (!e && !fresh) return null;
+        return { st: (fresh && d.st) || (e ? e[0] : 'Okay'), loc: e ? e[1] : 'Torn', until: (fresh && d.st === 'Hospital' && d.until) || (e ? e[2] : 0),
+                 name: (e && e[3]) || (d && d.name) || '', on: fresh ? d.on : '' }; };
+    const myJoin = () => { const k = Object.keys(S.calls).find(t => S.calls[t].j && S.calls[t].j[me.pid]); return k ? num(k) : 0; };
     // what the Call button can do for this target (before asking the Hub, which decides for real)
     function callable(tid, domSt) {
         const e = enOf(tid), st = domSt || (e && e.st) || 'Okay', loc = e ? e.loc : 'Torn';
@@ -311,6 +349,7 @@
             const t1 = Date.now(); if (helloT0 && t1 - helloT0 < 3000) S.offset = num(m.now) - (helloT0 + t1) / 2; helloT0 = 0;
             if (num(m.seq) >= S.seq || !S.seq) {
                 Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, cat: m.cat || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers) });
+                if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
                 if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }   // null = the Hub hasn't read the member list yet
             }
             setLive(true); return;
@@ -319,6 +358,7 @@
             if (num(m.seq) <= S.seq) return;                         // older than what we have
             const gap = num(m.seq) > S.seq + 1 && S.seq;
             S.seq = num(m.seq); S.calls = m.calls || {}; if (m.cat) S.cat = m.cat;
+            if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
             (m.ev || []).forEach(onEvent);
             if (gap) { helloT0 = Date.now(); send({ t: 'hello' }); }  // missed something: full state again
             drawAll(); return;
@@ -329,7 +369,8 @@
     const WHY = { t_hospital: 'went to hospital', t_jail: 'went to jail', t_federal: 'went to federal jail', t_traveling: 'started travelling',
         t_fallen: 'is no longer available', t_moved: 'moved country', hit: 'hit by a teammate (win)', win: 'hit (win)', cancel: 'cancelled', switch: 'switched target',
         leader: 'cleared by a leader', c_hospital: 'caller hospitalised', c_jail: 'caller jailed', c_federal: 'caller in federal jail',
-        c_traveling: 'caller travelling', c_offline: 'caller offline 5+ min', c_fallen: 'caller unavailable' };
+        c_traveling: 'caller travelling', c_offline: 'caller offline 5+ min', c_fallen: 'caller unavailable',
+        c_idle: 'no answer to "still on it?" (idle 10+ min)' };
     function onEvent(e) {
         if (!e) return;
         const ms = lat(e.at);
@@ -338,6 +379,21 @@
             return;
         }
         if (e.k === 'call') { if (num(e.byPid) !== me.pid) addLog(`${e.by} ${e.q ? 'queued' : 'called'} ${e.tname}`, ms, 'Hub → you'); return; }
+        if (e.k === 'join') {                                        // (0.3.0) rally
+            if (num(e.byPid) !== me.pid) addLog(`${e.by} ${e.on ? 'joined' : 'left'} ${e.owner}'s call on ${e.tname}${e.n ? ` (+${e.n})` : ''}`, ms, 'Hub → you');
+            if (e.on && num(e.ownerPid) === me.pid && num(e.byPid) !== me.pid) toast(`🤝 ${e.by} joined your call on ${e.tname} (+${e.n}).`, 'inf');
+            if (e.auto && num(e.byPid) === me.pid) toast(`You left the rally on ${e.tname} (you're unavailable).`, 'inf');
+            return;
+        }
+        if (e.k === 'bonus') {                                       // (0.3.0) chain bonus holder changed
+            addLog(e.on ? `${e.by} took bonus hit ${e.next}` : `Bonus hit ${e.next || ''} is free again`, ms, 'Chain Watch → Hub → you');
+            return;
+        }
+        if (e.k === 'ask') {                                         // (0.3.0) idle caller: "still on it?"
+            if (num(e.ownerPid) === me.pid) askStill(e); else addLog(`${e.owner} idle ${e.idle}m on ${e.tname} - asked`, ms, 'Hub → you');
+            return;
+        }
+        if (e.k === 'keep') { if (num(e.ownerPid) !== me.pid) addLog(`${e.owner} kept ${e.tname}`, ms, 'Hub → you'); else closeAsk(); return; }
         if (e.k === 'live') {
             addLog(`${e.tname} ${e.why === 'revived' ? 'was revived' : 'is out of hospital'} (${e.owner}'s queued call is live)`, ms, 'Hub → you');
             if (num(e.ownerPid) === me.pid) { toast(`🔔 ${e.tname} ${e.why === 'revived' ? 'was revived' : 'is out of hospital'}. Your queued call is live, hit now!`, 'q', 9000); alertMe(); }
@@ -347,9 +403,13 @@
             addLog(`${e.tname} released: ${WHY[e.why] || e.why}${e.owner ? ` (${e.owner}'s call)` : ''}`, ms, 'Hub → you');
             const own = num(e.ownerPid) === me.pid;
             if (e.why === 'leader') toast(`${e.tname}'s call was cleared by leader ${e.by || ''}.`, 'inf');
-            else if (own && e.why === 'win') toast(`✔ ${e.tname} released: you won.`, 'ok');
-            else if (own && /^c_/.test(e.why)) toast(`Your call on ${e.tname} was released: ${e.why === 'c_offline' ? 'you were offline 5+ min' : 'you\'re ' + (WHY[e.why] || '').replace('caller ', '')}.`, 'inf');
+            else if (own && e.why === 'win') { /* (0.3.0) the "next target" toast says it */ }
+            else if (own && /^c_/.test(e.why)) toast(`Your call on ${e.tname} was released: ${e.why === 'c_offline' ? 'you were offline 5+ min' : e.why === 'c_idle' ? 'no answer to "still on it?"' : 'you\'re ' + (WHY[e.why] || '').replace('caller ', '')}.`, 'inf');
             else if (own && /^t_|^hit$/.test(e.why)) toast(`${e.tname} released: ${WHY[e.why]}.`, 'inf');
+            if (own) closeAsk();
+            if ((e.j || []).map(num).includes(me.pid) && !own) toast(`🤝 The rally on ${e.tname} ended: ${WHY[e.why] || e.why}.`, 'inf');
+            // (0.3.0) NEXT TARGET after a win on your call (yours or a teammate's hit on your target)
+            if (own && (e.why === 'win' || e.why === 'hit')) setTimeout(() => offerNext(e.tname), 400);
         }
     }
     function addLog(text, ms, det) { logList.unshift({ at: Date.now(), text, ms, det }); logList.length = Math.min(logList.length, 30); }
@@ -364,6 +424,7 @@
         if (!live) return toast('Not live - calls are paused until the connection is back.', 'err');
         const c = callOf(tid, catRaw());
         if (c && c.mine) return c.src === 'HB' ? doCancel() : catCancelOwn(tid, tname);
+        if (c && c.src === 'HB') return doJoin(tid, tname);           // (0.3.0) rally
         if (c) return toast(`${tname} is called by ${c.name}${c.src === 'CAT' ? ' in CAT' : ''}.`, 'err');
         const can = callable(tid, domSt);
         if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.label.replace(' only', '') === 'Torn' ? 'in Torn' : 'in ' + can.label.replace(' only', '')} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
@@ -399,6 +460,83 @@
         if (set.catMirror && catPress(tid, 'my-call')) return toast(`Cancelled your CAT call on ${tname}.`, 'inf');
         toast(`That call on ${tname} was made in CAT - cancel it with CAT's button.`, 'inf');
     }
+    // (0.3.0) RALLY: join / leave a teammate's live call
+    async function doJoin(tid, tname) {
+        const c = S.calls[tid]; if (!c) return;
+        // [HB Calls] Hub API — CallRoom "join": join / leave a teammate's call (rally)
+        const r = await ask({ t: 'join', tid, name: me.name });
+        if (r.ok) toast(r.on ? `🤝 Joined ${c.name} on ${tname} (+${r.n}). Tap again to leave.` : `Left the rally on ${tname}.`, r.on ? 'ok' : 'inf');
+        else toast({ you: `You can't join while you're ${String(r.st || '').toLowerCase()}.`, loc: `Can't join: ${tname} is ${r.tloc === 'Torn' ? 'in Torn' : 'in ' + r.tloc} and you're ${r.cloc === 'Torn' ? 'in Torn' : 'in ' + r.cloc}.`,
+            nocall: `${tname} isn't called any more.`, offline: 'Not live - try again in a moment.', timeout: 'The Hub didn\'t answer - try again.' }[r.why] || 'Couldn\'t join - try again.', 'err');
+        drawAll();
+    }
+    // (0.3.0) CHAIN BONUS: claim / drop the next bonus hit (kept by Chain Watch on the Hub)
+    async function doBonus(what) {
+        // [HB Calls] Hub API — CallRoom "bonus": claim / drop the next chain bonus hit (passed to Chain Watch)
+        const r = await ask({ t: 'bonus', do: what, name: me.name });
+        if (r.ok) toast(what === 'drop' ? 'Bonus hit released.' : `🏅 Bonus hit ${r.next || ''} is yours.`, 'ok');
+        else toast({ taken: `Bonus hit ${r.next || ''} is already taken by ${r.by}.`, notyours: `Only ${r.by} or a leader can remove that bonus.`,
+            nobonus: 'No bonus to claim right now.', chain: 'Chain Watch didn\'t answer - try again.', offline: 'Not live - try again in a moment.',
+            timeout: 'The Hub didn\'t answer - try again.' }[r.why] || 'Couldn\'t do that - try again.', 'err');
+    }
+    // the bonus line (same wording as the Suite's Chain Watch): '' when there's nothing to show
+    function bonusInfo() {
+        const B = S.chain; if (!B || !B.next || !B.cur) return null;
+        const inWarn = B.cur >= (B.warn || B.next), holder = num(B.pid), mine = holder && holder === me.pid, left = B.next - B.cur;
+        return { B, inWarn, holder, mine, left, last: left === 1 };
+    }
+    function bonusHtml(compact) {
+        const I = bonusInfo(); if (!I) return '';
+        const { B, inWarn, holder, mine, left, last } = I;
+        const btn = !holder ? '<button type="button" class="hbc-bb" data-bonus="claim">Claim</button>'
+            : mine ? '<button type="button" class="hbc-bb g" data-bonus="drop">Release</button>'
+            : me.lead ? '<button type="button" class="hbc-bb r" data-bonus="drop">Remove</button>' : '';
+        let t;
+        if (inWarn) t = `🎯 Bonus hit <b>${B.next}</b> in <b>${left}</b>${holder ? ` · taken by <b>${esc(mine ? 'you' : B.name)}</b>` : ''}${last && holder && !mine ? ' · <b>Hold - the bonus is theirs</b>' : ''}${last && mine ? ' · <b>Your hit is next!</b>' : ''}`;
+        else if (holder) t = `★ Bonus hit <b>${B.next}</b> → <b>${esc(mine ? 'you' : B.name)}</b>${compact ? '' : ` <span class="hbc-dim">(chain ${B.cur})</span>`}`;
+        else if (compact) return '';
+        else t = `🏅 Next bonus hit: <b>${B.next}</b> <span class="hbc-dim">(chain ${B.cur})</span>`;
+        return `<div class="hbc-bonus${inWarn ? ' warn' : ''}${last && holder && !mine ? ' hold' : ''}"><span>${t}</span>${btn}</div>`;
+    }
+    // alerts at the hit before the bonus (holder: toast + alert; others: "Hold"), once per bonus
+    let bonusSaid = '';
+    function bonusCheck() {
+        const I = bonusInfo(); if (!I || !I.holder) return;
+        const key = I.B.next + ':' + I.B.cur;
+        if (I.last && bonusSaid !== key) { bonusSaid = key;
+            if (I.mine) { toast(`🏅 Bonus hit ${I.B.next} is NEXT - it's yours, hit now!`, 'q', 9000); alertMe(); }
+            else toast(`✋ Hold - bonus hit ${I.B.next} is ${I.B.name}'s.`, 'inf', 7000); }
+        else if (I.mine && I.inWarn && I.B.cur === I.B.warn && bonusSaid !== key) { bonusSaid = key; toast(`🏅 Your bonus hit ${I.B.next} is ${I.left} hits away.`, 'q', 6000); }
+    }
+    // (0.3.0) NEXT TARGET - your "Your targets" first; else any free war target that's Okay now (easiest by the page's
+    // FFScouter estimate when there is one), else the one whose hospital timer ends first (user's rule)
+    function nextTarget() {
+        const b = bestTarget(); if (b) return { tid: b.tid, name: b.name, st: 'Okay' };
+        const cr = catRaw(), ids = new Set([...Object.keys(S.en), ...Object.keys(DOMEN)].map(num));
+        const free = [...ids].filter(t => t && !S.calls[t] && !cr[t]).map(t => ({ tid: t, e: enOf(t) })).filter(x => x.e && (x.e.loc || 'Torn') === myLoc());
+        const ok = free.filter(x => x.e.st === 'Okay' || x.e.st === 'Abroad');
+        if (ok.length) { ok.sort((a, b) => (num((DOMEN[a.tid] || {}).est) || 9e15) - (num((DOMEN[b.tid] || {}).est) || 9e15)); return { tid: ok[0].tid, name: ok[0].e.name || ('#' + ok[0].tid), st: 'Okay' }; }
+        const hosp = free.filter(x => (x.e.st === 'Hospital' || x.e.st === 'Jail') && x.e.until).sort((a, b) => a.e.until - b.e.until);
+        if (hosp.length) return { tid: hosp[0].tid, name: hosp[0].e.name || ('#' + hosp[0].tid), st: hosp[0].e.st, until: hosp[0].e.until };
+        return null;
+    }
+    function offerNext(wonOn) {
+        const n = nextTarget();
+        if (!n) return toast(`✔ Win on ${wonOn}, call released. No free target right now.`, 'ok', 7000);
+        const when = n.until ? ` <span class="hbc-dim">out in ${mmss(n.until - srvNow())}</span>` : '';
+        toastAct(`✔ Win on ${esc(wonOn)}, call released. Next: <b>${esc(n.name)}</b>${when}`, n.until ? 'Queue' : 'Call', () => doCall(n.tid, n.name, n.st), 'ok', 12000);
+    }
+    // (0.3.0) IDLE PROMPT: "still on X?" with Keep / Release for 60 s (the Hub releases it if there's no answer)
+    let askEl = null, askT = 0;
+    function askStill(e) {
+        closeAsk(); alertMe();
+        let left = 60;
+        askEl = toastAct(`⏱ Still on <b>${esc(e.tname)}</b>? Your last action was ${e.idle} min ago. Released in <b data-left>${left}</b>s if you don't answer.`,
+            'Keep', () => { closeAsk(); ask({ t: 'keep' }).then(r => { if (r.ok) toast(`Kept ${e.tname}.`, 'ok'); }); }, 'q', 61000,     // [HB Calls] Hub API — CallRoom "keep"
+            'Release', () => { closeAsk(); doCancel(); });
+        askT = setInterval(() => { left--; const b = askEl && askEl.querySelector('[data-left]'); if (b) b.textContent = Math.max(0, left); if (left <= 0) closeAsk(); }, 1000);
+    }
+    function closeAsk() { clearInterval(askT); if (askEl) { askEl.remove(); askEl = null; } }
     async function doClear(tid) {
         // [HB Calls] Hub API — CallRoom "clear": a leader releases someone's call
         const r = await ask({ t: 'clear', tid: num(tid) });
@@ -473,7 +611,9 @@
     // one call per target as the buttons show it: HB first (an HB call copied into CAT is still HB), else CAT
     function callOf(tid, cm) {
         const h = S.calls[tid], c = (cm || catMap())[tid];
-        if (h) return { src: 'HB', name: h.name, mine: num(h.pid) === me.pid, q: h.q, also: c && !same(c.name, h.name) ? c.name : '' };
+        if (h) return { src: 'HB', name: h.name, mine: num(h.pid) === me.pid, q: h.q, also: c && !same(c.name, h.name) ? c.name : '',
+                        n: Object.keys(h.j || {}).length, joined: !!(h.j && h.j[me.pid]), idle: num(h.idle),                  // (0.3.0)
+                        gold: !!(S.chain && num(S.chain.pid) && num(S.chain.pid) === num(h.pid)) };
         if (c) return { src: 'CAT', name: c.name, mine: !!c.mine, q: false, tname: c.tname };
         return null;
     }
@@ -525,7 +665,12 @@
         const sc = li.querySelector('[class*="status"]');
         const nameA = li.querySelector('a[href*="profiles.php?XID="]');
         const nm = (nameA && (nameA.getAttribute('aria-label') || '').replace(/^View profile of /, '')) || (nameA && nameA.textContent.trim()) || ('#' + m[1]);
-        return { tid: num(m[1]), name: nm, st: sc ? ST_OF(sc.className) : '' };
+        // (0.3.0) live from Torn's own war list: the hospital timer in the status cell and Torn's online marker
+        const tm = sc && /(\d{1,2}):(\d{2}):(\d{2})/.exec(sc.textContent || '');
+        const left = tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0;
+        const onEl = li.querySelector('[aria-label$=" is online"], [aria-label$=" is idle"], [aria-label$=" is offline"]');
+        const on = onEl ? (/ is (online|idle|offline)$/.exec(onEl.getAttribute('aria-label') || '') || [])[1] || '' : '';
+        return { tid: num(m[1]), name: nm, st: sc ? ST_OF(sc.className) : '', left, on, est: num(li.getAttribute('data-est-value')) };
     }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
@@ -541,12 +686,17 @@
             CAT.at = Date.now(); CAT.local = cLocal;
             if (!CAT.everSeen) { CAT.everSeen = true; store.set('catSeen', true); } }
         else if (!cFound) CAT.on = false;
-        const cm = catMap();
+        const cm = catMap(), cnt = { online: 0, idle: 0, offline: 0 };
         rows.forEach(li => {
             const r = rowInfo(li); if (!r) return;
+            // (0.3.0) live status / timer / online from Torn's own list (only while you're looking at it)
+            if (visible() && r.st) { const prevU = DOMEN[r.tid] && DOMEN[r.tid].st === r.st ? DOMEN[r.tid].until : 0;
+                DOMEN[r.tid] = { st: r.st, until: r.left ? srvNow() + r.left : (r.st === 'Hospital' ? prevU : 0), on: r.on, name: r.name, est: r.est, at: Date.now() }; }
+            if (r.on) { cnt[r.on]++; }
+            ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             // status change seen on this page -> the Hub (only while you're looking at it)
             if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
-                const e = enOf(r.tid); if (was !== undefined || (e && e.st !== r.st)) repQ[r.tid] = r.st; }
+                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0]; }
             // (0.1.1, user: "The UI is also kinda broken with the layout." - the button was squeezed into Torn's narrow
             // Attack cell) its OWN "Call" column before Attack: the row becomes a flex row, Level / Score / Status /
             // Attack get fixed widths and the member column gives up the space (see .hbc-row in css()).
@@ -558,7 +708,7 @@
                 b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
             paintBtn(b, r.tid, r.st, cm);
             const c = callOf(r.tid, cm), other = c && !c.mine;
-            li.classList.toggle('hbc-hide', !!(set.hide && other));
+            li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
             li.classList.toggle('hbc-mine', !!(c && !other));
             // (0.2.1) CAT puts its CALL + rally buttons INSIDE Torn's Attack cell (.cat-has-call) and its L.Act column
@@ -606,16 +756,19 @@
             const bar = document.createElement('div'); bar.className = 'hbc-bar';
             list.parentNode.insertBefore(bar, list);
             bar.addEventListener('change', e => { if (e.target.matches('[data-hide]')) { set.hide = e.target.checked; store.set('hide', set.hide); drawAll(); } });
+            bar.addEventListener('click', e => { const b = e.target.closest('[data-bonus]'); if (b) doBonus(b.dataset.bonus); });
         }
         const bar = list && list.previousElementSibling;
         if (bar && bar.classList.contains('hbc-bar')) {
             const hidden = [...rows].filter(li => li.classList.contains('hbc-hide')).length;
-            const html = `<span class="${live ? 'hbc-ok' : 'hbc-bad'}">${live ? '● HB Calls live' : '⚠ HB Calls not live - calls paused'}</span>
-                <label><input type="checkbox" data-hide${set.hide ? ' checked' : ''}> Hide called${set.hide && hidden ? ` (${hidden} hidden)` : ''}</label>${best ? '<span>★ = best free target</span>' : ''}${CAT.on ? '<span>CAT linked</span>' : ''}`;
+            // (0.3.0) + online counts from Torn's own markers, + the chain bonus line
+            const counts = cnt.online + cnt.idle + cnt.offline ? `<span class="hbc-cnt"><i class="hbc-d on"></i>${cnt.online} online <i class="hbc-d idle"></i>${cnt.idle} idle <i class="hbc-d off"></i>${cnt.offline} offline</span>` : '';
+            const html = `<span class="${live ? 'hbc-ok' : 'hbc-bad'}">${live ? '● HB Calls live' : '⚠ HB Calls not live - calls paused'}</span>${counts}
+                <label><input type="checkbox" data-hide${set.hide ? ' checked' : ''}> Hide called${set.hide && hidden ? ` (${hidden} hidden)` : ''}</label>${best ? '<span>★ = best free target</span>' : ''}${CAT.on ? '<span>CAT linked</span>' : ''}${bonusHtml(false)}`;
             if (bar.dataset.h !== html) { bar.dataset.h = html; bar.innerHTML = html; }
         }
         if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
-            const list2 = Object.entries(repQ).map(([t, st]) => [num(t), st, 0]); repQ = {};
+            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};      // [tid, status, hospital until]
             // [HB Calls] Hub API — CallRoom "st": statuses this war list just showed (only changes)
             send({ t: 'st', list: list2 }); }, 300); }
         // (0.2.0, user "2. Yes") pass what CAT shows as called to the Hub - on a change, and every 30 s while anything
@@ -645,12 +798,17 @@
         else if (!live) { cls += ' hbc-no'; txt = 'Call'; dis = true; }
         // (0.2.2, user picked "C with the text shrinking of B when necessary") in CAT's narrow CALL slot a called
         // button has two lines: the caller's name, then HB / CAT under it; the name's font shrinks (9px -> 7px) to fit
-        const two = !!(src && showTags() && (b.dataset.k || '').includes('incell'));
+        const two = !!(src && (showTags() || (c && (c.n || c.idle || c.gold))) && (b.dataset.k || '').includes('incell'));
         if (two) cls += ' hbc-two';
+        // (0.3.0) rally: "+N" joined, a green ring when you joined; idle caller: faded + ⏱ minutes; bonus holder: gold ring
+        if (c && c.joined) cls += ' hbc-joined';
+        if (c && c.idle) cls += ' hbc-idle';
+        if (c && c.gold) cls += ' hbc-gold';
+        const extra = c ? `${c.gold ? '🏅' : ''}${c.n ? ' +' + c.n : ''}${c.idle ? ' ⏱' + c.idle + 'm' : ''}` : '';
         if (b.className !== cls) b.className = cls;
         // (0.2.0) source label: HB (amber) = HB Calls / the Suite, CAT (blue) = CAT only
-        const html = two ? `<span class="hbc-cn">${esc(txt)}</span><i class="hbc-src2">${src}</i>`
-            : `<span class="hbc-cn">${esc(txt)}</span>${src && showTags() ? `<b class="hbc-src hbc-s-${src.toLowerCase()}">${src}</b>` : ''}`;
+        const html = two ? `<span class="hbc-cn">${esc(txt)}</span><i class="hbc-src2">${src}${extra ? ' ·' + extra : ''}</i>`
+            : `<span class="hbc-cn">${esc(txt)}</span>${src && showTags() ? `<b class="hbc-src hbc-s-${src.toLowerCase()}">${src}${extra}</b>` : extra ? `<b class="hbc-src hbc-s-hb">${extra.trim()}</b>` : ''}`;
         if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; b.dataset.fit = ''; }
         if (two && b.dataset.fit !== '1' && b.offsetWidth) fitName(b);        // only once it's on screen (measurable)
         b.disabled = dis;
@@ -688,7 +846,7 @@
             }
             paintBtn(b, tid, '', cm);
             n.classList.toggle('hbc-best', !!(best && best.tid === tid));
-            const c = callOf(tid, cm); n.classList.toggle('hbc-hide', !!(set.hide && c && !c.mine));
+            const c = callOf(tid, cm); n.classList.toggle('hbc-hide', !!(set.hide && c && !c.mine && !c.joined));
         });
     }
 
@@ -732,6 +890,66 @@
         const t = document.createElement('div'); t.className = 'hbc-toast hbc-' + (kind || 'inf'); t.textContent = text;
         toastBox.appendChild(t); setTimeout(() => t.remove(), ms || 4500);
         while (toastBox.children.length > 4) toastBox.firstChild.remove();
+    }
+    // (0.3.0) a toast with one or two buttons (next target, "still on it?") - html is built from escaped values only
+    function toastAct(html, label, fn, kind, ms, label2, fn2) {
+        if (!toastBox) { toastBox = document.createElement('div'); toastBox.id = 'hbc-toasts'; document.body.appendChild(toastBox); }
+        const t = document.createElement('div'); t.className = 'hbc-toast hbc-act hbc-' + (kind || 'inf');
+        t.innerHTML = `<span>${html}</span><span class="hbc-tb"><button type="button" data-a>${esc(label)}</button>${label2 ? `<button type="button" class="g" data-b>${esc(label2)}</button>` : ''}</span>`;
+        t.querySelector('[data-a]').addEventListener('click', () => { t.remove(); fn(); });
+        if (label2) t.querySelector('[data-b]').addEventListener('click', () => { t.remove(); fn2(); });
+        toastBox.appendChild(t); setTimeout(() => t.remove(), ms || 9000);
+        while (toastBox.children.length > 4) toastBox.firstChild.remove();
+        return t;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // (0.3.0) MY CALL STRIP - on every Torn page while you have a call (or a rally): target, live status / timer,
+    // how long it's been called, Attack + Cancel. Drag it up / down by its ☰ grip (position remembered, kept on screen).
+    // ---------------------------------------------------------------------------------------------------------------
+    let strip = null;
+    function buildStrip() {
+        strip = document.createElement('div'); strip.id = 'hbc-strip';
+        document.body.appendChild(strip);
+        const y = store.get('stripY', 0); strip.style.top = clamp(num(y), 0, Math.max(0, window.innerHeight - 40)) + 'px';
+        let d = null;
+        strip.addEventListener('pointerdown', e => { if (!e.target.closest('[data-grip]')) return; d = { id: e.pointerId, dy: e.clientY - strip.getBoundingClientRect().top };
+            try { strip.setPointerCapture(e.pointerId); } catch (x) { /* */ } e.preventDefault(); });
+        strip.addEventListener('pointermove', e => { if (!d || e.pointerId !== d.id) return; e.preventDefault();
+            strip.style.top = clamp(e.clientY - d.dy, 0, window.innerHeight - strip.offsetHeight) + 'px'; });
+        const end = e => { if (!d || e.pointerId !== d.id) return; d = null; store.set('stripY', parseInt(strip.style.top, 10) || 0); };
+        strip.addEventListener('pointerup', end); strip.addEventListener('pointercancel', end);
+        strip.addEventListener('click', e => {
+            const b = e.target.closest('button'); if (!b) return;
+            if (b.dataset.sc != null) doCancel();
+            else if (b.dataset.sl) doJoin(num(b.dataset.sl), b.dataset.sn || '');
+            else if (b.dataset.cc) catCancelOwn(num(b.dataset.cc), b.dataset.sn || '');
+            else if (b.dataset.bonus) doBonus(b.dataset.bonus);
+        });
+    }
+    function stripStatus(tid) {
+        const e = enOf(tid); if (!e) return 'Okay';
+        if ((e.st === 'Hospital' || e.st === 'Jail') && e.until) return `${e.st === 'Jail' ? 'Jail' : 'Hosp'} ${mmss(e.until - srvNow())}`;
+        return e.st === 'Abroad' ? 'Abroad · ' + e.loc : e.st;
+    }
+    function drawStrip() {
+        if (!strip) return;
+        const mt = myCall(), jt = mt ? 0 : myJoin(), cr = catRaw();
+        const ct = mt || jt ? 0 : num(Object.keys(cr).find(t => cr[t].mine) || 0);
+        const tid = mt || jt || ct;
+        if (!tid) { if (strip.dataset.h !== '') { strip.dataset.h = ''; strip.innerHTML = ''; strip.style.display = 'none'; } return; }
+        const c = S.calls[tid], tname = (c && c.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
+        const st = stripStatus(tid), okNow = /^(Okay|Abroad)/.test(st);
+        const since = c && c.at ? Math.max(0, Math.floor((Date.now() + S.offset - num(c.at)) / 1000)) : 0;
+        const onAtk = new RegExp('sid=attack.*user2ID=' + tid + '(\\D|$)').test(location.href);
+        const what = mt ? `📞 <b>${esc(tname)}</b>` : jt ? `🤝 <b>${esc(tname)}</b> <span class="hbc-dim">rally · ${esc(c.name)}</span>` : `📞 <b>${esc(tname)}</b> <b class="hbc-src hbc-s-cat">CAT</b>`;
+        const info = `<span class="${okNow ? 'hbc-ok' : 'hbc-hos'}">${esc(st)}</span>${c && c.q ? ' <span class="hbc-dim">queued</span>' : ''}${since ? ` <span class="hbc-dim">· ${mmss(since)}</span>` : ''}${c && c.n ? ` <span class="hbc-dim">· +${c.n}</span>` : ''}${c && c.idle ? ` <span class="hbc-hos">· ⏱${c.idle}m</span>` : ''}`;
+        const btns = `${onAtk ? '' : `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Attack</a>`}${mt ? '<button type="button" class="hbc-sb" data-sc>Cancel</button>' : jt ? `<button type="button" class="hbc-sb" data-sl="${tid}" data-sn="${esc(tname)}">Leave</button>` : CAT.on ? `<button type="button" class="hbc-sb" data-cc="${tid}" data-sn="${esc(tname)}">Cancel</button>` : ''}`;
+        const bonus = bonusInfo(); const bl = bonus && (bonus.inWarn || bonus.mine) ? bonusHtml(true) : '';
+        const h = `<div class="hbc-srow"><span class="hbc-grip" data-grip aria-label="Drag">☰</span><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btns}</span></div>${bl}`;
+        if (strip.dataset.h !== h) { strip.dataset.h = h; strip.innerHTML = h; }
+        strip.style.display = 'block';
+        strip.style.top = clamp(parseInt(strip.style.top, 10) || 0, 0, Math.max(0, window.innerHeight - strip.offsetHeight)) + 'px';
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -811,7 +1029,37 @@
         .hbc-bar label{display:flex;align-items:center;gap:4px;cursor:pointer;}
         #hbs-panel .hbs-wgrid a .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
         #hbs-panel .hbc-best{box-shadow:inset 3px 0 0 #FFB454;}
-        #hbs-panel .hbs-wrow .hbc-cb,#hbs-panel .hbs-prow .hbc-cb{flex:0 0 auto;margin-right:4px;height:24px;line-height:22px;}`;
+        #hbs-panel .hbs-wrow .hbc-cb,#hbs-panel .hbs-prow .hbc-cb{flex:0 0 auto;margin-right:4px;height:24px;line-height:22px;}
+        /* (0.3.0) rally / idle / bonus on the buttons */
+        .hbc-cb.hbc-joined{box-shadow:0 0 0 2px #57d98a;} .hbc-cb.hbc-idle{opacity:.55;} .hbc-cb.hbc-gold{box-shadow:0 0 0 2px #FFD54A;}
+        .hbc-cb.hbc-joined.hbc-gold{box-shadow:0 0 0 2px #FFD54A,0 0 0 4px #57d98a;}
+        /* (0.3.0) online dot from Torn's own marker, in the status cell */
+        li.enemy.hbc-la-online > [class*="status"]::before, li.enemy.hbc-la-idle > [class*="status"]::before, li.enemy.hbc-la-offline > [class*="status"]::before{
+            content:'';display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:3px;vertical-align:middle;}
+        li.enemy.hbc-la-online > [class*="status"]::before{background:#57d98a;} li.enemy.hbc-la-idle > [class*="status"]::before{background:#e8c547;}
+        li.enemy.hbc-la-offline > [class*="status"]::before{background:#666;}
+        .hbc-cnt{display:inline-flex;align-items:center;gap:3px;} .hbc-d{display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:4px;}
+        .hbc-d.on{background:#57d98a;} .hbc-d.idle{background:#e8c547;} .hbc-d.off{background:#666;}
+        .hbc-dim{color:#98a1ab;font-weight:normal;} .hbc-hos{color:#ff8a8a;}
+        /* (0.3.0) chain bonus line (war list bar, strip, panel) - Chain Watch's colours */
+        .hbc-bonus{flex:1 1 100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 8px;border-radius:6px;background:#2a2440;border:1px solid #4a3f6e;color:#d9ccff;font:11.5px Arial,sans-serif;}
+        .hbc-bonus.warn{background:#3a3215;border-color:#6b5a1f;color:#ffe9a8;} .hbc-bonus.hold{background:#4a1f1f;border-color:#a55;color:#ffd0d0;}
+        .hbc-bonus b{color:#fff;} .hbc-bb{margin-left:auto;background:none;border:1px solid #FFD54A;color:#FFD54A;border-radius:5px;padding:1px 8px;font:11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        .hbc-bb.g{border-color:#7a8b7d;color:#cfd8d0;} .hbc-bb.r{border-color:#a55;color:#ff9b9b;}
+        /* (0.3.0) toasts with buttons */
+        .hbc-toast.hbc-act{display:flex;align-items:center;gap:8px;pointer-events:auto;} .hbc-toast .hbc-tb{margin-left:auto;display:flex;gap:6px;flex:0 0 auto;}
+        .hbc-toast .hbc-tb button{background:#2a6fbf;border:1px solid #4d94e6;color:#fff;border-radius:5px;padding:4px 10px;font:bold 11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        .hbc-toast .hbc-tb button.g{background:transparent;border-color:#7a8b7d;color:#cfd8d0;}
+        /* (0.3.0) my call strip - every page while you have a call */
+        #hbc-strip{position:fixed;left:50%;transform:translateX(-50%);z-index:999986;width:min(520px,calc(100vw - 8px));background:#173a1e;border:1px solid #2e6b38;border-bottom:2px solid #4caf50;
+            border-radius:0 0 9px 9px;box-shadow:0 3px 10px rgba(0,0,0,.45);font:12px/1.3 Arial,sans-serif;color:#e8f5e9;display:none;}
+        #hbc-strip .hbc-srow{display:flex;align-items:center;gap:6px;padding:5px 6px;}
+        #hbc-strip .hbc-grip{cursor:ns-resize;touch-action:none;color:#9fd5a8;padding:0 4px;user-select:none;font-size:14px;}
+        #hbc-strip .hbc-sw{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #hbc-strip .hbc-sw b{color:#fff;}
+        #hbc-strip .hbc-sbtn{display:flex;gap:5px;flex:0 0 auto;}
+        #hbc-strip .hbc-sa{background:#2a6fbf;border:1px solid #4d94e6;color:#fff;border-radius:5px;padding:4px 11px;font:bold 11.5px Arial,sans-serif;text-decoration:none;}
+        #hbc-strip .hbc-sb{background:transparent;border:1px solid #7a8b7d;color:#cfd8d0;border-radius:5px;padding:4px 8px;font:11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        #hbc-strip .hbc-ok{color:#9be7ad;} #hbc-strip .hbc-bonus{margin:0 6px 6px;}`;
         document.head.appendChild(s);
     }
     function buildPanel() {
@@ -835,6 +1083,8 @@
             else if (b.dataset.clear) doClear(b.dataset.clear);
             else if (b.dataset.best) doCall(num(b.dataset.best), b.dataset.bn, '');
             else if (b.dataset.retry != null) { wsFails = 0; connect(); }
+            else if (b.dataset.leave) doJoin(num(b.dataset.leave), b.dataset.ln || '');
+            else if (b.dataset.bonus) doBonus(b.dataset.bonus);
         });
         bodyEl.addEventListener('change', e => {
             const i = e.target;
@@ -888,7 +1138,7 @@
     // DRAWING
     // ---------------------------------------------------------------------------------------------------------------
     let drawT = 0;
-    function drawAll() { clearTimeout(drawT); drawT = setTimeout(() => { try { warListTick(); } catch (e) { console.warn(LOG, e); } try { suiteTick(); } catch (e) { console.warn(LOG, e); } drawPanel(); drawLauncher(); }, 30); }
+    function drawAll() { clearTimeout(drawT); drawT = setTimeout(() => { try { warListTick(); } catch (e) { console.warn(LOG, e); } try { suiteTick(); } catch (e) { console.warn(LOG, e); } drawPanel(); drawLauncher(); try { drawStrip(); } catch (e) { console.warn(LOG, e); } }, 30); }
     function drawLauncher() {
         if (!launcher) return; const dot = launcher.querySelector('[data-dot]'), n = Object.keys(S.calls).length;
         dot.textContent = live ? (n || '') : '!'; dot.className = 'hbc-dot' + (live ? '' : ' off'); dot.style.display = live && !n ? 'none' : '';
@@ -907,7 +1157,10 @@
         const mt = myCall(), mc = mt && S.calls[mt];
         h += `<div class="hbc-card"><div class="hbc-h">Your call<small>1 per member</small></div>${mc ? `<div class="hbc-r"><span><b>${esc(mc.tname)}</b> ${mc.q ? `<span class="hbc-q">· queued${(() => { const e = enOf(mt); return e && e.until ? ' · out in ' + mmss(e.until - Math.floor((Date.now() + S.offset) / 1000)) : ''; })()}</span>` : `<span class="hbc-m">· ${esc((enOf(mt) || {}).st || 'Okay')}</span>`}</span><button type="button" class="hbc-btn g" data-cancel>Cancel</button></div>`
             : '<div class="hbc-m">None - tap Call on a target in Torn\'s war list or the Suite\'s War tab.</div>'}
-            <div class="hbc-m" style="margin-top:3px">Released on a win or when they become unavailable; also if you're hospitalised, jailed, travelling or offline 5+ min.</div></div>`;
+            ${(() => { const jt = myJoin(), jc = jt && S.calls[jt]; return jc ? `<div class="hbc-r"><span>🤝 Rally: <b>${esc(jc.tname)}</b> <span class="hbc-m">with ${esc(jc.name)} · +${Object.keys(jc.j || {}).length}</span></span><button type="button" class="hbc-btn g" data-leave="${jt}" data-ln="${esc(jc.tname)}">Leave</button></div>` : ''; })()}
+            <div class="hbc-m" style="margin-top:3px">Released on a win or when they become unavailable; also if you're hospitalised, jailed, travelling or offline 5+ min, or don't answer "still on it?" after 10 min idle. Tap a teammate's call to join it (rally).</div></div>`;
+        // (0.3.0) chain bonus
+        if (S.chain && S.chain.cur) h += `<div class="hbc-card"><div class="hbc-h">Chain bonus<small>chain ${S.chain.cur}</small></div>${bonusHtml(false) || '<div class="hbc-m">No bonus ahead.</div>'}</div>`;
         // (0.2.0) HB calls + calls made in CAT only, each with its source label
         const cm = catMap(), tags = showTags();
         const all = Object.entries(S.calls).map(([t, c]) => [t, Object.assign({ src: 'HB', mine: num(c.pid) === me.pid }, c)]).sort((a, b) => num(a[1].at) - num(b[1].at));
@@ -916,7 +1169,7 @@
         const shown = set.hide ? all.filter(([, c]) => c.mine) : all;
         const tag = s => tags ? `<b class="hbc-src hbc-s-${s.toLowerCase()}">${s}</b>` : '';
         h += `<div class="hbc-card"><div class="hbc-h">Team calls<small>${all.length}${tags ? ` · ${all.length - nCat} HB · ${nCat} CAT` : ' active'}</small><label class="hbc-set" style="margin:0"><input type="checkbox" data-hide${set.hide ? ' checked' : ''}> Hide called</label></div>
-            ${shown.map(([t, c]) => { const e = enOf(t); return `<div class="hbc-r"><span>${esc(c.tname)} <span class="hbc-m">← ${c.mine ? 'you' : esc(c.name)}${c.loc && c.loc !== 'Torn' ? ' · ' + esc(c.loc) : ''}</span></span>
+            ${shown.map(([t, c]) => { const e = enOf(t); return `<div class="hbc-r"><span>${esc(c.tname)} <span class="hbc-m">← ${c.mine ? 'you' : esc(c.name)}${c.j && Object.keys(c.j).length ? ' +' + Object.keys(c.j).length : ''}${c.idle ? ' · ⏱' + c.idle + 'm' : ''}${c.loc && c.loc !== 'Torn' ? ' · ' + esc(c.loc) : ''}</span></span>
                 <span style="display:flex;gap:4px;align-items:center">${c.src === 'HB' && me.lead && !c.mine ? `<button type="button" class="hbc-btn red" data-clear="${t}">Clear</button>` : `<span class="${c.q ? 'hbc-q' : 'hbc-m'}">${c.q ? 'queued' : esc((e && e.st) || 'Okay')}</span>`}${tag(c.src)}</span></div>`; }).join('') || '<div class="hbc-m">No calls.</div>'}
             ${me.lead ? '<div class="hbc-m" style="margin-top:3px">Clear = leader override (HB calls only).</div>' : ''}</div>`;
         h += `<div class="hbc-card"><div class="hbc-h">Test log<small>how fast each event reached you</small></div>${logList.length ? `<div class="hbc-log">${logList.slice(0, 15).map(l => `<span>${hhmmss(l.at)}</span><span>${esc(l.text)}${l.det ? `<br><i class="hbc-det">${esc(l.det)}</i>` : ''}</span><span class="ms${l.ms != null && l.ms > 2000 ? ' slow' : ''}">${l.ms == null ? '' : l.ms >= 1000 ? (l.ms / 1000).toFixed(1) + 's' : l.ms + 'ms'}</span>`).join('')}</div>` : '<div class="hbc-m">Nothing yet.</div>'}</div>`;
@@ -939,20 +1192,20 @@
     // ---------------------------------------------------------------------------------------------------------------
     function init() {
         try { const mt = document.createElement('meta'); mt.name = 'hb-script'; mt.content = 'HB Calls (Test)'; mt.dataset.version = VERSION; (document.head || document.documentElement).appendChild(mt); } catch (e) { /* */ }
-        css(); buildPanel(); buildLauncher(); setCollapsed(collapsed);
-        window.addEventListener('resize', () => { clampPanel(); placeLauncher(); });
+        css(); buildPanel(); buildLauncher(); buildStrip(); setCollapsed(collapsed);
+        window.addEventListener('resize', () => { clampPanel(); placeLauncher(); try { drawStrip(); } catch (e) { /* */ } });
         // re-slot the launcher when other scripts' launchers appear
         let slotT = 0; new MutationObserver(() => { if (launcherDragged() || slotT) return; slotT = setTimeout(() => { slotT = 0; placeLauncher(); }, 200); }).observe(document.body, { childList: true });
         // Torn's war list + the Suite's panel redraw often: re-attach the buttons right away (debounced)
         let obsT = 0; new MutationObserver(muts => {
-            if (muts.every(m => m.target.closest && (m.target.closest('#hbc-panel') || m.target.closest('.hbc-cb') || m.target.closest('#hbc-toasts')))) return;
+            if (muts.every(m => m.target.closest && (m.target.closest('#hbc-panel') || m.target.closest('.hbc-cb') || m.target.closest('#hbc-toasts') || m.target.closest('#hbc-strip')))) return;
             clearTimeout(obsT); obsT = setTimeout(() => { try { warListTick(); } catch (e) { /* */ } try { suiteTick(); } catch (e) { /* */ } }, 120);
         }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
         document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
             if (visible() && polling && !lpBusy) { clearTimeout(pollT); pollRun(); }               // (0.2.4) back to the long poll at once
             drawAll(); });
         setInterval(() => { if (visible() && (ws && ws.readyState === 1 || polling)) { helloT0 = Date.now(); send({ t: 'hello' }); } }, 5 * 60e3);   // full state now and then
-        setInterval(() => { if (!collapsed) drawPanel(); }, 1000);                                             // countdowns
+        setInterval(() => { if (!collapsed) drawPanel(); try { drawStrip(); } catch (e) { /* */ } }, 1000);        // countdowns
         setInterval(() => { if (visible()) { try { warListTick(); } catch (e) { /* */ } } }, 10000);           // (0.2.0) CAT report heartbeat
         attackWatch();
         // who am I (the userID from the page) -> the Hub

@@ -349,6 +349,15 @@ export class ChainRoom {
     if (path === "/sync")     return this.handleSync(request);
     if (path === "/config")   return this.handleConfigReload();
     if (path === "/status")   return this.handleStatus(new URL(request.url).searchParams.get("detail") === "1");
+    // (Dec 4 2026, HB Calls 0.3.0 - user: chain bonuses can be called by anyone, "leadership can remove called bonuses",
+    // warned "the same as the chain watching script") the HB Calls room passes a member's claim / drop here, so this
+    // room stays the one place the bonus holder lives (the Suite shows the same holder)
+    if (path === "/calls-bonus") {
+      let b = {}; try { b = await request.json(); } catch (e) { /* ignore */ }
+      const r = this.callsBonus(b);
+      if (r.changed) { await this.save(); this.broadcastDeltas(); }
+      return Response.json(r);
+    }
     if (path === "/reading")  return this.handleWebReading(request);
     if (path === "/schedule-changed") {   // the Hub page changed a shift -> re-read + push to every script
       await this.reloadSchedule(true); this.broadcastDeltas();
@@ -680,6 +689,40 @@ export class ChainRoom {
     const at = Number(msg.at) > cur && BONUS_HITS.includes(Number(msg.at)) ? Number(msg.at) : nextBonus(cur);
     this.mem.bonus = { at, pid: Number(msg.pid), name: who.name, by: `${me.name} [${pid}]`, set_at: Date.now() };
     return true;
+  }
+
+  /* ---- (HB Calls 0.3.0) claim / drop the NEXT bonus from HB Calls: anyone claims it for themselves (first claim
+   * wins), the holder or a leader drops it. Same mem.bonus the leader "Assign bonus" uses (cleared once reached). */
+  callsBonus(b) {
+    const pid = Number(b.pid) || 0, lead = !!b.lead || !!(this.mem.members[pid] && this.mem.members[pid].is_leader);
+    const cur = (this.mem.chain && this.mem.chain.current) || 0, next = nextBonus(cur), B = this.mem.bonus;
+    const active = B && B.at > cur ? B : null;
+    if (!pid) return { ok: false, why: "bad" };
+    if (b.do === "drop") {
+      if (!active) return { ok: true, none: true };
+      if (active.pid !== pid && !lead) return { ok: false, why: "notyours", name: active.name, at: active.at };
+      this.mem.bonus = null; return { ok: true, changed: true };
+    }
+    if (!next) return { ok: false, why: "nobonus" };
+    if (active && active.pid !== pid) return { ok: false, why: "taken", name: active.name, at: active.at };
+    if (active) return { ok: true, same: true, at: active.at };
+    const name = String(b.name || (this.mem.members[pid] || {}).name || ("#" + pid)).slice(0, 40);
+    this.mem.bonus = { at: next, pid, name, by: `${name} [${pid}] (HB Calls)`, set_at: Date.now() };
+    return { ok: true, changed: true, at: next };
+  }
+  /* ---- (HB Calls 0.3.0) send the chain count + bonus holder to the HB Calls room when they change (no Torn calls) */
+  pushCalls(base) {
+    try {
+      if (!this.env.CALLROOM) return;
+      const c = this.mem.chain || {}, b = (base && base.bonus) || null;
+      const key = JSON.stringify({ cur: Number(c.current) || 0, next: b ? b.next || 0 : 0, warn: b ? b.warn_from || 0 : 0,
+        pid: b && b.pid ? Number(b.pid) : 0, name: b && b.name ? b.name : "" });
+      if (key === this._callsPush) return;
+      this._callsPush = key;
+      const room = this.env.CALLROOM.get(this.env.CALLROOM.idFromName(String(factionId(this.env))));
+      const pr = room.fetch("https://do/chain", { method: "POST", body: key }).catch(() => { this._callsPush = ""; });
+      try { if (this.state.waitUntil) this.state.waitUntil(pr); } catch (e) { /* not available */ }
+    } catch (e) { /* HB Calls must never break Chain Watch */ }
   }
 
   /* ---- schedule: script sign-up / cancel / leader remove -> D1, then push the new schedule to everyone ---- */
@@ -1342,6 +1385,7 @@ export class ChainRoom {
         try { c.ws.send(JSON.stringify(Object.assign({}, base, { schedule: this.schedulePayload(pid) }))); } catch (e) { this.conns.delete(pid); }
       }
     } else this.broadcast(base);
+    this.pushCalls(base);                                     // (HB Calls 0.3.0) chain count + bonus holder
     if (this._pendingHits && this._pendingHits.length) {
       this._pendingHits.forEach((h) => this.broadcast(Object.assign({ t: "hit" }, h, { now })));
       this._pendingHits = [];
