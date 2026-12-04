@@ -54,6 +54,10 @@
  *     asks "still on X?") and c.idle = minutes (others see the call fade with a timer); no "keep" within 60 s ->
  *     released (why "c_idle"). "keep" holds it for another 10 min.
  *
+ * 0.3.2 (Dec 4 2026) NEED HELP (user: "Any attack page, send to everyone."): message "help" {tid, tname} from any
+ *   attack page -> event {k:"help"} to every tester (Join = the caller's rally, or Attack when nobody called the target).
+ *   One request per member every 2 minutes.
+ *
  * IDENTITY: the script gets a session token from /cw/hello (the Chain Watch hello - client-reported {pid, faction},
  *   checked against the Hub's member list; no Torn key is ever sent) and opens /calls/ws?token=... The same token is
  *   used by /calls/sync (the no-WebSocket fallback; since 0.2.4 a long poll - held up to 20 s until something changes).
@@ -70,6 +74,7 @@ const MAX_LOG = 40;
 const CAT_STALE_MS = 120e3;                 // (0.2.0) CAT calls nobody has reported for this long are dropped
 const IDLE_ASK_MS = 10 * 60e3;              // (0.3.0) caller's last action this long ago -> "still on it?"
 const IDLE_ANSWER_MS = 60e3;                // (0.3.0) no answer within this -> call released
+const HELP_EVERY_MS = 120e3;                // (0.3.2) one "Need help" per member this often
 
 const CORS = {
   "Access-Control-Allow-Origin": "https://www.torn.com",
@@ -304,6 +309,18 @@ export class CallRoom {
         const d = await r.json();
         return res(!!d.ok, { why: d.why || null, by: d.name || null, next: d.at || null });
       } catch (e) { return res(false, { why: "chain" }); }
+    }
+    if (t === "help") {
+      // (0.3.2) NEED HELP from an attack page -> everyone (rate-limited per member)
+      const tid = Number(m.tid) || 0; if (!tid) return res(false, { why: "bad" });
+      S.helpAt = S.helpAt || {};
+      const last = Number(S.helpAt[pid]) || 0;
+      if (now - last < HELP_EVERY_MS) return res(false, { why: "wait", s: Math.ceil((HELP_EVERY_MS - (now - last)) / 1000) });
+      S.helpAt[pid] = now;
+      const C = S.ours[pid], name = (C && C.name) || String(m.name || "").slice(0, 40) || ("#" + pid), E = S.en[tid], c = S.calls[tid];
+      await this.commit([{ k: "help", tid, tname: String(m.tname || (E && E.name) || (c && c.tname) || ("#" + tid)).slice(0, 40), by: name, byPid: pid,
+        st: E ? E.st : "", loc: E ? E.loc : "", caller: c ? c.name : "", callerPid: c ? c.pid : 0, at: now }]);
+      return res(true, {});
     }
     if (t === "keep") {
       // (0.3.0) the caller answered "still on it?" - keep the call for another 10 minutes

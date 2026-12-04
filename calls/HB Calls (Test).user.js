@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.3.1
+// @version      0.3.2
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -103,6 +103,13 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.3.2 (Dec 4 2026, user picked "1, 4, 9" from the second brainstorm, after mockups)
+ *         CALLED-TARGET WARNING ("Any time you're on a called targets attack page and it's not your call."): a banner at
+ *         the top of the attack page - "⚠ X called NAME (HB · +n)" with Join rally / Leave page (CAT calls: Leave page);
+ *         never blocks the fight, Torn's buttons untouched. NEED HELP ("Any attack page, send to everyone."): a 🆘 button
+ *         on every attack page -> every tester gets a toast with Join (the caller's rally) or Attack (nobody called it);
+ *         one request every 2 min. SUITE WAR TAB: your call / rally / bonus line as a card above its Targets | Enemy
+ *         Scout chips (added from outside - the Suite is unchanged).
  *   0.3.1 (Dec 4 2026, user: "My call strip needs to be smaller in PDA and not obstruct the top navigation bar." -> picked
  *         "D") on PDA / narrow screens (< 600px) the strip is a slim ONE-LINE bar INSIDE the page, at the top of Torn's
  *         content (below the top navigation) - it never covers anything and scrolls with the page:
@@ -140,7 +147,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.3.1';
+    const VERSION = '0.3.2';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -396,6 +403,16 @@
         if (e.k === 'ask') {                                         // (0.3.0) idle caller: "still on it?"
             if (num(e.ownerPid) === me.pid) askStill(e); else addLog(`${e.owner} idle ${e.idle}m on ${e.tname} - asked`, ms, 'Hub → you');
             return;
+        }
+        if (e.k === 'help') {                                        // (0.3.2) 🆘 someone needs help
+            if (num(e.byPid) === me.pid) return;
+            addLog(`${e.by} asked for help on ${e.tname}`, ms, 'Hub → you');
+            const c = S.calls[e.tid], where = e.st ? ` (${e.st}${e.loc && e.loc !== 'Torn' ? ' · ' + e.loc : ''})` : '';
+            const atk = () => { location.href = 'https://www.torn.com/page.php?sid=attack&user2ID=' + num(e.tid); };
+            if (c && num(c.pid) === me.pid) toast(`🆘 ${e.by} needs help on ${e.tname}, your call.`, 'err', 12000);
+            else if (c && !(c.j && c.j[me.pid])) toastAct(`🆘 <b>${esc(e.by)}</b> needs help on <b>${esc(e.tname)}</b>${esc(where)}`, 'Join', () => doJoin(num(e.tid), e.tname), 'err', 15000);
+            else toastAct(`🆘 <b>${esc(e.by)}</b> needs help on <b>${esc(e.tname)}</b>${esc(where)}`, 'Attack', atk, 'err', 15000);
+            alertMe(); return;
         }
         if (e.k === 'keep') { if (num(e.ownerPid) !== me.pid) addLog(`${e.owner} kept ${e.tname}`, ms, 'Hub → you'); else closeAsk(); return; }
         if (e.k === 'live') {
@@ -836,6 +853,18 @@
             yt.push([num(m[1]), nm.trim(), st, ff ? ff[1] : '']);
         });
         if (yt.length) { const old = store.get('yt', null); if (!old || JSON.stringify(old.ids) !== JSON.stringify(yt)) store.set('yt', { at: Date.now(), ids: yt }); }
+        // (0.3.2) your call / rally / bonus line as a card above the War tab's Targets | Enemy Scout chips
+        const chipsWs = P.querySelector('[data-chips="ws"]');
+        if (chipsWs) {
+            let card = P.querySelector('.hbc-suitecall');
+            if (!card || card.nextElementSibling !== chipsWs) { if (card) card.remove(); card = document.createElement('div'); card.className = 'hbc-suitecall';
+                chipsWs.parentNode.insertBefore(card, chipsWs);
+                card.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation();
+                    if (b.dataset.sc != null) doCancel(); else if (b.dataset.sl) doJoin(num(b.dataset.sl), b.dataset.sn || ''); else if (b.dataset.cc) catCancelOwn(num(b.dataset.cc), b.dataset.sn || ''); else if (b.dataset.bonus) doBonus(b.dataset.bonus); }); }
+            const html = suiteCallHtml();
+            if (card.dataset.h !== html) { card.dataset.h = html; card.innerHTML = html; }
+            card.style.display = html ? '' : 'none';
+        }
         const best = bestTarget(), cm = catMap();
         P.querySelectorAll('.hbs-wrow, .hbs-prow, .hbs-wgrid a').forEach(n => {
             const a = n.matches('a') ? n : n.querySelector('a[href*="user2ID="]'); const m = a && /user2ID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
@@ -931,6 +960,20 @@
             else if (b.dataset.bonus) doBonus(b.dataset.bonus);
         });
     }
+    // (0.3.2) the Suite War tab card: same content as the strip (your call / rally / CAT call + bonus line)
+    function suiteCallHtml() {
+        const mt = myCall(), jt = mt ? 0 : myJoin(), cr = catRaw();
+        const ct = mt || jt ? 0 : num(Object.keys(cr).find(t => cr[t].mine) || 0), tid = mt || jt || ct;
+        const bonus = bonusInfo(), bl = bonus && (bonus.inWarn || bonus.mine) ? bonusHtml(true) : '';
+        if (!tid) return bl ? `<div class="hbc-sc0">${bl}</div>` : '';
+        const c = S.calls[tid], tname = (c && c.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
+        const st = stripStatus(tid), okNow = /^(Okay|Abroad)/.test(st);
+        const since = c && c.at ? Math.max(0, Math.floor((Date.now() + S.offset - num(c.at)) / 1000)) : 0;
+        const what = mt ? `📞 <b>${esc(tname)}</b>` : jt ? `🤝 <b>${esc(tname)}</b> <span class="hbc-dim">rally · ${esc(c.name)}</span>` : `📞 <b>${esc(tname)}</b> <b class="hbc-src hbc-s-cat">CAT</b>`;
+        const info = `<span class="${okNow ? 'hbc-ok' : 'hbc-hos'}">${esc(st)}</span>${c && c.q ? ' <span class="hbc-dim">queued</span>' : ''}${since ? ` <span class="hbc-dim">· ${mmss(since)}</span>` : ''}${c && c.n ? ` <span class="hbc-dim">· +${c.n}</span>` : ''}`;
+        const btns = `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Attack</a>${mt ? '<button type="button" class="hbc-sb" data-sc>Cancel</button>' : jt ? `<button type="button" class="hbc-sb" data-sl="${tid}" data-sn="${esc(tname)}">Leave</button>` : CAT.on ? `<button type="button" class="hbc-sb" data-cc="${tid}" data-sn="${esc(tname)}">Cancel</button>` : ''}`;
+        return `<div class="hbc-sc"><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btns}</span></div>${bl}`;
+    }
     function stripStatus(tid) {
         const e = enOf(tid); if (!e) return 'Okay';
         if ((e.st === 'Hospital' || e.st === 'Jail') && e.until) return `${e.st === 'Jail' ? 'Jail' : 'Hosp'} ${mmss(e.until - srvNow())}`;
@@ -962,12 +1005,53 @@
     }
     // (0.3.1) inline on TornPDA and narrow screens; pinned (draggable) on desktop
     const stripInline = () => typeof PDA_httpPost === 'function' || window.innerWidth < 600;
-    // inline: the first thing in Torn's content area (below the top navigation) - put back if Torn redraws it away
+    // inline: inside the PIN - the first thing in Torn's content area (below the top navigation), put back if Torn redraws
+    // it away. (0.3.2) The pin also holds the attack page's warning + Need help, above the strip.
+    function ensurePin() {
+        const host = document.querySelector('.content-wrapper') || document.getElementById('mainContainer') || document.body;
+        let pin = document.getElementById('hbc-pin');
+        if (!pin) { pin = document.createElement('div'); pin.id = 'hbc-pin';
+            pin.addEventListener('click', e => { const b = e.target.closest('button, a[data-back]'); if (!b) return;
+                if (b.dataset.back != null) { e.preventDefault(); if (history.length > 1) history.back(); else location.href = 'https://www.torn.com/factions.php?step=your#/war/rank'; }
+                else if (b.dataset.aj) doJoin(num(b.dataset.aj), b.dataset.an || '');
+                else if (b.dataset.help) doHelp(num(b.dataset.help), b.dataset.an || ''); }); }
+        if (pin.parentElement !== host || host.firstElementChild !== pin) host.insertBefore(pin, host.firstElementChild);
+        return pin;
+    }
     function placeStrip(inl) {
         strip.classList.toggle('hbc-inline', inl);
         if (!inl) { if (strip.parentElement !== document.body) document.body.appendChild(strip); return; }
-        const host = document.querySelector('.content-wrapper') || document.getElementById('mainContainer') || document.body;
-        if (strip.parentElement !== host || host.firstElementChild !== strip) host.insertBefore(strip, host.firstElementChild);
+        const pin = ensurePin();
+        if (strip.parentElement !== pin || pin.lastElementChild !== strip) pin.appendChild(strip);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // (0.3.2) ATTACK PAGE: called-target warning + 🆘 Need help (any attack page)
+    // ---------------------------------------------------------------------------------------------------------------
+    const atkTid = () => { const m = /sid=attack.*user2ID=(\d+)/.exec(location.href); return m ? num(m[1]) : 0; };
+    let atkEl = null;
+    function drawAtk() {
+        const tid = atkTid(); if (!tid) return;
+        const pin = ensurePin();
+        if (!atkEl) { atkEl = document.createElement('div'); atkEl.id = 'hbc-atk'; }
+        if (atkEl.parentElement !== pin || pin.firstElementChild !== atkEl) pin.insertBefore(atkEl, pin.firstElementChild);
+        const cr = catRaw(), c = callOf(tid, set.catShow ? cr : cr), h = S.calls[tid];
+        const tname = (h && h.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
+        let warn = '';
+        if (c && !c.mine) {
+            if (c.src === 'HB' && c.joined) warn = `<div class="hbc-aw j">🤝 <span>You're in <b>${esc(c.name)}</b>'s rally on <b>${esc(tname)}</b>${c.n ? ` (+${c.n})` : ''}</span><span class="hbc-ab"><button type="button" class="o" data-aj="${tid}" data-an="${esc(tname)}">Leave rally</button></span></div>`;
+            else if (c.src === 'HB') warn = `<div class="hbc-aw">⚠ <span><b>${esc(c.name)}</b> called ${esc(tname)} (HB${c.n ? ' · +' + c.n : ''}${c.q ? ' · queued' : ''})</span><span class="hbc-ab"><button type="button" class="g" data-aj="${tid}" data-an="${esc(tname)}">Join rally</button><a href="#" class="o" data-back>Leave page</a></span></div>`;
+            else warn = `<div class="hbc-aw cat">⚠ <span><b>${esc(c.name)}</b> called ${esc(tname)} in CAT</span><span class="hbc-ab"><a href="#" class="o" data-back>Leave page</a></span></div>`;
+        }
+        const help = `<div class="hbc-ah"><span>${c && c.mine ? `📞 Your call on <b>${esc(tname)}</b>` : `Attacking <b>${esc(tname)}</b>`}</span><button type="button" class="hbc-help" data-help="${tid}" data-an="${esc(tname)}">🆘 Need help</button></div>`;
+        const html = live ? warn + help : warn;
+        if (atkEl.dataset.h !== html) { atkEl.dataset.h = html; atkEl.innerHTML = html; }
+    }
+    async function doHelp(tid, tname) {
+        // [HB Calls] Hub API — CallRoom "help": ask every tester to help on this target (once every 2 min)
+        const r = await ask({ t: 'help', tid, tname, name: me.name });
+        if (r.ok) toast(`🆘 Help request on ${tname} sent to everyone.`, 'ok');
+        else toast(r.why === 'wait' ? `You can ask for help again in ${r.s}s.` : r.why === 'offline' ? 'Not live - try again in a moment.' : 'Couldn\'t send that - try again.', 'err');
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -1084,7 +1168,25 @@
         #hbc-strip.hbc-inline .hbc-sa{padding:2px 8px;font-size:11px;}
         #hbc-strip.hbc-inline .hbc-sx{padding:1px 7px;font-size:12px;line-height:16px;}
         #hbc-strip.hbc-inline .hbc-bonus{margin:0 3px 3px;padding:2px 6px;font-size:10.5px;}
-        #hbc-strip.hbc-inline .hbc-bb{padding:0 6px;font-size:10px;}`;
+        #hbc-strip.hbc-inline .hbc-bb{padding:0 6px;font-size:10px;}
+        /* (0.3.2) the pin (top of Torn's content): attack page warning + Need help, then the inline strip */
+        #hbc-pin{display:block;margin:0;} #hbc-pin:empty{display:none;}
+        #hbc-atk .hbc-aw{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 6px;padding:5px 8px;border-radius:6px;background:#4a1f1f;border:1px solid #a55;color:#ffd0d0;font:12px/1.3 Arial,sans-serif;}
+        #hbc-atk .hbc-aw.cat{background:#1b2130;border-color:#5b7fc4;color:#cfe0ff;} #hbc-atk .hbc-aw.j{background:#173a1e;border-color:#4caf50;color:#e8f5e9;}
+        #hbc-atk .hbc-aw b,#hbc-atk .hbc-ah b{color:#fff;}
+        #hbc-atk .hbc-ab{margin-left:auto;display:flex;gap:5px;}
+        #hbc-atk .hbc-ab button,#hbc-atk .hbc-ab a{padding:3px 9px;border-radius:5px;font:bold 11px Arial,sans-serif;cursor:pointer;text-decoration:none;touch-action:manipulation;border:1px solid;}
+        #hbc-atk .hbc-ab .g{background:#2f7d32;border-color:#4caf50;color:#fff;} #hbc-atk .hbc-ab .o{background:transparent;border-color:#7a8b7d;color:#cfd8d0;}
+        #hbc-atk .hbc-ah{display:flex;align-items:center;gap:6px;margin:4px 6px;padding:4px 8px;border-radius:6px;background:#14171c;border:1px solid #2a2f37;color:#c9ced4;font:11.5px Arial,sans-serif;}
+        #hbc-atk .hbc-help{margin-left:auto;padding:3px 10px;border-radius:5px;background:#5a1f1f;border:1px solid #c44;color:#fff;font:bold 11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        /* (0.3.2) the Suite War tab card */
+        #hbs-panel .hbc-suitecall{margin:6px 0;border:1px solid #2e6b38;background:#173a1e;border-radius:9px;padding:6px 8px;color:#e8f5e9;font:12px/1.3 Arial,sans-serif;}
+        #hbs-panel .hbc-suitecall .hbc-sc{display:flex;align-items:center;gap:6px;flex-wrap:wrap;} #hbs-panel .hbc-suitecall .hbc-sw{flex:1;min-width:0;} #hbs-panel .hbc-suitecall b{color:#fff;}
+        #hbs-panel .hbc-suitecall .hbc-sbtn{display:flex;gap:5px;margin-left:auto;}
+        #hbs-panel .hbc-suitecall .hbc-sa{background:#2a6fbf;border:1px solid #4d94e6;color:#fff;border-radius:5px;padding:3px 10px;font:bold 11px Arial,sans-serif;text-decoration:none;}
+        #hbs-panel .hbc-suitecall .hbc-sb{background:transparent;border:1px solid #7a8b7d;color:#cfd8d0;border-radius:5px;padding:3px 8px;font:11px Arial,sans-serif;cursor:pointer;}
+        #hbs-panel .hbc-suitecall .hbc-ok{color:#9be7ad;} #hbs-panel .hbc-suitecall .hbc-bonus{margin-top:5px;}
+        #hbs-panel .hbc-suitecall:has(.hbc-sc0){background:none;border:0;padding:0;}`;
         document.head.appendChild(s);
     }
     function buildPanel() {
@@ -1163,7 +1265,7 @@
     // DRAWING
     // ---------------------------------------------------------------------------------------------------------------
     let drawT = 0;
-    function drawAll() { clearTimeout(drawT); drawT = setTimeout(() => { try { warListTick(); } catch (e) { console.warn(LOG, e); } try { suiteTick(); } catch (e) { console.warn(LOG, e); } drawPanel(); drawLauncher(); try { drawStrip(); } catch (e) { console.warn(LOG, e); } }, 30); }
+    function drawAll() { clearTimeout(drawT); drawT = setTimeout(() => { try { warListTick(); } catch (e) { console.warn(LOG, e); } try { suiteTick(); } catch (e) { console.warn(LOG, e); } drawPanel(); drawLauncher(); try { drawStrip(); drawAtk(); } catch (e) { console.warn(LOG, e); } }, 30); }
     function drawLauncher() {
         if (!launcher) return; const dot = launcher.querySelector('[data-dot]'), n = Object.keys(S.calls).length;
         dot.textContent = live ? (n || '') : '!'; dot.className = 'hbc-dot' + (live ? '' : ' off'); dot.style.display = live && !n ? 'none' : '';
@@ -1223,14 +1325,14 @@
         let slotT = 0; new MutationObserver(() => { if (launcherDragged() || slotT) return; slotT = setTimeout(() => { slotT = 0; placeLauncher(); }, 200); }).observe(document.body, { childList: true });
         // Torn's war list + the Suite's panel redraw often: re-attach the buttons right away (debounced)
         let obsT = 0; new MutationObserver(muts => {
-            if (muts.every(m => m.target.closest && (m.target.closest('#hbc-panel') || m.target.closest('.hbc-cb') || m.target.closest('#hbc-toasts') || m.target.closest('#hbc-strip')))) return;
+            if (muts.every(m => m.target.closest && (m.target.closest('#hbc-panel') || m.target.closest('.hbc-cb') || m.target.closest('#hbc-toasts') || m.target.closest('#hbc-strip') || m.target.closest('#hbc-pin')))) return;
             clearTimeout(obsT); obsT = setTimeout(() => { try { warListTick(); } catch (e) { /* */ } try { suiteTick(); } catch (e) { /* */ } }, 120);
         }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
         document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
             if (visible() && polling && !lpBusy) { clearTimeout(pollT); pollRun(); }               // (0.2.4) back to the long poll at once
             drawAll(); });
         setInterval(() => { if (visible() && (ws && ws.readyState === 1 || polling)) { helloT0 = Date.now(); send({ t: 'hello' }); } }, 5 * 60e3);   // full state now and then
-        setInterval(() => { if (!collapsed) drawPanel(); try { drawStrip(); } catch (e) { /* */ } }, 1000);        // countdowns
+        setInterval(() => { if (!collapsed) drawPanel(); try { drawStrip(); drawAtk(); } catch (e) { /* */ } }, 1000);   // countdowns
         setInterval(() => { if (visible()) { try { warListTick(); } catch (e) { /* */ } } }, 10000);           // (0.2.0) CAT report heartbeat
         attackWatch();
         // who am I (the userID from the page) -> the Hub
