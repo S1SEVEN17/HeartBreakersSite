@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.2.2
+// @version      0.2.3
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -47,7 +47,8 @@
  * page (~0.3 s, read from the page - see attackWatch), a status change in ANY tester's war list (~1 s), the Hub's own
  * 30 s read (backup). Numbered updates (seq) mean a late message can never undo a newer one; a dead connection shows
  * "⚠ Not live" and the full state is fetched again on every reconnect and whenever the tab comes back into view.
- * If a page refuses the WebSocket, the script polls the Hub every 2 s instead (GM_xmlhttpRequest / PDA_httpPost).
+ * If a page refuses the WebSocket, the script polls the Hub every 2 s instead (GM_xmlhttpRequest / PDA_httpPost) and
+ * tries the WebSocket again every 3 min (0.2.3 - it used to give up on it for good).
  *
  * CAT (0.2.0, Dec 3 2026 - user: "Is there a way I can make this compatible with the CAT calling system while we
  * transition over to using the Suite as a primary method?" -> picked options 1 + 2, "Can there be a way to determine
@@ -74,6 +75,10 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.2.3 (Dec 4 2026, user's PDA log showed "polling" + 200-550ms taps; user picked "1 and 4") the "no live
+ *         connection on this device" flag is no longer remembered forever: every page load tries the live connection,
+ *         a device that has to poll retries it every 3 min, and the test log says why it failed. CAT's button is
+ *         checked every 40 ms (was 150 ms), so "CAT confirmed" times are real.
  *   0.2.2 (Dec 4 2026, user's PDA screenshot) no tooltips (PDA left them stuck on screen: "we don't need any
  *         tooltips honestly"). Names in CAT's narrow CALL slot showed as "C…": user picked "C with the text shrinking
  *         of B when necessary" - two lines (name, then HB / CAT), the name's font shrinks to fit (9px -> 7px).
@@ -97,7 +102,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.2.2';
+    const VERSION = '0.2.3';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -196,21 +201,29 @@
     let rid = 0; const waiting = {};                    // rid -> {resolve, sent}
     let lastErr = '';
     function wsUrl() { return HUB.replace(/^http/, 'ws') + '/calls/ws?token=' + encodeURIComponent(token); }
+    // (0.2.3, user's PDA showed "polling" with 200-550ms taps - "1 and 4") a device is NEVER marked "no live connection"
+    // for good any more (0.1.x-0.2.2 remembered it forever after two failed tries - e.g. while a Hub deploy was down -
+    // and never tried again). Now: try the live connection on every page load; if it fails twice, poll and try it again
+    // every 3 min (while the page is visible). The reason it failed goes in the test log.
+    let wsRetryT = 0;
     async function connect() {
-        if (connecting || (ws && ws.readyState <= 1) || polling) return;
+        if (connecting || (ws && ws.readyState <= 1)) return;
         connecting = true;
         try { await session(); } catch (e) { connecting = false; lastErr = 'Sign-in failed: ' + e.message; setLive(false); setTimeout(connect, 15000); return; }
-        if (store.get('noWs', false) || typeof WebSocket !== 'function') { connecting = false; startPolling(); return; }
+        if (typeof WebSocket !== 'function') { connecting = false; addLog('Live connection not available here - polling', null); startPolling(); return; }
         let opened = false;
-        try { ws = new WebSocket(wsUrl()); } catch (e) { connecting = false; store.set('noWs', true); startPolling(); return; }
-        // a socket that doesn't open: first try once more with a fresh session token, then poll instead (remembered)
-        const failed = () => { ws = null; connecting = false; token = null; store.set('ses', null);
-            if (++wsFails >= 2) { store.set('noWs', true); startPolling(); } else setTimeout(connect, 1000); };
-        const openT = setTimeout(() => { if (!opened) { const w = ws; ws = null; try { w && w.close(); } catch (e) { /* */ } failed(); } }, 8000);
-        ws.onopen = () => { opened = true; wsFails = 0; clearTimeout(openT); connecting = false; lastErr = ''; helloT0 = Date.now(); send({ t: 'hello' }); heartbeat(); };
+        // a socket that doesn't open: first try once more with a fresh session token, then poll (and retry later)
+        const failed = why => { ws = null; connecting = false; token = null; store.set('ses', null);
+            if (++wsFails >= 2) { wsFails = 0; addLog(`Live connection failed: ${why}`, null, polling ? 'still polling · next try in 3 min' : 'polling instead · next try in 3 min'); startPolling(); }
+            else setTimeout(connect, 1000); };
+        try { ws = new WebSocket(wsUrl()); } catch (e) { connecting = false; ws = null; wsFails = 1; failed('blocked by the page (' + (e && e.message || e) + ')'); return; }
+        const openT = setTimeout(() => { if (!opened) { const w = ws; ws = null; try { w && w.close(); } catch (e) { /* */ } failed("didn't open within 8 s"); } }, 8000);
+        ws.onopen = () => { opened = true; wsFails = 0; clearTimeout(openT); connecting = false; lastErr = '';
+            if (polling) { polling = false; clearTimeout(pollT); clearTimeout(wsRetryT); addLog('Live connection up - polling stopped', null); }
+            helloT0 = Date.now(); send({ t: 'hello' }); heartbeat(); };
         ws.onmessage = e => { lastMsg = Date.now(); if (e.data === 'pong') { if (pingAt) { pingMs = Date.now() - pingAt; pingAt = 0; drawPanel(); } return; } let m; try { m = JSON.parse(e.data); } catch (x) { return; } onIn(m); };
         ws.onclose = ev => { clearTimeout(openT); const was = ws; connecting = false; setLive(false);
-            if (!opened) { if (was) failed(); return; }
+            if (!opened) { if (was) failed(`closed before opening (code ${ev && ev.code}${ev && ev.reason ? ', ' + ev.reason : ''})`); return; }
             ws = null;
             if (ev && ev.code === 4000) { lastErr = 'Connected in another tab.'; return; }        // replaced by a newer tab
             setTimeout(connect, 2000); };
@@ -226,7 +239,12 @@
             if (Date.now() - lastMsg > 45000) { setLive(false); try { ws.close(); } catch (e) { /* */ } }     // dead link
         }, 20000);
     }
-    function startPolling() { polling = true; setLive(false); pollRun(); }
+    function startPolling() {
+        if (!polling) { polling = true; setLive(false); pollRun(); }
+        clearTimeout(wsRetryT);
+        const retry = () => { if (!polling) return; if (visible()) connect(); else wsRetryT = setTimeout(retry, 30000); };
+        wsRetryT = setTimeout(retry, 180e3);                                 // (0.2.3) try the live connection again
+    }
     async function pollRun() {
         clearTimeout(pollT);
         try {
@@ -445,7 +463,7 @@
         if (old) old.click();                                                    // [HB Calls] CAT — uncall your old CAT call
         if (old || s0.locked) {
             const t1 = Date.now();
-            while (Date.now() - t1 < 3000) { await sleep(120); s0 = catRead(catBtn(catRow(tid))) || s0; if (!s0.free || !s0.locked) break; }
+            while (Date.now() - t1 < 3000) { await sleep(40); s0 = catRead(catBtn(catRow(tid))) || s0; if (!s0.free || !s0.locked) break; }
             if (s0.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
             if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
             if (s0.locked) { toast(`Called ${tname} in HB. CAT still shows your other call, so it wasn't called in CAT.`, 'inf'); return; }
@@ -455,7 +473,7 @@
         b1.click();
         const t0 = Date.now();
         while (Date.now() - t0 < 4000) {
-            await sleep(150);
+            await sleep(40);                                                 // (0.2.3) was 150 ms - the log showed "151ms" every time
             const s = catRead(catBtn(catRow(tid))); if (!s || s.free) continue;
             if (s.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); addLog(`CAT confirmed your call on ${tname}`, Date.now() - t0, 'CAT button → CAT'); return; }
             await catConflict(tid, tname, s.name); return;
@@ -787,7 +805,7 @@
             if (b.dataset.cancel != null) doCancel();
             else if (b.dataset.clear) doClear(b.dataset.clear);
             else if (b.dataset.best) doCall(num(b.dataset.best), b.dataset.bn, '');
-            else if (b.dataset.retry != null) { store.set('noWs', false); polling = false; clearTimeout(pollT); connect(); }
+            else if (b.dataset.retry != null) { wsFails = 0; connect(); }
         });
         bodyEl.addEventListener('change', e => {
             const i = e.target;
