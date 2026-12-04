@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.3.5
+// @version      0.3.6
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @downloadURL  https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/main/calls/HB%20Calls%20(Test).user.js
@@ -106,6 +106,12 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.3.6 (Dec 4 2026, user: "Chrome still doesn't connect correctly.") Tested in the user's Chrome: Torn's page rules
+ *         (Content-Security-Policy connect-src) only allow torn.com connections, and in Chrome a blocked socket fires
+ *         `error` at once but NEVER fires `close` - so 0.3.4's "fails within 150 ms" check (which lived in onclose) never
+ *         ran and HB sat out the 8 s timeout twice (~17 s) before long polling. Now an error before the socket opens is
+ *         handled straight away (blocked -> long poll within a second, no retries this page load). The test log also
+ *         says how Tampermonkey ran HB (GM_info sandbox mode), to see whether "@sandbox DOM" was honoured in Chrome.
  *   0.3.5 (Dec 4 2026, user: "Why would it work without issue on Firefox, but not on Chrome?" / "Firefox has CAT Extension,
  *         same with Chrome.") CAT's extension replaces the page's window.WebSocket. Firefox runs Tampermonkey scripts in
  *         their own sealed-off space (they never see that replacement); Chrome ran HB in the page's space, so HB used
@@ -164,7 +170,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.3.5';
+    const VERSION = '0.3.6';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -296,7 +302,8 @@
             if (polling) { polling = false; clearTimeout(pollT); clearTimeout(wsRetryT); addLog('Live connection up - polling stopped', null); }
             helloT0 = Date.now(); send({ t: 'hello' }); heartbeat(); };
         ws.onmessage = e => { lastMsg = Date.now(); if (e.data === 'pong') { if (pingAt) { pingMs = Date.now() - pingAt; pingAt = 0; drawPanel(); } return; } let m; try { m = JSON.parse(e.data); } catch (x) { return; } onIn(m); };
-        ws.onclose = ev => { clearTimeout(openT); const was = ws; connecting = false; setLive(false);
+        ws.onclose = ev => { if (ws && ws !== sock) return;                       // (0.3.6) an old socket closing late: not ours any more
+            clearTimeout(openT); const was = ws; connecting = false; setLive(false);
             // (0.3.4) a socket that fails within ~150 ms never left the browser: Torn's page rules block connections outside
             // torn.com (desktop Chrome too, since Dec 2026) - long poll for this page load, no retries every 3 min
             if (!opened && Date.now() - wsT0 < 150) { wsBlocked = true; wsFails = 1; if (was) failed('blocked by the page (Torn only allows torn.com connections)'); return; }
@@ -304,8 +311,22 @@
             ws = null;
             if (ev && ev.code === 4000) { lastErr = 'Connected in another tab.'; return; }        // replaced by a newer tab
             setTimeout(connect, 2000); };
-        ws.onerror = () => { lastErr = 'Live connection error.'; };
+        // (0.3.6) Chrome: a socket the page's rules block fires `error` at once and never `close` - decide here, not in onclose
+        const sock = ws;
+        ws.onerror = () => { lastErr = 'Live connection error.';
+            if (opened || ws !== sock) return;                                       // an open socket: onclose decides
+            clearTimeout(openT); sock.onclose = null;                                // its close (if it ever comes) is ignored
+            const ms = Date.now() - wsT0;
+            if (!connect._world) { connect._world = true; addLog('How HB runs here: ' + hbWorld(), null, 'for troubleshooting the live connection'); }
+            if (ms < 150) { wsBlocked = true; wsFails = 1; failed('blocked by the page (Torn only allows torn.com connections)'); }
+            else failed(`error before opening (after ${ms} ms)`); };
     }
+    // (0.3.6) which space Tampermonkey runs HB in (GM_info - no data leaves the device, only shown in the test log)
+    function hbWorld() {
+        try { const g = typeof GM_info !== 'undefined' ? GM_info : null; if (!g) return 'no GM_info (TornPDA / other)';
+            return [(g.scriptHandler || '?') + ' ' + (g.version || ''), 'sandbox: ' + (g.sandboxMode || '?'), g.injectInto ? 'inject: ' + g.injectInto : '',
+                    'page WebSocket ' + (/\[native code\]/.test(Function.prototype.toString.call(WebSocket)) ? 'native' : 'replaced')].filter(Boolean).join(' · ');
+        } catch (e) { return 'unknown'; } }
     let pingAt = 0, pingMs = null;                       // (0.1.1) network round trip to the Hub's room (its auto "pong")
     function ping() { if (!ws || ws.readyState !== 1) return; pingAt = Date.now(); try { ws.send('ping'); } catch (e) { /* */ } }
     function heartbeat() {
