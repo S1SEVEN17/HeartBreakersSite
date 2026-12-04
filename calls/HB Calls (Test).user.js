@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HB Calls (Test)
 // @namespace    S1SEVEN.calls
-// @version      0.2.1
+// @version      0.2.2
 // @description  TEST module for Heart Breakers: war hit calling on Torn's war list and in the Heart Breakers Suite. Works alongside the Suite; will be merged into it.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -74,6 +74,9 @@
  * token is NEVER read) -> the Hub's /cw/hello (checked against the member list). No API key is used or sent.
  *
  * CHANGES
+ *   0.2.2 (Dec 4 2026, user's PDA screenshot) no tooltips (PDA left them stuck on screen: "we don't need any
+ *         tooltips honestly"). Names in CAT's narrow CALL slot showed as "C…": user picked "C with the text shrinking
+ *         of B when necessary" - two lines (name, then HB / CAT), the name's font shrinks to fit (9px -> 7px).
  *   0.2.1 (Dec 4 2026, user sent the war page with CAT + HB running: the narrow desktop list overflowed) CAT's CALL +
  *         rally buttons sit inside Torn's Attack cell, which HB had squeezed to 46px - rows with CAT now get an Attack
  *         cell as wide as its buttons (measured). CAT gives the other columns fixed widths, so narrow lists have no
@@ -94,7 +97,7 @@
  * ===================================================================================================================== */
 (function () {
     'use strict';
-    const VERSION = '0.2.1';
+    const VERSION = '0.2.2';
     const HUB = 'https://hb-gate.heartbreakers.workers.dev';
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
@@ -578,6 +581,13 @@
                 send({ t: 'cat', list: list3, name: me.name }); }
         }
     }
+    // (0.2.2) shrink the caller's name until it fits the narrow button (9px down to 7px, then it ends in "…")
+    function fitName(b) {
+        const n = b.querySelector('.hbc-cn'); if (!n) return;
+        let fs = 9; n.style.fontSize = fs + 'px';
+        while (fs > 7 && n.scrollWidth > n.clientWidth + 0.5) { fs -= 0.5; n.style.fontSize = fs + 'px'; }
+        b.dataset.fit = '1';
+    }
     function paintBtn(b, tid, domSt, cm) {
         const c = callOf(tid, cm), can = callable(tid, domSt);
         let cls = 'hbc-cb' + (b.dataset.k || ''), txt = 'Call', dis = false, src = '';
@@ -586,12 +596,20 @@
         else if (c) { cls += ' hbc-them'; txt = c.name; src = c.src; }
         else if (!can.ok) { cls += ' hbc-no'; txt = can.label; dis = true; }
         else if (!live) { cls += ' hbc-no'; txt = 'Call'; dis = true; }
+        // (0.2.2, user picked "C with the text shrinking of B when necessary") in CAT's narrow CALL slot a called
+        // button has two lines: the caller's name, then HB / CAT under it; the name's font shrinks (9px -> 7px) to fit
+        const two = !!(src && showTags() && (b.dataset.k || '').includes('incell'));
+        if (two) cls += ' hbc-two';
         if (b.className !== cls) b.className = cls;
         // (0.2.0) source label: HB (amber) = HB Calls / the Suite, CAT (blue) = CAT only
-        const html = `<span class="hbc-cn">${esc(txt)}</span>${src && showTags() ? `<b class="hbc-src hbc-s-${src.toLowerCase()}">${src}</b>` : ''}`;
-        if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
+        const html = two ? `<span class="hbc-cn">${esc(txt)}</span><i class="hbc-src2">${src}</i>`
+            : `<span class="hbc-cn">${esc(txt)}</span>${src && showTags() ? `<b class="hbc-src hbc-s-${src.toLowerCase()}">${src}</b>` : ''}`;
+        if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; b.dataset.fit = ''; }
+        if (two && b.dataset.fit !== '1' && b.offsetWidth) fitName(b);        // only once it's on screen (measurable)
         b.disabled = dis;
-        b.title = c ? (c.mine ? `Your call (${c.src}) - tap to cancel` : `Called by ${c.name} in ${c.src}${c.q ? ' (queued)' : ''}${c.also ? ` · CAT shows ${c.also}` : ''}`) : (can.ok ? (can.queued ? 'Queue a call (they\'re out soon)' : 'Call this target') : '');
+        // (0.2.2, user: "Tooltips aren't disappearing, we don't need any tooltips honestly." - on PDA a title tooltip
+        // stays on screen after a tap) no tooltips on the buttons
+        if (b.hasAttribute('title')) b.removeAttribute('title');
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -726,6 +744,9 @@
         /* (0.2.1) Option A: on a list too narrow for both (or with One Call column on), HB's Call takes CAT's CALL slot */
         .hbc-cb.hbc-incell{display:none !important;}
         ul.hbc-compact > li.enemy .hbc-cb.hbc-incell{display:inline-flex !important;flex:0 0 52px;width:52px;max-width:52px;height:22px;margin:0;}
+        ul.hbc-compact > li.enemy .hbc-cb.hbc-incell.hbc-two{flex-direction:column;justify-content:center;gap:0;height:28px;padding:0 2px;line-height:1.1;}
+        .hbc-cb.hbc-two .hbc-cn{display:block;width:100%;text-align:center;white-space:nowrap;font-size:9px;}
+        .hbc-cb.hbc-two .hbc-src2{font-style:normal;font-size:7.5px;font-weight:bold;opacity:.85;}
         ul.hbc-compact > li.enemy > .hbc-col, .hbc-row.hbc-compact > .hbc-col{display:none !important;}
         .desc-wrap ul.hbc-compact > li.enemy .call-button, ul.hbc-compact > li.enemy .call-button{display:none !important;}
         .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear):not([style*="flex: 0 0"]):not(.cat-la-col):not(.cat-la-header){flex:0 0 100% !important;}
@@ -748,7 +769,7 @@
     }
     function buildPanel() {
         panel = document.createElement('div'); panel.id = 'hbc-panel';
-        panel.innerHTML = `<div class="hbc-top"><b>📞 HB Calls (Test)</b><span data-st></span><button type="button" class="hbc-x" data-min title="Minimize">–</button></div><div class="hbc-body"></div>`;
+        panel.innerHTML = `<div class="hbc-top"><b>📞 HB Calls (Test)</b><span data-st></span><button type="button" class="hbc-x" data-min aria-label="Minimize">–</button></div><div class="hbc-body"></div>`;
         document.body.appendChild(panel);
         bodyEl = panel.querySelector('.hbc-body');
         const p = store.get('panelPos', null);
