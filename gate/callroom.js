@@ -129,7 +129,9 @@ export async function callRoute(request, env, url) {
     const pid = await verifyToken(env, b && b.token);
     if (!pid) return json({ ok: false, error: "bad_token" }, 403);
     const r = await stub(env).fetch("https://do/sync", { method: "POST", body: JSON.stringify({ pid, out: Array.isArray(b.out) ? b.out.slice(0, 20) : [], since: Number(b.since) || 0, wait: Number(b.wait) || 0 }) });
-    return json(await r.json());
+    // (Dec 4 2026) passed straight through (was: awaited + re-sent), so a held long poll's headers reach the script AT
+    // ONCE - see "HEADERS FIRST" in the room's /sync below
+    return new Response(r.body, { status: r.status, headers: Object.assign({ "Content-Type": "application/json", "Cache-Control": "no-store" }, CORS) });
   }
   return json({ ok: false, error: "not_found" }, 404);
 }
@@ -193,12 +195,25 @@ export class CallRoom {
       // the same "up" a WebSocket gets, events included) or until `wait` seconds pass (max 20).
       const wait = Math.min(20, Math.max(0, Number(b.wait) || 0));
       if (wait && !out.length && (this.s.seq || 0) <= (Number(b.since) || 0)) {
-        const up = await new Promise(res => {
-          const w = { res }; (this.waiters = this.waiters || new Set()).add(w);
-          w.t = setTimeout(() => { this.waiters.delete(w); res(null); }, wait * 1000);
-        });
-        if (up) out.push(up);
-        this.syncAt[pid] = Date.now();
+        // (Dec 4 2026, user: "On Chrome, it seems like the Suite is taking a very long time to load data from the Hub." /
+        // "Still loading slowly.") HEADERS FIRST: Tampermonkey on Chrome (MV3) holds an extension-wide lock on
+        // GM_xmlhttpRequest from a request's start until its response HEADERS arrive (Tampermonkey issue #2215). A held
+        // long poll used to send its headers only when it answered (up to 15 s), so every Suite request on that browser
+        // waited behind it. Now the headers + a leading space (valid JSON whitespace) go out straight away and the body
+        // follows when the calls change or `wait` runs out - same JSON for the script, no lock held.
+        const { readable, writable } = new TransformStream(), wr = writable.getWriter(), enc = new TextEncoder();
+        wr.write(enc.encode(" ")).catch(() => {});
+        (async () => {
+          const up = await new Promise(res => {
+            const w = { res }; (this.waiters = this.waiters || new Set()).add(w);
+            w.t = setTimeout(() => { this.waiters.delete(w); res(null); }, wait * 1000);
+          });
+          if (up) out.push(up);
+          this.syncAt[pid] = Date.now();
+          out.push(await this.snap(pid));
+          try { await wr.write(enc.encode(JSON.stringify({ ok: true, in: out }))); await wr.close(); } catch (e) { /* the script went away */ }
+        })();
+        return new Response(readable, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
       }
       // the full state every time (small) - the client ignores it when its seq is already newer
       out.push(await this.snap(pid));
