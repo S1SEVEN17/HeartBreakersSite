@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.24
+// @version      0.3.25
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.25 (Dec 5 2026) - ↩ Retals: a 🔔 Retal alerts On / Off toggle at the top of the open Retals fold (the same setting as "New retal target" in the alert settings).
  *  v0.3.24 (Dec 4 2026) - ⛓ Chain Watch where live connections are blocked (Chrome): updates arrive within about a second instead of every 15 s.
  *  v0.3.23 (Dec 4 2026) - 🕵️ Share Pass Rates on Torn's faction Crimes tab: a slim row under Torn's Recruiting / Planning / Completed buttons (same Hub setting as the OC tab's Share CPR).
  *  v0.3.22 (Dec 3 2026) - 🔎 Enemy Scout: them vs us (active hitters, hit at all, hits by top 5), FFScouter difficulty tags + estimates on every name, Show more (+5) on each list.
@@ -522,7 +523,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.24';
+    const VERSION = '0.3.25';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1768,6 +1769,7 @@
             #hbs-panel table.hbs-tbl{margin-left:auto;margin-right:auto;}
             #hbs-panel .hbs-rtc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
             #hbs-panel .hbs-rtc .hbs-chips{margin-top:4px;}
+            #hbs-panel .hbs-rtaloff{opacity:.6;}   /* (0.3.25) Retal alerts: Off */
             #hbs-panel .hbs-rtff{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mut);}
             #hbs-panel .hbs-rtff .hbs-input{width:52px;padding:3px 5px;}
             #hbs-panel .hbs-rt{border:1px solid var(--edge);border-radius:10px;padding:7px 9px;margin-top:6px;background:var(--card);box-shadow:inset 3px 0 0 #FF5C5C;}
@@ -5302,8 +5304,12 @@
         const meta = visible.length ? `<b class="hbs-foldn">${visible.length}</b> ⏱ <span data-exp="${cwLocal(soon)}" data-zero="gone">-</span>` : '<small>none right now</small>';
         let out = cwFold('data-rtfold', '↩', 'Retals', meta, rtOpen(), visible.length > 0);
         if (!rtOpen()) return out;
+        // (0.3.25, user: "Add a toggle to enable/disable retal alerts.") the same setting as "New retal target" in the
+        // 🔔 alert settings (alCfg().k.retal.on, this device) - a one-tap On / Off where the retals are
+        const rtAl = alCfg().k.retal.on;
         out += `<div class="hbs-foldb">`
             + `<div class="hbs-rtc">
+               <button type="button" class="hbs-btn hbs-ghost hbs-mini${rtAl ? '' : ' hbs-rtaloff'}" data-rtal aria-pressed="${rtAl}" title="New-retal sound / vibration / notification on this device">🔔 Retal alerts: ${rtAl ? 'On' : 'Off'}</button>
                ${hasFf ? `<span class="hbs-rtff">FF range <input class="hbs-input" data-rtff="min" inputmode="decimal" placeholder="min" value="${esc(F.min || '')}"> –
                  <input class="hbs-input" data-rtff="max" inputmode="decimal" placeholder="max" value="${esc(F.max || '')}"></span>` : ''}</div>`;
         const BG = bonusGuard();   // (0.2.27) bonus guard
@@ -5329,6 +5335,10 @@
         bodyEl.querySelectorAll('[data-bguard]').forEach(a => a.addEventListener('click', e => { const G = bonusGuard();
             if (G && G.last && !confirm(`The next hit is bonus ${G.next} - assigned to ${G.name}. Attack anyway?`)) { e.preventDefault(); e.stopPropagation(); } }));
         const fb = bodyEl.querySelector('[data-rtfold]'); if (fb) fb.addEventListener('click', () => { store.set(K.rtOpen, !rtOpen()); render(true); });
+        // (0.3.25) 🔔 Retal alerts On / Off - flips alert settings' "New retal target"
+        const ra = bodyEl.querySelector('[data-rtal]'); if (ra) ra.addEventListener('click', () => {
+            const C = alCfg(); C.k.retal.on = !C.k.retal.on; alSave(C);
+            toast(C.k.retal.on ? '🔔 Retal alerts on (this device).' : '🔕 Retal alerts off (this device).'); render(true); });
         bodyEl.querySelectorAll('[data-rtff]').forEach(i => i.addEventListener('change', () => {
             const F = store.get(K.rtFf, {}) || {}; F[i.dataset.rtff] = i.value.trim(); store.set(K.rtFf, F); render(true); }));
         bodyEl.querySelectorAll('[data-rta]').forEach(b => b.addEventListener('click', e => {
