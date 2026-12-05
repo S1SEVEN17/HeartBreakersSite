@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.22
+// @version      0.3.25
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.22';
+    const VERSION = '0.3.25';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1233,6 +1233,7 @@
             #hbs-panel table.hbs-tbl{margin-left:auto;margin-right:auto;}
             #hbs-panel .hbs-rtc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
             #hbs-panel .hbs-rtc .hbs-chips{margin-top:4px;}
+            #hbs-panel .hbs-rtaloff{opacity:.6;}   /* (0.3.25) Retal alerts: Off */
             #hbs-panel .hbs-rtff{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mut);}
             #hbs-panel .hbs-rtff .hbs-input{width:52px;padding:3px 5px;}
             #hbs-panel .hbs-rt{border:1px solid var(--edge);border-radius:10px;padding:7px 9px;margin-top:6px;background:var(--card);box-shadow:inset 3px 0 0 #FF5C5C;}
@@ -1307,6 +1308,18 @@
             .hbs-occard{outline:2px solid #FFB454 !important;outline-offset:2px;border-radius:6px;}
             /* 0.2.96 - 💰 pay per day beside each crime's title on Torn's crimes page */
             .hbs-ocpayrow{display:block;padding:6px 10px 0;line-height:1;}
+            /* (0.3.23) 🕵️ Share Pass Rates row on Torn's Crimes tab */
+            .hbs-cprrow{display:flex;align-items:center;gap:8px;margin:6px 0 0;padding:5px 8px;border-radius:5px;background:#1c1c1c;border:1px solid #3a3a3a;font:12px Arial,sans-serif;color:#bbb;box-sizing:border-box;}
+            .hbs-cprrow .hbs-cprhb{color:#FFB454;font-weight:bold;white-space:nowrap;}
+            .hbs-cprrow .hbs-cprtx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+            .hbs-cprrow .hbs-cprmsg{color:#9be7ad;font-size:11px;white-space:nowrap;}
+            .hbs-cprrow .hbs-cprmsg:empty{display:none;}
+            .hbs-cprrow .hbs-cprbtn{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:14px;border:1px solid #666;background:transparent;color:#bbb;
+                font:bold 12px Arial,sans-serif;white-space:nowrap;cursor:pointer;touch-action:manipulation;flex:0 0 auto;}
+            .hbs-cprrow .hbs-cprbtn i{width:7px;height:7px;border-radius:50%;background:#777;}
+            .hbs-cprrow .hbs-cprbtn.on{border-color:#FFB454;background:#2a2008;color:#FFB454;} .hbs-cprrow .hbs-cprbtn.on i{background:#57d98a;}
+            .hbs-cprrow .hbs-cprbtn:disabled{opacity:.6;}
+            .hbs-cprrow.hbs-cprnarrow .hbs-cprtx{display:none;} .hbs-cprrow.hbs-cprnarrow .hbs-cprbtn{margin-left:auto;}
             .hbs-ocpay{display:inline-block;margin:0;padding:1px 7px;border-radius:9px;vertical-align:middle;white-space:nowrap;
                 font:600 11px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#181b21;border:1px solid #3a3f48;color:#c9ced6;}
             .hbs-ocpay b{font-weight:800;} .hbs-ocpay small{font-size:10px;opacity:.8;margin-left:3px;}
@@ -2683,7 +2696,7 @@
     const MOD = Object.assign({}, MOD_DEF, store.get(K.mods, {}) || {});
     const modOn = k => true;
 
-    function postTo(path, body) {
+    function postTo(path, body, ms) {
         const url = HUB_BASE + path, payload = JSON.stringify(body);
         return new Promise((resolve, reject) => {
             const done = (status, txt) => { let r = null; try { r = txt ? JSON.parse(txt) : null; } catch (e) {   }
@@ -2696,7 +2709,7 @@
                         .catch(() => reject(new HubError('Hub unreachable.'))); return; } catch (e) {   }
             }
             if (typeof GM_xmlhttpRequest === 'function') {
-                GM_xmlhttpRequest({ method: 'POST', url, data: payload, timeout: 20000, headers: { 'Content-Type': 'application/json' },
+                GM_xmlhttpRequest({ method: 'POST', url, data: payload, timeout: ms || 20000, headers: { 'Content-Type': 'application/json' },
                     onload: r => done(r.status, r.responseText), onerror: () => reject(new HubError('Hub unreachable.')),
                     ontimeout: () => reject(new HubError('Hub timed out.')) });
                 return;
@@ -3006,7 +3019,7 @@
             cwShow();
         } finally { cw.connecting = false; }
     }
-    const CW_BLOCKED = 'This browser blocks live connections on Torn, so Chain Watch checks the Hub every 15 s instead (every 5 s near an alert, and straight after anything you do).';
+    const CW_BLOCKED = 'This browser blocks live connections on Torn, so Chain Watch keeps a request open with the Hub instead (changes arrive within about a second while this tab is open; every 15 s in a background tab).';
     function cwOpenWs() {
         if (!cw.syncT) { cw.step = 'Opening the live connection…'; cwShow(); }
         let ws;
@@ -3047,28 +3060,54 @@
         cw.syncT = -1;
         cwStats(false); cwSyncRun();
     }
-    async function cwSyncRun() {
+    const CW_HOLD_S = 15;
+    async function cwSyncRun(quick) {
         clearTimeout(cw.syncT); cw.syncT = -1;
         if (!cwWanted() || (cw.ws && cw.ws.readyState === 1)) { cw.syncT = null; return; }
-        if (cw.syncBusy) { cw.syncAgain = true; return; }
+        if (cw.syncBusy) {
+            if (cw.syncHeld && (quick || cw.out.length)) cwSyncQuick();
+            else cw.syncAgain = true;
+            return;
+        }
         cw.syncBusy = true;
+        let failed = false;
+        const hold = !quick && !cw.out.length && !document.hidden && cw.sv ? CW_HOLD_S : 0;
+        cw.syncHeld = !!hold;
         try {
-            // [HB Suite] Hub API — /cw/sync (batched messages; token from /cw/hello)
-            const r = await postTo('/cw/sync', { token: cw.token, out: cw.out.splice(0, 20), since: 0 });
+            // [HB Suite] Hub API — /cw/sync (batched messages; token from /cw/hello). (0.3.24) since/wait = long poll
+            const r = await postTo('/cw/sync', { token: cw.token, out: cw.out.splice(0, 20), since: cw.sv || 0, wait: hold }, hold ? (hold + 15) * 1000 : 0);
+            if (r.v) cw.sv = r.v;
             cw.lastMsg = Date.now();
             (r.in || []).forEach(cwIn);
             cw.err = cw.err && (/^Polling/.test(cw.err) || cw.err === CW_BLOCKED) ? cw.err : '';
         } catch (e) {
-            cw.syncBusy = false;
+            cw.syncBusy = false; cw.syncHeld = false; failed = true;
             if (/bad_token/.test(e.message)) { cw.token = null; store.set(K.cwTok, null); cw.syncT = null; cwConnect(); return; }
             cw.err = 'Chain Watch poll failed: ' + e.message; cwShow();
         }
-        cw.syncBusy = false;
+        cw.syncBusy = false; cw.syncHeld = false;
         if (cw.ws && cw.ws.readyState === 1) { cw.syncT = null; return; }
         if (cw.syncAgain) { cw.syncAgain = false; cw.syncT = setTimeout(cwSyncRun, 50); return; }
+        if (!failed && !document.hidden) { cw.syncT = setTimeout(cwSyncRun, 50); cwAlSched(); return; }
         const c = cwChain(), left = c && c.current > 0 ? (num(c.expires_at) - cwNow()) / 1000 : 9e9;
         cw.syncT = setTimeout(cwSyncRun, left < num((cw.state && cw.state.config || {}).topAlertSeconds || 90) ? 5000 : 15000);
         cwAlSched();
+    }
+    async function cwSyncQuick() {
+        if (cw.quickBusy) { cw.quickAgain = true; return; }
+        cw.quickBusy = true;
+        try {
+            // [HB Suite] Hub API — /cw/sync (quick, alongside a held long poll)
+            const r = await postTo('/cw/sync', { token: cw.token, out: cw.out.splice(0, 20), since: cw.sv || 0 });
+            if (r.v) cw.sv = r.v;
+            cw.lastMsg = Date.now();
+            (r.in || []).forEach(cwIn);
+        } catch (e) {
+            if (/bad_token/.test(e.message)) { cw.token = null; store.set(K.cwTok, null); }
+            else { cw.err = 'Chain Watch poll failed: ' + e.message; cwShow(); }
+        }
+        cw.quickBusy = false;
+        if (cw.quickAgain || cw.out.length) { cw.quickAgain = false; if (cw.syncHeld) cwSyncQuick(); }
     }
     const cwAlMarks = () => { const g = (cw.state && cw.state.config) || {};
         return [num(g.topAlertSeconds), num(g.restAlertSeconds), num(g.thirdAlertSeconds), 30, 15].filter(x => x > 0); };
@@ -3082,7 +3121,7 @@
         if (!due.length) return;
         cw.alT = setTimeout(() => { cw.alT = null;
             if (cw.syncT && cw.syncT !== -1 && !(cw.ws && cw.ws.readyState === 1)) { clearTimeout(cw.syncT); cwSyncRun(); }
-            else if (cw.syncBusy) cw.syncAgain = true;
+            else if (cw.syncBusy) cwSyncRun(true);
             else cwAlSched(); }, Math.min(...due) - now);
     }
     function cwAlTilesHtml(cfg) {
@@ -3789,16 +3828,17 @@
         const b = bodyEl.querySelector('[data-occpr]'); if (!b) return;
         b.addEventListener('click', async () => {
             const m = bodyEl.querySelector('[data-occprmsg]'); b.disabled = true; if (m) m.textContent = 'Saving…';
-            try {
-                // [HB Suite] Hub API — op "share_get" then "share_set": flip OC pass rates, keep every other sharing choice
-                const g = await hub('share_get'), st = Object.assign({ bs: 'off', ws: 'off', ready: false, oc: false, cw: false }, g.settings || {});
-                const v = { bs: st.bs, ws: st.ws, ready: false, oc: !st.oc, cw: false };
-                const r = await hub('share_set', v);
-                store.set(K.share, r.settings || v);
-                if (v.oc) { store.set(K.ocTag, ''); shareTick(true); }
-                render(true);
-            } catch (e) { b.disabled = false; if (m) m.textContent = e.message; }
+            try { await shareOcToggle(); render(true); } catch (e) { b.disabled = false; if (m) m.textContent = e.message; }
         });
+    }
+    async function shareOcToggle() {
+        // [HB Suite] Hub API — op "share_get" then "share_set": flip OC pass rates, keep every other sharing choice
+        const g = await hub('share_get'), st = Object.assign({ bs: 'off', ws: 'off', ready: false, oc: false, cw: false }, g.settings || {});
+        const v = { bs: st.bs, ws: st.ws, ready: false, oc: !st.oc, cw: false };
+        const r = await hub('share_set', v);
+        store.set(K.share, r.settings || v);
+        if (v.oc) { store.set(K.ocTag, ''); shareTick(true); }
+        return v.oc;
     }
     let ocMeT = null, ocMeAt = 0;
     const ocMeAllowed = () => !!me && !!getKey() && (store.get(K.share, null) || { oc: true }).oc !== false;
@@ -3887,8 +3927,33 @@
                 if (n.title !== w.tip) n.title = w.tip;
             });
         };
+        const cprRow = () => {
+            const btns = document.querySelector('#faction-crimes-root [class*="buttonsContainer"]');
+            let row = document.querySelector('.hbs-cprrow');
+            if (!btns || !me) { if (row) row.remove(); return; }
+            if (!row) {
+                row = el('div', 'hbs-cprrow');
+                row.addEventListener('click', async e => {
+                    const b = e.target.closest('[data-cpr]'); if (!b || b.disabled) return;
+                    const m = row.querySelector('.hbs-cprmsg'); b.disabled = true; if (m) m.textContent = 'Saving…';
+                    try { const on = await shareOcToggle(); if (m) m.textContent = on ? '✔ Sharing on.' : 'Sharing off.';
+                        setTimeout(() => { if (m) m.textContent = ''; }, 4000); try { if (tab === 'oc' && !collapsed) render(true); } catch (x) {   } }
+                    catch (x) { if (m) m.textContent = x.message; }
+                    b.disabled = false; cprRow();
+                });
+            }
+            if (btns.nextElementSibling !== row) btns.insertAdjacentElement('afterend', row);
+            const on = !!(store.get(K.share, {}) || {}).oc, w = row.offsetWidth || btns.offsetWidth;
+            const html = `<span class="hbs-cprhb">🕵️ HB</span><span class="hbs-cprtx">${w < 560 ? 'For OC seat planning' : 'Share your pass rate per role, so leaders can seat you in the roles you pass best'}</span>`
+                + `<span class="hbs-cprmsg"></span><button type="button" class="hbs-cprbtn${on ? ' on' : ''}" data-cpr><i></i>Share Pass Rates: ${on ? 'On' : 'Off'}</button>`;
+            const key = html + (w < 330 ? 'n' : '');
+            if (row.dataset.h !== key) { const msg = row.querySelector('.hbs-cprmsg'), keepMsg = msg ? msg.textContent : '';
+                row.dataset.h = key; row.innerHTML = html; row.classList.toggle('hbs-cprnarrow', w < 330);
+                const m2 = row.querySelector('.hbs-cprmsg'); if (m2 && keepMsg) m2.textContent = keepMsg; }
+        };
         const run = async () => {
-            if (!/tab=crimes/.test(location.hash)) { markDisabled([]); pinTop(null); try { payTags(null); } catch (e) {   } return; }
+            if (!/tab=crimes/.test(location.hash)) { markDisabled([]); pinTop(null); try { payTags(null); } catch (e) {   } try { cprRow(); } catch (e) {   } return; }
+            try { cprRow(); } catch (e) {   }
             const MY = await loadMyOc(false), as = MY && MY.assignment;
             document.querySelectorAll('.hbs-ocseat,.hbs-occard').forEach(n => n.classList.remove('hbs-ocseat', 'hbs-occard'));
             markDisabled(MY && MY.disabled);
@@ -4135,8 +4200,10 @@
         const meta = visible.length ? `<b class="hbs-foldn">${visible.length}</b> ⏱ <span data-exp="${cwLocal(soon)}" data-zero="gone">-</span>` : '<small>none right now</small>';
         let out = cwFold('data-rtfold', '↩', 'Retals', meta, rtOpen(), visible.length > 0);
         if (!rtOpen()) return out;
+        const rtAl = alCfg().k.retal.on;
         out += `<div class="hbs-foldb">`
             + `<div class="hbs-rtc">
+               <button type="button" class="hbs-btn hbs-ghost hbs-mini${rtAl ? '' : ' hbs-rtaloff'}" data-rtal aria-pressed="${rtAl}" title="New-retal sound / vibration / notification on this device">🔔 Retal alerts: ${rtAl ? 'On' : 'Off'}</button>
                ${hasFf ? `<span class="hbs-rtff">FF range <input class="hbs-input" data-rtff="min" inputmode="decimal" placeholder="min" value="${esc(F.min || '')}"> –
                  <input class="hbs-input" data-rtff="max" inputmode="decimal" placeholder="max" value="${esc(F.max || '')}"></span>` : ''}</div>`;
         const BG = bonusGuard();
@@ -4161,6 +4228,9 @@
         bodyEl.querySelectorAll('[data-bguard]').forEach(a => a.addEventListener('click', e => { const G = bonusGuard();
             if (G && G.last && !confirm(`The next hit is bonus ${G.next} - assigned to ${G.name}. Attack anyway?`)) { e.preventDefault(); e.stopPropagation(); } }));
         const fb = bodyEl.querySelector('[data-rtfold]'); if (fb) fb.addEventListener('click', () => { store.set(K.rtOpen, !rtOpen()); render(true); });
+        const ra = bodyEl.querySelector('[data-rtal]'); if (ra) ra.addEventListener('click', () => {
+            const C = alCfg(); C.k.retal.on = !C.k.retal.on; alSave(C);
+            toast(C.k.retal.on ? '🔔 Retal alerts on (this device).' : '🔕 Retal alerts off (this device).'); render(true); });
         bodyEl.querySelectorAll('[data-rtff]').forEach(i => i.addEventListener('change', () => {
             const F = store.get(K.rtFf, {}) || {}; F[i.dataset.rtff] = i.value.trim(); store.set(K.rtFf, F); render(true); }));
         bodyEl.querySelectorAll('[data-rta]').forEach(b => b.addEventListener('click', e => {
