@@ -269,8 +269,10 @@ export async function cwRoute(request, env, url) {
     const pid = await verifyToken(env, body && body.token);
     if (!pid) return errResponse("bad_token", 403);
     const out = Array.isArray(body.out) ? body.out.slice(0, 20) : [];
-    const res = await cwStub(env).fetch("https://do/sync", { method: "POST", body: JSON.stringify({ pid, out }) });
-    return jsonResponse(await res.json());
+    // (Dec 4 2026) + since / wait for the long poll; the room's answer is passed straight through (not awaited and
+    // re-sent) so a held poll's headers reach the script at once - see "LONG POLL" in handleSync
+    const res = await cwStub(env).fetch("https://do/sync", { method: "POST", body: JSON.stringify({ pid, out, since: Number(body.since) || 0, wait: Number(body.wait) || 0 }) });
+    return new Response(res.body, { status: res.status, headers: Object.assign({ "Content-Type": "application/json", "Cache-Control": "no-store" }, CW_CORS) });
   }
 
   return errResponse("not_found", 404);
@@ -288,6 +290,11 @@ export class ChainRoom {
     // pid -> { ws, name, all } live sockets (rebuilt from hibernated sockets after a wake). (Dec 4 2026) `all` = every
     // live socket of that member (several allowed); `ws` = their newest. Send with sendPid / broadcast, which reach all.
     this.conns = new Map();
+    // (Dec 4 2026) LONG POLL for /cw/sync devices: syncVer goes up on every change pushed to members (broadcast /
+    // per-member notices); a held /cw/sync answers when it moves past the `since` it was asked with. Starts at the
+    // clock so a restarted room is always "newer" than what a script last saw (it answers at once).
+    this.syncVer = Date.now();
+    this.syncWaiters = new Set();
     // pings are answered by the runtime itself: no wake-up, no billed request (§8)
     try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG)); } catch (e) { /* older runtime */ }
   }
@@ -884,11 +891,20 @@ export class ChainRoom {
     ids.forEach((id) => { const a = this.mem.att[id]; if (a.end <= nowS && !a.dirty) delete this.mem.att[id]; });
   }
 
+  /* ---- (Dec 4 2026) wake held /cw/sync long polls: something changed for members ---- */
+  wakeSync() {
+    this.syncVer++;
+    if (!this.syncWaiters.size) return;
+    const ws = [...this.syncWaiters]; this.syncWaiters.clear();
+    ws.forEach((w) => { clearTimeout(w.t); w.res(true); });
+  }
+
   /* ---- a message for one member (WebSocket now, or held for their next /cw/sync) ---- */
   notify(pid, obj) {
     const c = this.conns.get(pid);
     if (c) { this.sendPid(pid, JSON.stringify(obj)); return; }          // (Dec 4 2026) every open tab / browser of theirs
     const list = (this.mem.notices[pid] = (this.mem.notices[pid] || []).concat(obj).slice(-5));
+    this.wakeSync();                                                     // a held poll of theirs answers now
     return list;
   }
 
@@ -1413,6 +1429,7 @@ export class ChainRoom {
       for (const [pid, c] of this.conns) {
         this.sendPid(pid, JSON.stringify(Object.assign({}, base, { schedule: this.schedulePayload(pid) })));
       }
+      this.wakeSync();                                          // (Dec 4 2026) polling devices: fresh snapshot now
     } else this.broadcast(base);
     this.pushCalls(base);                                     // (HB Calls 0.3.0) chain count + bonus holder
     if (this._pendingHits && this._pendingHits.length) {
@@ -1423,6 +1440,7 @@ export class ChainRoom {
   broadcast(obj) {
     const s = JSON.stringify(obj);
     for (const pid of [...this.conns.keys()]) this.sendPid(pid, s);
+    this.wakeSync();                                            // (Dec 4 2026) and held /cw/sync polls answer with a snapshot
   }
   sendTo(ws, obj) { try { ws.send(JSON.stringify(obj)); } catch (e) { /* ignore */ } }
 
@@ -1730,9 +1748,32 @@ export class ChainRoom {
     await this.save();
     await this.ensureAlarm();   // keep Hub reads going for these devices too
     if (!this.sched) await this.reloadSchedule(false);
+    // (Dec 4 2026, user picked "Instant Chain Watch updates in Chrome") LONG POLL: a device with nothing to send, no
+    // notices waiting and nothing new since its last answer (`since` = the syncVer it was given) is held until the next
+    // change (wakeSync) or `wait` s (max 20). HEADERS FIRST: the headers + a leading space (valid JSON whitespace) go
+    // out at once and the JSON follows - Tampermonkey on Chrome locks GM_xmlhttpRequest from a request's start until
+    // its response headers arrive (Tampermonkey #2215), so a poll that sent nothing for 15 s held up every other Suite
+    // request. Polls without `wait` (hidden tabs, older Suites) answer straight away as before.
+    const wait = Math.min(20, Math.max(0, Number(body.wait) || 0));
+    if (wait && !(body.out || []).length && !(this.mem.notices[pid] || []).length && this.syncVer <= (Number(body.since) || 0)) {
+      const { readable, writable } = new TransformStream(), wr = writable.getWriter(), enc = new TextEncoder();
+      wr.write(enc.encode(" ")).catch(() => {});
+      (async () => {
+        await new Promise((res) => { const w = { res }; this.syncWaiters.add(w); w.t = setTimeout(() => { this.syncWaiters.delete(w); res(false); }, wait * 1000); });
+        let txt;
+        try {
+          this.mem.syncSeen[pid] = Date.now();                       // still here (presence)
+          const held = this.mem.notices[pid] || [];
+          if (held.length) { delete this.mem.notices[pid]; await this.save(); }
+          txt = JSON.stringify({ ok: true, in: [this.snapshotMessage(pid)].concat(held), now: Date.now(), v: this.syncVer });
+        } catch (e) { txt = JSON.stringify({ ok: false, error: "sync_failed" }); }
+        try { await wr.write(enc.encode(txt)); await wr.close(); } catch (e) { /* the script went away */ }
+      })();
+      return new Response(readable, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    }
     const held = this.mem.notices[pid] || [];
     if (held.length) { delete this.mem.notices[pid]; await this.save(); }
-    return Response.json({ ok: true, in: [this.snapshotMessage(pid)].concat(held), now: Date.now() });
+    return Response.json({ ok: true, in: [this.snapshotMessage(pid)].concat(held), now: Date.now(), v: this.syncVer });
   }
 
   /* ---- /config : a leader saved new settings on the Hub -> reload + push ---- */

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.23
+// @version      0.3.24
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.24 (Dec 4 2026) - ⛓ Chain Watch where live connections are blocked (Chrome): updates arrive within about a second instead of every 15 s.
  *  v0.3.23 (Dec 4 2026) - 🕵️ Share Pass Rates on Torn's faction Crimes tab: a slim row under Torn's Recruiting / Planning / Completed buttons (same Hub setting as the OC tab's Share CPR).
  *  v0.3.22 (Dec 3 2026) - 🔎 Enemy Scout: them vs us (active hitters, hit at all, hits by top 5), FFScouter difficulty tags + estimates on every name, Show more (+5) on each list.
  *  v0.3.21 (Dec 3 2026) - ⚔ War tab: enemy names in 🚨 High priority and Your targets open their Torn profile (they did nothing before).
@@ -521,7 +522,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.23';
+    const VERSION = '0.3.24';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -3470,7 +3471,7 @@
     const modOn = k => true;                    // (0.2.15) every module is on - the Modules switches were removed (user)
 
     // POST JSON to any Hub path (Chain Watch /cw/*). TornPDA: PDA_httpPost; desktop: GM_xmlhttpRequest; else fetch.
-    function postTo(path, body) {
+    function postTo(path, body, ms) {                      // (0.3.24) ms: request timeout (default 20 s; held polls need more)
         const url = HUB_BASE + path, payload = JSON.stringify(body);
         return new Promise((resolve, reject) => {
             const done = (status, txt) => { let r = null; try { r = txt ? JSON.parse(txt) : null; } catch (e) { /* below */ }
@@ -3483,7 +3484,7 @@
                         .catch(() => reject(new HubError('Hub unreachable.'))); return; } catch (e) { /* fall through */ }
             }
             if (typeof GM_xmlhttpRequest === 'function') {
-                GM_xmlhttpRequest({ method: 'POST', url, data: payload, timeout: 20000, headers: { 'Content-Type': 'application/json' },
+                GM_xmlhttpRequest({ method: 'POST', url, data: payload, timeout: ms || 20000, headers: { 'Content-Type': 'application/json' },
                     onload: r => done(r.status, r.responseText), onerror: () => reject(new HubError('Hub unreachable.')),
                     ontimeout: () => reject(new HubError('Hub timed out.')) });
                 return;
@@ -3844,7 +3845,7 @@
             cwShow();
         } finally { cw.connecting = false; }
     }
-    const CW_BLOCKED = 'This browser blocks live connections on Torn, so Chain Watch checks the Hub every 15 s instead (every 5 s near an alert, and straight after anything you do).';
+    const CW_BLOCKED = 'This browser blocks live connections on Torn, so Chain Watch keeps a request open with the Hub instead (changes arrive within about a second while this tab is open; every 15 s in a background tab).';   // (0.3.24) wording for the long poll
     // open the live socket. While polling, the poll loop KEEPS running until the socket is really open (no gap).
     function cwOpenWs() {
         if (!cw.syncT) { cw.step = 'Opening the live connection…'; cwShow(); }
@@ -3891,28 +3892,62 @@
         cw.syncT = -1;                                              // "running" until the first round has its timer
         cwStats(false); cwSyncRun();
     }
-    async function cwSyncRun() {
+    // (0.3.24, user picked "Instant Chain Watch updates in Chrome") LONG POLL while the tab is visible: the Hub holds the
+    // /cw/sync until something changes for members (or CW_HOLD_S passes) and answers at once when it does, so a polling
+    // device (Chrome / anywhere live connections are blocked) sees changes within about a second instead of every 15 s.
+    // The Hub sends the headers straight away (Tampermonkey on Chrome holds every other GM request until a request's
+    // headers arrive), so a held poll never slows the rest of the Suite. `since` = the Hub's change number from the last
+    // answer (r.v). Anything to send (taps / messages) or an alert check-in while a poll is held goes in a quick
+    // un-held request alongside it (cwSyncQuick). Hidden tabs keep the old 15 s rhythm with no hold.
+    const CW_HOLD_S = 15;
+    async function cwSyncRun(quick) {
         clearTimeout(cw.syncT); cw.syncT = -1;
         if (!cwWanted() || (cw.ws && cw.ws.readyState === 1)) { cw.syncT = null; return; }
-        if (cw.syncBusy) { cw.syncAgain = true; return; }
+        if (cw.syncBusy) {
+            if (cw.syncHeld && (quick || cw.out.length)) cwSyncQuick();   // a held poll is out: send this alongside it
+            else cw.syncAgain = true;
+            return;
+        }
         cw.syncBusy = true;
+        let failed = false;
+        const hold = !quick && !cw.out.length && !document.hidden && cw.sv ? CW_HOLD_S : 0;
+        cw.syncHeld = !!hold;
         try {
-            // [HB Suite] Hub API — /cw/sync (batched messages; token from /cw/hello)
-            const r = await postTo('/cw/sync', { token: cw.token, out: cw.out.splice(0, 20), since: 0 });
+            // [HB Suite] Hub API — /cw/sync (batched messages; token from /cw/hello). (0.3.24) since/wait = long poll
+            const r = await postTo('/cw/sync', { token: cw.token, out: cw.out.splice(0, 20), since: cw.sv || 0, wait: hold }, hold ? (hold + 15) * 1000 : 0);
+            if (r.v) cw.sv = r.v;
             cw.lastMsg = Date.now();
             (r.in || []).forEach(cwIn);
             cw.err = cw.err && (/^Polling/.test(cw.err) || cw.err === CW_BLOCKED) ? cw.err : '';
         } catch (e) {
-            cw.syncBusy = false;
+            cw.syncBusy = false; cw.syncHeld = false; failed = true;
             if (/bad_token/.test(e.message)) { cw.token = null; store.set(K.cwTok, null); cw.syncT = null; cwConnect(); return; }
             cw.err = 'Chain Watch poll failed: ' + e.message; cwShow();
         }
-        cw.syncBusy = false;
+        cw.syncBusy = false; cw.syncHeld = false;
         if (cw.ws && cw.ws.readyState === 1) { cw.syncT = null; return; }
         if (cw.syncAgain) { cw.syncAgain = false; cw.syncT = setTimeout(cwSyncRun, 50); return; }
+        if (!failed && !document.hidden) { cw.syncT = setTimeout(cwSyncRun, 50); cwAlSched(); return; }   // (0.3.24) hold again
         const c = cwChain(), left = c && c.current > 0 ? (num(c.expires_at) - cwNow()) / 1000 : 9e9;
         cw.syncT = setTimeout(cwSyncRun, left < num((cw.state && cw.state.config || {}).topAlertSeconds || 90) ? 5000 : 15000);
         cwAlSched();
+    }
+    // (0.3.24) a quick un-held /cw/sync next to a held one: queued messages (taps) / an alert check-in go out at once
+    async function cwSyncQuick() {
+        if (cw.quickBusy) { cw.quickAgain = true; return; }
+        cw.quickBusy = true;
+        try {
+            // [HB Suite] Hub API — /cw/sync (quick, alongside a held long poll)
+            const r = await postTo('/cw/sync', { token: cw.token, out: cw.out.splice(0, 20), since: cw.sv || 0 });
+            if (r.v) cw.sv = r.v;
+            cw.lastMsg = Date.now();
+            (r.in || []).forEach(cwIn);
+        } catch (e) {
+            if (/bad_token/.test(e.message)) { cw.token = null; store.set(K.cwTok, null); }
+            else { cw.err = 'Chain Watch poll failed: ' + e.message; cwShow(); }
+        }
+        cw.quickBusy = false;
+        if (cw.quickAgain || cw.out.length) { cw.quickAgain = false; if (cw.syncHeld) cwSyncQuick(); }
     }
     // (0.2.47, user: "How can we make the alerts arrive sooner? ... a delay between the timer hitting its mark and the
     // alert arriving" -> "Yes build the scheduled check ins") The Hub makes each alert on its exact second but a polling
@@ -3933,7 +3968,7 @@
         if (!due.length) return;
         cw.alT = setTimeout(() => { cw.alT = null;
             if (cw.syncT && cw.syncT !== -1 && !(cw.ws && cw.ws.readyState === 1)) { clearTimeout(cw.syncT); cwSyncRun(); }   // cwSyncRun re-plans the next mark when it ends
-            else if (cw.syncBusy) cw.syncAgain = true;
+            else if (cw.syncBusy) cwSyncRun(true);                       // (0.3.24) held poll out: a quick check alongside
             else cwAlSched(); }, Math.min(...due) - now);
     }
     // (0.2.47, user: "Show the alert timers at the top above the Queue, under the chain panel. Alert 1 = #1, Alert 2 =
