@@ -4773,6 +4773,9 @@ def latest_newsletters(n: int = 2, with_time: bool = False) -> list:
     for f in PANELS_DIR.glob("*.png"):
         if "-btn-" in f.stem:
             continue
+        if f.stem.startswith("payout-"):      # (Dec 6 2026) War Payout images the calculator publishes - "Latest"
+            continue                          # already lists each war's payout (kind "war"), so not twice
+
         meta = {}
         try:
             meta = json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
@@ -6901,6 +6904,24 @@ def write_panel_preview_kit(out: Path, summary: dict):
     _jdump(pv / "summary.json", summary)
     _jdump(pv / "manifest.json", {"files": files, "member_dir": os.environ.get("MEMBER_DIR", "").strip().strip("/"),
                                   "built": summary.get("generated_at")})
+
+
+def write_war_cards_preview(out: Path, raw: dict, cfg: dict):
+    """(Dec 6 2026, user: "Can we fix the War Payout newsletters to create and share the image immediately, much like other
+    newsletters?" -> "Draw it in the page, do this for any images that require a site rebuild. Site rebuilds shouldn't
+    be required for generating images, especially if they're generated On-Demand.")
+    preview/war_cards.json in the leaders' folder: the recent ranked wars, normalized exactly as payout_war_card() does,
+    so the Payout Calculator can draw the War Payout receipt (war summary card + payout breakdown) IN THE PAGE with
+    this generate.py (Pyodide, the same kit as the Site Panels preview) and publish it at once - no rebuild needed.
+    {war id: normalized war}. Written on every run (the calculator reads it whenever it draws)."""
+    if not leader_dir() or "rankedwars" not in raw or "basic" not in raw:
+        return
+    try:
+        my_id = raw["basic"].get("basic", raw["basic"]).get("id")
+        ws = normalize_wars(raw, my_id, dict(cfg.get("ranked_wars", {}), count=10, top_hitters=5))
+        _jdump(out / leader_dir() / "preview" / "war_cards.json", {str(w["id"]): w for w in ws})
+    except Exception as e:                    # never stops the run - the calculator then draws without the war card
+        print(f"Preview war cards skipped ({type(e).__name__})")
 
 
 def write_legacy_images(out: Path):
@@ -11797,6 +11818,7 @@ def main():
     write_panel_preview_kit(out, summary)
     # (description.html at the public root is gone - the leaders' Description page has the HTML)
     _PAYOUT_RAW["raw"] = raw
+    write_war_cards_preview(out, raw, cfg)        # (Dec 6 2026) the calculator draws the payout image in the page
     write_payout_calculator(cfg, out)
     update_payouts(cfg, out)
     if raw.get("_war_history"):

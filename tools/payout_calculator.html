@@ -189,9 +189,11 @@ __MENU__
   <button class="gold" id="saveReceipt">Save receipt to archive</button>
   <div class="small" id="saveStatus"></div>
   <button class="alt" id="copyJson">Copy receipt data</button><button class="alt" id="dlJson">Download</button>
-  <div class="small">"Save receipt" opens GitHub with the receipt file filled in - press <b>Commit changes</b>.
-    Within a few minutes the bot draws the receipt, adds it to the members' <a id="rcptLink" href="#">Payouts archive</a>
-    and updates the war's post in Discord (#war-reports).</div>
+  <div class="small">With saving set up, <b>Save receipt</b> also draws the War Payout image here and publishes it at once
+    (the first time on a device loads the drawing engine, ~15 s), so <b>Create Newsletter</b> can use it straight away.
+    Without it, "Save receipt" opens GitHub with the receipt file filled in - press <b>Commit changes</b>.
+    The site adds the receipt to the members' <a id="rcptLink" href="#">Payouts archive</a> and updates the war's post in
+    Discord (#war-reports) on its next update.</div>
   <button class="gold" id="makeNews">Create Newsletter</button>
   <div id="newsBox" style="display:none">
     <h3 style="margin:14px 0 6px">Faction Newsletter</h3>
@@ -199,6 +201,7 @@ __MENU__
     <label>Message (optional, shown at the top)</label>
     <textarea id="newsMsg" rows="3" style="width:100%;box-sizing:border-box" placeholder="e.g. Great effort everyone - next war starts Friday."></textarea>
     <div class="small" id="newsWarn" style="color:#e8be5a"></div>
+    <button class="alt" id="newsDraw" style="display:none">🖼 Draw &amp; publish the image now</button>
     <div class="small">Preview</div>
     <div id="newsPreview" class="tornLike" style="background:#fff;color:#222;border-radius:8px;padding:10px;max-height:520px;overflow:auto"></div>
     <button class="gold" id="newsCopyOpen">Open in Torn newsletter</button>
@@ -723,17 +726,18 @@ $("saveReceipt").onclick = () => {
   const file = `data/payouts/${war.id}-${stamp}.json`;
   const json = JSON.stringify(receipt(), null, 1);
   save("hb_rcpt_" + war.id, `${war.id}-${stamp}`);   // so Create Newsletter can link this receipt's image
+  save("hb_rcptjson_" + war.id, json);               // (Dec 6 2026) exactly what was saved - the image is drawn from it
   const base = `https://github.com/${CFG.repo}/new/${CFG.branch}?filename=${encodeURIComponent(file)}`;
   const full = `${base}&value=${encodeURIComponent(json)}`;
   if (ghToken()) {
     $("saveStatus").textContent = "Saving to GitHub…";
     const tOn = termAns() === "yes";
     ghCommit(file, json, `Payout receipt: war ${war.id} vs ${war.opp}`).then(() => saveTermed(tOn).then(() => {
-      $("saveStatus").innerHTML = `Saved ✓ <b>${esc(file.split("/").pop())}</b> (${tOn ? "termed" : "not termed"}) - the War Report &amp; Payout updates on the site and in Discord within a few minutes.`;
+      $("saveStatus").innerHTML = `Saved ✓ <b>${esc(file.split("/").pop())}</b> (${tOn ? "termed" : "not termed"}) - the site and Discord update on the next site update.`;
       termShow();
     }, e => {
       $("saveStatus").innerHTML = `Receipt saved ✓ but the termed setting wasn't (${esc(e.message)}) - set it with the toggle on the war's report page.`;
-    })).catch(e => {
+    }).then(() => publishReceiptImage($("saveStatus"), true))).catch(e => {
       $("saveStatus").textContent = "GitHub save failed (" + e.message + ") - check the token, or remove it to save manually.";
     });
     return;
@@ -780,6 +784,96 @@ function downloadText(t, name) {
 const NEWS_URL = "https://www.torn.com/factions.php?step=your&type=1#/tab=controls&option=newsletter";
 // stable per-war receipt name: payouts/war-<id> always shows the newest (corrected) receipt
 function receiptStem() { return ((CFG.receipts || {})[war.id] || load("hb_rcpt_" + war.id)) ? "war-" + war.id : ""; }
+
+// ---------------- (Dec 6 2026) the War Payout image, drawn IN THIS PAGE ----------------
+// User: "Can we fix the War Payout newsletters to create and share the image immediately, much like other newsletters?"
+// -> "Draw it in the page, do this for any images that require a site rebuild. Site rebuilds shouldn't be required for
+// generating images, especially if they're generated On-Demand."
+// The receipt image (war summary card + payout breakdown = the site's payouts/war-<id>.png) is drawn here by the site's
+// own generate.py running in the browser (Pyodide = Python + Pillow; the same kit as the Site Panels preview:
+// preview/manifest.json + preview/war_cards.json, the recent wars written on every site run), so it looks the same.
+// It's published like the Message Builder's images: data/panels/payout-war-<war>-<time base36>.png in the data repo,
+// which the Hub serves AT ONCE (gate/worker.js panelImage) and the next full run copies to the members' panels/.
+// Names are never reused (a corrected receipt -> a new image). "payout-" images stay out of the Hub's "Latest"
+// newsletters (the war's payout is listed there already). Kept per device: hb_rcptimg_<war> = {stem, url} - only used
+// while it matches this device's newest saved receipt for the war (hb_rcpt_<war>).
+let PY = null, pyLoading = null;
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
+function loadScript(src) { return new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }); }
+async function engine(status) {
+  if (PY) return PY;
+  if (pyLoading) return pyLoading;
+  pyLoading = (async () => {
+    status("Loading the drawing engine (first time on this device ~15 s)…");
+    await loadScript(PYODIDE + "pyodide.js");
+    const py = await loadPyodide({indexURL: PYODIDE});
+    await py.loadPackage("pillow");
+    const man = await (await fetch("preview/manifest.json", {cache: "no-store"})).json();
+    status(`Loading the art (${man.files.length} files)…`);
+    const mk = p => { const parts = p.split("/"); let d = "/hb"; try { py.FS.mkdir(d); } catch (e) {}
+      for (const x of parts.slice(0, -1)) { d += "/" + x; try { py.FS.mkdir(d); } catch (e) {} } };
+    await Promise.all(man.files.map(async f => {
+      const b = new Uint8Array(await (await fetch("preview/" + f)).arrayBuffer()); mk(f); py.FS.writeFile("/hb/" + f, b); }));
+    // the recent wars (for the war summary card); missing = the receipt is drawn without it, as the site does then
+    const wc = await fetch("preview/war_cards.json", {cache: "no-store"}).then(r => r.ok ? r.text() : "{}").catch(() => "{}");
+    py.FS.writeFile("/hb/war_cards.json", new TextEncoder().encode(wc));
+    py.globals.set("MEMBER_DIR", man.member_dir || "");
+    await py.runPythonAsync(`
+import sys, os, json, base64
+os.environ["MEMBER_DIR"] = MEMBER_DIR
+sys.path.insert(0, "/hb")
+import generate as g
+try:
+    WARS = json.load(open("/hb/war_cards.json"))
+except Exception:
+    WARS = {}
+def payout_png(receipt_json):
+    r = json.loads(receipt_json)
+    w = WARS.get(str(r["war"]["id"]))
+    card = g.war_summary_card(w) if w else None
+    return base64.b64encode(g.payout_receipt_image(r, None, card)).decode()
+`);
+    PY = py; return py;
+  })().catch(e => { pyLoading = null; throw e; });
+  return pyLoading;
+}
+// binary commit (the receipt's ghCommit is for text)
+async function ghPutBytes(path, bytes, message) {
+  let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  const r = await fetch(`${GHC}${path}`, {method: "PUT",
+    headers: {Authorization: "Bearer " + ghToken(), Accept: "application/vnd.github+json", "Content-Type": "application/json", "X-HB-Save": "1"},
+    body: JSON.stringify({message, content: btoa(bin), branch: CFG.branch})});
+  if (!r.ok) { let m = r.status + ""; try { m += " " + (await r.json()).message; } catch (e) {} throw new Error(m); }
+}
+// the published image for this war's newest receipt saved on this device ("" = none yet)
+function rcptImg() { const x = load("hb_rcptimg_" + war.id) || {}; return x.url && x.stem === load("hb_rcpt_" + war.id) ? x.url : ""; }
+let imgBusy = false;
+async function publishReceiptImage(el, append) {
+  const stem = load("hb_rcpt_" + war.id), json = load("hb_rcptjson_" + war.id);
+  if (!stem || !json || !ghToken() || imgBusy) return "";
+  imgBusy = true;
+  const keep = append ? el.innerHTML + "<br>" : "";
+  const say = t => { el.innerHTML = keep + t; };
+  try {
+    const py = await engine(t => say(esc(t)));
+    say("Drawing the War Payout image…");
+    py.globals.set("RJ", json);
+    const b64 = await py.runPythonAsync("payout_png(RJ)");
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    say("Publishing the image…");
+    // [payout calculator] GitHub contents API (data repo, through the Hub when it's on): the receipt image
+    const name = `payout-war-${war.id}-${Date.now().toString(36)}`;
+    await ghPutBytes(`data/panels/${name}.png`, bytes, `War Payout image: war ${war.id} vs ${war.opp}`);
+    const url = `${CFG.member_base}/panels/${name}.png`;
+    save("hb_rcptimg_" + war.id, {stem, url});
+    say(`🖼 War Payout image live now ✓ <a href="${url}" target="_blank" style="color:#e8be5a">view</a> - Create Newsletter uses it.`);
+    if ($("newsBox").style.display !== "none") renderNews();
+    return url;
+  } catch (e) {
+    say(`Image not drawn here (${esc(e.message || String(e))}) - the site draws it on its next update; or try again with 🖼 in the newsletter.`);
+    return "";
+  } finally { imgBusy = false; }
+}
 function newsletter() {
   const r = receipt(), w = r.war, base = CFG.member_base || "";
   const res = w.won ? "Victory" : "Defeat", col = w.won ? "#2e8b3a" : "#c0261d";
@@ -790,18 +884,19 @@ function newsletter() {
   const unit = {war: "war hit", out: "outside hit", resp: "respect", assists: "assist", hosps: "hosp", mugs: "mug", stealth: "stealth hit"};
   const rank = w.rank_before && w.rank_after ? (w.rank_before == w.rank_after ? ` · Rank ${esc(w.rank_after)}` : ` · Rank ${esc(w.rank_before)} → ${esc(w.rank_after)}`) : "";
   const msg = $("newsMsg").value.trim();
-  const stem = receiptStem();
+  const stem = receiptStem(), img = rcptImg();   // (Dec 6 2026) img = drawn + published from this page (live now)
   // (Nov 29 2026, user: "When generating a newsletter about the war report/payout, it should use the image generated
   // from the payout receipt. This is using a simpler war report.") - the newsletter's ONE image is the payout receipt
   // (payouts/war-<id>.png: the war summary card + the payout breakdown), placed where the plain war report image was.
   // The separate reports/war-<id>.png is no longer added (it repeated the war summary).
-  const rep = !!stem;
+  const rep = !!(img || stem);
   const P = (inner, extra = "") => `<p style="text-align:center;${extra}">${inner}</p>`;
   const parts = [
     P(`<strong><span style="font-size:20px;color:#c0261d">${rep ? "WAR REPORT &amp; PAYOUT" : "WAR PAYOUT"}</span></strong>`),
     P(`<strong><span style="font-size:16px;color:${col}">${res} vs ${esc(w.opponent)}</span></strong><br>${when} · Score ${w.our.toLocaleString()} - ${w.their.toLocaleString()}${rank}`),
     msg ? P(esc(msg).replace(/\n/g, "<br>")) : "",
-    stem ? P(`<a href="${base}/payouts/${stem}.html"><img src="${base}/payouts/${stem}.png" alt="War report and payout receipt" width="600"></a>`) : "",
+    img ? P(`<a href="${img}"><img src="${img}" alt="War report and payout receipt" width="600"></a>`)
+        : stem ? P(`<a href="${base}/payouts/${stem}.html"><img src="${base}/payouts/${stem}.png" alt="War report and payout receipt" width="600"></a>`) : "",
     P(`Payouts have been sent to your <strong>faction balance</strong>.<br>` +
       `<strong>${money(r.paid)}</strong> was paid to <strong>${paidN}</strong> members from a ${money(r.budget)} budget` +
       (exp ? ` (${r.expenses.map(e => `${esc(e.label)}${e.pct ? " " + e.pct + "%" : ""}: ${money(e.amount)}`).join(", ")})` : "") + "."),
@@ -818,11 +913,21 @@ function renderNews() {
   const n = newsletter();
   if (!$("newsTitle").dataset.edited) $("newsTitle").value = n.title;
   $("newsPreview").innerHTML = n.html;
-  $("newsWarn").textContent = receiptStem() ? "" : "No saved receipt for this war yet - the war report & payout image is left out. Save the receipt, wait a few minutes for the site to update, then create the newsletter.";
+  // (Dec 6 2026) the image: drawn here (live now), or the site's copy (a receipt saved before / from another device)
+  const saved = !!load("hb_rcpt_" + war.id), site = !!(CFG.receipts || {})[war.id], img = rcptImg();
+  const canDraw = saved && !img && !!ghToken() && !!load("hb_rcptjson_" + war.id);
+  $("newsDraw").style.display = canDraw ? "" : "none";
+  $("newsWarn").textContent = img || (site && !saved) ? ""
+    : !receiptStem() ? "No saved receipt for this war yet - save the receipt first; its image is drawn and published right after."
+    : canDraw ? (imgBusy ? "Drawing the image…" : "The image for this receipt isn't drawn yet - press 🖼 to draw and publish it now.")
+    : "This receipt's image comes from the site's next update (it was saved without the one-click save).";
 }
+$("newsDraw").onclick = () => publishReceiptImage($("newsWarn"));
 $("fillerLink").href = "hb-newsletter-filler.user.js";
 $("makeNews").onclick = () => { if (!lastResult) return; $("newsBox").style.display = "block"; renderNews();
-  $("newsBox").scrollIntoView({behavior: "smooth"}); };
+  $("newsBox").scrollIntoView({behavior: "smooth"});
+  // (Dec 6 2026) receipt saved here but its image not drawn yet (e.g. drawing failed) -> draw + publish it now
+  if (!rcptImg() && load("hb_rcpt_" + war.id) && load("hb_rcptjson_" + war.id) && ghToken() && !imgBusy) publishReceiptImage($("newsWarn")); };
 $("newsMsg").oninput = renderNews;
 $("newsTitle").oninput = () => { $("newsTitle").dataset.edited = 1; };
 $("newsCopyTitle").onclick = () => navigator.clipboard.writeText($("newsTitle").value).then(() => alert("Title copied"));
