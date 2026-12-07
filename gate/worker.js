@@ -2792,7 +2792,8 @@ async function ocLeaderRoute(env, req, url, who, sub) {
       v = v && typeof v === "object" ? v : {};
       v = {target: n(v.target, 0, 100, 75), minRole: n(v.minRole, 0, 100, 65),
            // WEIGHT-SCALED MINIMUM (Nov 12 2026): lowest rate for a 0%-weight role, null = off (oc_planner.js floorOf)
-           minZero: null,   // WEIGHT-SCALED MINIMUM REMOVED (Nov 17 2026, user, on the "Lowest rate for 0%-weight roles" setting: "Remove this option."): never saved again
+           // removed Nov 17 2026 (user), BACK (Dec 7 2026, user: "Could we readd the weight pass allowance for the OC Planner? Allowing lower pass rates for low weight crimes."): empty = off, never at / above minRole
+           minZero: v.minZero == null || v.minZero === "" || !(Number(v.minZero) < n(v.minRole, 0, 100, 65)) ? null : n(v.minZero, 0, 100, null),
            cap: n(v.cap, 50, 100, 85), includeBusy: !!v.includeBusy,   // "chains" option removed Nov 12 2026
            // members' share of the payout: null = each crime's recorded payout % (default), or a fixed % for every crime
            share: v.share == null || v.share === "" ? null : n(v.share, 0, 100, null),
@@ -4601,18 +4602,29 @@ async function ocSpawnAlerts(env) {
 //   roles  [{crime, crime_id, name, position, rate, why}]  a member in a recruiting / planning crime below that role's
 //          minimum (opts.minRole, weight-scaled by opts.minZero) - the above-cap alert was removed (Nov 12 2026, user)
 //   crimes [{crime, crime_id, success, target, status}]     every slot filled, weighted team success below opts.target
-async function ocOcAlerts(env, cfg, crimes) {
-  const O = Object.assign({}, OC_OPTS_DEFAULT, cfg.opts || {});
-  const [tpw, ros] = await Promise.all([ocSnapGet(env, "hub", "tp:weights").catch(() => null), ocSnapGet(env, "prod", "roster").catch(() => null)]);
-  const W = (tpw && tpw.data && tpw.data.weights) || null, names = (ros && ros.data) || {};
+// role weight / the crime's mean weight (1 = no weights) - as the page's roleW and oc_planner.js wOf (W = tp:weights data)
+function ocWeightFn(W) {
   const K = v => String(v || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-  const wOf = (crime, label) => {                     // weight / the crime's mean weight (1 = no weights) - as the page's roleW
+  return (crime, label) => {
     if (!W) return 1; const e = Object.entries(W).find(([k]) => K(k) === K(crime)); if (!e) return 1;
     const m = {}; Object.entries(e[1] || {}).forEach(([r, v]) => { m[K(r)] = Math.max(0, Number(v) || 0); });
     const vals = Object.values(m), mean = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0; if (!mean) return 1;
     const k = K(label), v = m[k] ?? (/\d+$/.test(k) ? m[k.replace(/\d+$/, "")] : undefined);
     return v == null ? 1 : v / mean; };
-  const floorOf = (crime, label) => O.minRole;   // WEIGHT-SCALED MINIMUM REMOVED (Nov 17 2026, user, on the "Lowest rate for 0%-weight roles" setting: "Remove this option."): one minimum for every role
+}
+// WEIGHT-SCALED MINIMUM - removed Nov 17 2026, BACK (Dec 7 2026, user: "Could we readd the weight pass allowance for the OC Planner? Allowing lower pass rates for low weight crimes.") - the same rule as
+// oc_planner.js floorOf: opts.minZero (null = off) lets a role lighter than the crime's average weight go lower, down to
+// minZero for a 0%-weight role; roles at / above the average keep opts.minRole.
+function ocFloorFn(O, wOf) {
+  const z = O.minZero == null || O.minZero === "" ? null : Number(O.minZero);
+  return (crime, label) => z == null || !(z < O.minRole) ? O.minRole : z + (O.minRole - z) * Math.min(1, wOf(crime, label));
+}
+async function ocOcAlerts(env, cfg, crimes) {
+  const O = Object.assign({}, OC_OPTS_DEFAULT, cfg.opts || {});
+  const [tpw, ros] = await Promise.all([ocSnapGet(env, "hub", "tp:weights").catch(() => null), ocSnapGet(env, "prod", "roster").catch(() => null)]);
+  const W = (tpw && tpw.data && tpw.data.weights) || null, names = (ros && ros.data) || {};
+  const wOf = ocWeightFn(W);
+  const floorOf = ocFloorFn(O, wOf);   // (Dec 7 2026) weight-scaled again when "Lowest rate for 0%-weight roles" is set
   const roles = [], crimesOut = [];
   const tpSucc = ((await ocSnapGet(env, "hub", "tp:success").catch(() => null)) || {}).data || null, tpNames = (tpw && tpw.data && tpw.data.names) || null;
   for (const c of crimes || []) {
@@ -5116,6 +5128,8 @@ async function ocAutoPlan(env, crimes, now, run = {}) {
   // same seat - first to join gets it. Nobody is reserved for these (non-script members aren't placed automatically).
   try {
     const busyP = new Set(), off = new Set(cfg.disabled || []), IM = Object.assign({}, r.stats.plan_mult || {}, r.stats.inst_mult || {}), minR = Number(opts.minRole) || 0;   // (Nov 28 2026) same Join Now multiplier as Recruiting / the Suite (myoc payOf)
+    // (Dec 7 2026) the same weight-scaled role minimum as the planner (lighter roles may be lower when minZero is set)
+    const joinFloor = ocFloorFn(Object.assign({}, opts, {minRole: minR}), ocWeightFn((tpW && tpW.data && tpW.data.weights) || null));
     for (const c of crimes || []) if (c && (c.status === "Recruiting" || c.status === "Planning")) for (const sl of c.slots || []) if (sl.user) busyP.add(Number(sl.user.id));
     const lab = sl => (sl.position_info && sl.position_info.label) || sl.position || "";
     const openC = (crimes || []).filter(c => c && c.status === "Recruiting" && catalog[c.name] && !off.has(c.name) && (c.slots || []).some(sl => !sl.user));
@@ -5127,7 +5141,7 @@ async function ocAutoPlan(env, crimes, now, run = {}) {
         const roles = [];
         for (const sl of c.slots || []) { if (sl.user) continue;
           const h = rateOf(pid, c.name, lab(sl)); if (!h || h.rate == null) continue;
-          known = true; if (h.rate >= minR) roles.push({position: lab(sl), rate: Math.round(h.rate)}); }
+          known = true; if (h.rate >= joinFloor(c.name, lab(sl))) roles.push({position: lab(sl), rate: Math.round(h.rate)}); }
         if (!roles.length) continue;
         const pd = Number(r.stats.pay_day[c.name]) || 0, m = Number(IM[String(c.id)]) || 1;
         L.push({crime: c.name, crime_id: c.id, pay_day: Math.round(pd * m), roles: roles.sort((a, b) => b.rate - a.rate),

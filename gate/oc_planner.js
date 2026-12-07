@@ -253,9 +253,13 @@ export function ocPlan(X) {
   let curSlack = 0;                                        // V2: points under the target / role minimums for the crime being filled
   const TGT = () => O.target - curSlack;
   const floorOf = (crime, label) => {
-    // WEIGHT-SCALED MINIMUM REMOVED (Nov 17 2026, user, on the "Lowest rate for 0%-weight roles" setting: "Remove this option."): every role uses opts.minRole.
-    // A minZero still stored in old settings is ignored (the Hub no longer saves one).
-    return O.minRole - curSlack;
+    // WEIGHT-SCALED MINIMUM - removed Nov 17 2026 (user: "Remove this option."), BACK (Dec 7 2026, user: "Could we readd the weight pass allowance for the OC Planner? Allowing lower pass rates for low weight crimes."):
+    // opts.minZero (the "Lowest rate for 0%-weight roles" setting, null = off) - a role lighter than the crime's average
+    // weight (wOf < 1) may be filled lower, down to minZero for a 0%-weight role: minZero + (minRole - minZero) x wOf.
+    // Roles at / above the average keep minRole. The team target still applies (so the team still has to reach it).
+    const z = O.minZero;
+    if (z == null || !(z < O.minRole)) return O.minRole - curSlack;
+    return z + (O.minRole - z) * Math.min(1, wOf(crime, label)) - curSlack;
   };
   const clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   const t0 = clock();

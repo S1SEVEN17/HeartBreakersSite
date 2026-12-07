@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.25
+// @version      0.3.26
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.26 (Dec 7 2026) - 🧰 Loan / Retrieve on Torn PDA (and narrow windows) open Torn's Loan / Retrieve again - Torn hides a row's actions there until its options icon is tapped.
  *  v0.3.25 (Dec 5 2026) - ↩ Retals: a 🔔 Retal alerts On / Off toggle at the top of the open Retals fold (the same setting as "New retal target" in the alert settings).
  *  v0.3.24 (Dec 4 2026) - ⛓ Chain Watch where live connections are blocked (Chrome): updates arrive within about a second instead of every 15 s.
  *  v0.3.23 (Dec 4 2026) - 🕵️ Share Pass Rates on Torn's faction Crimes tab: a slim row under Torn's Recruiting / Planning / Completed buttons (same Hub setting as the OC tab's Share CPR).
@@ -523,7 +524,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.25';
+    const VERSION = '0.3.26';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -7760,6 +7761,19 @@
     }
     try { const g = JSON.parse(sessionStorage.getItem('hbs_arm_go') || 'null'); sessionStorage.removeItem('hbs_arm_go');   // arrived from another page
         if (g && Date.now() - g.at < 30000) setTimeout(() => armFindLoaned(Number(g.iid), Number(g.pid), 0, g.mode), 1200); } catch (e) { /* */ }
+    // (0.3.26, user: 'OC Loan function doesn't open the "Loan" option when loaning a user an item on PDA.') On Torn PDA /
+    // narrow screens Torn hides each armoury row's Loan / Retrieve / Give (.item-action) until that row's options icon
+    // (.options-wrap .options i.show-option-icon - a "t-show" element, only shown on small screens) is tapped, so the
+    // button was found but invisible and nothing opened. Now: button hidden -> tap the row's options icon (only shows
+    // Torn's buttons, no game action), wait for the button, then press it as before. cb(button | null).
+    function armRowAction(rowEl, role, cb, n = 0) {
+        const b = rowEl.querySelector(`.item-action [data-role="${role}"]`);
+        if (b && b.offsetParent !== null) { cb(b); return; }
+        if (n === 0) { const o = rowEl.querySelector('.options-wrap .show-option-icon, .options-wrap .options');
+            if (o && o.offsetParent !== null) o.click(); else { cb(null); return; } }
+        if (n < 10) { setTimeout(() => armRowAction(rowEl, role, cb, n + 1), 150); return; }
+        cb(null);
+    }
     function armouryAct(mode, iid, pid, name) {
         if (mode === 'retrieve') {
             if (store.get(K.armHide, false)) { store.set(K.armHide, false); try { armFilterApply(); } catch (e) { /* */ } }   // show loaned rows
@@ -7776,19 +7790,20 @@
         if (mode === 'retrieve') {
             const row = rows.find(r => rowPid(r) === pid); if (!row) { toast('That loaned copy isn\'t on this tab.', true); return; }
             row.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.el.classList.add('hbs-arm-pulse'); setTimeout(() => row.el.classList.remove('hbs-arm-pulse'), 2400);
-            const b = row.el.querySelector('.item-action [data-role="retrieve"]');
-            if (b && b.offsetParent !== null) { b.click(); toast('Confirm in Torn\'s pop-up (Yes).'); } else toast('Row found - tap Torn\'s Retrieve, then Yes.', true);
+            armRowAction(row.el, 'retrieve', b => {                  // (0.3.26) PDA: shows the row's actions first
+                if (b) { b.click(); toast('Confirm in Torn\'s pop-up (Yes).'); } else toast('Row found - tap Torn\'s Retrieve, then Yes.', true); });
             loanWatch('retrieve', iid, pid, 0); return;
         }
         const row = rows.find(rowAvail) || rows.find(r => rowPid(r) == null) || rows[0];
         row.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.el.classList.add('hbs-arm-pulse'); setTimeout(() => row.el.classList.remove('hbs-arm-pulse'), 2400);
-        const b = row.el.querySelector('.item-action [data-role="loan"]');
-        if (!b || b.offsetParent === null) { toast('Row found - tap Torn\'s Loan; member: ' + label, true); return; }
-        b.click();
-        let n = 0; const fill = () => { const f = row.el.querySelector('.loan-cont input[name="user"], .loan-cont input.ac-search');
-            if (!f || f.offsetParent === null) { if (++n < 10) setTimeout(fill, 180); else toast('Type the member yourself: ' + label, true); return; }
-            f.focus(); setNative(f, label); toast('Member filled (' + label + ') - pick them if a list shows, then press LOAN.'); };
-        fill(); loanWatch('loan', iid, pid, 0);
+        armRowAction(row.el, 'loan', b => {                          // (0.3.26) PDA: shows the row's actions first
+            if (!b) { toast('Row found - tap Torn\'s Loan; member: ' + label, true); return; }
+            b.click();
+            let n = 0; const fill = () => { const f = row.el.querySelector('.loan-cont input[name="user"], .loan-cont input.ac-search');
+                if (!f || f.offsetParent === null) { if (++n < 10) setTimeout(fill, 180); else toast('Type the member yourself: ' + label, true); return; }
+                f.focus(); setNative(f, label); toast('Member filled (' + label + ') - pick them if a list shows, then press LOAN.'); };
+            fill(); loanWatch('loan', iid, pid, 0);
+        });
     }
     // the row's loaned state flipped -> drop it from the list (watches the page you're on for ~25 s)
     function loanWatch(mode, iid, pid, t) {

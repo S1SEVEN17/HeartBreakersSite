@@ -183,7 +183,8 @@ const autoMin = () => Math.max(10, Math.min(60, Number(OPT.autoMinutes) || 10));
 const OPT = Object.assign({target: 75, minRole: 65, minZero: null, cap: 85, holdHours: 0, noShowHours: 6, includeBusy: false, share: null, queueHours: 0, auto: true, autoMinutes: 10,
   safeOn: true, safeGain: 10, safeCooldown: 24, safeBack: 72, safeProtect: true,
   shAlert: 75, shMin: 50, shPause: 12, lineUp: 2}, LS.get("hb_oc_opts", {}));   // lineUp: members lined up per crime (Nov 16 2026)   // sh* = 🔬 Shadow settings (Shadow plan only)
-OPT.minZero = null;   // WEIGHT-SCALED MINIMUM REMOVED (Nov 17 2026, user, on the "Lowest rate for 0%-weight roles" setting: "Remove this option.") - every role uses "Lowest individual role"; an old saved value is ignored
+// WEIGHT-SCALED MINIMUM: removed Nov 17 2026 (user), BACK (Dec 7 2026, user: "Could we readd the weight pass allowance for the OC Planner? Allowing lower pass rates for low weight crimes.") -
+// OPT.minZero = "Lowest rate for 0%-weight roles" (null = off), see floorOf
 OPT.queueHours = 0; OPT.holdHours = 0;   // QUEUE + SPAWN HOLDS REMOVED (Nov 13 2026, user) - old saved values ignored
 OPT.includeBusy = false;          // option removed (Nov 11 2026) - a saved "on" from before is ignored
 delete OPT.chains;                // "Chain finals" option removed (Nov 12 2026) - prerequisite crimes are planned like any other
@@ -256,7 +257,7 @@ function applyLive(cfg, rates, feed) {
     D.config = cfg; D.rates = rates || {};
     if (cfg.opts && typeof cfg.opts === "object") Object.assign(OPT, cfg.opts);       // the live plan's settings
     OPT.queueHours = 0; OPT.holdHours = 0;   // removed Nov 13 2026 (user)
-    OPT.minZero = null;                      // removed Nov 17 2026 (user) - an old saved value is ignored
+    // (OPT.minZero: back Dec 7 2026 - the saved value applies again)
     D.feed = (feed && feed.crimes) || null; D.feedT = (feed && feed.as_of) || null;
     // Active crimes (who's in what) come from the OC DATA FEED when it has them (Nov 2026): the Hub's own Torn pull
     // every 3 minutes PLUS members' OC Optimizer refreshes written back - so a script refresh shows up here at once.
@@ -866,7 +867,10 @@ function drawBuilder() {
   const num = (id, k, lo, hi) => $(id).onchange = () => { OPT[k] = Math.max(lo, Math.min(hi, +$(id).value || lo)); saveOpts(); draw(); };
   num("o_t", "target", 1, 100); num("o_m", "minRole", 0, 100);
   // 0%-weight minimum: empty = off; never above the lowest individual role
-  // (o_cap - the role cap - removed Nov 18 2026; the "Lowest rate for 0%-weight roles" input was removed Nov 17 2026)
+  // (o_cap - the role cap - removed Nov 18 2026; "Lowest rate for 0%-weight roles" removed Nov 17, BACK Dec 7 2026 (user))
+  $("o_z").onchange = () => { const v = $("o_z").value.trim();
+    OPT.minZero = v === "" ? null : Math.max(0, Math.min(OPT.minRole - 1, Math.round(+v || 0)));
+    if (OPT.minZero != null && !(OPT.minZero < OPT.minRole)) OPT.minZero = null; saveOpts(); draw(); };
   num("o_ns", "noShowHours", 0, 72);   // no-shows (Nov 12 2026; spawn holds + queue removed Nov 13 2026)
   // 🛡 Safeguards (Nov 16 2026): the numbers allow 0 (= no limit), so they don't use num() (which turns 0 into the minimum)
   const num0 = (id, k, hi) => $(id).onchange = () => { const v = Math.round(+$(id).value); OPT[k] = Number.isFinite(v) ? Math.max(0, Math.min(hi, v)) : 0; saveOpts(); draw(); };
@@ -1217,6 +1221,8 @@ function settingsHtml() {
       <div class="sgrp"><h4>🎯 Success rates</h4>
         ${row("Overall team success", numIn("o_t", OPT.target, 1, 100, "%"), "A crime's team must reach this weighted success (tornprobability's 🎲 chance once a full team is checked).")}
         ${row("Lowest individual role", numIn("o_m", OPT.minRole, 0, 100, "%"), "Nobody is placed in a role they pass below this.")}
+        ${row("Lowest rate for 0%-weight roles", `<input id="o_z" type="number" min="0" max="${Math.max(0, OPT.minRole - 1)}" value="${OPT.minZero == null ? "" : OPT.minZero}" placeholder="off" style="width:70px"> %`,
+          `Optional. Roles that matter less to a crime's success may be filled with lower pass rates: a role at or above the crime's average weight keeps the ${OPT.minRole}% minimum, lighter roles slide down towards this (a 0%-weight role down to this). The team still has to reach its success target. Empty = off.`)}
         <!-- "Individual role cap" (opts.cap) removed Nov 18 2026 - user: "Members should just prioritize pay per day, while staying above the requirements." -->
       </div>
       <div class="sgrp"><h4>🕒 Queue</h4>
