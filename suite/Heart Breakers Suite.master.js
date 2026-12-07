@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.31
+// @version      0.3.32
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.32 (Dec 7 2026) - 🧲 The dock (Top Mount and edge tab) now sits behind the Suite panel instead of over it.
  *  v0.3.31 (Dec 7 2026) - 🧲 Top Mount (PDA): minimizes itself to the ⌄ tab when you scroll down, and comes back when you scroll up or tap the ⌄ (a bar you minimized yourself with ⌃ stays minimized).
  *  v0.3.30 (Dec 7 2026) - 🧲 Top Mount (PDA): the minimize ⌃ is back; minimized it is a small tab with a ⌄ arrow under Torn's header (tap to open the bar), carrying the alert badge. Open or minimized is remembered.
  *  v0.3.29 (Dec 7 2026) - 🚫 Loans: leaders' faction-wide ignore list - "Ignore ▾ → <item>, for everyone" on Unused loans, and an Ignored items list at the bottom of Loans (add / remove). Ignored items are never listed to loan or retrieve, for anyone.
@@ -529,7 +530,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.31';
+    const VERSION = '0.3.32';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -6367,7 +6368,7 @@
           s.id = 'torn-dock-style'; s.dataset.hbs = '1';
           s.textContent = `
             #torn-dock{box-sizing:border-box;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;
-              z-index:2147483000;}
+              z-index:2147481500;}   /* (Suite 0.3.32, user: "The UIs conflict with eachother. The dock should remain behind the Suite panel." + PDA screenshot) was 2147483000 - above the Suite panel (2147482000); now under it, still above the floating launcher and Torn's page */
             #torn-dock *,#torn-dock-settings *{box-sizing:border-box}
 
             /* ===================== EDGE TAB (both platforms) ===================== */
