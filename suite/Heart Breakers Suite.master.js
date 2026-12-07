@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.29
+// @version      0.3.30
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.30 (Dec 7 2026) - 🧲 Top Mount (PDA): the minimize ⌃ is back; minimized it is a small tab with a ⌄ arrow under Torn's header (tap to open the bar), carrying the alert badge. Open or minimized is remembered.
  *  v0.3.29 (Dec 7 2026) - 🚫 Loans: leaders' faction-wide ignore list - "Ignore ▾ → <item>, for everyone" on Unused loans, and an Ignored items list at the bottom of Loans (add / remove). Ignored items are never listed to loan or retrieve, for anyone.
  *  v0.3.28 (Dec 7 2026) - 🧲 Top Mount (PDA): always open (no minimize), the Suite heart is its first icon and stays there while the Suite is open (tap it to open / close the Suite), alerts are only a badge on the heart (no ring / flash / shake / wording), chain timer stays under it.
  *  v0.3.27 (Dec 7 2026) - 🧲 Top Mount (PDA): while the dock is closed, its round button shows a badge - how many alerts are waiting, red / amber / green by the most urgent. No alert wording on the Top Mount.
@@ -527,7 +528,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.29';
+    const VERSION = '0.3.30';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1361,19 +1362,23 @@
             #torn-dock[data-open="true"] .torn-dock-tab .hbs-dtl{display:none;}
             /* 0.3.27 - 🧲 Top Mount badge on the closed dock's round button (count + colour, no wording) */
             /* 0.3.28 - the badge sits on the Suite heart (the Top Mount no longer closes) */
-            #torn-dock #hbs-launcher .hbs-tmb{position:absolute;top:-6px;right:-8px;z-index:3;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;
+            #torn-dock .hbs-tmb{position:absolute;top:-6px;right:-8px;z-index:3;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;
                 border-radius:10px;border:2px solid #1b1e24;font:700 12px/16px Arial,sans-serif;text-align:center;pointer-events:none;}
-            #torn-dock #hbs-launcher .hbs-tmb.r{background:#e53935;color:#fff;}
-            #torn-dock #hbs-launcher .hbs-tmb.a{background:#FFB454;color:#3a2600;}
-            #torn-dock #hbs-launcher .hbs-tmb.g{background:#3ecf6e;color:#0b2a14;}
+            #torn-dock .hbs-tmb.r{background:#e53935;color:#fff;}
+            #torn-dock .hbs-tmb.a{background:#FFB454;color:#3a2600;}
+            #torn-dock .hbs-tmb.g{background:#3ecf6e;color:#0b2a14;}
+            #torn-dock .torn-dock-pill .hbs-tmb{top:-4px;right:-12px;min-width:18px;height:18px;font-size:11px;line-height:14px;}
             #torn-dock.torn-dock--top .hbs-loc{display:none;}   /* 0.3.27 - no alert wording on the Top Mount */
             /* 0.3.28 - 🧲 TOP MOUNT (user: "This Heart icon should be the main icon for the Top Mount. Alerts should just be
                badges on the icon." / "Top Mounted should always be visible, no need for a minimize arrow."):
                always open (no ⌃ / round button), the heart first and still there while the Suite is open (amber edge = open),
                alerts only as the badge - no ring / flash / hop / shake / glow - and the chain timer kept under it */
-            #torn-dock.torn-dock--top .torn-dock-body{display:flex !important;}
+            /* (0.3.30, user: "Readd the minimize button" / "Arrow pointing down for the minimized view.") the ⌃ minimizes
+               again; minimized = a small tab hanging under Torn's header with a ⌄ (the dock's pill, restyled) */
             #torn-dock.torn-dock--top .torn-dock-body:has(.hbs-ltime){padding-bottom:11px;}
-            #torn-dock.torn-dock--top .torn-dock-pill,#torn-dock.torn-dock--top .torn-dock-min{display:none !important;}
+            #torn-dock.torn-dock--top .torn-dock-pill{width:46px;height:22px;margin-top:-5px;border-radius:0 0 10px 10px;border-top:0;
+                background:#1f2228;color:var(--acc,#FFB454);box-shadow:0 4px 12px rgba(0,0,0,.45);}
+            #torn-dock.torn-dock--top .torn-dock-pill svg{width:15px;height:15px;}
             #torn-dock.torn-dock--top #hbs-launcher{order:-1;display:flex !important;}
             #torn-dock.torn-dock--top #hbs-launcher,#torn-dock.torn-dock--top #hbs-launcher[class]{animation:none !important;translate:none !important;rotate:none !important;
                 border:1px solid var(--edge) !important;color:#9aa0a8 !important;box-shadow:0 3px 10px rgba(0,0,0,.45) !important;
@@ -6015,7 +6020,10 @@
     // so the badge sits on the Suite heart itself (pill = the element that carries it; the name is kept from 0.3.27).
     function topMountBadge() {
         const d = launcher.closest('#torn-dock');
-        const pill = d && d.classList.contains('torn-dock--top') ? launcher : null;
+        // (0.3.30, user: "Readd the minimize button" -> "Arrow pointing down for the minimized view.") open = on the heart,
+        // minimized = on the ⌄ tab (the dock's .torn-dock-pill)
+        const top = d && d.classList.contains('torn-dock--top');
+        const pill = !top ? null : d.dataset.open === 'true' ? launcher : d.querySelector('.torn-dock-pill');
         document.querySelectorAll('.torn-dock-pill .hbs-tmb, #hbs-launcher .hbs-tmb').forEach(n => { if (n.parentNode !== pill) n.remove(); });
         if (!pill) return;
         const L = launcher.classList, t = launcher.querySelector('.hbs-ltime');
@@ -6224,7 +6232,8 @@
           // the collapsed pill (Top Mount's minimized handle)
           pill = document.createElement('button');
           pill.className = 'torn-dock-pill'; pill.type = 'button';
-          pill.setAttribute('aria-label', 'Expand dock'); pill.innerHTML = GLYPH_GRID;
+          // (0.3.30) only shown on the Top Mount (minimized): a ⌄ arrow (was the grid glyph)
+          pill.setAttribute('aria-label', 'Expand dock'); pill.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg>';
 
           dock.appendChild(tab);
           dock.appendChild(body);
@@ -6250,7 +6259,6 @@
           applyLayout();
           applyBackground();
           isOpen = (loadOpen() == null) ? !!S.startOpen : !!loadOpen();
-          if (effMode() === 'top') isOpen = true;          // (0.3.28) the Top Mount never starts closed
           setOpen(isOpen, false);
           updateVisibility();
         }
@@ -6277,9 +6285,7 @@
           }
           // Top Mount (PDA): mount in the page flow so it takes its own space and is drawn up front.
           dock.classList.add('torn-dock--top');
-          // (0.3.28, user: "Top Mounted should always be visible, no need for a minimize arrow.") never closed on Top Mount
-          // (not saved, so the desktop edge tab keeps its own open / closed choice)
-          if (!isOpen) setOpen(true, false);
+          // (0.3.28 kept the Top Mount always open; 0.3.30 brings the minimize back - the saved open / closed is used again)
           for (const sel of CFG.pageAnchors) {
             const a = document.querySelector(sel);
             if (a) { a.insertBefore(dock, a.firstChild); return; }
