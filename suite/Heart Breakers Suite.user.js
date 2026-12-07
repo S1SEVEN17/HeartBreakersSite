@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.30
+// @version      0.3.31
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.30';
+    const VERSION = '0.3.31';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -4953,14 +4953,15 @@
           buildSettings();
 
           tab.addEventListener('click', () => setOpen(true));
-          pill.addEventListener('click', () => setOpen(true));
-          minBtn.addEventListener('click', () => setOpen(false));
+          pill.addEventListener('click', () => { autoMin = false; setOpen(true); });
+          minBtn.addEventListener('click', () => { autoMin = false; setOpen(false); });
           gearBtn.addEventListener('click', openSettings);
           strip.addEventListener('pointerdown', beginDrag);
           strip.addEventListener('click', (e) => {
             if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
           }, true);
           window.addEventListener('resize', onResize);
+          window.addEventListener('scroll', onAutoScroll, { passive: true });
 
           applyMount();
           applyLayout();
@@ -4968,6 +4969,17 @@
           isOpen = (loadOpen() == null) ? !!S.startOpen : !!loadOpen();
           setOpen(isOpen, false);
           updateVisibility();
+        }
+
+        let autoMin = false, scrollY0 = window.scrollY || 0, scrollRun = 0, scrollHold = 0;
+        const SCROLL_STEP = 30, SCROLL_TOP = 60;
+        function onAutoScroll() {
+          if (!dock || effMode() !== 'top') return;
+          const y = window.scrollY || 0, dy = y - scrollY0; scrollY0 = y;
+          if (Date.now() < scrollHold || !dy) return;
+          scrollRun = (scrollRun > 0) === (dy > 0) ? scrollRun + dy : dy;
+          if (scrollRun > SCROLL_STEP && y > SCROLL_TOP && isOpen) { autoMin = true; setOpen(false, false); scrollRun = 0; scrollHold = Date.now() + 400; }
+          else if ((scrollRun < -SCROLL_STEP || y <= 0) && !isOpen && autoMin) { autoMin = false; setOpen(true, false); scrollRun = 0; scrollHold = Date.now() + 400; }
         }
 
         let lastMode = null;

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.30
+// @version      0.3.31
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.31 (Dec 7 2026) - 🧲 Top Mount (PDA): minimizes itself to the ⌄ tab when you scroll down, and comes back when you scroll up or tap the ⌄ (a bar you minimized yourself with ⌃ stays minimized).
  *  v0.3.30 (Dec 7 2026) - 🧲 Top Mount (PDA): the minimize ⌃ is back; minimized it is a small tab with a ⌄ arrow under Torn's header (tap to open the bar), carrying the alert badge. Open or minimized is remembered.
  *  v0.3.29 (Dec 7 2026) - 🚫 Loans: leaders' faction-wide ignore list - "Ignore ▾ → <item>, for everyone" on Unused loans, and an Ignored items list at the bottom of Loans (add / remove). Ignored items are never listed to loan or retrieve, for anyone.
  *  v0.3.28 (Dec 7 2026) - 🧲 Top Mount (PDA): always open (no minimize), the Suite heart is its first icon and stays there while the Suite is open (tap it to open / close the Suite), alerts are only a badge on the heart (no ring / flash / shake / wording), chain timer stays under it.
@@ -528,7 +529,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.30';
+    const VERSION = '0.3.31';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -6244,8 +6245,8 @@
 
           // wiring
           tab.addEventListener('click', () => setOpen(true));
-          pill.addEventListener('click', () => setOpen(true));
-          minBtn.addEventListener('click', () => setOpen(false));
+          pill.addEventListener('click', () => { autoMin = false; setOpen(true); });
+          minBtn.addEventListener('click', () => { autoMin = false; setOpen(false); });
           gearBtn.addEventListener('click', openSettings);
           // reorder starts here but only claims the gesture once a real drag begins (see beginDrag),
           // so a plain tap still passes through to each script's own open-on-tap handler.
@@ -6254,6 +6255,12 @@
             if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
           }, true);
           window.addEventListener('resize', onResize);
+          // (Suite 0.3.31, user: "When scrolling down, auto minimize." -> "Yes, show the bar again when scrolling back up,
+          // or when clicking the arrow-down button.") TOP MOUNT ONLY: scrolling down past the bar minimizes it to the ⌄ tab
+          // (not saved - the remembered open / closed stays yours); scrolling up shows it again. A bar YOU minimized with ⌃
+          // is left alone (autoMin false). Small moves are ignored (SCROLL_STEP px in one direction) and for a moment after
+          // each change, so the page shifting as the bar folds can't flip it back.
+          window.addEventListener('scroll', onAutoScroll, { passive: true });
 
           applyMount();
           applyLayout();
@@ -6261,6 +6268,18 @@
           isOpen = (loadOpen() == null) ? !!S.startOpen : !!loadOpen();
           setOpen(isOpen, false);
           updateVisibility();
+        }
+
+        // (Suite 0.3.31) auto-minimize on scroll - see the scroll listener in init
+        let autoMin = false, scrollY0 = window.scrollY || 0, scrollRun = 0, scrollHold = 0;
+        const SCROLL_STEP = 30, SCROLL_TOP = 60;
+        function onAutoScroll() {
+          if (!dock || effMode() !== 'top') return;
+          const y = window.scrollY || 0, dy = y - scrollY0; scrollY0 = y;
+          if (Date.now() < scrollHold || !dy) return;
+          scrollRun = (scrollRun > 0) === (dy > 0) ? scrollRun + dy : dy;          // run of moves in one direction
+          if (scrollRun > SCROLL_STEP && y > SCROLL_TOP && isOpen) { autoMin = true; setOpen(false, false); scrollRun = 0; scrollHold = Date.now() + 400; }
+          else if ((scrollRun < -SCROLL_STEP || y <= 0) && !isOpen && autoMin) { autoMin = false; setOpen(true, false); scrollRun = 0; scrollHold = Date.now() + 400; }
         }
 
         // Re-evaluate PDA vs desktop on resize (mode can flip across the breakpoint).
