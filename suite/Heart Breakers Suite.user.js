@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.32
+// @version      0.3.33
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -747,6 +747,14 @@
             #hbs-compact .b{display:block;width:100%;margin-top:6px;padding:8px 6px;border:0;border-radius:8px;background:#FFB454;color:#2a1c00;font:bold 13px Arial,sans-serif;cursor:pointer;touch-action:none;}
             #hbs-compact .b.on{background:#2f5d33;color:#c8f5cf;}
             #hbs-compact .x{position:absolute;top:2px;font-size:13px;color:#999;padding:2px 5px;} #hbs-compact.cv-right .x{left:2px;} #hbs-compact.cv-left .x{right:2px;}
+            /* (0.3.33) queue buttons under I'm hitting (queued only): Target / Away / Dump / Leave, + the Leave confirm and the dump offer */
+            #hbs-compact .cg{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:5px;}
+            #hbs-compact .q{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 2px;border:1px solid #2b3039;border-radius:7px;background:#1e2229;color:#ddd;font:11px/1.15 Arial,sans-serif;cursor:pointer;touch-action:none;min-width:0;}
+            #hbs-compact .q i{font-style:normal;font-size:14px;line-height:15px;} #hbs-compact .q.on{background:#5a4417;color:#FFD48A;border-color:#7a5c1e;}
+            #hbs-compact .q.lv{color:#ff8a80;} #hbs-compact .q.dm.on{background:#3a2a14;color:#FFD48A;}
+            #hbs-compact .cq{margin-top:7px;font-size:12px;font-weight:bold;color:#fff;} #hbs-compact .cs{font-size:10px;color:#999;margin-top:4px;}
+            #hbs-compact .b.red{background:#a33a33;color:#fff;} #hbs-compact .b.gh{background:#1e2229;color:#ddd;border:1px solid #2b3039;font-weight:normal;}
+            #hbs-compact.cv-s.open .q{font-size:10px;padding:3px 1px;} #hbs-compact.cv-s.open .q i{font-size:13px;}
             #hbs-compact.cv-l:not(.open) .t{font-size:16px;} #hbs-compact.cv-s:not(.open){padding:4px 6px;} #hbs-compact.cv-s:not(.open) .t{font-size:13px;}
             #hbs-compact.cv-l.open{width:138px;padding:8px;} #hbs-compact.cv-l.open .t{font-size:30px;line-height:1.2;} #hbs-compact.cv-l.open .pl{margin:4px 0 2px;}
             #hbs-compact.cv-s.open{width:100px;padding:6px;} #hbs-compact.cv-s.open .r{display:flex;align-items:baseline;justify-content:center;gap:6px;margin-top:8px;}
@@ -754,6 +762,11 @@
             #hbs-compact.flash{animation:hbsCvFlash .9s steps(1,end) infinite;} #hbs-compact.flash.panic{animation-duration:.45s;}
             @keyframes hbsCvFlash{0%{background:#7a1410;border-color:#ff3b30;}50%{background:#14161b;border-color:#FFB454;}}
             #hbs-panel .hbs-cvopt{text-align:left;margin-top:6px;}
+            /* (0.3.33) "Compact Chain Watch" - full-width amber-outlined button in the queue card + its options box */
+            #hbs-panel .hbs-cvbtn{display:block;width:100%;margin:7px 0 0;border:1px solid var(--acc);color:var(--acc);background:transparent;}
+            #hbs-panel .hbs-cvbtn.open{background:#2a2416;}
+            #hbs-panel .hbs-cvbox{background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:7px 8px;margin-top:5px;text-align:left;}
+            #hbs-panel .hbs-cvbox .hbs-cfgrow{margin-top:4px;}
             /* 0.2.40 - queue cover headline + time setting row */
             #hbs-panel .hbs-cover{margin:8px 0 2px;padding:9px 12px;border-radius:9px;text-align:left;border:1px solid #2f5d33;background:#16261b;color:#c8f5cf;}
             #hbs-panel .hbs-cover .h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;}
@@ -838,6 +851,15 @@
             #torn-dock.torn-dock--top .torn-dock-pill{width:46px;height:22px;margin-top:-5px;border-radius:0 0 10px 10px;border-top:0;
                 background:#1f2228;color:var(--acc,#FFB454);box-shadow:0 4px 12px rgba(0,0,0,.45);}
             #torn-dock.torn-dock--top .torn-dock-pill svg{width:15px;height:15px;}
+            /* (0.3.33, user: "instead of showing (1) alert for a low chain, anytime a chain is active, show the timer above the
+               minimized arrow-down icon") minimized Top Mount: the live chain timer over the ⌄ - white, amber under your 1st
+               alert, red under 30 s; it flashes while you're up / a chain alert rings / under 30 s */
+            #torn-dock.torn-dock--top .torn-dock-pill.hbs-tmt-on{height:auto;min-height:22px;width:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px 0 1px;}
+            #torn-dock .hbs-tmt{display:block;font:700 12px/13px Arial,sans-serif;color:#fff;font-variant-numeric:tabular-nums;pointer-events:none;}
+            #torn-dock .hbs-tmt.amber{color:#FFB454;} #torn-dock .hbs-tmt.red{color:#ff5b5b;}
+            #torn-dock .torn-dock-pill.hbs-tmt-amber{border-color:#FFB454 !important;} #torn-dock .torn-dock-pill.hbs-tmt-red{border-color:#ff5b5b !important;}
+            #torn-dock .torn-dock-pill.hbs-tmt-flash .hbs-tmt{animation:hbsTmtFlash .9s steps(1,end) infinite;}
+            @keyframes hbsTmtFlash{0%{opacity:1;}50%{opacity:.25;}}
             #torn-dock.torn-dock--top #hbs-launcher{order:-1;display:flex !important;}
             #torn-dock.torn-dock--top #hbs-launcher,#torn-dock.torn-dock--top #hbs-launcher[class]{animation:none !important;translate:none !important;rotate:none !important;
                 border:1px solid var(--edge) !important;color:#9aa0a8 !important;box-shadow:0 3px 10px rgba(0,0,0,.45) !important;
@@ -1048,6 +1070,8 @@
             #hbs-panel .hbs-scnm{display:inline;} #hbs-panel .hbs-scmeta{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;margin-top:2px;}
             #hbs-panel .hbs-scest{font-size:10.5px;color:#999;}
             #hbs-panel .hbs-scmore{display:flex;gap:6px;justify-content:center;margin:6px 0 2px;}
+            /* (0.3.33) Home: Wars / Chains / OCs "5 of N" + Show more */
+            #hbs-panel .hbs-homemore{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 2px;font-size:11px;color:var(--mut);}
             #hbs-panel .hbs-sccmp{display:grid;grid-template-columns:minmax(84px,1fr) 1fr 1fr;gap:6px;align-items:center;padding:4px 0;font-size:11px;text-align:left;border-top:1px solid var(--edge);}
             #hbs-panel .hbs-sccmp.hbs-sccmph{border-top:0;padding:0;font-size:10px;color:#999;}
             #hbs-panel .hbs-sccmp div{display:flex;align-items:center;gap:4px;min-width:0;} #hbs-panel .hbs-sccmp i{display:block;height:8px;border-radius:3px;min-width:2px;max-width:70%;}
@@ -1395,8 +1419,8 @@
     const TABS = [
         { id: 'home', icon: '🏠', label: 'Home', main: true }, { id: 'chain', icon: '⛓', label: 'Chain', main: true, mod: 'chain' },
         { id: 'oc', icon: '🕵', label: 'OC', main: true }, { id: 'wars', icon: '⚔', label: 'War', main: true },
-        { id: 'more', icon: '•••', label: 'More', main: true },
-        { id: 'boards', icon: '🏆', label: 'Boards' }, { id: 'me', icon: '👤', label: 'Me' }, { id: 'members', icon: '👥', label: 'Members' },
+        { id: 'more', icon: '☰', label: 'Menu', main: true },
+        { id: 'boards', icon: '🏆', label: 'Boards' }, { id: 'members', icon: '👥', label: 'Members' },
         { id: 'history', icon: '📜', label: 'History' }, { id: 'news', icon: '📰', label: 'News' }, { id: 'payouts', icon: '💰', label: 'Payouts' }, { id: 'scripts', icon: '🧩', label: 'Scripts' },
         { id: 'alerts', icon: '🔔', label: 'Alerts', lead: true }, { id: 'announce', icon: '📢', label: 'Announce', lead: true }, { id: 'ocm', icon: '🗂', label: 'OC Management ↗', lead: true, href: '/l/oc.html' },
         { id: 'panels', icon: '🖼', label: 'Panel Editor ↗', lead: true, href: '/l/panels.html' },
@@ -1619,7 +1643,10 @@
             const c = x.closest('.hbs-docknote'); if (c) c.remove(); }));
         bodyEl.querySelectorAll('[data-onb]').forEach(x => x.addEventListener('click', () => { const a = x.dataset.onb;
             if (a === 'test') { cwAction('test'); toast('🔔 Test alert sent - it comes back from the Hub in a moment.'); setTimeout(() => { if (tab === 'home') render(true); }, 300); return; }
-            tab = a; store.set(K.tab, tab); render(); })); const b = bodyEl.querySelector('[data-homeme]'); if (b) b.addEventListener('click', () => { tab = 'me'; store.set(K.tab, tab); render(); }); }
+            tab = a; store.set(K.tab, tab); render(); }));
+        bodyEl.querySelectorAll('[data-histgo]').forEach(x => x.addEventListener('click', () => {
+            histSec = x.dataset.histgo; tab = 'history'; store.set(K.tab, tab); render(); bodyEl.scrollTop = 0; }));
+        profileBind(); }
     async function homeHtml() {
         // [HB Suite] Hub API — op "live" what "myoc" (your crime + plan seat) and op "mine" (your reliability)
         const myP = live('myoc').catch(() => null);
@@ -1630,35 +1657,13 @@
             if (optMiss[k] && Date.now() - optMiss[k] < 60000) return null;
             pend.push(readOpt(area, path)); return null; };
         const soon = p => Promise.race([p, new Promise(r => setTimeout(() => r(undefined), 150))]).then(v => { if (v === undefined) { pend.push(p); return null; } return v; });
-        const H = peek('m', 'db/home.json'), F = peek('m', 'db/script_feed.json'), W = peek('m', 'db/wars.json'), C = peek('m', 'db/chains.json'),
+        const SH = peek('m', 'db/optin_shared.json'), F = peek('m', 'db/script_feed.json'), W = peek('m', 'db/wars.json'), C = peek('m', 'db/chains.json'),
               O = peek('m', 'db/crimes.json'), PO = peek('m', 'db/payouts.json');
         const [N, MY, MINE] = await Promise.all([names(), soon(myP), soon(minP)]);
         if (pend.length) Promise.all(pend.map(p => p.catch(() => null))).then(() => { if (tab === 'home' && !collapsed && !showSettings) render(true); });
         let out = onbHtml();
         out += dockNoteHtml();
-        const m = N.byId[me.id] || {}, row = H && H.m ? H.m[String(me.id)] : null, A = (H && H.avg) || {};
-        out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">${esc(me.name)} <span style="opacity:.5;font-weight:normal">[${me.id}]</span></span>
-            <span class="hbs-chip">${esc(me.position || m.position || 'Member')}</span></div>
-            <div class="hbs-sub">${[m.level != null ? 'Level ' + m.level : '', (row && row[0] != null ? row[0] : m.days) != null ? int(row && row[0] != null ? row[0] : m.days) + ' days in the faction' : '']
-                .filter(Boolean).join(' · ')}</div>`;
-        const cmH = out.length;
-        {
-            const [, wh, gym, oc] = row || [], t = m.t || {};
-            const grp = (title, rows) => rows.filter(Boolean).length ? `<div class="hbs-grp"><div class="t">${title}</div>${tiles(rows)}</div>` : '';
-            out += `<div class="hbs-grps">`
-                + grp('⚔ Wars', [row ? [wh == null ? '-' : int(wh), 'Last war hits', wh == null ? 'not in it' : vsAvg(wh, A.war)] : null,
-                                 [int(t.war_hits), 'War hits', `${int(t.wars)} wars`]])
-                + `<div class="hbs-grp hbs-grp2"><div><div class="t">⛓ Chains</div>${tiles([[int(t.chain_hits), 'Chain hits', `${int(t.chains)} chains`]])}</div>
-                    ${row ? `<div><div class="t">🏋 Gym</div>${tiles([[big(gym), 'Gym this month', vsAvg(gym, A.gym)]])}</div>` : ''}</div>`
-                + grp('🕵 OCs', [row ? [oc == null ? '-' : oc + '%', 'OC success', oc == null ? 'no crimes' : vsAvg(oc, A.oc)] : null,
-                                [`${int(t.crimes_ok)}/${int(t.crimes)}`, 'OCs passed'], [shortMoney(t.crime_money), 'OC earnings']])
-                + `</div><div class="hbs-actions"><button type="button" class="hbs-btn" data-homeme>Full profile</button>
-                <a class="hbs-btn hbs-ghost" href="${HUB_BASE}/m/member.html?id=${me.id}" target="_blank" rel="noopener">On the Hub</a></div>`;
-        }
-        if (CMP()) { const g = out.slice(cmH), i = g.indexOf('<div class="hbs-actions">'), t = m.t || {};
-            out = out.slice(0, cmH) + (i >= 0 ? g.slice(i) : '') + '</div>'
-                + cFold('homestats', '📊', 'Your stats', `<small>${int(t.war_hits)} war hits · ${int(t.chain_hits)} chain hits${row && row[3] != null ? ` · OC ${row[3]}%` : ''}</small>`, i >= 0 ? g.slice(0, i) : g, false); }
-        else out += '</div>';
+        let ocCard = '';
         {
             const cur = MY && MY.current, as = MY && MY.assignment;
             const mineOC = ((O && O.crimes) || []).filter(c => (c.m || []).includes(me.id));
@@ -1681,48 +1686,23 @@
                 [mineOC.length ? Math.round(100 * okN / mineOC.length) + '%' : '-', 'Success rate'], [earned ? shortMoney(earned) : '-', 'OC earnings'],
                 last ? [esc(last.name || '?'), 'Last crime', `${fmtD(last.t)} · <span class="${String(last.status).toLowerCase() === 'successful' ? 'hbs-good' : 'hbs-bad'}">${esc(last.status || '')}</span>`] : null]);
             const asWait = !!(as && !as.joined && !(cur && String(cur.crime_id) === String(as.crime_id)));
-            out += cmCard('homeoc', '🕵', 'My organized crime', asWait ? `<span class="hbs-foldme">📌 ${esc(as.crime)}</span>` : cur ? `<small>${esc(cur.crime)} · ${Math.round(cur.progress)}%</small>` : '<small>not in a crime</small>', asWait,
+            ocCard = cmCard('homeoc', '🕵', 'My organized crime', asWait ? `<span class="hbs-foldme">📌 ${esc(as.crime)}</span>` : cur ? `<small>${esc(cur.crime)} · ${Math.round(cur.progress)}%</small>` : '<small>not in a crime</small>', asWait,
                 `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">🕵 My organized crime</span></div>${body}</div>`);
         }
-        {
-            const wars = ((W && W.wars) || []).slice().sort((a, b) => num(a.end) - num(b.end)), w = wars[wars.length - 1];
-            if (w) {
-                const ranked = (w.m || []).slice().sort((a, b) => b[1] - a[1]), x = (w.m || []).find(r => r[0] === me.id);
-                const avg = ranked.length ? ranked.reduce((a, r) => a + r[1], 0) / ranked.length : 0;
-                const pay = ((PO && PO.payouts) || []).find(p => p.end === w.end && (p.m || []).some(r => r[0] === me.id));
-                const paid = pay ? pay.m.find(r => r[0] === me.id) : null;
-                out += cmCard('homewar', '⚔', 'Latest war', `<small>vs ${esc(w.opponent || '?')} · ${x ? int(x[1]) + ' hits' : 'not in it'}${paid && paid[1] ? ' · ' + shortMoney(paid[1]) : ''}</small>`, false,
-                    `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">⚔ Latest war · vs ${esc(w.opponent || '?')}</span><span class="hbs-chip">${fmtD(w.end)}</span></div>`
-                    + (x ? tiles([[int(x[1]), 'Your hits', `#${ranked.findIndex(r => r[0] === me.id) + 1} of ${ranked.length}<br>${vsAvg(x[1], avg)}`], [int(x[2]), 'Respect'],
-                                  [int(x[3]), 'Assists'], [paid && paid[1] ? shortMoney(paid[1]) : (w.payout ? '-' : 'pending'), 'Your payout']])
-                         : '<div class="hbs-hint">You weren\'t in this war.</div>')
-                    + `<div class="hbs-hint">Faction: ${int(w.hits)} hits · ${w.attackers}/${w.members} members hit${w.termed ? ' · 🤝 termed' : ''}${x && x[1] < MIN_HITS ? ` · <span class="hbs-bad">under ${MIN_HITS} hits</span>` : ''}</div>`
-                    + `<div class="hbs-actions">${w.report ? `<a class="hbs-btn hbs-ghost" href="${esc(w.report)}" target="_blank" rel="noopener">📄 Report</a>` : ''}</div></div>`);
-            }
-        }
-        {
-            const chains = ((C && C.chains) || []).slice().sort((a, b) => num(a.end) - num(b.end)), c = chains[chains.length - 1];
-            if (c) {
-                const x = (c.m || []).find(r => r[0] === me.id), ranked = (c.m || []).slice().sort((a, b) => b[1] - a[1]);
-                out += cmCard('homechain', '⛓', 'Latest chain', `<small>${int(c.length)} hits · ${x ? 'yours ' + int(x[1]) : 'you: none'}</small>`, false,
-                    `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">⛓ Latest chain · ${int(c.length)} hits</span><span class="hbs-chip">${fmtD(c.end)}</span></div>`
-                    + (x ? tiles([[int(x[1]), 'Your hits', `#${ranked.findIndex(r => r[0] === me.id) + 1} of ${ranked.length}`], [int(x[2]), 'Respect'], [int(x[3]), 'Retals'],
-                                  [c.length ? (100 * x[1] / c.length).toFixed(1) + '%' : '-', 'Of the chain']])
-                         : '<div class="hbs-hint">You didn\'t hit in this chain.</div>') + '</div>');
-            }
-        }
+        let latest = '';
         {
             const pick = (l, label) => { const x = ((F && F[l]) || [])[0]; return x ? [x, label] : null; };
             const T = [pick('newsletters', '📰 Newsletter'), pick('war_reports', '⚔ War report'), pick('chain_reports', '⛓ Chain report')].filter(Boolean);
-            if (T.length && CMP()) out += cFold('homelatest', '📰', 'Latest', `<small>${T.map(([, label]) => label.replace(/^\S+\s/, '')).join(' · ')}</small>`,
+            if (T.length && CMP()) latest = cFold('homelatest', '📰', 'Latest', `<small>${T.map(([, label]) => label.replace(/^\S+\s/, '')).join(' · ')}</small>`,
                 `<div class="hbs-latest">${T.map(([x, label]) => `<a class="hbs-lt" href="${esc(x.url)}" target="_blank" rel="noopener">
                 <span class="k">${label}</span>${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy">` : ''}<b>${esc(x.title || '')}</b><small>${esc(x.sub || '')}</small></a>`).join('')}</div>
                 <div class="hbs-hint">More in 📰 News.</div>`, false);
-            else if (T.length) out += sec('Latest') + `<div class="hbs-latest">${T.map(([x, label]) => `<a class="hbs-lt" href="${esc(x.url)}" target="_blank" rel="noopener">
+            else if (T.length) latest = sec('Latest') + `<div class="hbs-latest">${T.map(([x, label]) => `<a class="hbs-lt" href="${esc(x.url)}" target="_blank" rel="noopener">
                 <span class="k">${label}</span>${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy">` : ''}<b>${esc(x.title || '')}</b><small>${esc(x.sub || '')}</small></a>`).join('')}</div>
                 <div class="hbs-hint">More in 📰 News.</div>`;
         }
-        return out;
+        return out + latest + await profileHtml(me.id, true, { home: true, mine: MINE, afterHead: ocCard,
+            data: { W, C, O, PO, SH } });
     }
     async function alertsHtml() {
         const N = await names();
@@ -1898,14 +1878,17 @@
         if (s) s.addEventListener('change', () => { memberSort = s.value; render(); });
     }
 
-    async function profileHtml(pid, own) {
-        pid = Number(pid);
-        const [N, W, C, O, PO, SH] = await Promise.all([names(), readFile('m', 'db/wars.json'), readFile('m', 'db/chains.json'),
+    async function profileHtml(pid, own, H) {
+        pid = Number(pid); H = H || {};
+        const home = !!H.home, D0 = H.data || {}, E0 = x => x || {};
+        const [N, W, C, O, PO, SH] = home ? [await names(), E0(D0.W), E0(D0.C), E0(D0.O), E0(D0.PO), D0.SH || null]
+            : await Promise.all([names(), readFile('m', 'db/wars.json'), readFile('m', 'db/chains.json'),
             readFile('m', 'db/crimes.json'), readFile('m', 'db/payouts.json'), readOpt('m', 'db/optin_shared.json')]);
         const m = N.byId[pid];
         if (!m) return '<div class="hbs-empty">That member isn\'t on the Hub.</div>';
         let pv = null, P = null;
-        if (own) { try { pv = await hub('mine'); } catch (e) { pv = null; } }
+        if (home) pv = H.mine || null;
+        else if (own) { try { pv = await hub('mine'); } catch (e) { pv = null; } }
         else if (me.leader) { P = await readOpt('l', 'db/private.json'); pv = P && P.members ? P.members[pid] || {} : null; }
         const t = m.t || {}, cur = N.list.filter(x => x.current);
         const avg = f => { const v = cur.map(f).filter(x => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -1917,17 +1900,23 @@
             <div class="hbs-sub">${[m.level != null ? 'Level ' + m.level : '', m.days != null ? m.days + ' days in the faction' : '', m.last_action ? 'active ' + ago(m.last_action) : ''].filter(Boolean).join(' · ')}</div>
             <div class="hbs-actions"><a class="hbs-btn hbs-ghost" href="https://www.torn.com/profiles.php?XID=${pid}">Torn profile</a>
             <a class="hbs-btn hbs-ghost" href="${HUB_BASE}/m/member.html?id=${pid}" target="_blank" rel="noopener">Hub profile</a>
-            ${own ? `<a class="hbs-btn hbs-ghost" href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>` : ''}</div></div>`;
-        out += sec('📊 Totals') + tiles([[int(t.war_hits), 'War hits', `${int(t.wars)} wars`], [myW == null ? '-' : myW.toFixed(1), 'Hits / war', vsAvg(myW, aW)],
+            ${own ? `<a class="hbs-btn hbs-ghost" href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>` : ''}</div></div>`
+            + (H.afterHead || '');
+        const part = (key, title, meta, body) => home && CMP() ? cFold('hp' + key, title.split(' ')[0], title.replace(/^\S+\s/, ''), meta, body, false)
+            : sec(title) + body;
+        const capN = home ? 5 : 10;
+        const moreBtn = (n, list, unit) => home && n > capN ? `<div class="hbs-homemore"><span>${capN} of ${int(n)} ${unit}</span>
+            <button type="button" class="hbs-btn hbs-ghost hbs-mini" data-histgo="${list}">Show more</button></div>` : '';
+        out += part('totals', '📊 Totals', `<small>${int(t.war_hits)} war hits · ${int(t.chain_hits)} chain hits</small>`, tiles([[int(t.war_hits), 'War hits', `${int(t.wars)} wars`], [myW == null ? '-' : myW.toFixed(1), 'Hits / war', vsAvg(myW, aW)],
             [int(t.chain_hits), 'Chain hits', `${int(t.chains)} chains`], [myC == null ? '-' : myC.toFixed(1), 'Hits / chain', vsAvg(myC, aC)],
             [int(t.rets), 'Retaliations'], [`${int(t.crimes_ok)}/${int(t.crimes)}`, 'OCs passed'], [shortMoney(t.crime_money), 'OC earnings'],
-            [shortMoney(t.paid), 'War payouts', `${int(t.payouts)} paid`]]);
+            [shortMoney(t.paid), 'War payouts', `${int(t.payouts)} paid`]]));
         const R = pv && pv.reliability;
         if (R) {
             const WT = (P && P.weights) || pv.weights || { war: 55, chains: 25, activity: 20 }, D = R.detail || {};
             const pt = (k, mx) => R.parts && R.parts[k] != null ? `${R.parts[k]} / ${mx}` : 'not enough data';
             const G = R.score == null ? null : relG(R.score);
-            out += sec('🛡 Reliability') + `<div class="hbs-card" style="border-left-color:${G ? G[1] : '#33373f'}"><div class="hbs-r1">
+            out += part('rel', '🛡 Reliability', `<small>${G ? G[0] + ' · ' + R.score + ' / 100' : 'not enough data'}</small>`, `<div class="hbs-card" style="border-left-color:${G ? G[1] : '#33373f'}"><div class="hbs-r1">
                 <span class="hbs-name" style="color:${G ? G[1] : '#9aa0a8'};font-size:15px">${G ? G[0] + ' · ' + R.score + ' / 100' : 'Not enough data yet'}</span>
                 ${R.trend30 != null && Math.abs(R.trend30) >= 5 ? `<span class="hbs-chip" style="color:${R.trend30 > 0 ? '#8ee6ae' : '#FF7676'}">${R.trend30 > 0 ? '▲ +' : '▼ '}${R.trend30} · 30 d</span>` : ''}</div>
                 ${(() => {
@@ -1948,40 +1937,42 @@
                 })()}
                 <div class="hbs-actions">${R.receipt ? `<button type="button" class="hbs-btn" data-rc="${pid}">🧾 Performance receipt</button>` : ''}
                 ${me.leader && !own ? `<button type="button" class="hbs-btn hbs-ghost" data-lv="${pid}">🗓 Excused leave</button>` : ''}</div>
-                <div data-rcbox="${pid}"></div><div data-lvbox="${pid}"></div></div>`;
+                <div data-rcbox="${pid}"></div><div data-lvbox="${pid}"></div></div>`);
         }
         const op = (pv && pv.optin) || (SH && SH.members && SH.members[pid]) || null;
         if (op && ((op.bs && op.bs.s && op.bs.s.length) || (op.ws && op.ws.s && op.ws.s.length))) {
-            out += sec('💪 Battle and work stats');
+            let bw = '';
             if (op.bs && op.bs.s.length) { const l = op.bs.s[op.bs.s.length - 1], tot = r => r[1] + r[2] + r[3] + r[4];
-                out += tiles([[big(tot(l)), 'Battle total', gainTxt(op.bs.s, 30, tot)], [big(l[1]), 'Strength'], [big(l[2]), 'Defense'], [big(l[3]), 'Speed'], [big(l[4]), 'Dexterity']]); }
+                bw += tiles([[big(tot(l)), 'Battle total', gainTxt(op.bs.s, 30, tot)], [big(l[1]), 'Strength'], [big(l[2]), 'Defense'], [big(l[3]), 'Speed'], [big(l[4]), 'Dexterity']]); }
             if (op.ws && op.ws.s.length) { const l = op.ws.s[op.ws.s.length - 1], wt = r => r[1] + r[2] + r[3];
-                out += tiles([[big(wt(l)), 'Work total', gainTxt(op.ws.s, 30, wt)], [big(l[1]), 'Manual labor'], [big(l[2]), 'Intelligence'], [big(l[3]), 'Endurance']]); }
-            out += `<div class="hbs-hint">Shared ${own ? 'by you' : 'with ' + ((op.bs || op.ws || {}).share === 'faction' ? 'the faction' : 'leaders')}${own ? ' - change it on My data & sharing' : ''}.</div>`;
+                bw += tiles([[big(wt(l)), 'Work total', gainTxt(op.ws.s, 30, wt)], [big(l[1]), 'Manual labor'], [big(l[2]), 'Intelligence'], [big(l[3]), 'Endurance']]); }
+            out += part('bs', '💪 Battle and work stats', '<small>shared stats</small>', bw + `<div class="hbs-hint">Shared ${own ? 'by you' : 'with ' + ((op.bs || op.ws || {}).share === 'faction' ? 'the faction' : 'leaders')}${own ? ' - change it on My data & sharing' : ''}.</div>`);
         }
         const via = pv && pv.optin && pv.optin.via;
         if (via && Object.values(via).some(v => v && v.length)) {
             const K2 = [['bs', '💪 Battle stats'], ['ws', '🧰 Work stats'], ['oc', '🕵️ OC pass rates'], ['cw', '⛓️ Chain timer']];
-            out += sec('🔗 How ' + (own ? 'you share' : 'they share')) + K2.filter(([k]) => (via[k] || []).length)
-                .map(([k, l]) => `<div class="hbs-li"><span>${l}</span><b style="font-weight:normal">${srcNames(via[k])}</b></div>`).join('');
+            out += part('via', '🔗 How ' + (own ? 'you share' : 'they share'), '', K2.filter(([k]) => (via[k] || []).length)
+                .map(([k, l]) => `<div class="hbs-li"><span>${l}</span><b style="font-weight:normal">${srcNames(via[k])}</b></div>`).join(''));
         }
         const gm = m.gym_month || {}, ga = m.gym || {}, gsum = o => GS.reduce((a, [k]) => a + num(o[k]), 0);
-        if (gsum(ga) || gsum(gm)) out += sec('🏋 Gym energy') + tiles([[big(gsum(gm)), 'This month'], [big(gsum(ga)), 'Since joining']]
-            .concat(GS.map(([k, l]) => [big(num(gm[k])), l, 'this month'])));
+        if (gsum(ga) || gsum(gm)) out += part('gym', '🏋 Gym energy', `<small>${big(gsum(gm))} this month</small>`, tiles([[big(gsum(gm)), 'This month'], [big(gsum(ga)), 'Since joining']]
+            .concat(GS.map(([k, l]) => [big(num(gm[k])), l, 'this month']))));
         const pays = (PO.payouts || []).map(p => { const x = (p.m || []).find(r => r[0] === pid); return x && x[1] ? [p, x] : null; }).filter(Boolean).reverse().slice(0, 10);
-        if (pays.length) out += sec('💰 War payouts') + pays.map(([p, x]) => `<div class="hbs-li"><span>${fmtD(p.end)} vs ${esc(p.opponent || '?')} · ${x[2]} hits</span><b>${money(x[1])}</b></div>`).join('');
-        const wl = (W.wars || []).map(w => { const x = w.m.find(r => r[0] === pid); return x ? [w, x] : null; }).filter(Boolean).reverse().slice(0, 10);
+        if (pays.length) out += part('pay', '💰 War payouts', `<small>last ${money(pays[0][1][1])}</small>`, pays.map(([p, x]) => `<div class="hbs-li"><span>${fmtD(p.end)} vs ${esc(p.opponent || '?')} · ${x[2]} hits</span><b>${money(x[1])}</b></div>`).join(''));
+        const wAll = (W.wars || []).map(w => { const x = (w.m || []).find(r => r[0] === pid); return x ? [w, x] : null; }).filter(Boolean).reverse(), wl = wAll.slice(0, capN);
         const ev = (title, when, stats, low) => `<div class="hbs-ev${low ? ' low' : ''}"><div class="t"><b>${title}</b><span>${when}</span></div>
             <div class="s">${stats.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div></div>`;
-        if (wl.length) out += sec('⚔ Wars (last 10)') + wl.map(([w, x]) => ev('vs ' + esc(w.opponent || '?'), fmtD(w.end),
+        if (wl.length) out += part('wars', home ? '⚔ Wars' : '⚔ Wars (last 10)', `<small>vs ${esc(wl[0][0].opponent || '?')} · ${wl[0][1][1]} hits</small>`, wl.map(([w, x]) => ev('vs ' + esc(w.opponent || '?'), fmtD(w.end),
             [[x[1], 'Hits'], [int(x[2]), 'Respect'], [x[3], 'Assists'], [x[5], 'Outside']], x[1] < MIN_HITS)).join('')
-            + `<div class="hbs-hint">Red = under ${MIN_HITS} war hits.</div>`;
-        const cl = (C.chains || []).map(c => { const x = c.m.find(r => r[0] === pid); return x ? [c, x] : null; }).filter(Boolean).reverse().slice(0, 10);
-        if (cl.length) out += sec('⛓ Chains (last 10)') + cl.map(([c, x]) => ev(int(c.length) + '-hit chain', fmtD(c.end),
-            [[x[1], 'Hits'], [int(x[2]), 'Respect'], [x[3], 'Retals'], [c.length ? (100 * x[1] / c.length).toFixed(1) + '%' : '-', 'Of chain']])).join('');
-        const ol = (O.crimes || []).filter(c => (c.m || []).includes(pid)).reverse().slice(0, 10);
-        if (ol.length) out += sec('🕵 Organized crimes (last 10)') + ol.map(c => `<div class="hbs-li"><span>${fmtD(c.t)} · ${esc(c.name || '?')}</span>
-            <b class="${String(c.status).toLowerCase() === 'successful' ? 'hbs-good' : 'hbs-bad'}">${esc(c.status || '')}${c.share ? ' · ' + shortMoney(c.share) : ''}</b></div>`).join('');
+            + `<div class="hbs-hint">Red = under ${MIN_HITS} war hits.</div>` + moreBtn(wAll.length, 'wars', 'wars'));
+        const cAll = (C.chains || []).map(c => { const x = (c.m || []).find(r => r[0] === pid); return x ? [c, x] : null; }).filter(Boolean).reverse(), cl = cAll.slice(0, capN);
+        if (cl.length) out += part('chains', home ? '⛓ Chains' : '⛓ Chains (last 10)', `<small>${int(cl[0][0].length)} hits · yours ${int(cl[0][1][1])}</small>`, cl.map(([c, x]) => ev(int(c.length) + '-hit chain', fmtD(c.end),
+            [[x[1], 'Hits'], [int(x[2]), 'Respect'], [x[3], 'Retals'], [c.length ? (100 * x[1] / c.length).toFixed(1) + '%' : '-', 'Of chain']])).join('')
+            + moreBtn(cAll.length, 'chains', 'chains'));
+        const oAll = (O.crimes || []).filter(c => (c.m || []).includes(pid)).reverse(), ol = oAll.slice(0, capN);
+        if (ol.length) out += part('ocs', home ? '🕵 Organized crimes' : '🕵 Organized crimes (last 10)', `<small>${esc(ol[0].name || '?')} · ${esc(ol[0].status || '')}</small>`, ol.map(c => `<div class="hbs-li"><span>${fmtD(c.t)} · ${esc(c.name || '?')}</span>
+            <b class="${String(c.status).toLowerCase() === 'successful' ? 'hbs-good' : 'hbs-bad'}">${esc(c.status || '')}${c.share ? ' · ' + shortMoney(c.share) : ''}</b></div>`).join('')
+            + moreBtn(oAll.length, 'ocs', 'crimes'));
         if (me.leader && !own) {
             const A = await readOpt('l', 'db/armory.json'), r = A && A.members && A.members[pid] ? A.members[pid].r || [] : [];
             if (r.length) out += sec('🗄 Armory - latest') + r.slice(0, 8).map(([tm, it, cnt, kind]) =>
@@ -2003,7 +1994,7 @@
         const box = bodyEl.querySelector(`[data-rcbox="${pid}"]`);
         if (!box) return;
         if (box.innerHTML) { box.innerHTML = ''; return; }
-        const N = await names(), own = pid === me.id && tab === 'me';
+        const N = await names(), own = pid === me.id && tab === 'home';
         let pv, WT, RU;
         if (own) { const x = await hub('mine'); pv = x; WT = x.weights; RU = x.rules; }
         else { const P = await readFile('l', 'db/private.json'); pv = (P.members || {})[pid] || {}; WT = P.weights; RU = P.rules; }
@@ -2234,7 +2225,7 @@
         if (!nowData) { try { await refreshNow(true); } catch (e) {   } }
         const W = nowData && nowData.war, compact = CMP();
         if (!W) return `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">⚔ No war right now</span></div>
-            <div class="hbs-hint">When a ranked war is matched, the opponent, the score and your priority targets show here. Past wars and your war summary are in 📜 History (••• More).</div></div>`;
+            <div class="hbs-hint">When a ranked war is matched, the opponent, the score and your priority targets show here. Past wars and your war summary are in 📜 History (☰ Menu).</div></div>`;
         warLoad();
         const on = W.kind === 'ongoing', lead = num(W.our) - num(W.their);
         const when = on ? (num(W.start) ? `started ${ago(num(W.start))}` : 'ongoing') : `starts in <b><span data-until="${num(W.start)}" data-zero="now">-</span></b>`;
@@ -2258,7 +2249,7 @@
         return out;
     }
     let refBusy = false;
-    const SITE_TABS = ['members', 'stats', 'history', 'payouts', 'boards', 'me', 'news'];
+    const SITE_TABS = ['members', 'stats', 'history', 'payouts', 'boards', 'news'];
     function refreshInfo() {
         const L = !!(me && me.leader), t = tab;
         if (t === 'home' || t === 'chain') return '↻ refreshes: chain + war score (Hub, at most once a minute).';
@@ -2444,9 +2435,9 @@
         let out = chips('hs', [['wars', '⚔ Wars'], ['chains', '⛓ Chains'], ['ocs', '🕵 OCs']], histSec);
         if (histSec === 'chains') {
             const C = await readOpt('m', 'db/chains.json');
-            const L = ((C && C.chains) || []).slice().sort((a, b) => num(b.end) - num(a.end)).slice(0, 15);
+            const L = ((C && C.chains) || []).slice().sort((a, b) => num(b.end) - num(a.end));
             out += await chainSummaryHtml();
-            if (L.length) out += sec('Latest chains') + L.map(c => { const x = (c.m || []).find(r => num(r[0]) === me.id);
+            if (L.length) out += sec('All chains') + L.map(c => { const x = (c.m || []).find(r => num(r[0]) === me.id);
                 return `<div class="hbs-li"><span>${c.end ? fmtD(c.end) + ' · ' : ''}<b>${int(c.length)}</b>-hit chain</span><b class="${x ? 'hbs-good' : ''}" style="${x ? '' : 'opacity:.6;font-weight:normal'}">${x ? `your hits ${int(x[1])}` : 'not in it'}</b></div>`; }).join('');
             return out;
         }
@@ -2459,7 +2450,7 @@
                 ${mine.length ? `<div class="hbs-ctiles">${tiles([[int(mine.length), 'Crimes'], [`${okN}/${mine.length}`, 'Passed'], [Math.round(100 * okN / mine.length) + '%', 'Success rate'],
                     [earned ? shortMoney(earned) : '-', 'OC earnings'], [okN ? shortMoney(earned / okN) : '-', 'Avg payout'], [best && num(best.share) ? shortMoney(best.share) : '-', 'Best payout', best && num(best.share) ? esc(best.name || '') : ''],
                     [int(m30.length), 'Last 30 days']])}</div>` : '<div class="hbs-hint">No organized crimes on record for you yet.</div>'}</div>`;
-            if (mine.length) out += sec('Latest crimes') + mine.slice(-15).reverse().map(c => `<div class="hbs-li"><span>${fmtD(c.t)} · ${esc(c.name || '?')}</span>
+            if (mine.length) out += sec('All your crimes') + mine.slice().reverse().map(c => `<div class="hbs-li"><span>${fmtD(c.t)} · ${esc(c.name || '?')}</span>
                 <b class="${String(c.status).toLowerCase() === 'successful' ? 'hbs-good' : 'hbs-bad'}">${esc(c.status || '')}${c.share ? ' · ' + shortMoney(c.share) : ''}</b></div>`).join('');
             return out;
         }
@@ -3439,8 +3430,7 @@
         out += `<div class="hbs-card hbs-hero"><div class="hbs-cmtop">
             <div class="hbs-cmt${live ? '' : ' dead'}">${live ? `<span data-cwexp data-exp="${cwLocal(c.expires_at)}" data-zero="00:00">-</span>` : '00:00'}</div>
             <div class="hbs-cmi"><b>⛓ ${live ? int(c.current) + ' / ' + int(c.max) : 'No live chain'}</b><small>${sub}</small></div>
-            <span class="hbs-cmdot${conn[0]}" title="${conn[1]}">●</span>
-            <button type="button" class="hbs-btn${cvOptOpen ? '' : ' hbs-ghost'} hbs-cmic" data-cvopt title="Compact View - a small tab on the screen edge">⛶</button></div>
+            <span class="hbs-cmdot${conn[0]}" title="${conn[1]}">●</span></div>
             ${cw.err ? `<div class="hbs-hint">${esc(cw.err)}</div>` : ''}`;
         if (live && turn.up) out += `<div class="hbs-cmup">Up: ${nm(turn.up)}${num(turn.up) === me.id ? ' <b class="hbs-good">(you)</b>' : ''}${turn.backup ? ` · Backup: ${nm(turn.backup)}${num(turn.backup) === me.id ? ' <b class="hbs-good">(you)</b>' : ''}` : ''}</div>`;
         if (live && bonus.next && c.current >= num(bonus.warn_from))
@@ -3464,7 +3454,7 @@
                 <button type="button" class="hbs-btn hbs-ghost hbs-cmic" data-cw="away" title="${(q.find(x => num(x.pid) === me.id) || {}).away ? "I'm back" : 'Away - skip me for now'}">${(q.find(x => num(x.pid) === me.id) || {}).away ? '↩<small>Back</small>' : '⏸<small>Away</small>'}</button>${dmBtnHtml().replace('💩</button>', '💩<small>Dump</small></button>')}
                 <button type="button" class="hbs-btn hbs-ghost hbs-cmic" data-cw="leave" title="Leave the queue"><small class="only">Leave</small></button></div>`
             : `<div class="hbs-actions hbs-cmact"><button type="button" class="hbs-btn" data-cw="join">Join the queue</button></div>`;
-        out += '</div>' + cvChainHtml().replace(/^<div class="hbs-actions">[\s\S]*?<\/div>/, '');
+        out += cvChainHtml() + '</div>';
         { const mineQ = q.find(x => num(x.pid) === me.id);
           if (mineQ && !mineQ.stats && (cw.statsErr || !cwStatsCached(600000)))
             out += `<div class="hbs-banner hbs-warnb">⚠ <b>Your energy and cooldowns aren't reaching the queue.</b>
@@ -3483,7 +3473,7 @@
         out += cFold('cwset', '⚙', 'Alerts & settings', `<small>${[cfg.topAlertSeconds, cfg.restAlertSeconds, cfg.thirdAlertSeconds].filter(x => num(x) > 0).map(mSec).join(' / ')} · min ${int(cfg.minChain)}</small>`,
             `<div class="hbs-actions"><button type="button" class="hbs-btn${alOpen ? '' : ' hbs-ghost'}" data-alopen>⚙ Configure alerts</button>${alOpen ? '' : '<button type="button" class="hbs-btn hbs-ghost" data-cw="test">🔔 Test my alerts</button><button type="button" class="hbs-btn hbs-ghost" data-nttest title="Only on this device - nothing is sent">🧪 Test notifications</button>'}
                 ${lead ? `<button type="button" class="hbs-btn${cwCfg.open ? '' : ' hbs-ghost'}" data-cwcfgopen>🛠 Chain settings ${cwCfg.open ? '▾' : '▸'}</button>` : ''}</div>` + cwCfgHtml(cfg, cfgUrl) + alertsCfgHtml(), false);
-        out += `<div class="hbs-hint" style="margin-top:8px">📜 Your chain summary is on the <b>History</b> tab (••• More).</div>`;
+        out += `<div class="hbs-hint" style="margin-top:8px">📜 Your chain summary is on the <b>History</b> tab (☰ Menu).</div>`;
         return out;
     }
     function ocCmHero(cur) {
@@ -3533,7 +3523,7 @@
         const hubAge = cw.lastMsg ? Date.now() - cw.lastMsg : 0;
         if (hubAge > 75000) cwSyncSoon();
         if (CMP()) return await chainCompactHtml({ S, c, cfg, turn, bonus, rw, q, st, nm, live, hubAge });
-        let out = cvChainHtml() + (hubAge > 75000 ? `<div class="hbs-banner hbs-warnb">⚠ No update from the Hub for <b>${dur(hubAge / 1000)}</b> - what's below may be out of date. Asking again…</div>` : '')
+        let out = (hubAge > 75000 ? `<div class="hbs-banner hbs-warnb">⚠ No update from the Hub for <b>${dur(hubAge / 1000)}</b> - what's below may be out of date. Asking again…</div>` : '')
             + `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⛓ ${live ? int(c.current) + ' / ' + int(c.max) : 'No live chain'}</span>
             <span class="hbs-chip">${cw.ws && cw.ws.readyState === 1 ? '● Live' : cw.syncT ? '● Polling' : '○ Offline'}</span></div>${cw.err ? `<div class="hbs-hint">${esc(cw.err)}</div>` : ''}`;
         if (live) out += `<div class="hbs-big"><span data-cwexp data-exp="${cwLocal(c.expires_at)}" data-zero="00:00">-</span><small>${cwVerifyAt && cwLeft() <= 0 ? 'timer ran out - checking with the Hub…' : 'left on the timer' + (c.src === 'page' ? ' · live from your Torn page' : '')}</small></div>`;
@@ -3567,7 +3557,7 @@
             : `<button type="button" class="hbs-btn" data-cw="join">Join the queue</button>`}
             ${(S.me || {}).is_leader && (S.me || {}).members ? `<select class="hbs-input" data-cwbonus><option value="">🎯 Assign bonus…</option><option value="clear">Clear</option>
                 ${S.me.members.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }))
-                    .map(m => `<option value="${m.pid}">${esc(m.name)}</option>`).join('')}</select>` : ''}</div></div>`;
+                    .map(m => `<option value="${m.pid}">${esc(m.name)}</option>`).join('')}</select>` : ''}</div>${cvChainHtml()}</div>`;
         { const mineQ = q.find(x => num(x.pid) === me.id);
           if (mineQ && !mineQ.stats && (cw.statsErr || !cwStatsCached(600000)))
             out += `<div class="hbs-banner hbs-warnb">⚠ <b>Your energy and cooldowns aren't reaching the queue.</b>
@@ -3588,7 +3578,7 @@
             ${(S.me || {}).is_leader ? `<button type="button" class="hbs-btn${cwCfg.open ? '' : ' hbs-ghost'}" data-cwcfgopen>🛠 Chain settings ${cwCfg.open ? '▾' : '▸'}</button>` : ''}</div>`
             + cwCfgHtml(cfg, cfgUrl)
             + alertsCfgHtml();
-        out += `<div class="hbs-hint" style="margin-top:8px">📜 Your chain summary is on the <b>History</b> tab (••• More).</div>`;
+        out += `<div class="hbs-hint" style="margin-top:8px">📜 Your chain summary is on the <b>History</b> tab (☰ Menu).</div>`;
         out += `<div class="hbs-hint">Alerts: ${[cfg.topAlertSeconds, cfg.restAlertSeconds, cfg.thirdAlertSeconds].filter(x => num(x) > 0).map(mSec).join(' / ')} left · min chain ${int(cfg.minChain)}</div>`;
         return out;
     }
@@ -3861,7 +3851,7 @@
         const leadHtml = (me.leader || me.loans) ? await ocLeadersHtml() : '';
         if (me.leader || me.loans) out += ocLoansOut;
         out += await ocRecentHtml();
-        out += `<div class="hbs-hint" style="margin-top:8px">📜 Your OC summary and latest crimes are on the <b>History</b> tab (••• More).</div>`;
+        out += `<div class="hbs-hint" style="margin-top:8px">📜 Your OC summary and latest crimes are on the <b>History</b> tab (☰ Menu).</div>`;
         if (me.leader) out += leadHtml;
         return out;
     }
@@ -4112,7 +4102,7 @@
         const tabs = tabsOrdered().filter(t => !t.lead || lead).filter(t => !t.mod || modOn(t.mod));
         const nBar = tabs.filter(t => inBar(t.id)).length;
         box.innerHTML = `<div class="hbs-sec">Layout (this device)</div>
-            <div class="hbs-hint">Tabs: ↑↓ to reorder · <b>Bar</b> = in the bottom bar (up to ${BAR_MAX}, ••• More is always last) · <b>Show</b> = listed in ••• More.</div>
+            <div class="hbs-hint">Tabs: ↑↓ to reorder · <b>Bar</b> = in the bottom bar (up to ${BAR_MAX}, ☰ Menu is always last) · <b>Show</b> = listed in ☰ Menu.</div>
             ${tabs.map(t => `<div class="hbs-lay"><span>${t.icon} ${esc(t.label)}${t.lead ? ' <small>leaders</small>' : ''}</span>
                 <label><input type="checkbox" data-lbar="${t.id}"${inBar(t.id) ? ' checked' : ''}${!inBar(t.id) && nBar >= BAR_MAX ? ' disabled' : ''}> Bar</label>
                 <label><input type="checkbox" data-lshow="${t.id}"${tabHidden(t.id) ? '' : ' checked'}${inBar(t.id) ? ' disabled' : ''}> Show</label>
@@ -4767,11 +4757,25 @@
         const top = d && d.classList.contains('torn-dock--top');
         const pill = !top ? null : d.dataset.open === 'true' ? launcher : d.querySelector('.torn-dock-pill');
         document.querySelectorAll('.torn-dock-pill .hbs-tmb, #hbs-launcher .hbs-tmb').forEach(n => { if (n.parentNode !== pill) n.remove(); });
-        if (!pill) return;
+        if (!pill) { document.querySelectorAll('#torn-dock .hbs-tmt').forEach(n => { const p = n.parentNode; n.remove();
+            if (p && p.classList) p.classList.remove('hbs-tmt-on', 'hbs-tmt-amber', 'hbs-tmt-red', 'hbs-tmt-flash'); }); return; }
         const L = launcher.classList, t = launcher.querySelector('.hbs-ltime');
+        const tmt = pill !== launcher && !!(t && t.textContent);
+        let tm = pill.querySelector('.hbs-tmt');
+        if (tmt) {
+            if (!tm) { tm = el('span', 'hbs-tmt'); pill.insertBefore(tm, pill.firstChild); }
+            if (tm.textContent !== t.textContent) tm.textContent = t.textContent;
+            const tc = t.classList.contains('red') ? 'red' : t.classList.contains('amber') ? 'amber' : '';
+            tm.className = 'hbs-tmt' + (tc ? ' ' + tc : '');
+            pill.classList.add('hbs-tmt-on'); pill.classList.toggle('hbs-tmt-amber', tc === 'amber'); pill.classList.toggle('hbs-tmt-red', tc === 'red');
+            pill.classList.toggle('hbs-tmt-flash', tc === 'red' || L.contains('hbs-l-up') || L.contains('hbs-l-flash'));
+        }
+        document.querySelectorAll('#torn-dock .hbs-tmt').forEach(n => { if (!tmt || n !== tm) { const p = n.parentNode; n.remove();
+            if (p && p.classList) p.classList.remove('hbs-tmt-on', 'hbs-tmt-amber', 'hbs-tmt-red', 'hbs-tmt-flash'); } });
         let red = 0, amber = 0, green = 0;
         const TT = ntTestStage();
         if (TT) { green = 2; amber = TT === 2 ? 1 : 0; red = TT === 3 ? 1 : 0; }
+        else if (tmt) {   }
         else if (L.contains('hbs-l-up') || L.contains('hbs-l-flash') || (t && t.classList.contains('red'))) red++;
         else if (t && t.classList.contains('amber')) amber++;
         const k = ocAlKeys(), ack = store.get(K.ntfAlAck, []);
@@ -5791,7 +5795,7 @@
     const CV_DEF = { on: false, size: 'l', side: 'right', y: 140, open: true };
     const cvGet = () => Object.assign({}, CV_DEF, store.get(K.cwCompact, {}) || {});
     function cvSet(p) { store.set(K.cwCompact, Object.assign(cvGet(), p)); cvSig = ''; cvDraw(); }
-    let cvEl = null, cvSig = '';
+    let cvEl = null, cvSig = '', cvLeaveAsk = 0;
     const cvShown = () => { const C = cvGet(); return !!(C.on && collapsed && me && modOn('chain')); };
     function cvEnsure() {
         if (cvEl) return;
@@ -5807,6 +5811,11 @@
             try { cvEl.releasePointerCapture(e.pointerId); } catch (x) {   }
             if (was.moved) { store.set(K.cwCompact, Object.assign(cvGet(), { y: Math.round(cvEl.getBoundingClientRect().top) })); return; }
             const b = was.t && was.t.closest ? was.t.closest('[data-cv]') : null, a = b ? b.dataset.cv : '';
+            if (a === 'target' || a === 'away') { cwAction(a).then(() => { cvSig = ''; cvDraw(); }, () => {}); cvSig = ''; setTimeout(cvDraw, 60); return; }
+            if (a === 'leave') { cvLeaveAsk = Date.now() + 5000; cvSig = ''; cvDraw(); return; }
+            if (a === 'leaveno') { cvLeaveAsk = 0; cvSig = ''; cvDraw(); return; }
+            if (a === 'leaveyes') { cvLeaveAsk = 0; cwAction('leave').then(() => { cvSig = ''; cvDraw(); }, () => {}); cvSig = ''; setTimeout(cvDraw, 60); return; }
+            if (a === 'dump' || a === 'dmstart' || a === 'dmx') { dmDo(a === 'dump' ? 'toggle' : a === 'dmstart' ? 'start' : 'cancel'); cvSig = ''; cvDraw(); cwShow(); return; }
             if (a !== 'hit' && a !== 'join') { setCollapsed(false); tab = 'chain'; store.set(K.tab, tab); render(); cvDraw(); return; }
             if (a === 'hit' || a === 'join') { cwAction(a === 'hit' ? 'hitting' : 'join').then(() => { cvSig = ''; cvDraw(); }, () => {}); cvSig = ''; setTimeout(cvDraw, 60); return; }
             };
@@ -5830,7 +5839,20 @@
         const btn = !cw.queued ? `<button type="button" class="b" data-cv="join">Join queue</button>`
             : `<button type="button" class="b${hitU ? ' on' : ''}" data-cv="hit">${hitU ? '✋ Hitting' : "⚔ I'm hitting"}</button>`;
         const size = C.size === 't' && flash ? 'l' : C.size, open = size !== 't';
-        const sig = [size, C.side, txt, tcls, posL, !!hitU, live ? c.current : 0, flash, upMe, bkMe].join('|');
+        if (!cw.queued || Date.now() > cvLeaveAsk) cvLeaveAsk = 0;
+        const mineQ = (S.queue || []).find(x => num(x.pid) === me.id) || {}, dmOn = !!dmCfg().dumpOn, dMe = dmOn ? dmMine() : null;
+        const dmLit = !!((dMe && dMe.st === 'on') || dm.offer || dm.asking);
+        const qb = (a, ic, l, cls) => `<button type="button" class="q${cls ? ' ' + cls : ''}" data-cv="${a}"><i>${ic}</i>${l}</button>`;
+        const qbtns = !cw.queued ? ''
+            : cvLeaveAsk ? `<div class="cq">Leave the queue?</div><button type="button" class="b red" data-cv="leaveyes">Yes, leave</button>
+                <button type="button" class="b gh" data-cv="leaveno">Cancel</button><div class="cs">Cancels itself after 5 s</div>`
+            : dmOn && dm.offer ? `<div class="cq">Dump ${int(dm.offer.allow)} hit${num(dm.offer.allow) === 1 ? '' : 's'}</div><div class="cs">stop at ${int(dm.offer.stop_at)}</div>
+                <div class="cg">${qb('dmstart', '▶', 'Start')}${qb('dmx', '✕', 'Cancel')}</div>`
+            : dmOn && dm.asking ? `<div class="cs">💩 Asking the Hub…</div>`
+            : `<div class="cg">${qb('target', '🎯', 'Target')}${mineQ.away ? qb('away', '↩', 'Back', 'on') : qb('away', '⏸', 'Away')}`
+                + (dmOn ? qb('dump', '💩', dMe && dMe.st === 'on' ? 'Stop' : 'Dump', 'dm' + (dmLit ? ' on' : '')) : '') + qb('leave', '⎋', 'Leave', 'lv') + `</div>`
+                + (dmOn && dm.msg ? `<div class="cs">💩 ${esc(dm.msg)}</div>` : '');
+        const sig = [size, C.side, txt, tcls, posL, !!hitU, live ? c.current : 0, flash, upMe, bkMe, qbtns].join('|');
         cvEl.style.display = '';
         cvEl.className = `cv-${open ? size : 'l'} cv-${C.side}${open ? ' open' : ''}${upMe ? ' up' : bkMe ? ' bk' : ''}${flash ? ' flash' : ''}${flash && alFlashLvl >= 4 ? ' panic' : ''}`;
         if (sig === cvSig) return;
@@ -5840,8 +5862,8 @@
             ? `<div class="t ${tcls}">${txt}</div><div class="p">${posS}</div>`
             : size === 'l'
                 ? `<div class="s">${live ? 'Chain ' + int(c.current) : 'No live chain'}</div>
-                   <div class="t ${tcls}">${txt}</div><div class="pl"><span>${posL}</span></div>${btn}`
-                : `<div class="r"><span class="t ${tcls}">${txt}</span><span class="pl"><span>${posS}</span></span></div>${btn}`;
+                   <div class="t ${tcls}">${txt}</div><div class="pl"><span>${posL}</span></div>${btn}${qbtns}`
+                : `<div class="r"><span class="t ${tcls}">${txt}</span><span class="pl"><span>${posS}</span></span></div>${btn}${qbtns}`;
         cvEl.style.top = cvClampY(C.y) + 'px';
     }
     setInterval(() => { if (cvGet().on || cvEl) cvDraw(); }, 1000);
@@ -5849,11 +5871,11 @@
     function cvChainHtml() {
         const C = cvGet();
         const pick = (k, opts) => `<span class="hbs-chips" data-cvset="${k}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${String(C[k]) === v ? 'hbs-on' : ''}">${l}</button>`).join('')}</span>`;
-        return `<div class="hbs-actions"><button type="button" class="hbs-btn${cvOptOpen ? '' : ' hbs-ghost'}" data-cvopt>⛶ Compact View ${cvOptOpen ? '▾' : '▸'}</button></div>`
-            + (cvOptOpen ? `<div class="hbs-card hbs-cvopt"><div class="hbs-sub">A small tab on the edge of the screen with the chain timer, your position and the I'm hitting button - shown while the Suite is minimized. Tap it to open Chain Watch, drag it up or down.</div>
+        return `<button type="button" class="hbs-btn hbs-cvbtn${cvOptOpen ? ' open' : ''}" data-cvopt>⛶ Compact Chain Watch ${cvOptOpen ? '▾' : '▸'}</button>`
+            + (cvOptOpen ? `<div class="hbs-cvbox"><div class="hbs-sub">A small tab on the edge of the screen with the chain timer, your position, I'm hitting and (in the queue) Target / Away / Dump / Leave - shown while the Suite is minimized. Tap it to open Chain Watch, drag it up or down.</div>
                 <div class="hbs-cfgrow"><span><b>View</b></span>${pick('size', [['l', 'Original'], ['s', 'Smaller'], ['t', 'Timer only']])}</div>
                 <div class="hbs-cfgrow"><span><b>Side</b></span>${pick('side', [['left', 'Left'], ['right', 'Right']])}</div>
-                <div class="hbs-actions"><button type="button" class="hbs-btn" data-cvgo>${C.on ? 'Switch to compact view now' : 'Turn on compact view'}</button>
+                <div class="hbs-actions"><button type="button" class="hbs-btn" data-cvgo>${C.on ? 'Minimize to compact now' : 'Turn on and minimize'}</button>
                     ${C.on ? '<button type="button" class="hbs-btn hbs-ghost" data-cvoff>Turn off</button>' : ''}</div>
                 <div class="hbs-hint">${C.on ? 'On - minimizing the Suite shows the compact tab instead of the round icon.' : 'Off - minimizing the Suite shows the round icon.'}</div></div>` : '');
     }
@@ -5887,9 +5909,8 @@
         if (dm.msg) return `<div class="hbs-dmline"><span>💩 ${esc(dm.msg)}</span><button type="button" class="hbs-btn hbs-ghost" data-dm="cancel" title="Dismiss">✕</button></div>`;
         return '';
     }
-    function dmBind() {
-        bodyEl.querySelectorAll('[data-dm]').forEach(b => b.addEventListener('click', () => {
-            const a = b.dataset.dm, d = dmMine();
+    function dmDo(a) {
+            const d = dmMine();
             if (a === 'toggle') {
                 if (d && d.st === 'on') { cwSend({ t: 'dump', do: 'stop' }); store.set(K.cwDump, null); dm.msg = 'Stopped dumping.'; }   // [HB Suite] Hub - Chain Watch message "dump" stop
                 else if (dm.offer || dm.asking) { dm.offer = null; dm.asking = false; }
@@ -5900,8 +5921,9 @@
                 setTimeout(() => { if (dm.asking) { dm.asking = false; cwShow(); } }, 12000);
                 cwSend({ t: 'dump', do: 'start' });                                                                                    // [HB Suite] Hub - Chain Watch message "dump" start
             } else if (a === 'cancel') { dm.offer = null; dm.asking = false; dm.msg = ''; }
-            render(true);
-        }));
+    }
+    function dmBind() {
+        bodyEl.querySelectorAll('[data-dm]').forEach(b => b.addEventListener('click', () => { dmDo(b.dataset.dm); render(true); }));
     }
     function dmIn(m) {
         dm.asking = false;
@@ -6071,7 +6093,7 @@
     }
     function profBtnOpen(pid) {
         showSettings = false;
-        if (pid === me.id) { tab = 'me'; }
+        if (pid === me.id) { tab = 'home'; }
         else { if (!(tab === 'members' && profileId)) profileBack = tab === 'members' ? null : tab; profileId = pid; tab = 'members'; }
         store.set(K.tab, tab); viewSave();
         if (collapsed) setCollapsed(false); else render();
@@ -7446,7 +7468,6 @@
         more: { html: moreHtml }, alerts: { html: alertsHtml, bind: alertsSeen },
         announce: { html: async () => { const h = await annHtml(); annMsg = ''; return h; }, bind: annBind },
         home: { html: async () => armHomeLine() + await homeHtml(), bind: homeBind },
-        me: { html: () => profileHtml(me.id, true), bind: profileBind },
         members: { html: membersHtml, bind: membersBind }, wars: { html: warTabHtml, bind: warTabBind },
         history: { html: historyHtml, bind: () => bindChips('hs', v => { histSec = v; }) },
         news: { html: newsHtml, bind: () => bindChips('ns', v => { newsSec = v; }) },
