@@ -3952,6 +3952,9 @@ async function annSave(env, st) {
   await env.OC_DB.prepare("INSERT INTO oc_snap (env, ds, as_of, data, by) VALUES ('hub', 'announce', ?, ?, 'hub') " +
     "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data, by = excluded.by").bind(Date.now(), JSON.stringify(st)).run();
   delete LIVE_MEMO.ann;                                    // members see the change on their next "now" (this instance at once)
+  // (Dec 7 2026, user: "I want them to be immediate if possible") 📡 push note "ann" -> every connected Suite re-reads
+  // op live "now" straight away (socket AND long-poll devices - chainroom.js /bus), so the strips / tile show at once
+  await busNote(env, null, "ann", Date.now());
 }
 // an expired current announcement moves to the log (done lazily, whenever a leader looks or sends)
 function annRetire(st, a, how, by) { if (!a) return;

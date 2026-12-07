@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.35
+// @version      0.3.36
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.35';
+    const VERSION = '0.3.36';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1283,7 +1283,9 @@
             #hbs-annstrip .l{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:11px;white-space:nowrap;cursor:pointer;background:none;border:0;color:inherit;padding:4px;}
             #hbs-annstrip button.x{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;font-size:14px;cursor:pointer;padding:4px 8px;min-width:30px;min-height:30px;}
             #hbs-annstrip .s.y.hasx .r{right:40px;}
-            @media (max-width:600px){ #hbs-annstrip .s{padding:6px 40px;} #hbs-annstrip .s .p{display:block;width:max-content;margin:0 auto 3px;} #hbs-annstrip .r.by{display:none;} }
+            /* (0.3.36, user: "Alerts should show who they were issued by on the alert.") the sender, inline after the text */
+            #hbs-annstrip .by{opacity:.75;font-size:11px;white-space:nowrap;margin-left:6px;}
+            @media (max-width:600px){ #hbs-annstrip .s{padding:6px 40px;} #hbs-annstrip .s .p{display:block;width:max-content;margin:0 auto 3px;} #hbs-annstrip .by{display:block;margin:2px 0 0;} }
             #hbs-panel .hbs-ann small{display:block;opacity:.7;font-size:10.5px;margin-top:2px;}
             #hbs-panel .hbs-ann.dis{padding-right:30px;} #hbs-panel .hbs-ann button{position:absolute;top:2px;right:2px;width:28px;height:28px;background:none;border:0;color:inherit;cursor:pointer;font-size:13px;}
             #hbs-panel .hbs-annbox{width:100%;min-height:64px;resize:vertical;font:13px var(--font);margin:0;}
@@ -2836,8 +2838,8 @@
         const U = L.filter(a => a.type === 'urgent'), Y = L.filter(a => a.type !== 'urgent'), Ys = annStripMore ? Y : Y.slice(0, 1);
         const by = a => esc(String(a.by || '').replace(/\s*\[\d+\]$/, ''));
         const left = a => { if (!a.until) return ''; const h = (a.until - Date.now()) / 3600e3; return h >= 1 ? Math.round(h) + ' h' : Math.max(1, Math.round(h * 60)) + ' min'; };
-        const html = U.map(a => `<div class="s u"><span class="p">🚨 URGENT</span>${esc(a.text)}<span class="r by">${by(a)}${a.until ? ' · ' + left(a) : ''}</span></div>`).join('')
-            + Ys.map((a, i) => `<div class="s y hasx">${i === 0 && Y.length > 1 ? `<button type="button" class="l" data-asmore>${annStripMore ? '▴ less' : `+${Y.length - 1} more ▾`}</button>` : ''}<span class="p">📢 HEART BREAKERS</span>${esc(a.text)}<span class="r by">${by(a)}</span><button type="button" class="x" data-asx="${esc(a.id)}" title="Dismiss">✕</button></div>`).join('');
+        const html = U.map(a => `<div class="s u"><span class="p">🚨 URGENT</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}${a.until ? ' · ' + left(a) + ' left' : ''}</span></div>`).join('')
+            + Ys.map((a, i) => `<div class="s y hasx">${i === 0 && Y.length > 1 ? `<button type="button" class="l" data-asmore>${annStripMore ? '▴ less' : `+${Y.length - 1} more ▾`}</button>` : ''}<span class="p">📢 HEART BREAKERS</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}</span><button type="button" class="x" data-asx="${esc(a.id)}" title="Dismiss">✕</button></div>`).join('');
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
     }
     async function annPoll() {
@@ -2849,6 +2851,12 @@
         nowAt = Date.now();
         try { nowData = await live('now'); annSave(); } catch (e) {   }   // [HB Suite] Hub API — op live "now" (announcement strips, panel closed)
         drawAnn();
+    }
+    async function annRefresh() {
+        if (!me) return;
+        nowAt = Date.now(); delete liveMemo.now;
+        try { nowData = await live('now'); annSave(); } catch (e) { return; }   // [HB Suite] Hub API — op live "now" (announcement changed - push note)
+        drawChips();
     }
     const annSave = () => { if (nowData) store.set(K.annCache, { at: Date.now(), list: Array.isArray(nowData.announces) ? nowData.announces : nowData.announce ? [nowData.announce] : [] }); };
     setInterval(() => { try { annStripDraw(); } catch (e) {   } annPoll().catch(() => {}); }, 2000);
@@ -3299,6 +3307,7 @@
         });
         if (ch.includes('loans') && (me.leader || me.loans)) later(() => { liveClear(); if (tab === 'oc' && !collapsed && !cwBusy()) render(true); });
         if (ch.includes('armory') && me.leader) later(() => { liveClear(); if (!collapsed && !cwBusy()) render(true); });
+        if (ch.includes('ann')) setTimeout(() => { annRefresh().catch(() => {}); }, 500 + Math.random() * 2500);
     }
     function cwIn(m) {
         if (!m || !m.t) return;

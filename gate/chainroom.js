@@ -431,8 +431,20 @@ export class ChainRoom {
         if (leadersOnly && !(this.mem.members[pid] && this.mem.members[pid].is_leader)) continue;
         if (this.sendPid(pid, msg)) n++;
       }
+      // (Dec 7 2026) LONG-POLL devices too (Chrome: Torn's CSP blocks the socket): a device that polled in the last 2 min
+      // and has no socket gets the note with its next answer - held like a notice, and any waiting poll is woken now
+      let q = 0;
+      const recent = Date.now() - 120000;
+      for (const p of Object.keys(this.mem.syncSeen || {})) {
+        const pid = Number(p);
+        if (!(this.mem.syncSeen[p] > recent) || this.conns.has(pid)) continue;
+        if (leadersOnly && !(this.mem.members[pid] && this.mem.members[pid].is_leader)) continue;
+        const L = (this.mem.notices[pid] || []).filter((x) => !(x && x.t === "bus" && x.k === k));
+        L.push({ t: "bus", k, v }); this.mem.notices[pid] = L.slice(-20); q++;
+      }
       await this.save();
-      return Response.json({ ok: true, sent: n });
+      if (q) this.wakeSync();
+      return Response.json({ ok: true, sent: n, polled: q });
     }
     // (Nov 19 2026) the faction's booster cap from its upgrades (worker.js boostMaxPull, daily) - see BOOSTER_CD_MAX
     if (path === "/boostmax") {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.35
+// @version      0.3.36
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.36 (Dec 7 2026) - 📢 Announcements show at once: the Hub pushes a note when one is sent or deleted and every
+ *          Suite (panel open or closed, Chrome long-poll included) re-reads them within ~1-3 s. Torn-page strips show who
+ *          sent each one ("— name", also on phones).
  *  v0.3.35 (Dec 7 2026) - 📢 Announcements: up to 1 urgent + 2 normal at once (a new one ends the oldest of its kind), all
  *          shown in the Suite (compact: first + "+N more"), each normal one dismissed on its own; leaders delete each one.
  *          NEW: centered announcement strips under Torn's news ticker on every Torn page (urgent always; normal ones can be
@@ -542,7 +545,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.35';
+    const VERSION = '0.3.36';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1838,7 +1841,9 @@
             #hbs-annstrip .l{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:11px;white-space:nowrap;cursor:pointer;background:none;border:0;color:inherit;padding:4px;}
             #hbs-annstrip button.x{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;font-size:14px;cursor:pointer;padding:4px 8px;min-width:30px;min-height:30px;}
             #hbs-annstrip .s.y.hasx .r{right:40px;}
-            @media (max-width:600px){ #hbs-annstrip .s{padding:6px 40px;} #hbs-annstrip .s .p{display:block;width:max-content;margin:0 auto 3px;} #hbs-annstrip .r.by{display:none;} }
+            /* (0.3.36, user: "Alerts should show who they were issued by on the alert.") the sender, inline after the text */
+            #hbs-annstrip .by{opacity:.75;font-size:11px;white-space:nowrap;margin-left:6px;}
+            @media (max-width:600px){ #hbs-annstrip .s{padding:6px 40px;} #hbs-annstrip .s .p{display:block;width:max-content;margin:0 auto 3px;} #hbs-annstrip .by{display:block;margin:2px 0 0;} }
             #hbs-panel .hbs-ann small{display:block;opacity:.7;font-size:10.5px;margin-top:2px;}
             #hbs-panel .hbs-ann.dis{padding-right:30px;} #hbs-panel .hbs-ann button{position:absolute;top:2px;right:2px;width:28px;height:28px;background:none;border:0;color:inherit;cursor:pointer;font-size:13px;}
             #hbs-panel .hbs-annbox{width:100%;min-height:64px;resize:vertical;font:13px var(--font);margin:0;}
@@ -3665,8 +3670,8 @@
         const U = L.filter(a => a.type === 'urgent'), Y = L.filter(a => a.type !== 'urgent'), Ys = annStripMore ? Y : Y.slice(0, 1);
         const by = a => esc(String(a.by || '').replace(/\s*\[\d+\]$/, ''));
         const left = a => { if (!a.until) return ''; const h = (a.until - Date.now()) / 3600e3; return h >= 1 ? Math.round(h) + ' h' : Math.max(1, Math.round(h * 60)) + ' min'; };
-        const html = U.map(a => `<div class="s u"><span class="p">🚨 URGENT</span>${esc(a.text)}<span class="r by">${by(a)}${a.until ? ' · ' + left(a) : ''}</span></div>`).join('')
-            + Ys.map((a, i) => `<div class="s y hasx">${i === 0 && Y.length > 1 ? `<button type="button" class="l" data-asmore>${annStripMore ? '▴ less' : `+${Y.length - 1} more ▾`}</button>` : ''}<span class="p">📢 HEART BREAKERS</span>${esc(a.text)}<span class="r by">${by(a)}</span><button type="button" class="x" data-asx="${esc(a.id)}" title="Dismiss">✕</button></div>`).join('');
+        const html = U.map(a => `<div class="s u"><span class="p">🚨 URGENT</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}${a.until ? ' · ' + left(a) + ' left' : ''}</span></div>`).join('')
+            + Ys.map((a, i) => `<div class="s y hasx">${i === 0 && Y.length > 1 ? `<button type="button" class="l" data-asmore>${annStripMore ? '▴ less' : `+${Y.length - 1} more ▾`}</button>` : ''}<span class="p">📢 HEART BREAKERS</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}</span><button type="button" class="x" data-asx="${esc(a.id)}" title="Dismiss">✕</button></div>`).join('');
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
     }
     // with the panel closed: op live "now" at most once a minute (tab visible) so the strips stay current on every page
@@ -3679,6 +3684,13 @@
         nowAt = Date.now();
         try { nowData = await live('now'); annSave(); } catch (e) { /* keep the last */ }   // [HB Suite] Hub API — op live "now" (announcement strips, panel closed)
         drawAnn();
+    }
+    // (0.3.36) on the Hub's "ann" push note: one op live "now" read, panel open or closed
+    async function annRefresh() {
+        if (!me) return;
+        nowAt = Date.now(); delete liveMemo.now;                 // past the 30 s client cache - this is a fresh change
+        try { nowData = await live('now'); annSave(); } catch (e) { return; }   // [HB Suite] Hub API — op live "now" (announcement changed - push note)
+        drawChips();
     }
     const annSave = () => { if (nowData) store.set(K.annCache, { at: Date.now(), list: Array.isArray(nowData.announces) ? nowData.announces : nowData.announce ? [nowData.announce] : [] }); };
     setInterval(() => { try { annStripDraw(); } catch (e) { /* */ } annPoll().catch(() => {}); }, 2000);
@@ -4217,6 +4229,10 @@
         });
         if (ch.includes('loans') && (me.leader || me.loans)) later(() => { liveClear(); if (tab === 'oc' && !collapsed && !cwBusy()) render(true); });
         if (ch.includes('armory') && me.leader) later(() => { liveClear(); if (!collapsed && !cwBusy()) render(true); });
+        // (0.3.36, user: "The alerts did not show up in the Torn UI until I opened the Suite tab ... I want them to be
+        // immediate if possible.") 📢 a leader sent / deleted an announcement: re-read op live "now" within ~1-3 s (a small
+        // spread so every Suite doesn't ask in the same instant) - the panel tile and the Torn-page strips update at once
+        if (ch.includes('ann')) setTimeout(() => { annRefresh().catch(() => {}); }, 500 + Math.random() * 2500);
     }
     // ---- messages from the Hub ----
     function cwIn(m) {
