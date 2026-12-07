@@ -4548,7 +4548,8 @@ async function ocMine(env, pid) {
   for (const c of crimes) for (const sl of c.slots || []) if (sl.user && Number(sl.user.id) === pid)
     current = Object.assign({crime: c.name, crime_id: c.id, status: c.status, position: (sl.position_info && sl.position_info.label) || sl.position || "",
                progress: Number(sl.user.progress) || 0, ready_at: c.ready_at || null, filled: (c.slots || []).filter(x => x.user).length,
-               seats: (c.slots || []).length, rate: typeof sl.checkpoint_pass_rate === "number" ? Math.round(sl.checkpoint_pass_rate) : null}, detail(c),
+               seats: (c.slots || []).length, rate: typeof sl.checkpoint_pass_rate === "number" ? Math.round(sl.checkpoint_pass_rate) : null,
+               joined_at: Number(sl.user.joined_at) || null}, detail(c),   // (Suite 0.3.37) Home's crime card: "Joined <when>"
                {pay: payMine(c, sl)});   // (Nov 15 2026) your pay per day from when you joined
   let assignment = null;
   const movedTo = await ocMovedTo(env, pid);

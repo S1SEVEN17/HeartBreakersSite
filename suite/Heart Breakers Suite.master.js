@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.36
+// @version      0.3.37
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,12 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.37 (Dec 7 2026) - 🏠 New Home (layout A): Latest tiles, a name plate with 8 fixed tiles (war hits, chain hits, OCs
+ *          passed, gym rank, last war hits, last chain hits, OC earnings, gym this month) and your reliability grade, a
+ *          fuller crime card (pass rate, pay per day at your joined rate, time left, crime success for the seats filled,
+ *          joined time, Share my pass rates switch), one history list with Wars / Chains / Crimes / Payouts chips (5 rows +
+ *          Show more), and Battle and work stats grouped behind one bar with a share switch each. No more folded bars;
+ *          the reliability breakdown, How you share and Gym sections are gone from Home.
  *  v0.3.36 (Dec 7 2026) - 📢 Announcements show at once: the Hub pushes a note when one is sent or deleted and every
  *          Suite (panel open or closed, Chrome long-poll included) re-reads them within ~1-3 s. Torn-page strips show who
  *          sent each one ("— name", also on phones).
@@ -545,7 +551,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.36';
+    const VERSION = '0.3.37';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1629,6 +1635,15 @@
             #hbs-panel .hbs-scnm{display:inline;} #hbs-panel .hbs-scmeta{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;margin-top:2px;}
             #hbs-panel .hbs-scest{font-size:10.5px;color:#999;}
             #hbs-panel .hbs-scmore{display:flex;gap:6px;justify-content:center;margin:6px 0 2px;}
+            /* (0.3.37) Home layout A: on/off switches (pass rates, battle / work stats sharing), the stats bar, the name plate */
+            #hbs-panel .hbs-tog{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:8px 0 0;padding:4px 0;background:none;border:0;color:inherit;font:inherit;font-size:11.5px;text-align:left;cursor:pointer;}
+            #hbs-panel .hbs-tog small{display:block;opacity:.6;font-size:10.5px;}
+            #hbs-panel .hbs-tog i{flex:0 0 auto;width:34px;height:18px;border-radius:9px;background:#2b3039;position:relative;transition:background .15s;}
+            #hbs-panel .hbs-tog i:after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#98a1ab;transition:left .15s;}
+            #hbs-panel .hbs-tog.on i{background:var(--acc);} #hbs-panel .hbs-tog.on i:after{left:18px;background:#2a1c00;}
+            #hbs-panel .hbs-hbar{display:flex;justify-content:space-between;width:100%;margin:10px 0 0;}
+            #hbs-panel .hbs-hplate .hbs-tiles,#hbs-panel .hbs-hoc .hbs-tiles{grid-template-columns:repeat(4,minmax(0,1fr));}
+            #hbs-panel [data-chips="hh"]{margin-top:10px;}
             /* (0.3.33) Home: Wars / Chains / OCs "5 of N" + Show more */
             #hbs-panel .hbs-homemore{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 2px;font-size:11px;color:var(--mut);}
             #hbs-panel .hbs-sccmp{display:grid;grid-template-columns:minmax(84px,1fr) 1fr 1fr;gap:6px;align-items:center;padding:4px 0;font-size:11px;text-align:left;border-top:1px solid var(--edge);}
@@ -2208,6 +2223,7 @@
     // ⛓ latest chain -> latest posts. Data: the Hub's db files (no Torn call) + op live "myoc" (your crime from the
     // Hub's OC feed + your seat in the plan) + op "mine" (your reliability, cached 10 min) + leaders: op live "spawn".
     let mineCache = null;
+    let homeHist = 'wars', homeStats = false;   // (0.3.37) Home: which history list is showing · Battle and work stats open
     const OC_LINK = id => `https://www.torn.com/factions.php?step=your&type=1#/tab=crimes&crimeId=${id}`;
     // Home → Full profile opens the 👤 Me tab (0.2.3)
     const onb = () => store.get(K.onb, {}) || {};
@@ -2258,6 +2274,26 @@
         bodyEl.querySelectorAll('[data-onb]').forEach(x => x.addEventListener('click', () => { const a = x.dataset.onb;
             if (a === 'test') { cwAction('test'); toast('🔔 Test alert sent - it comes back from the Hub in a moment.'); setTimeout(() => { if (tab === 'home') render(true); }, 300); return; }
             tab = a; store.set(K.tab, tab); render(); }));
+        // (0.3.37) history chips, the stats bar, Payouts "Show more" and the sharing switches
+        bindChips('hh', v => { homeHist = v; });
+        const hs = bodyEl.querySelector('[data-hstats]'); if (hs) hs.addEventListener('click', () => { homeStats = !homeStats; render(true); });
+        const pg = bodyEl.querySelector('[data-paygo]'); if (pg) pg.addEventListener('click', () => { tab = 'payouts'; store.set(K.tab, tab); render(); bodyEl.scrollTop = 0; });
+        bodyEl.querySelectorAll('[data-htog]').forEach(b => b.addEventListener('click', async () => {
+            const k = b.dataset.htog, msg = bodyEl.querySelector('[data-htogmsg]'); b.disabled = true;
+            try {
+                if (k === 'oc') await shareOcToggle();                 // the same switch as the OC tab's Share CPR card
+                else {
+                    // [HB Suite] Hub API — op "share_get" then "share_set": battle / work stats on (faction) or off, keep the rest
+                    const g = await hub('share_get'), st = Object.assign({ bs: 'off', ws: 'off', ready: false, oc: false, cw: false }, g.settings || {});
+                    const v = { bs: st.bs, ws: st.ws, ready: false, oc: !!st.oc, cw: false };
+                    v[k] = st[k] === 'off' ? 'faction' : 'off';
+                    const r = await hub('share_set', v); store.set(K.share, r.settings || v);
+                    if (v[k] !== 'off') { store.set(K.shareDay, ''); shareTick(true); }   // read + send today's stats now
+                    mineCache = null;                                  // your stats card re-reads op "mine"
+                }
+                render(true);
+            } catch (e) { b.disabled = false; if (msg) msg.textContent = e.message; }
+        }));
         // (0.3.33) Wars / Chains / OCs "Show more" -> 📜 History on that list (the Me tab and Home's Full profile button are gone)
         bodyEl.querySelectorAll('[data-histgo]').forEach(x => x.addEventListener('click', () => {
             histSec = x.dataset.histgo; tab = 'history'; store.set(K.tab, tab); render(); bodyEl.scrollTop = 0; }));
@@ -2281,53 +2317,115 @@
         out += dockNoteHtml();   // (0.2.99) 🧲 the built-in Dock, once
         // (0.3.33, user: "Home page should now show your 'My Profile' information") the old header + 📊 Your stats
         // are gone - the profile card below (the Me tab's, which was removed) shows who you are and your totals.
-        // ---- 🕵 MY ORGANIZED CRIME (kept, 0.3.33: shown under your profile card) ----
-        let ocCard = '';
-        {
-            const cur = MY && MY.current, as = MY && MY.assignment;
-            const mineOC = ((O && O.crimes) || []).filter(c => (c.m || []).includes(me.id));
-            const last = mineOC.length ? mineOC[mineOC.length - 1] : null, okN = mineOC.filter(c => String(c.status).toLowerCase() === 'successful').length;
-            const earned = mineOC.reduce((a, c) => a + num(c.share), 0);
-            let body = '';
-            if (cur) {
-                const eta = cur.ready_at ? new Date(cur.ready_at * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-                body += `<div class="hbs-li"><span>In <a href="${OC_LINK(cur.crime_id)}"><b>${esc(cur.crime)}</b></a> as <b>${esc(cur.position)}</b>${cur.rate != null ? ` · ${cur.rate}%` : ''}<br>
-                    <span style="opacity:.75">${esc(cur.status)} · ${cur.filled}/${cur.seats} filled · your planning ${Math.round(cur.progress)}%${eta ? ' · ready ' + eta : ''}</span></span></div>`;
-            }
-            if (as && !as.joined && !(cur && String(cur.crime_id) === String(as.crime_id))) {
-                body += `<div class="hbs-li"><span>📌 Assigned: <b>${esc(as.crime)}</b> · <b>${esc(as.position)}</b>${as.rate != null ? ` · ${Math.round(as.rate)}%` : ''}
-                    ${as.leave ? `<br><span style="color:#e8be5a">↪ Leave ${esc(as.leave.crime)} first - your planning there hasn't started</span>` : ''}
-                    ${as.kind !== 'live' ? '<br><span style="opacity:.75">Waiting for this crime to be spawned</span>' : ''}</span>
-                    ${as.kind === 'live' && as.crime_id ? `<a class="hbs-btn" href="${OC_LINK(as.crime_id)}">Join</a>` : ''}</div>`;
-            }
-            if (!cur && !(as && !as.joined)) body += '<div class="hbs-hint">Not in a crime and nothing assigned right now.</div>';
-            body += tiles([[mineOC.length ? `${okN}/${mineOC.length}` : '-', 'Crimes passed'],
-                [mineOC.length ? Math.round(100 * okN / mineOC.length) + '%' : '-', 'Success rate'], [earned ? shortMoney(earned) : '-', 'OC earnings'],
-                last ? [esc(last.name || '?'), 'Last crime', `${fmtD(last.t)} · <span class="${String(last.status).toLowerCase() === 'successful' ? 'hbs-good' : 'hbs-bad'}">${esc(last.status || '')}</span>`] : null]);
-            const asWait = !!(as && !as.joined && !(cur && String(cur.crime_id) === String(as.crime_id)));
-            ocCard = cmCard('homeoc', '🕵', 'My organized crime', asWait ? `<span class="hbs-foldme">📌 ${esc(as.crime)}</span>` : cur ? `<small>${esc(cur.crime)} · ${Math.round(cur.progress)}%</small>` : '<small>not in a crime</small>', asWait,
-                `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">🕵 My organized crime</span></div>${body}</div>`);
-        }
-        // (0.3.33) ⚔ Latest war / ⛓ Latest chain cards removed - the first row of your Wars / Chains lists below covers them.
-        // 📰 LATEST (0.2.15, user: "Home page should have a 'Latest' Section ... latest entry tiles for Newsletters, War
-        // Reports, Chain Reports"): one tile each - the image (opens full size), title and date - from db/script_feed.json
-        // (0.3.33, user: "Include the 'Latest' tab at the top of the new Home Page") - now the first thing on Home
+        // =================================================================================================
+        // 🏠 HOME, LAYOUT "A" (0.3.37, user picked option A after mockups in Chrome: "A seems better, but needs some slight
+        // changes" + "Build home now and publish"). Top to bottom, everything visible - no folds:
+        //   📰 Latest       the 3 tiles (newsletter / war report / chain report), always shown
+        //   👤 Name plate   name · position · 🛡 reliability grade ("Reliability grade can stay"), level + days, and the
+        //                   user's FIXED 8 tiles ("None, keep the default layout as the only options. Do not add an edit
+        //                   button."): War hits · Chain hits · OCs passed · Gym rank / Last war hits · Last chain hits ·
+        //                   OC earnings · Gym / month
+        //   🕵 Current crime ("More Current OC info, 'Joined At' pay per day, time remaining, overall crime success rate.
+        //                   'Share Pass Rates' toggle on/off") - success = the Hub's figure for the seats filled now
+        //                   ("Across every seat currently filled"); your assignment (if any) below it
+        //   📜 History      Wars / Chains / Crimes / Payouts chips, 5 one-line rows each + Show more (📜 History / 💰 Payouts)
+        //   💪 Battle and work stats (one bar, opens on tap) - "Battle/Work Stats, Grouped. On/Off Toggle sharing option
+        //                   for both. Remove Reliability calculation." (the How-you-share and Gym sections are gone too)
+        // Data: the same Hub files + op live "myoc" + op "mine" as before - no Torn call.
+        // =================================================================================================
+        // 📰 LATEST (0.2.15; 0.3.37: always shown as tiles, no fold / heading)
         let latest = '';
         {
             const pick = (l, label) => { const x = ((F && F[l]) || [])[0]; return x ? [x, label] : null; };
             const T = [pick('newsletters', '📰 Newsletter'), pick('war_reports', '⚔ War report'), pick('chain_reports', '⛓ Chain report')].filter(Boolean);
-            if (T.length && CMP()) latest = cFold('homelatest', '📰', 'Latest', `<small>${T.map(([, label]) => label.replace(/^\S+\s/, '')).join(' · ')}</small>`,
-                `<div class="hbs-latest">${T.map(([x, label]) => `<a class="hbs-lt" href="${esc(x.url)}" target="_blank" rel="noopener">
-                <span class="k">${label}</span>${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy">` : ''}<b>${esc(x.title || '')}</b><small>${esc(x.sub || '')}</small></a>`).join('')}</div>
-                <div class="hbs-hint">More in 📰 News.</div>`, false);
-            else if (T.length) latest = sec('Latest') + `<div class="hbs-latest">${T.map(([x, label]) => `<a class="hbs-lt" href="${esc(x.url)}" target="_blank" rel="noopener">
-                <span class="k">${label}</span>${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy">` : ''}<b>${esc(x.title || '')}</b><small>${esc(x.sub || '')}</small></a>`).join('')}</div>
-                <div class="hbs-hint">More in 📰 News.</div>`;
+            if (T.length) latest = `<div class="hbs-latest">${T.map(([x, label]) => `<a class="hbs-lt" href="${esc(x.url)}" target="_blank" rel="noopener">
+                <span class="k">${label}</span>${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy">` : ''}<b>${esc(x.title || '')}</b><small>${esc(x.sub || '')}</small></a>`).join('')}</div>`;
         }
-        // (0.3.33) order: ✅ Getting started / 🧲 Dock note -> 📰 Latest -> your profile (Me tab) with 🕵 My organized
-        // crime under the card; Wars / Chains / OCs show 5 each + Show more (opens 📜 History on that list)
-        return out + latest + await profileHtml(me.id, true, { home: true, mine: MINE, afterHead: ocCard,
-            data: { W, C, O, PO, SH } });
+        const m = N.byId[me.id] || {}, t = m.t || {}, cur0 = N.list.filter(x => x.current);
+        const gsumM = o => GS.reduce((a, [k]) => a + num((o || {})[k]), 0);
+        // 👤 NAME PLATE
+        {
+            const R = MINE && MINE.reliability, G = R && R.score != null ? relG(R.score) : null;
+            const gymM = gsumM(m.gym_month);
+            const gymRank = gymM > 0 ? cur0.map(x => gsumM(x.gym_month)).filter(v => v > gymM).length + 1 : null;
+            const wars = ((W && W.wars) || []).slice().sort((x, y) => num(x.end) - num(y.end)).filter(w => (w.m || []).some(r => r[0] === me.id));
+            const lw = wars[wars.length - 1], lwx = lw ? lw.m.find(r => r[0] === me.id) : null;
+            const lwRank = lwx ? lw.m.filter(r => r[1] > lwx[1]).length + 1 : null;
+            const chs = ((C && C.chains) || []).slice().sort((x, y) => num(x.end) - num(y.end)).filter(c => (c.m || []).some(r => r[0] === me.id));
+            const lc = chs[chs.length - 1], lcx = lc ? lc.m.find(r => r[0] === me.id) : null;
+            out += latest + `<div class="hbs-card hbs-gold hbs-hplate"><div class="hbs-r1"><span class="hbs-name">${esc(me.name)} <span style="opacity:.5;font-weight:normal">· ${esc(me.position || m.position || 'Member')}</span></span>
+                ${G ? `<span class="hbs-chip" style="color:${G[1]};border-color:${G[1]}66">🛡 ${G[0]} · ${R.score}</span>` : ''}</div>
+                <div class="hbs-sub">${[m.level != null ? 'Level ' + m.level : '', m.days != null ? int(m.days) + ' days in the faction' : ''].filter(Boolean).join(' · ')}</div>`
+                + tiles([[int(t.war_hits), 'War hits', `${int(t.wars)} wars`], [int(t.chain_hits), 'Chain hits', `${int(t.chains)} chains`],
+                    [`${int(t.crimes_ok)}/${int(t.crimes)}`, 'OCs passed', t.crimes ? Math.round(100 * num(t.crimes_ok) / num(t.crimes)) + '%' : ''],
+                    [gymRank ? '#' + gymRank : '-', 'Gym rank', 'this month'],
+                    [lwx ? int(lwx[1]) : '-', 'Last war hits', lwx ? `#${lwRank} of ${lw.m.length}` : 'no war yet'],
+                    [lcx ? int(lcx[1]) : '-', 'Last chain hits', lcx ? `of ${int(lc.length)}` : 'no chain yet'],
+                    [shortMoney(t.crime_money), 'OC earnings'], [big(gymM), 'Gym / month']]) + '</div>';
+        }
+        // 🕵 CURRENT CRIME
+        {
+            const cur = MY && MY.current, as = MY && MY.assignment, sh = store.get(K.share, null) || { oc: true };
+            const tog = (k, on, label, sub) => `<button type="button" class="hbs-tog${on ? ' on' : ''}" data-htog="${k}"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><i></i></button>`;
+            let h = '';
+            if (cur) {
+                const pay = cur.pay || {}, now = Date.now() / 1000, left = cur.ready_at ? num(cur.ready_at) - now : null;
+                const you = (cur.slots || []).find(x => x.you) || {};
+                h += `<div class="hbs-r1"><span class="hbs-name">🕵 <a href="${OC_LINK(cur.crime_id)}">${esc(cur.crime)}</a> <span style="opacity:.55;font-weight:normal">· ${esc(cur.position)}</span></span>
+                    ${cur.difficulty != null ? `<span class="hbs-chip">Lvl ${esc(String(cur.difficulty))}</span>` : ''}</div>`
+                    + tiles([[cur.rate != null ? cur.rate + '%' : (you.rate != null ? you.rate + '%' : '-'), 'Your pass rate'],
+                        [pay.pay_day ? shortMoney(pay.pay_day) : '-', 'Pay / day', pay.yours ? 'at joined rate' : ''],
+                        [left == null ? '-' : left > 0 ? dur(left).replace(/ \d+s$/, '') : 'ready', 'Time left', cur.ready_at ? 'ready ' + ocWhen(cur.ready_at) : ''],
+                        [cur.success != null ? Math.round(cur.success) + '%' : '-', 'Crime success', cur.filled < cur.seats ? 'seats filled now' : 'all seats']])
+                    + `<div class="hbs-sub" style="margin-top:5px">${[cur.joined_at ? 'Joined ' + ocWhen(cur.joined_at) : '', 'planning ' + Math.round(num(cur.progress)) + '%', `${cur.filled}/${cur.seats} seats filled`].filter(Boolean).join(' · ')}</div>`;
+            } else h += `<div class="hbs-r1"><span class="hbs-name">🕵 Organized crime</span></div><div class="hbs-hint" style="text-align:left">${as && !as.joined ? 'Not in a crime yet - see your assignment below.' : 'Not in a crime and nothing assigned right now.'}</div>`;
+            if (as && !as.joined && !(cur && String(cur.crime_id) === String(as.crime_id))) {
+                h += `<div class="hbs-li"><span>📌 Assigned: <b>${esc(as.crime)}</b> · <b>${esc(as.position)}</b>${as.rate != null ? ` · ${Math.round(as.rate)}%` : ''}
+                    ${as.leave ? `<br><span style="color:#e8be5a">↪ Leave ${esc(as.leave.crime)} first - your planning there hasn't started</span>` : ''}
+                    ${as.kind !== 'live' ? '<br><span style="opacity:.75">Waiting for this crime to be spawned</span>' : ''}</span>
+                    ${as.kind === 'live' && as.crime_id ? `<a class="hbs-btn" href="${OC_LINK(as.crime_id)}">Join</a>` : ''}</div>`;
+            }
+            h += tog('oc', sh.oc !== false, '📊 Share my pass rates', 'with leaders - for Team Builder and assignments');
+            out += `<div class="hbs-card hbs-hoc">${h}</div>`;
+        }
+        // 📜 HISTORY - one list at a time, 5 one-line rows + Show more
+        {
+            const S = { wars: '⚔ Wars', chains: '⛓ Chains', ocs: '🕵 Crimes', pay: '💰 Payouts' };
+            if (!S[homeHist]) homeHist = 'wars';
+            const row = (a, b, cls) => `<div class="hbs-li"><span>${a}</span><b class="${cls || ''}">${b}</b></div>`;
+            const dim = x => ` <span style="opacity:.55">· ${x}</span>`;
+            const more = (n, list, unit) => n > 5 ? `<div class="hbs-homemore"><span>5 of ${int(n)} ${unit}</span>
+                <button type="button" class="hbs-btn hbs-ghost hbs-mini" data-histgo="${list}">Show more</button></div>` : '';
+            let L = '';
+            if (homeHist === 'wars') { const A = ((W && W.wars) || []).map(w => { const x = (w.m || []).find(r => r[0] === me.id); return x ? [w, x] : null; }).filter(Boolean).sort((p, q) => num(q[0].end) - num(p[0].end));
+                L = A.slice(0, 5).map(([w, x]) => row('vs ' + esc(w.opponent || '?') + dim(fmtD(w.end)), int(x[1]) + ' hits', x[1] < MIN_HITS ? 'hbs-bad' : 'hbs-good')).join('') + more(A.length, 'wars', 'wars'); }
+            else if (homeHist === 'chains') { const A = ((C && C.chains) || []).slice().sort((p, q) => num(q.end) - num(p.end));
+                const Y = A.filter(c => (c.m || []).some(r => r[0] === me.id));
+                L = A.slice(0, 5).map(c => { const x = (c.m || []).find(r => r[0] === me.id); return row(int(c.length) + '-hit chain' + dim(fmtD(c.end)), x ? 'yours ' + int(x[1]) : 'not in it', x ? 'hbs-good' : ''); }).join('') + more(Y.length > 5 ? A.length : 0, 'chains', 'chains'); }
+            else if (homeHist === 'ocs') { const A = ((O && O.crimes) || []).filter(c => (c.m || []).includes(me.id)).slice().reverse();
+                L = A.slice(0, 5).map(c => { const ok = String(c.status).toLowerCase() === 'successful'; return row(esc(c.name || '?') + dim(fmtD(c.t)), ok ? (c.share ? shortMoney(c.share) : 'Successful') : esc(c.status || 'Failure'), ok ? 'hbs-good' : 'hbs-bad'); }).join('') + more(A.length, 'ocs', 'crimes'); }
+            else { const A = ((PO && PO.payouts) || []).map(p => { const x = (p.m || []).find(r => r[0] === me.id); return x && x[1] ? [p, x] : null; }).filter(Boolean).reverse();
+                L = A.slice(0, 5).map(([p, x]) => row('vs ' + esc(p.opponent || '?') + dim(int(x[2]) + ' hits'), money(x[1]))).join('')
+                    + (A.length > 5 ? `<div class="hbs-homemore"><span>5 of ${int(A.length)} payouts</span><button type="button" class="hbs-btn hbs-ghost hbs-mini" data-paygo>Show more</button></div>` : ''); }
+            out += chips('hh', Object.entries(S), homeHist) + (L || '<div class="hbs-hint">Nothing on record yet.</div>');
+        }
+        // 💪 BATTLE AND WORK STATS - one bar; each card has its own "Share with the faction" switch (op share_set)
+        {
+            const sh = Object.assign({ bs: 'off', ws: 'off' }, store.get(K.share, null) || {});
+            const op = (MINE && MINE.optin) || (SH && SH.members && SH.members[me.id]) || null;
+            out += `<button type="button" class="hbs-btn hbs-ghost hbs-hbar" data-hstats><span>💪 Battle and work stats</span><span>${homeStats ? '▾' : '▸'}</span></button>`;
+            if (homeStats) {
+                const tog = (k, v) => `<button type="button" class="hbs-tog${v !== 'off' ? ' on' : ''}" data-htog="${k}"><span>Share with the faction${v === 'leaders' ? '<small>now: leaders only</small>' : ''}</span><i></i></button>`;
+                const bs = op && op.bs && op.bs.s && op.bs.s.length ? op.bs.s[op.bs.s.length - 1] : null, ws = op && op.ws && op.ws.s && op.ws.s.length ? op.ws.s[op.ws.s.length - 1] : null;
+                out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">💪 Battle stats</span>${bs ? `<span class="hbs-chip">${big(bs[1] + bs[2] + bs[3] + bs[4])} total</span>` : ''}</div>`
+                    + (bs ? tiles([[big(bs[1]), 'Str'], [big(bs[2]), 'Def'], [big(bs[3]), 'Spd'], [big(bs[4]), 'Dex']]) : '<div class="hbs-hint" style="text-align:left">Turn sharing on to track your battle stats here (read once a day).</div>')
+                    + tog('bs', sh.bs) + '</div>'
+                    + `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">🧰 Work stats</span>${ws ? `<span class="hbs-chip">${big(ws[1] + ws[2] + ws[3])} total</span>` : ''}</div>`
+                    + (ws ? tiles([[big(ws[1]), 'Manual'], [big(ws[2]), 'Intel'], [big(ws[3]), 'Endur.']]) : '<div class="hbs-hint" style="text-align:left">Turn sharing on to track your work stats here (read once a day).</div>')
+                    + tog('ws', sh.ws) + '</div><div class="hbs-msg" data-htogmsg></div>';
+            }
+        }
+        return out;
     }
     // =====================================================================
     // =====================================================================
