@@ -935,6 +935,16 @@ async function sxRoute(env, ctx, req) {
   // {min: {key: n}} - only known keys, whole numbers 0..1,000,000; a key left out keeps its value
   // 🧰 LOANS FROM THE ARMOURY PAGE (HB Suite 0.2.79) - loan staff; see loansSeen
   if (op === "loans_seen") { if (!(who.leader || who.loans)) return leadersOnly(); return sxJson(await loansSeen(env, who, b || {})); }
+  // 🚫 FACTION LOAN IGNORE LIST from the Suite (Dec 7 2026) - leaders only: {add: {iid, name}} or {remove: name}
+  if (op === "loan_ignore") {
+    if (!who.leader) return leadersOnly();
+    const cur = (await ocConfig(env, "prod")).loan_ignore || [], by = `${String(who.name || "").slice(0, 40)} [${Number(who.id)}]`;
+    let next = cur.slice();
+    if (b && b.add && String(b.add.name || "").trim()) next.push({iid: Number(b.add.iid) || null, name: String(b.add.name)});
+    else if (b && b.remove) next = cur.filter(x => loanIgnKey(x && x.name) !== loanIgnKey(b.remove));
+    else return sxJson({ok: false, error: "add or remove required"}, 400);
+    return sxJson({ok: true, loan_ignore: await loanIgnSave(env, next, by)});
+  }
   // 🧰 LOANS FROM A LEADER'S REFRESH (Nov 19 2026, user: "4. Yes, but share data with the HUB when it's outdated."):
   // Suite 0.2.89+ uses the Hub's loaned-utilities list when it's under 3 minutes old; only when it's older does it read
   // Torn itself (faction utilities, the leader's own key) and hand the rows here, so every loan staff member gets them
@@ -2755,8 +2765,12 @@ async function ocLeaderRoute(env, req, url, who, sub) {
     if (req.headers.get("X-HB-Save") !== "1") return new Response("Missing header", {status: 400});
     let b;
     try { b = await req.json(); } catch (e) { return Response.json({ok: false, error: "body must be JSON"}, {status: 400}); }
-    if (!b || !OC_ENVS.has(b.env) || !["disabled", "plan", "opts", "rotate", "notify", "notify_top", "invite", "contacted"].includes(b.k)) return Response.json({ok: false, error: "bad request"}, {status: 400});
+    if (!b || !OC_ENVS.has(b.env) || !["disabled", "plan", "opts", "rotate", "notify", "notify_top", "invite", "contacted", "loan_ignore"].includes(b.k)) return Response.json({ok: false, error: "bad request"}, {status: 400});
     let v = b.v;
+    if (b.k === "loan_ignore") {                               // (Dec 7 2026) 🚫 faction loan ignore list - the whole list
+      if (!Array.isArray(v)) return Response.json({ok: false, error: "loan_ignore must be a list"}, {status: 400});
+      return Response.json({ok: true, loan_ignore: await loanIgnSave(env, v, `${who.name} [${who.id}]`)}, H);
+    }
     if (b.k === "contacted") {
       // 📣 CONTACT LOG (Nov 14 2026) - see ocContactLog; the page sends ONE entry {pid, crime, crime_id, role, how}
       const e = v && typeof v === "object" ? v : {};
@@ -3405,6 +3419,41 @@ async function armoryPull(env, now, ops, crimes, minAge) {
   ops.push(ocSnapPut(env, "hub", "armory", now, JSON.stringify({stock, ids, prices, prices_at: pat}), "hub"));
   await busNote(env, null, "armory", ocHash(JSON.stringify(stock)), "leaders");   // 📡 HUB PUSH (only when the stock changed)
 }
+// 🚫 FACTION LOAN IGNORE LIST (Dec 7 2026, user: "Is there a way leaders can add certain items to a universal \"ignore\" list for loaning/retrieving OC items? Large Suitcases aren't OC items ... These items would forever be ignored by all members who use the script in our faction." -> "1. Only Leaders. 2. Yes, on both suite and hub.")
+// oc_config (env "prod", k "loan_ignore") = [{iid|null, name, by, at}] - leaders only (the Suite's op "loan_ignore" and
+// OC Management's Team Builder ⚙️ Settings, PUT oc/config). An item on it is NEVER listed to loan (missing) or to
+// retrieve (loaned) for anyone: filtered here, at the source (ocSpawnAlerts.missing, loansUtil, loansSeen), so every
+// Suite version and the OC Optimizer's To Loan list follow it at once. Matched by item id, or by name when added by
+// name only. Armory stock (the Armory tab) is not touched.
+const LOAN_IGN_MAX = 100;
+const loanIgnKey = n => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+function loanIgnMatcher(list) {
+  const ids = new Set(), names = new Set();
+  (Array.isArray(list) ? list : []).forEach(x => { if (!x) return; if (Number(x.iid) > 0) ids.add(Number(x.iid)); if (x.name) names.add(loanIgnKey(x.name)); });
+  return (iid, name) => ids.has(Number(iid)) || (!!name && names.has(loanIgnKey(name)));
+}
+function loanIgnClean(list, prev, by) {
+  const old = new Map((Array.isArray(prev) ? prev : []).map(x => [loanIgnKey(x && x.name), x]));
+  const out = [], seen = new Set();
+  for (const x of Array.isArray(list) ? list : []) {
+    const name = String((x && x.name) || "").trim().slice(0, 60), k = loanIgnKey(name);
+    if (!k || seen.has(k)) continue; seen.add(k);
+    const o = old.get(k);
+    out.push({iid: Number(x.iid) > 0 ? Number(x.iid) : (o && Number(o.iid) > 0 ? Number(o.iid) : null), name,
+              by: o ? o.by : by, at: o ? o.at : Date.now()});
+  }
+  return out.slice(0, LOAN_IGN_MAX);
+}
+async function loanIgnSave(env, list, by) {
+  const prev = (await ocConfig(env, "prod")).loan_ignore;
+  const v = loanIgnClean(list, prev, by);
+  CFG_MEMO.clear();
+  await env.OC_DB.prepare("INSERT INTO oc_config (env, k, v, ts, by) VALUES ('prod', 'loan_ignore', ?, ?, ?) " +
+    "ON CONFLICT (env, k) DO UPDATE SET v = excluded.v, ts = excluded.ts, by = excluded.by").bind(JSON.stringify(v), Date.now(), by).run();
+  delete LIVE_MEMO["loans:util"];
+  await busNote(env, null, "loans", ocHash(JSON.stringify(v.map(x => x.name).sort())));   // 📡 HUB PUSH: lists change
+  return v;
+}
 // what loan staff get: {loaned: [{pid, iid, item}], loaned_at}
 // (Suite 0.3.12, user: "These items were loaned but have not disappeared yet") To loan leaves out a member who already
 // has that item loaned to them in the newest loaned-utilities reading - the crimes data can lag a few minutes behind
@@ -3415,8 +3464,9 @@ function missingNotLoaned(missing, U) {
 async function loansUtil(env) {
   const [r, t] = await Promise.all([ocSnapGet(env, "hub", "loans:util").catch(() => null), ocSnapGet(env, "hub", "arm:tabs").catch(() => null)]);
   const L = (r && r.data) || {}, tabs = (t && t.data && t.data.map) || null;
-  return Object.assign(L.at ? {loaned: L.rows || [], loaned_at: Number(L.at), loaned_v: Number(r.as_of) || 0} : {},   // loaned_v: changes with every write
-                       tabs ? {arm_tabs: tabs} : {});                                                               // (Nov 20 2026) see armTabsPull
+  const ign = (await ocConfig(env, "prod")).loan_ignore || [], isIgn = loanIgnMatcher(ign);   // (Dec 7 2026) 🚫 faction ignore list
+  return Object.assign(L.at ? {loaned: (L.rows || []).filter(x => !isIgn(x.iid, x.item)), loaned_at: Number(L.at), loaned_v: Number(r.as_of) || 0} : {},   // loaned_v: changes with every write
+                       tabs ? {arm_tabs: tabs} : {}, {loan_ignore: ign});                                           // (Nov 20 2026) see armTabsPull
 }
 // 🧰 WHICH ARMOURY TAB HOLDS EACH ITEM (Nov 20 2026, user: "Sometimes loans are different categories of items, not only
 // utilities. For example, medical tab, irradiated blood bag is an item for an OC. So the script needs to determine the
@@ -3516,7 +3566,8 @@ async function loansSeen(env, who, b) {
   if (n) { v = Date.now(); await ocSnapPut(env, "hub", "loans:util", v, JSON.stringify(Object.assign({}, L, {rows: out})), `${String(who.name || "").slice(0, 40)} [${Number(who.id)}]`).run();
     await busNote(env, null, "loans", ocHash(JSON.stringify(out.map(x => [x.pid, x.iid]).sort())));   // 📡 HUB PUSH
            delete LIVE_MEMO["loans:util"]; }
-  return {ok: true, changed: n, loaned: out, loaned_at: Number(L.at), loaned_v: v};
+  const isIgn = loanIgnMatcher((await ocConfig(env, "prod")).loan_ignore);   // (Dec 7 2026) 🚫 faction ignore list
+  return {ok: true, changed: n, loaned: out.filter(x => !isIgn(x.iid, x.item)), loaned_at: Number(L.at), loaned_v: v};
 }
 // "armory_now": one read at a time per Worker instance; a failed read still answers with the stored reading
 let ARMORY_NOW_P = null;
@@ -4510,6 +4561,7 @@ async function ocMine(env, pid) {
 }
 async function ocSpawnAlerts(env) {
   const cfg = await ocConfig(env, "prod"), plan = cfg.plan || {};
+  const isIgnLoan = loanIgnMatcher(cfg.loan_ignore);       // (Dec 7 2026) 🚫 items leaders never want listed to loan
   const snap = await env.OC_DB.prepare("SELECT as_of, data FROM oc_snap WHERE env = 'prod' AND ds = 'crimes'").first().catch(() => null);
   let crimes = []; try { const d = snap ? JSON.parse(snap.data) : []; crimes = Array.isArray(d) ? d : (d.crimes || []); } catch (e) {}
   const payDay = (plan.auto && plan.auto.pay_day) || {}, now = Date.now();
@@ -4586,7 +4638,7 @@ async function ocSpawnAlerts(env) {
       for (const sl of filled) {
         const ri = sl.item_requirement; if (!ri || ri.id == null) continue;
         needs.push(Number(sl.user.id) + ":" + Number(ri.id));
-        if (ri.is_available === false)
+        if (ri.is_available === false && !isIgnLoan(ri.id, itemName[String(ri.id)]))   // (Dec 7 2026) 🚫 faction ignore list
           missing.push({pid: Number(sl.user.id), name: nm(sl.user.id), item_id: Number(ri.id), item: itemName[String(ri.id)] || null,
                         crime: c.name, crime_id: c.id, position: (sl.position_info && sl.position_info.label) || sl.position || "", status: c.status});
       }

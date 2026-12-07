@@ -1244,10 +1244,42 @@ function settingsHtml() {
       <div class="sgrp"><h4>💰 Pay</h4>
         ${row("Members' share", numIn("o_sh", OPT.share, 0, 100, "%", 96), "Used for pay per day. Empty = each crime's recorded %.")}
       </div>
+      ${loanIgnHtml()}
     </div></details>`;
+}
+// 🚫 IGNORED LOAN ITEMS (Dec 7 2026, user: leaders' universal ignore list for loaning / retrieving OC items, e.g. Large
+// Suitcases - "Only Leaders" / "Yes, on both suite and hub"). The same list as the Suite's Loans card: the Hub keeps it
+// (oc_config "loan_ignore" = [{iid, name, by, at}]) and leaves these items out of To loan / Unused loans for everyone.
+// Saved as the whole list (PUT oc/config k "loan_ignore"); added by name here (the Hub matches by id or name).
+function loanIgnHtml() {
+  const L = Array.isArray(D.config && D.config.loan_ignore) ? D.config.loan_ignore : [];
+  const when = x => x.at ? new Date(x.at).toLocaleDateString([], {month: "short", day: "numeric"}) : "";
+  return `<div class="sgrp"><h4>🧰 Loans · ignored items</h4>
+    <div class="tag" style="margin-bottom:6px">Never listed to loan or retrieve, for anyone in the faction (the Suite's Loans card and the OC Optimizer). Armory stock still counts them.</div>
+    ${L.length ? L.map((x, i) => `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid rgba(128,128,128,.25)">
+      <b style="flex:1">${esc(x.name)}</b><span class="tag">${esc(String(x.by || "").replace(/\s*\[\d+\]$/, ""))}${x.at ? " · " + esc(when(x)) : ""}</span>
+      <button class="alt" data-lgdel="${i}">Remove</button></div>`).join("") : '<div class="tag">No items ignored.</div>'}
+    <div style="display:flex;gap:6px;margin-top:6px"><input id="lg_new" type="text" maxlength="60" placeholder="Item name, e.g. Large Suitcase" style="flex:1">
+      <button class="alt" id="lg_add">Add</button></div></div>`;
+}
+async function loanIgnSet(list, msg) {
+  try { await saveConfig("loan_ignore", list.map(x => ({iid: x.iid || null, name: x.name})));
+    D.config.loan_ignore = list; st(msg); } catch (e) { st("Ignored items not saved: " + e.message, true); }
+  draw();
+}
+function wireLoanIgn() {
+  const L = Array.isArray(D.config && D.config.loan_ignore) ? D.config.loan_ignore.slice() : [];
+  document.querySelectorAll("[data-lgdel]").forEach(b => b.onclick = () => { const x = L[+b.dataset.lgdel]; if (!x) return;
+    loanIgnSet(L.filter((_, i) => i !== +b.dataset.lgdel), `${x.name} is listed to loan / retrieve again.`); });
+  const add = () => { const n = ($("lg_new").value || "").trim(); if (!n) return;
+    if (L.some(x => String(x.name).toLowerCase() === n.toLowerCase())) { st(`${n} is already ignored.`); return; }
+    loanIgnSet(L.concat([{iid: null, name: n, by: "you", at: Date.now()}]), `${n} is ignored for everyone now.`); };
+  if ($("lg_add")) $("lg_add").onclick = add;
+  if ($("lg_new")) $("lg_new").onkeydown = e => { if (e.key === "Enter") add(); };
 }
 function wireAuto() {
   if ($("updNow")) $("updNow").onclick = updateNow;
+  try { wireLoanIgn(); } catch (e) { /* (Dec 7 2026) ignored loan items */ }
   const sd = document.querySelector("details.sets");
   if (sd) sd.ontoggle = () => { SET_OPEN = sd.open; LS.set("hb_oc_set_open", SET_OPEN); };
   // FIX (Nov 16 2026, user: "I can't disable automatic team building."): the On / Off buttons called set(), which was

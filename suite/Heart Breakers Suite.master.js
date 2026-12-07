@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.28
+// @version      0.3.29
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.29 (Dec 7 2026) - 🚫 Loans: leaders' faction-wide ignore list - "Ignore ▾ → <item>, for everyone" on Unused loans, and an Ignored items list at the bottom of Loans (add / remove). Ignored items are never listed to loan or retrieve, for anyone.
  *  v0.3.28 (Dec 7 2026) - 🧲 Top Mount (PDA): always open (no minimize), the Suite heart is its first icon and stays there while the Suite is open (tap it to open / close the Suite), alerts are only a badge on the heart (no ring / flash / shake / wording), chain timer stays under it.
  *  v0.3.27 (Dec 7 2026) - 🧲 Top Mount (PDA): while the dock is closed, its round button shows a badge - how many alerts are waiting, red / amber / green by the most urgent. No alert wording on the Top Mount.
  *  v0.3.26 (Dec 7 2026) - 🧰 Loan / Retrieve on Torn PDA (and narrow windows) open Torn's Loan / Retrieve again - Torn hides a row's actions there until its options icon is tapped.
@@ -526,7 +527,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.28';
+    const VERSION = '0.3.29';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -592,6 +593,7 @@
         armTabs: 'hbs_arm_tabs',               // (0.2.91) item id -> armoury tab (sub=...), from the Hub
         loanCache: 'hbs_loan_cache',           // 🧰 Loans {missing, needs, unused, uts} (0.2.4, leaders)
         loanIgn: 'hbs_loan_ign',               // 🧰 "pid:itemId" unused loans you chose to ignore (0.2.4)
+        loanFacIgn: 'hbs_loan_facign',         // 🚫 (0.3.29) the faction's ignored loan items from the Hub [{iid, name, by, at}]
         rsDb: 'hbs_rs_db',                     // 🔎 Recruit Scout list - full data, fits / near / shortlisted, max 1,000 (0.2.8)
         rsPool: 'hbs_rs_pool',                 // 🗃 scanned players {pid: [name, level, fac, la, checked, pct, verdict, added]}, max 25,000
         rsCrit: 'hbs_rs_crit',                 // recruit criteria + must-haves
@@ -1868,6 +1870,22 @@
             /* 0.2.96 - 💰 pay per day beside each crime's title on Torn's crimes page */
             .hbs-ocpayrow{display:block;padding:6px 10px 0;line-height:1;}
             /* (0.3.23) 🕵️ Share Pass Rates row on Torn's Crimes tab */
+            /* 0.3.29 - 🚫 faction loan ignore list */
+            #hbs-panel .hbs-fimenu{display:flex;flex-direction:column;margin:2px 0 6px auto;width:82%;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--raise);}
+            #hbs-panel .hbs-fimenu button{all:unset;cursor:pointer;padding:7px 9px;border-top:1px solid var(--line);font-size:11.5px;color:var(--txt);touch-action:manipulation;}
+            #hbs-panel .hbs-fimenu button:first-child{border-top:0;}
+            #hbs-panel .hbs-fimenu button small{display:block;opacity:.7;font-size:10.5px;margin-top:2px;}
+            #hbs-panel .hbs-fimenu .hbs-fiall{color:var(--acc,#FFB454);}
+            #hbs-panel .hbs-ficonf{margin:2px 0 8px;padding:8px 9px;border:1px solid var(--acc,#FFB454);border-radius:8px;background:#2a2008;color:#f3e3c4;font-size:11.5px;line-height:1.4;}
+            #hbs-panel .hbs-ficonf div{opacity:.85;margin:3px 0 7px;}
+            #hbs-panel .hbs-figrp{margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;}
+            #hbs-panel .hbs-figrp summary{cursor:pointer;font-size:12px;color:var(--txt);}
+            #hbs-panel .hbs-figrp summary span{float:right;opacity:.65;font-size:11px;}
+            #hbs-panel .hbs-fitags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;}
+            #hbs-panel .hbs-fitag{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 9px;border-radius:12px;background:var(--raise);border:1px solid var(--line);font-size:11.5px;}
+            #hbs-panel .hbs-fitag button{all:unset;cursor:pointer;color:#ff7a70;padding:0 4px;font-size:12px;touch-action:manipulation;}
+            #hbs-panel .hbs-fiadd{display:flex;gap:6px;}
+            #hbs-panel .hbs-fiadd input{flex:1;min-width:0;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:12px;}
             .hbs-cprrow{display:flex;align-items:center;gap:8px;margin:6px 0 0;padding:5px 8px;border-radius:5px;background:#1c1c1c;border:1px solid #3a3a3a;font:12px Arial,sans-serif;color:#bbb;box-sizing:border-box;}
             .hbs-cprrow .hbs-cprhb{color:#FFB454;font-weight:bold;white-space:nowrap;}
             .hbs-cprrow .hbs-cprtx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -7519,6 +7537,32 @@
     // ---------- 🕵 OC tab → Leaders ----------
     let ocLead = null;                               // the last op live "spawn" reply (leaders)
     const loanIgnored = () => new Set(store.get(K.loanIgn, []) || []);
+    // 🚫 FACTION LOAN IGNORE LIST (0.3.29, user: "Is there a way leaders can add certain items to a universal "ignore"
+    // list for loaning/retrieving OC items? Large Suitcases aren't OC items ... These items would forever be ignored by
+    // all members who use the script in our faction." -> "1. Only Leaders. 2. Yes, on both suite and hub." -> approved
+    // the examples). The Hub keeps the list (oc_config "loan_ignore", also edited on OC Management -> Team Builder
+    // ⚙️ Settings) and already leaves these items out of the lists it sends; the Suite keeps the newest copy it was
+    // given (K.loanFacIgn, from live "spawn"/"loans" -> loan_ignore) and ALSO filters with it, so a leader's own ↻ Refresh
+    // (their key) and the Armoury outlines follow it too. Matched by item id, or by name (letters + digits, any case).
+    // Leaders change it with [HB Suite] Hub API — op "loan_ignore" {add: {iid, name}} | {remove: name}.
+    const facIgnKey = n => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const facIgnList = () => { const L = store.get(K.loanFacIgn, []); return Array.isArray(L) ? L : []; };
+    function facIgnHit(iid, name) {
+        const L = facIgnList(); if (!L.length) return false;
+        return L.some(x => x && ((num(x.iid) > 0 && num(x.iid) === num(iid)) || (name && x.name && facIgnKey(x.name) === facIgnKey(name))));
+    }
+    function facIgnFromHub(S) { if (S && Array.isArray(S.loan_ignore)) store.set(K.loanFacIgn, S.loan_ignore); }
+    let facIgnMenu = '', facIgnAsk = null, facIgnBusy = false;    // open Ignore ▾ menu ("pid:iid") / the confirm step {k, iid, name}
+    async function facIgnChange(body, okMsg) {
+        if (facIgnBusy) return; facIgnBusy = true;
+        try {
+            // [HB Suite] Hub API — op "loan_ignore" (leaders): add / remove one item on the faction's ignore list
+            const r = await hub('loan_ignore', body);
+            if (!r || r.ok === false) throw new Error((r && r.error) || 'not saved');
+            facIgnFromHub(r); facIgnAsk = null; facIgnMenu = ''; liveClear(); toast(okMsg);
+        } catch (e) { toast('Ignored items not saved: ' + e.message, true); }
+        facIgnBusy = false; loanHighlight(); render(true);
+    }
     const loanRead = () => store.get(K.loanCache, null) || {};
     function loanWrite(p) { const c = Object.assign(loanRead(), p); store.set(K.loanCache, c); return c; }
     let loanView = 'toloan', loanBusy = false, loanErr = '';
@@ -7565,7 +7609,8 @@
                     <br><span style="opacity:.75">open: ${esc((c.open || []).join(', ') || '?')}${c.expired_at ? ` · expires ${new Date(c.expired_at * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</span></span></div>`).join('')
                 : '<div class="hbs-hint">✅ No crime is waiting on an empty seat.</div>') + '</div>');
         // 🧰 LOANS (OC Optimizer) - To loan (Hub) / Unused loans (your key, on Refresh)
-        const missing0 = Array.isArray(S.missing) ? S.missing : (loanRead().missing || []);
+        facIgnFromHub(S);                                   // (0.3.29) 🚫 the faction's ignored loan items
+        const missing0 = (Array.isArray(S.missing) ? S.missing : (loanRead().missing || [])).filter(m => !facIgnHit(m.item_id, m.item));
         // (0.2.15 FIX, user: "Some entries were showing up that were actively used by crimes ... when I was ignoring certain
         // entries, they would show up in between items"): every Ignore / tab redraw re-reads the Hub; when that read
         // failed (or came back without the lists) the saved "needs" were overwritten with an EMPTY list, so tools in use
@@ -7578,7 +7623,7 @@
         const heldNow = new Set((loanRead().unused || []).map(e => e.pid + ':' + e.iid));
         const missing = missing0.filter(m => !heldNow.has(m.pid + ':' + m.item_id));
         loanHighlight();
-        const C = loanRead(), ig = loanIgnored(), unused = (C.unused || []).filter(e => !ig.has(e.pid + ':' + e.iid) && !(C.needs || []).includes(e.pid + ':' + e.iid));
+        const C = loanRead(), ig = loanIgnored(), unused = (C.unused || []).filter(e => !ig.has(e.pid + ':' + e.iid) && !(C.needs || []).includes(e.pid + ':' + e.iid) && !facIgnHit(e.iid, e.item));
         const onArm = onArmoury();
         // (0.2.9) the Loans card is handed back separately (ocLoansOut) - the OC tab shows it above Your OC summary
         const before = out; out = '';
@@ -7597,11 +7642,30 @@
             : '<div class="hbs-hint">✅ Every member in a crime has their item.</div>';
         else {
             out += C.uts ? '' : '<div class="hbs-hint">Press ↻ Refresh to read which utilities are out on loan.</div>';
-            out += C.unused ? (unused.length ? unused.map(e => `<div class="hbs-li"><span><b>${esc(e.item)}</b> · loaned to ${pl(e.pid, e.name)}<br><span style="opacity:.75">not needed for any OC</span></span>
+            // (0.3.29) leaders: Ignore ▾ -> "Just this loan" (this device, as before) or "<item>, for everyone" (confirm first)
+            out += C.unused ? (unused.length ? unused.map(e => { const k = e.pid + ':' + e.iid;
+                let h = `<div class="hbs-li"><span><b>${esc(e.item)}</b> · loaned to ${pl(e.pid, e.name)}<br><span style="opacity:.75">not needed for any OC</span></span>
                 <span style="white-space:nowrap"><button type="button" class="hbs-btn" data-loan="retrieve" data-iid="${e.iid}" data-pid="${e.pid}" data-name="${esc(e.name)}">Retrieve</button>
-                <button type="button" class="hbs-btn hbs-ghost" data-loanign="${e.pid}:${e.iid}">Ignore</button></span></div>`).join('')
+                ${me.leader ? `<button type="button" class="hbs-btn hbs-ghost${facIgnMenu === k ? ' hbs-on' : ''}" data-facigm="${k}">Ignore ▾</button>`
+                    : `<button type="button" class="hbs-btn hbs-ghost" data-loanign="${k}">Ignore</button>`}</span></div>`;
+                if (me.leader && facIgnMenu === k) h += `<div class="hbs-fimenu"><button type="button" data-loanign="${k}">Just this loan<small>${esc(e.name)}'s ${esc(e.item)}, on this device</small></button>
+                    <button type="button" class="hbs-fiall" data-facigask="${e.iid}" data-fname="${esc(e.item)}">🚫 ${esc(e.item)}, for everyone<small>Leaders · the whole faction, every device</small></button></div>`;
+                if (me.leader && facIgnAsk && facIgnAsk.k === k) h += `<div class="hbs-ficonf"><b>Always ignore ${esc(facIgnAsk.name)}?</b>
+                    <div>Hidden from To loan and Unused loans for the whole faction, and not outlined on the Armoury. You can undo it under Ignored items.</div>
+                    <span><button type="button" class="hbs-btn" data-facigyes${facIgnBusy ? ' disabled' : ''}>Ignore for everyone</button> <button type="button" class="hbs-btn hbs-ghost" data-facigno>Cancel</button></span></div>`;
+                return h; }).join('')
                 : '<div class="hbs-hint">✅ No loaned utilities that nobody needs.</div>') : '';
         }
+        // (0.3.29) 🚫 Ignored items (faction) - leaders: the list, ✕ to take one off, add by name (suggestions = item names
+        // seen in the loan lists on this device, minus the ones already ignored)
+        if (me.leader) { const FL = facIgnList(), last = FL.reduce((a, x) => num(x.at) > num(a.at) ? x : a, { at: 0 });
+            const sug = [...new Set([...(C.unused || []).map(e => e.item), ...(Array.isArray(S.missing) ? S.missing : []).map(m => m.item), ...(loanRead().missing || []).map(m => m.item)].filter(Boolean))]
+                .filter(n => !FL.some(x => facIgnKey(x.name) === facIgnKey(n))).sort();
+            out += `<details class="hbs-figrp"${store.get('hbs_figrp_open', false) ? ' open' : ''}><summary>🚫 Ignored items · faction <span>${FL.length} item${FL.length === 1 ? '' : 's'}</span></summary>
+                <div class="hbs-fitags">${FL.length ? FL.map(x => `<span class="hbs-fitag">${esc(x.name)}<button type="button" data-facigdel="${esc(x.name)}" aria-label="Remove ${esc(x.name)}">✕</button></span>`).join('') : '<span class="hbs-hint">None yet - use Ignore ▾ on an unused loan, or add one here.</span>'}</div>
+                <div class="hbs-fiadd"><input type="text" maxlength="60" list="hbs-fisug" placeholder="Add an item, e.g. Large Suitcase" data-facignew><button type="button" class="hbs-btn hbs-ghost" data-facigadd>Add</button>
+                <datalist id="hbs-fisug">${sug.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+                <div class="hbs-hint">Every member's Suite hides these, on every device.${last.at ? ` Last change: ${esc(String(last.by || '').replace(/\s*\[\d+\]$/, ''))} · ${ago(Math.floor(num(last.at) / 1000))}` : ''}</div></details>`; }
         ocLoansOut = cmCard('ocloan', '🧰', 'Loans', `<b class="hbs-foldn">${missing.length}</b><small>to loan${C.unused ? ' · ' + unused.length + ' unused' : ''}</small>`, missing.length > 0, out + '</div>') + await ocDeployedHtml() + ocSharingHtml();   // (0.2.23) 🚀 Deployed crimes + 📡 Sharing folds under 🧰 Loans
         return before;
     }
@@ -7718,6 +7782,20 @@
     function ocLeadersBind() {
         bodyEl.querySelectorAll('[data-chips="loanv"] button').forEach(b => b.addEventListener('click', () => { loanView = b.dataset.v || b.dataset.val || b.value; render(true); }));
         bodyEl.querySelectorAll('[data-loan]').forEach(b => b.addEventListener('click', () => armouryAct(b.dataset.loan, Number(b.dataset.iid), Number(b.dataset.pid), b.dataset.name)));
+        // (0.3.29) 🚫 faction ignore list (leaders)
+        bodyEl.querySelectorAll('[data-facigm]').forEach(b => b.addEventListener('click', () => { facIgnMenu = facIgnMenu === b.dataset.facigm ? '' : b.dataset.facigm; facIgnAsk = null; render(true); }));
+        bodyEl.querySelectorAll('[data-facigask]').forEach(b => b.addEventListener('click', () => { facIgnAsk = { k: facIgnMenu, iid: num(b.dataset.facigask), name: b.dataset.fname }; facIgnMenu = ''; render(true); }));
+        bodyEl.querySelectorAll('[data-facigno]').forEach(b => b.addEventListener('click', () => { facIgnAsk = null; render(true); }));
+        bodyEl.querySelectorAll('[data-facigyes]').forEach(b => b.addEventListener('click', () => { const a = facIgnAsk; if (!a) return;
+            facIgnChange({ add: { iid: a.iid || null, name: a.name } }, `🚫 ${a.name} is ignored for the whole faction.`); }));
+        bodyEl.querySelectorAll('[data-facigdel]').forEach(b => b.addEventListener('click', () => { const n = b.dataset.facigdel;
+            if (confirm(`List ${n} to loan / retrieve again, for everyone?`)) facIgnChange({ remove: n }, `${n} is listed to loan / retrieve again.`); }));
+        { const inp = bodyEl.querySelector('[data-facignew]'), add = () => { const n = String((inp && inp.value) || '').trim(); if (!n) return;
+              if (facIgnList().some(x => facIgnKey(x.name) === facIgnKey(n))) { toast(n + ' is already ignored.'); return; }
+              facIgnChange({ add: { iid: null, name: n } }, `🚫 ${n} is ignored for the whole faction.`); };
+          const ab = bodyEl.querySelector('[data-facigadd]'); if (ab) ab.addEventListener('click', add);
+          if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') add(); }); }
+        { const g = bodyEl.querySelector('details.hbs-figrp'); if (g) g.addEventListener('toggle', () => store.set('hbs_figrp_open', g.open)); }
         bodyEl.querySelectorAll('[data-loanign]').forEach(b => b.addEventListener('click', () => { const s = loanIgnored(); s.add(b.dataset.loanign); store.set(K.loanIgn, [...s]); render(true); }));
         const rs = bodyEl.querySelector('[data-loanreset]'); if (rs) rs.addEventListener('click', () => { if (confirm('Show every ignored loan again?')) { store.set(K.loanIgn, []); render(true); } });
         const rf = bodyEl.querySelector('[data-loanref]'); if (rf) rf.addEventListener('click', loanRefresh);
@@ -7733,6 +7811,7 @@
             liveClear();
             // [HB Suite] Hub API — op live "spawn" / "loans": the Hub's loaned-utilities list (+ its age)
             const S = await live(me.leader ? 'spawn' : 'loans').catch(() => null), N0 = await names().catch(() => ({ byId: {} }));
+            facIgnFromHub(S);                                        // (0.3.29) 🚫 the faction's ignored loan items
             // (0.3.12) a press means "check now": the Hub's copy is only reused when it's under 30 s old (was 3 min)
             if (S && num(S.loaned_at) && Date.now() - num(S.loaned_at) < 30000) { loanFromHub(S, N0, true); loanBusy = false; liveClear(); loanHighlight(); render(true); return; }
             const [d, N] = await Promise.all([
@@ -7776,8 +7855,8 @@
             if (!onArmoury() || !pageScrapeAllowed()) return;
             const C = loanRead(), ig = loanIgnored(), retr = {};
             const inUse = new Set(C.needs || []);                        // (0.2.15) a tool someone's crime needs is never "retrieve"
-            (C.unused || []).filter(e => !ig.has(e.pid + ':' + e.iid) && !inUse.has(e.pid + ':' + e.iid)).forEach(e => { (retr[e.iid] = retr[e.iid] || new Set()).add(e.pid); });
-            const need = new Set((C.missing || []).map(m => m.item_id));
+            (C.unused || []).filter(e => !ig.has(e.pid + ':' + e.iid) && !inUse.has(e.pid + ':' + e.iid) && !facIgnHit(e.iid, e.item)).forEach(e => { (retr[e.iid] = retr[e.iid] || new Set()).add(e.pid); });
+            const need = new Set((C.missing || []).filter(m => !facIgnHit(m.item_id, m.item)).map(m => m.item_id));   // (0.3.29) 🚫 faction ignore list
             armRows().forEach(r => { const pid = rowPid(r);
                 if (pid != null) { if (retr[r.iid] && retr[r.iid].has(pid)) r.el.classList.add('hbs-arm-retr'); }
                 else if (rowAvail(r) && need.has(r.iid)) r.el.classList.add('hbs-arm-loan'); });
