@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.27
+// @version      0.3.28
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.28 (Dec 7 2026) - 🧲 Top Mount (PDA): always open (no minimize), the Suite heart is its first icon and stays there while the Suite is open (tap it to open / close the Suite), alerts are only a badge on the heart (no ring / flash / shake / wording), chain timer stays under it.
  *  v0.3.27 (Dec 7 2026) - 🧲 Top Mount (PDA): while the dock is closed, its round button shows a badge - how many alerts are waiting, red / amber / green by the most urgent. No alert wording on the Top Mount.
  *  v0.3.26 (Dec 7 2026) - 🧰 Loan / Retrieve on Torn PDA (and narrow windows) open Torn's Loan / Retrieve again - Torn hides a row's actions there until its options icon is tapped.
  *  v0.3.25 (Dec 5 2026) - ↩ Retals: a 🔔 Retal alerts On / Off toggle at the top of the open Retals fold (the same setting as "New retal target" in the alert settings).
@@ -525,7 +526,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.27';
+    const VERSION = '0.3.28';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1357,12 +1358,25 @@
                the tab / pill is no longer recoloured or animated - only the small label stays */
             #torn-dock[data-open="true"] .torn-dock-tab .hbs-dtl{display:none;}
             /* 0.3.27 - 🧲 Top Mount badge on the closed dock's round button (count + colour, no wording) */
-            #torn-dock .torn-dock-pill .hbs-tmb{position:absolute;top:-5px;right:-6px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;
-                border-radius:9px;border:1.5px solid #191b20;font:700 11px/14px Arial,sans-serif;text-align:center;pointer-events:none;}
-            #torn-dock .torn-dock-pill .hbs-tmb.r{background:#e53935;color:#fff;}
-            #torn-dock .torn-dock-pill .hbs-tmb.a{background:#FFB454;color:#3a2600;}
-            #torn-dock .torn-dock-pill .hbs-tmb.g{background:#3ecf6e;color:#0b2a14;}
+            /* 0.3.28 - the badge sits on the Suite heart (the Top Mount no longer closes) */
+            #torn-dock #hbs-launcher .hbs-tmb{position:absolute;top:-6px;right:-8px;z-index:3;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;
+                border-radius:10px;border:2px solid #1b1e24;font:700 12px/16px Arial,sans-serif;text-align:center;pointer-events:none;}
+            #torn-dock #hbs-launcher .hbs-tmb.r{background:#e53935;color:#fff;}
+            #torn-dock #hbs-launcher .hbs-tmb.a{background:#FFB454;color:#3a2600;}
+            #torn-dock #hbs-launcher .hbs-tmb.g{background:#3ecf6e;color:#0b2a14;}
             #torn-dock.torn-dock--top .hbs-loc{display:none;}   /* 0.3.27 - no alert wording on the Top Mount */
+            /* 0.3.28 - 🧲 TOP MOUNT (user: "This Heart icon should be the main icon for the Top Mount. Alerts should just be
+               badges on the icon." / "Top Mounted should always be visible, no need for a minimize arrow."):
+               always open (no ⌃ / round button), the heart first and still there while the Suite is open (amber edge = open),
+               alerts only as the badge - no ring / flash / hop / shake / glow - and the chain timer kept under it */
+            #torn-dock.torn-dock--top .torn-dock-body{display:flex !important;}
+            #torn-dock.torn-dock--top .torn-dock-body:has(.hbs-ltime){padding-bottom:11px;}
+            #torn-dock.torn-dock--top .torn-dock-pill,#torn-dock.torn-dock--top .torn-dock-min{display:none !important;}
+            #torn-dock.torn-dock--top #hbs-launcher{order:-1;display:flex !important;}
+            #torn-dock.torn-dock--top #hbs-launcher,#torn-dock.torn-dock--top #hbs-launcher[class]{animation:none !important;translate:none !important;rotate:none !important;
+                border:1px solid var(--edge) !important;color:#9aa0a8 !important;box-shadow:0 3px 10px rgba(0,0,0,.45) !important;
+                background:linear-gradient(180deg,var(--raise),var(--bg)) !important;}
+            #torn-dock.torn-dock--top #hbs-launcher:not(.hbs-show){border-color:var(--acc,#FFB454) !important;color:var(--acc,#FFB454) !important;}
             /* 0.2.99 - 🧲 built-in Dock: the Home card + the two-docks warning */
             #hbs-panel .hbs-docknote{border-color:#FFB454 !important;}
             #hbs-panel .hbs-dockwarn{margin:4px 0 8px;padding:7px 9px;border:1px solid #e53935;border-radius:7px;background:#2a1717;color:#ffd6d6;font-size:11.5px;line-height:1.4;}
@@ -4376,7 +4390,7 @@
         // ⚙ Alerts & settings: Configure alerts, Test, leaders' Chain settings
         const cfgUrl = lead && cfg.edit_url ? String(cfg.edit_url) : '';
         out += cFold('cwset', '⚙', 'Alerts & settings', `<small>${[cfg.topAlertSeconds, cfg.restAlertSeconds, cfg.thirdAlertSeconds].filter(x => num(x) > 0).map(mSec).join(' / ')} · min ${int(cfg.minChain)}</small>`,
-            `<div class="hbs-actions"><button type="button" class="hbs-btn${alOpen ? '' : ' hbs-ghost'}" data-alopen>⚙ Configure alerts</button>${alOpen ? '' : '<button type="button" class="hbs-btn hbs-ghost" data-cw="test">🔔 Test my alerts</button>'}
+            `<div class="hbs-actions"><button type="button" class="hbs-btn${alOpen ? '' : ' hbs-ghost'}" data-alopen>⚙ Configure alerts</button>${alOpen ? '' : '<button type="button" class="hbs-btn hbs-ghost" data-cw="test">🔔 Test my alerts</button><button type="button" class="hbs-btn hbs-ghost" data-nttest title="Only on this device - nothing is sent">🧪 Test notifications</button>'}
                 ${lead ? `<button type="button" class="hbs-btn${cwCfg.open ? '' : ' hbs-ghost'}" data-cwcfgopen>🛠 Chain settings ${cwCfg.open ? '▾' : '▸'}</button>` : ''}</div>` + cwCfgHtml(cfg, cfgUrl) + alertsCfgHtml(), false);
         // (0.2.75) "Your chain summary" lives on the History tab only
         out += `<div class="hbs-hint" style="margin-top:8px">📜 Your chain summary is on the <b>History</b> tab (••• More).</div>`;
@@ -4518,7 +4532,7 @@
         // Chain Watch settings page (alert times, min chain, bonus heads-up...) in a new tab - the Hub's own sign-in
         // decides who may save; this only shows the button to leaders
         const cfgUrl = (S.me || {}).is_leader && cfg.edit_url ? String(cfg.edit_url) : '';
-        out += `<div class="hbs-actions"><button type="button" class="hbs-btn${alOpen ? '' : ' hbs-ghost'}" data-alopen>⚙ Configure alerts</button>${alOpen ? '' : '<button type="button" class="hbs-btn hbs-ghost" data-cw="test">🔔 Test my alerts</button>'}
+        out += `<div class="hbs-actions"><button type="button" class="hbs-btn${alOpen ? '' : ' hbs-ghost'}" data-alopen>⚙ Configure alerts</button>${alOpen ? '' : '<button type="button" class="hbs-btn hbs-ghost" data-cw="test">🔔 Test my alerts</button><button type="button" class="hbs-btn hbs-ghost" data-nttest title="Only on this device - nothing is sent">🧪 Test notifications</button>'}
             ${(S.me || {}).is_leader ? `<button type="button" class="hbs-btn${cwCfg.open ? '' : ' hbs-ghost'}" data-cwcfgopen>🛠 Chain settings ${cwCfg.open ? '▾' : '▸'}</button>` : ''}</div>`
             + cwCfgHtml(cfg, cfgUrl)
             + alertsCfgHtml();   // (↻ Try live again removed - user, Nov 14 2026)
@@ -4742,6 +4756,7 @@
         try { cwQueueTick(true); } catch (e) { /* */ }                                   // (0.2.60) show the tag whose turn it is
         bodyEl.querySelectorAll('[data-cwhits]').forEach(e => e.addEventListener('click', () => { store.set(K.cwHits, !store.get(K.cwHits, false)); render(true); }));   // (0.2.60) energy <-> hits
         bodyEl.querySelectorAll('[data-cw]').forEach(b => b.addEventListener('click', () => cwAction(b.dataset.cw, b)));
+        bodyEl.querySelectorAll('[data-nttest]').forEach(b => b.addEventListener('click', ntTestStart));   // (0.3.28) local only
         const sel = bodyEl.querySelector('[data-cwbonus]');
         // (0.2.18) the assignment shows at once (optimistic, until the Hub's next update) + a confirmation toast
         const setBonus = pid => { cwSend({ t: 'bonus', pid });
@@ -5919,8 +5934,55 @@
         const fl = Date.now() < alFlashUntil;
         launcher.classList.toggle('hbs-l-flash', fl); launcher.classList.toggle('hbs-l-panic', fl && alFlashLvl >= 4);
         try { ocIconAlert(); } catch (e) { /* (0.2.94) never break the chain timer */ }
+        try { ntTestApply(); } catch (e) { /* (0.3.28) test notifications */ }
         try { topMountBadge(); } catch (e) { /* (0.3.27) never break the chain timer */ }
     }, 1000);
+    // (0.3.28, user: 'I need to test notifications, can you add a "test notifications" button that will apply
+    // notifications locally on your device?') 🧪 TEST NOTIFICATIONS - ON THIS DEVICE ONLY: nothing is sent to the Hub or
+    // to anyone else, no Chain Watch / OC state changes. A 24 s walk through what the Suite icon and the Top Mount badge
+    // show (re-applied every second on top of the real state, so the real state simply comes back at the end):
+    //   0-8 s   green  New OC + 1 Notify          (icon: green hop; Top Mount badge: green 2)
+    //   8-16 s  amber  chain timer under alert 1  (icon timer amber; badge amber 3) + alert 1's sound / vibration
+    //   16-24 s red    you're up, alert ringing   (icon red ring + flashing; badge red 3) + alert 3's sound / vibration
+    //                  + this device's notification (desktop notification / PDA toast + notification, as set)
+    // The real alert settings are used for sound / vibration (an alert switched off stays silent).
+    let ntTest = null;                                       // {t0, last}
+    function ntTestStage() {
+        if (!ntTest) return 0;
+        const s = (Date.now() - ntTest.t0) / 1000;
+        if (s >= 24) { ntTest = null; toast('🧪 Test notifications finished.'); return 0; }
+        return s < 8 ? 1 : s < 16 ? 2 : 3;
+    }
+    function ntTestStart() {
+        ntTest = { t0: Date.now(), last: 0 };
+        toast('🧪 Test notifications - 24 s, only on this device. Minimize the Suite (or close the dock) to see the icon / badge.', true);
+        ntTestApply();
+    }
+    function ntTestApply() {
+        const T = ntTestStage(); if (!T || !launcher) return;
+        const C = alCfg(), sec = (Date.now() - ntTest.t0) / 1000;
+        if (T !== ntTest.last) {                             // each step's sound / vibration / message once
+            ntTest.last = T;
+            if (T === 1) toast('🧪 Test 1/3 - New OC + a Notify item (green).');
+            if (T === 2) { const A = C.k.a1; if (A.on) { alSound(A.tone, false); if (A.vibrate) buzz([180, 90, 180]); } toast('🧪 Test 2/3 - chain timer low (amber).'); }
+            if (T === 3) { const A = C.k.a3; if (A.on) { alSound(A.tone, true); if (A.vibrate) buzz([200, 100, 200, 100, 200]); }
+                toast("🧪 Test 3/3 - you're up (red).", true); try { notifyOut('test', { text: "🧪 Test notification - you're up" }, false); } catch (e) { /* */ } }
+        }
+        launcher.classList.toggle('hbs-l-oc', T === 1 || T === 2);
+        if (T >= 2) {
+            let t = launcher.querySelector('.hbs-ltime'); if (!t) { t = el('span', 'hbs-ltime'); launcher.appendChild(t); }
+            const left = Math.max(0, T === 2 ? 110 - Math.floor(sec - 8) : 28 - Math.floor(sec - 16));
+            const txt = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+            if (t.textContent !== txt) t.textContent = txt;
+            t.className = 'hbs-ltime' + (T === 3 ? ' red' : ' amber');
+        }
+        launcher.classList.toggle('hbs-l-up', T === 3); launcher.classList.toggle('hbs-l-flash', T === 3);
+        if (T === 1 || T === 2) {                            // the icon's own label (hidden on the Top Mount, as always)
+            let lab = launcher.querySelector('.hbs-loc'); if (!lab) { lab = el('span', 'hbs-loc'); launcher.appendChild(lab); }
+            if (lab.textContent !== 'New OC') lab.textContent = 'New OC';
+            const side = ocAlSide(); if (!lab.classList.contains(side)) lab.className = 'hbs-loc ' + side;
+        } else { const lab = launcher.querySelector('.hbs-loc'); if (lab) lab.remove(); }
+    }
     // (0.3.27, user: "Top Mount needs some notifications." -> picked option A (badge on the pill) -> "Go with A only. No
     // wording for alerts on Top Mount.") While the Torn Dock is on Top Mount (PDA) and CLOSED, the Suite icon is hidden
     // inside it, so its alerts couldn't be seen. Its round button (.torn-dock-pill) now carries a badge: the number of
@@ -5930,19 +5992,26 @@
     //   green  New OC assignment; each Notify item not looked at yet (leaders)
     // Seen = the same as the icon (open the OC tab). Open dock -> no badge (the pill is hidden; the icon alerts itself).
     // The edge tab (desktop) gets nothing (user, 0.3.13 / 0.3.14). The icon's wording label is hidden on Top Mount (CSS).
+    // (0.3.28, user: "This Heart icon should be the main icon for the Top Mount. Alerts should just be badges on the
+    // icon." + "Top Mounted should always be visible, no need for a minimize arrow.") the Top Mount is always open now,
+    // so the badge sits on the Suite heart itself (pill = the element that carries it; the name is kept from 0.3.27).
     function topMountBadge() {
         const d = launcher.closest('#torn-dock');
-        const pill = d && d.classList.contains('torn-dock--top') ? d.querySelector('.torn-dock-pill') : null;
-        document.querySelectorAll('.torn-dock-pill .hbs-tmb').forEach(n => { if (n.parentNode !== pill) n.remove(); });
+        const pill = d && d.classList.contains('torn-dock--top') ? launcher : null;
+        document.querySelectorAll('.torn-dock-pill .hbs-tmb, #hbs-launcher .hbs-tmb').forEach(n => { if (n.parentNode !== pill) n.remove(); });
         if (!pill) return;
         const L = launcher.classList, t = launcher.querySelector('.hbs-ltime');
         let red = 0, amber = 0, green = 0;
-        if (L.contains('hbs-l-up') || L.contains('hbs-l-flash') || (t && t.classList.contains('red'))) red++;
+        const TT = ntTestStage();                            // (0.3.28) 🧪 test notifications: the test's counts
+        if (TT) { green = 2; amber = TT === 2 ? 1 : 0; red = TT === 3 ? 1 : 0; }
+        else if (L.contains('hbs-l-up') || L.contains('hbs-l-flash') || (t && t.classList.contains('red'))) red++;
         else if (t && t.classList.contains('amber')) amber++;
         const k = ocAlKeys(), ack = store.get(K.ntfAlAck, []);
-        if (k.join) red++;
-        else if (k.oc && k.oc !== store.get(K.ocAlAck, '')) green++;
-        green += k.ntf.filter(x => !ack.includes(x)).length;
+        if (!TT) {
+            if (k.join) red++;
+            else if (k.oc && k.oc !== store.get(K.ocAlAck, '')) green++;
+            green += k.ntf.filter(x => !ack.includes(x)).length;
+        }
         const n = red + amber + green;
         let b = pill.querySelector('.hbs-tmb');
         if (!n) { if (b) b.remove(); return; }
@@ -5950,7 +6019,6 @@
         const txt = n > 9 ? '9+' : String(n), cls = 'hbs-tmb ' + (red ? 'r' : amber ? 'a' : 'g');
         if (b.textContent !== txt) b.textContent = txt;
         if (b.className !== cls) b.className = cls;
-        pill.setAttribute('aria-label', `Expand dock - ${n} alert${n === 1 ? '' : 's'}`);
     }
     // =====================================================================
     // 🧲 TORN DOCK, BUILT IN (0.2.99; 0.3.0 = Torn Dock 2.3.0) - see build_patch_0299.py + build_patch_0300.py. The
@@ -6164,6 +6232,7 @@
           applyLayout();
           applyBackground();
           isOpen = (loadOpen() == null) ? !!S.startOpen : !!loadOpen();
+          if (effMode() === 'top') isOpen = true;          // (0.3.28) the Top Mount never starts closed
           setOpen(isOpen, false);
           updateVisibility();
         }
@@ -6190,6 +6259,9 @@
           }
           // Top Mount (PDA): mount in the page flow so it takes its own space and is drawn up front.
           dock.classList.add('torn-dock--top');
+          // (0.3.28, user: "Top Mounted should always be visible, no need for a minimize arrow.") never closed on Top Mount
+          // (not saved, so the desktop edge tab keeps its own open / closed choice)
+          if (!isOpen) setOpen(true, false);
           for (const sel of CFG.pageAnchors) {
             const a = document.querySelector(sel);
             if (a) { a.insertBefore(dock, a.firstChild); return; }
@@ -6998,7 +7070,7 @@
             <label class="hbs-ck"><input type="checkbox" data-alg="pdaAlarm"${C.pdaAlarm ? ' checked' : ''}> TornPDA alarm (final alert + Panic)</label>` : ''}
             <label class="hbs-ck"><input type="checkbox" data-alg="wake"${C.wake ? ' checked' : ''}> Keep the screen awake while queued</label>
             <label class="hbs-ck"><input type="checkbox" data-alg="panicMode"${C.panicMode ? ' checked' : ''}> 🚨 Panic Mode - at Panic, open a weak target's attack page</label>
-            <div class="hbs-actions"><button type="button" class="hbs-btn" data-cw="test">🔔 Test my alerts</button>
+            <div class="hbs-actions"><button type="button" class="hbs-btn" data-cw="test">🔔 Test my alerts</button><button type="button" class="hbs-btn hbs-ghost" data-nttest title="Only on this device - nothing is sent">🧪 Test notifications</button>
                 <button type="button" class="hbs-btn hbs-ghost" data-alpanictest>🚨 Test Panic Mode</button><button type="button" class="hbs-btn hbs-ghost" data-alreset>Reset alerts</button></div>
             ${alCheckHtml()}</div>`;
     }
@@ -9508,7 +9580,10 @@
         };
         launcher.addEventListener('pointerup', end);
         launcher.addEventListener('pointercancel', end);
-        launcher.addEventListener('click', e => { if (suppressClick) { suppressClick = false; e.preventDefault(); return; } setCollapsed(false); });
+        launcher.addEventListener('click', e => { if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
+            // (0.3.28) on the Top Mount the heart stays visible while the Suite is open - tapping it again closes the Suite
+            if (!collapsed && launcher.closest('#torn-dock.torn-dock--top')) { setCollapsed(true); return; }
+            setCollapsed(false); });
     }
 
     // Auto-place in the next free slot up the right edge (only when never dragged).

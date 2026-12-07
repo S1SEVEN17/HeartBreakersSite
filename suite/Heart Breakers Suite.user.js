@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.27
+// @version      0.3.28
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.27';
+    const VERSION = '0.3.28';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -819,12 +819,25 @@
                the tab / pill is no longer recoloured or animated - only the small label stays */
             #torn-dock[data-open="true"] .torn-dock-tab .hbs-dtl{display:none;}
             /* 0.3.27 - 🧲 Top Mount badge on the closed dock's round button (count + colour, no wording) */
-            #torn-dock .torn-dock-pill .hbs-tmb{position:absolute;top:-5px;right:-6px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;
-                border-radius:9px;border:1.5px solid #191b20;font:700 11px/14px Arial,sans-serif;text-align:center;pointer-events:none;}
-            #torn-dock .torn-dock-pill .hbs-tmb.r{background:#e53935;color:#fff;}
-            #torn-dock .torn-dock-pill .hbs-tmb.a{background:#FFB454;color:#3a2600;}
-            #torn-dock .torn-dock-pill .hbs-tmb.g{background:#3ecf6e;color:#0b2a14;}
+            /* 0.3.28 - the badge sits on the Suite heart (the Top Mount no longer closes) */
+            #torn-dock #hbs-launcher .hbs-tmb{position:absolute;top:-6px;right:-8px;z-index:3;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;
+                border-radius:10px;border:2px solid #1b1e24;font:700 12px/16px Arial,sans-serif;text-align:center;pointer-events:none;}
+            #torn-dock #hbs-launcher .hbs-tmb.r{background:#e53935;color:#fff;}
+            #torn-dock #hbs-launcher .hbs-tmb.a{background:#FFB454;color:#3a2600;}
+            #torn-dock #hbs-launcher .hbs-tmb.g{background:#3ecf6e;color:#0b2a14;}
             #torn-dock.torn-dock--top .hbs-loc{display:none;}   /* 0.3.27 - no alert wording on the Top Mount */
+            /* 0.3.28 - 🧲 TOP MOUNT (user: "This Heart icon should be the main icon for the Top Mount. Alerts should just be
+               badges on the icon." / "Top Mounted should always be visible, no need for a minimize arrow."):
+               always open (no ⌃ / round button), the heart first and still there while the Suite is open (amber edge = open),
+               alerts only as the badge - no ring / flash / hop / shake / glow - and the chain timer kept under it */
+            #torn-dock.torn-dock--top .torn-dock-body{display:flex !important;}
+            #torn-dock.torn-dock--top .torn-dock-body:has(.hbs-ltime){padding-bottom:11px;}
+            #torn-dock.torn-dock--top .torn-dock-pill,#torn-dock.torn-dock--top .torn-dock-min{display:none !important;}
+            #torn-dock.torn-dock--top #hbs-launcher{order:-1;display:flex !important;}
+            #torn-dock.torn-dock--top #hbs-launcher,#torn-dock.torn-dock--top #hbs-launcher[class]{animation:none !important;translate:none !important;rotate:none !important;
+                border:1px solid var(--edge) !important;color:#9aa0a8 !important;box-shadow:0 3px 10px rgba(0,0,0,.45) !important;
+                background:linear-gradient(180deg,var(--raise),var(--bg)) !important;}
+            #torn-dock.torn-dock--top #hbs-launcher:not(.hbs-show){border-color:var(--acc,#FFB454) !important;color:var(--acc,#FFB454) !important;}
             /* 0.2.99 - 🧲 built-in Dock: the Home card + the two-docks warning */
             #hbs-panel .hbs-docknote{border-color:#FFB454 !important;}
             #hbs-panel .hbs-dockwarn{margin:4px 0 8px;padding:7px 9px;border:1px solid #e53935;border-radius:7px;background:#2a1717;color:#ffd6d6;font-size:11.5px;line-height:1.4;}
@@ -3447,7 +3460,7 @@
                 ${S.me.members.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })).map(m => `<option value="${m.pid}">${esc(m.name)}</option>`).join('')}</select></div>`, false);
         const cfgUrl = lead && cfg.edit_url ? String(cfg.edit_url) : '';
         out += cFold('cwset', '⚙', 'Alerts & settings', `<small>${[cfg.topAlertSeconds, cfg.restAlertSeconds, cfg.thirdAlertSeconds].filter(x => num(x) > 0).map(mSec).join(' / ')} · min ${int(cfg.minChain)}</small>`,
-            `<div class="hbs-actions"><button type="button" class="hbs-btn${alOpen ? '' : ' hbs-ghost'}" data-alopen>⚙ Configure alerts</button>${alOpen ? '' : '<button type="button" class="hbs-btn hbs-ghost" data-cw="test">🔔 Test my alerts</button>'}
+            `<div class="hbs-actions"><button type="button" class="hbs-btn${alOpen ? '' : ' hbs-ghost'}" data-alopen>⚙ Configure alerts</button>${alOpen ? '' : '<button type="button" class="hbs-btn hbs-ghost" data-cw="test">🔔 Test my alerts</button><button type="button" class="hbs-btn hbs-ghost" data-nttest title="Only on this device - nothing is sent">🧪 Test notifications</button>'}
                 ${lead ? `<button type="button" class="hbs-btn${cwCfg.open ? '' : ' hbs-ghost'}" data-cwcfgopen>🛠 Chain settings ${cwCfg.open ? '▾' : '▸'}</button>` : ''}</div>` + cwCfgHtml(cfg, cfgUrl) + alertsCfgHtml(), false);
         out += `<div class="hbs-hint" style="margin-top:8px">📜 Your chain summary is on the <b>History</b> tab (••• More).</div>`;
         return out;
@@ -3550,7 +3563,7 @@
         out += retalsHtml();
         out += schedHtml();
         const cfgUrl = (S.me || {}).is_leader && cfg.edit_url ? String(cfg.edit_url) : '';
-        out += `<div class="hbs-actions"><button type="button" class="hbs-btn${alOpen ? '' : ' hbs-ghost'}" data-alopen>⚙ Configure alerts</button>${alOpen ? '' : '<button type="button" class="hbs-btn hbs-ghost" data-cw="test">🔔 Test my alerts</button>'}
+        out += `<div class="hbs-actions"><button type="button" class="hbs-btn${alOpen ? '' : ' hbs-ghost'}" data-alopen>⚙ Configure alerts</button>${alOpen ? '' : '<button type="button" class="hbs-btn hbs-ghost" data-cw="test">🔔 Test my alerts</button><button type="button" class="hbs-btn hbs-ghost" data-nttest title="Only on this device - nothing is sent">🧪 Test notifications</button>'}
             ${(S.me || {}).is_leader ? `<button type="button" class="hbs-btn${cwCfg.open ? '' : ' hbs-ghost'}" data-cwcfgopen>🛠 Chain settings ${cwCfg.open ? '▾' : '▸'}</button>` : ''}</div>`
             + cwCfgHtml(cfg, cfgUrl)
             + alertsCfgHtml();
@@ -3740,6 +3753,7 @@
         try { cwQueueTick(true); } catch (e) {   }
         bodyEl.querySelectorAll('[data-cwhits]').forEach(e => e.addEventListener('click', () => { store.set(K.cwHits, !store.get(K.cwHits, false)); render(true); }));
         bodyEl.querySelectorAll('[data-cw]').forEach(b => b.addEventListener('click', () => cwAction(b.dataset.cw, b)));
+        bodyEl.querySelectorAll('[data-nttest]').forEach(b => b.addEventListener('click', ntTestStart));
         const sel = bodyEl.querySelector('[data-cwbonus]');
         const setBonus = pid => { cwSend({ t: 'bonus', pid });
             const S = cw.state || {}, b = S.bonus || (S.bonus = {}), m = pid && ((S.me || {}).members || []).find(x => num(x.pid) === pid);
@@ -4687,21 +4701,63 @@
         const fl = Date.now() < alFlashUntil;
         launcher.classList.toggle('hbs-l-flash', fl); launcher.classList.toggle('hbs-l-panic', fl && alFlashLvl >= 4);
         try { ocIconAlert(); } catch (e) {   }
+        try { ntTestApply(); } catch (e) {   }
         try { topMountBadge(); } catch (e) {   }
     }, 1000);
+    let ntTest = null;
+    function ntTestStage() {
+        if (!ntTest) return 0;
+        const s = (Date.now() - ntTest.t0) / 1000;
+        if (s >= 24) { ntTest = null; toast('🧪 Test notifications finished.'); return 0; }
+        return s < 8 ? 1 : s < 16 ? 2 : 3;
+    }
+    function ntTestStart() {
+        ntTest = { t0: Date.now(), last: 0 };
+        toast('🧪 Test notifications - 24 s, only on this device. Minimize the Suite (or close the dock) to see the icon / badge.', true);
+        ntTestApply();
+    }
+    function ntTestApply() {
+        const T = ntTestStage(); if (!T || !launcher) return;
+        const C = alCfg(), sec = (Date.now() - ntTest.t0) / 1000;
+        if (T !== ntTest.last) {
+            ntTest.last = T;
+            if (T === 1) toast('🧪 Test 1/3 - New OC + a Notify item (green).');
+            if (T === 2) { const A = C.k.a1; if (A.on) { alSound(A.tone, false); if (A.vibrate) buzz([180, 90, 180]); } toast('🧪 Test 2/3 - chain timer low (amber).'); }
+            if (T === 3) { const A = C.k.a3; if (A.on) { alSound(A.tone, true); if (A.vibrate) buzz([200, 100, 200, 100, 200]); }
+                toast("🧪 Test 3/3 - you're up (red).", true); try { notifyOut('test', { text: "🧪 Test notification - you're up" }, false); } catch (e) {   } }
+        }
+        launcher.classList.toggle('hbs-l-oc', T === 1 || T === 2);
+        if (T >= 2) {
+            let t = launcher.querySelector('.hbs-ltime'); if (!t) { t = el('span', 'hbs-ltime'); launcher.appendChild(t); }
+            const left = Math.max(0, T === 2 ? 110 - Math.floor(sec - 8) : 28 - Math.floor(sec - 16));
+            const txt = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+            if (t.textContent !== txt) t.textContent = txt;
+            t.className = 'hbs-ltime' + (T === 3 ? ' red' : ' amber');
+        }
+        launcher.classList.toggle('hbs-l-up', T === 3); launcher.classList.toggle('hbs-l-flash', T === 3);
+        if (T === 1 || T === 2) {
+            let lab = launcher.querySelector('.hbs-loc'); if (!lab) { lab = el('span', 'hbs-loc'); launcher.appendChild(lab); }
+            if (lab.textContent !== 'New OC') lab.textContent = 'New OC';
+            const side = ocAlSide(); if (!lab.classList.contains(side)) lab.className = 'hbs-loc ' + side;
+        } else { const lab = launcher.querySelector('.hbs-loc'); if (lab) lab.remove(); }
+    }
     function topMountBadge() {
         const d = launcher.closest('#torn-dock');
-        const pill = d && d.classList.contains('torn-dock--top') ? d.querySelector('.torn-dock-pill') : null;
-        document.querySelectorAll('.torn-dock-pill .hbs-tmb').forEach(n => { if (n.parentNode !== pill) n.remove(); });
+        const pill = d && d.classList.contains('torn-dock--top') ? launcher : null;
+        document.querySelectorAll('.torn-dock-pill .hbs-tmb, #hbs-launcher .hbs-tmb').forEach(n => { if (n.parentNode !== pill) n.remove(); });
         if (!pill) return;
         const L = launcher.classList, t = launcher.querySelector('.hbs-ltime');
         let red = 0, amber = 0, green = 0;
-        if (L.contains('hbs-l-up') || L.contains('hbs-l-flash') || (t && t.classList.contains('red'))) red++;
+        const TT = ntTestStage();
+        if (TT) { green = 2; amber = TT === 2 ? 1 : 0; red = TT === 3 ? 1 : 0; }
+        else if (L.contains('hbs-l-up') || L.contains('hbs-l-flash') || (t && t.classList.contains('red'))) red++;
         else if (t && t.classList.contains('amber')) amber++;
         const k = ocAlKeys(), ack = store.get(K.ntfAlAck, []);
-        if (k.join) red++;
-        else if (k.oc && k.oc !== store.get(K.ocAlAck, '')) green++;
-        green += k.ntf.filter(x => !ack.includes(x)).length;
+        if (!TT) {
+            if (k.join) red++;
+            else if (k.oc && k.oc !== store.get(K.ocAlAck, '')) green++;
+            green += k.ntf.filter(x => !ack.includes(x)).length;
+        }
         const n = red + amber + green;
         let b = pill.querySelector('.hbs-tmb');
         if (!n) { if (b) b.remove(); return; }
@@ -4709,7 +4765,6 @@
         const txt = n > 9 ? '9+' : String(n), cls = 'hbs-tmb ' + (red ? 'r' : amber ? 'a' : 'g');
         if (b.textContent !== txt) b.textContent = txt;
         if (b.className !== cls) b.className = cls;
-        pill.setAttribute('aria-label', `Expand dock - ${n} alert${n === 1 ? '' : 's'}`);
     }
     let D_ = null;
     let dockConflict = false, dockConflictToast = false;
@@ -4889,6 +4944,7 @@
           applyLayout();
           applyBackground();
           isOpen = (loadOpen() == null) ? !!S.startOpen : !!loadOpen();
+          if (effMode() === 'top') isOpen = true;
           setOpen(isOpen, false);
           updateVisibility();
         }
@@ -4911,6 +4967,7 @@
             return;
           }
           dock.classList.add('torn-dock--top');
+          if (!isOpen) setOpen(true, false);
           for (const sel of CFG.pageAnchors) {
             const a = document.querySelector(sel);
             if (a) { a.insertBefore(dock, a.firstChild); return; }
@@ -5646,7 +5703,7 @@
             <label class="hbs-ck"><input type="checkbox" data-alg="pdaAlarm"${C.pdaAlarm ? ' checked' : ''}> TornPDA alarm (final alert + Panic)</label>` : ''}
             <label class="hbs-ck"><input type="checkbox" data-alg="wake"${C.wake ? ' checked' : ''}> Keep the screen awake while queued</label>
             <label class="hbs-ck"><input type="checkbox" data-alg="panicMode"${C.panicMode ? ' checked' : ''}> 🚨 Panic Mode - at Panic, open a weak target's attack page</label>
-            <div class="hbs-actions"><button type="button" class="hbs-btn" data-cw="test">🔔 Test my alerts</button>
+            <div class="hbs-actions"><button type="button" class="hbs-btn" data-cw="test">🔔 Test my alerts</button><button type="button" class="hbs-btn hbs-ghost" data-nttest title="Only on this device - nothing is sent">🧪 Test notifications</button>
                 <button type="button" class="hbs-btn hbs-ghost" data-alpanictest>🚨 Test Panic Mode</button><button type="button" class="hbs-btn hbs-ghost" data-alreset>Reset alerts</button></div>
             ${alCheckHtml()}</div>`;
     }
@@ -7747,7 +7804,9 @@
         };
         launcher.addEventListener('pointerup', end);
         launcher.addEventListener('pointercancel', end);
-        launcher.addEventListener('click', e => { if (suppressClick) { suppressClick = false; e.preventDefault(); return; } setCollapsed(false); });
+        launcher.addEventListener('click', e => { if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
+            if (!collapsed && launcher.closest('#torn-dock.torn-dock--top')) { setCollapsed(true); return; }
+            setCollapsed(false); });
     }
 
     function placeLauncherAuto() {
