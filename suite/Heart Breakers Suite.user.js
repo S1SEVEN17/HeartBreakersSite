@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.31
+// @version      0.3.32
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.31';
+    const VERSION = '0.3.32';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -5053,7 +5053,7 @@
           s.id = 'torn-dock-style'; s.dataset.hbs = '1';
           s.textContent = `
             #torn-dock{box-sizing:border-box;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;
-              z-index:2147483000;}
+              z-index:2147481500;}   /* (Suite 0.3.32, user: "The UIs conflict with eachother. The dock should remain behind the Suite panel." + PDA screenshot) was 2147483000 - above the Suite panel (2147482000); now under it, still above the floating launcher and Torn's page */
             #torn-dock *,#torn-dock-settings *{box-sizing:border-box}
 
             /* ===================== EDGE TAB (both platforms) ===================== */
