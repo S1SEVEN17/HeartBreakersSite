@@ -662,8 +662,9 @@ async function sxRoute(env, ctx, req) {
     // HB SUITE (Nov 14 2026): the header's live status chips - ranked war + chain now (same as the site's now.json)
     // + 📢 the member's ANNOUNCEMENT tile (HB Suite 0.2.66): the shared "now" answer with this member's own view of the
     // current announcement added (annFor - audience checked here, per member; no extra request from the Suite)
-    if (what === "now") return sxJson(Object.assign({}, await liveMemo("now", () => hubNowData(env)), {announce: await annFor(env, who).catch(() => null)},
-      who.leader ? {armory: await liveMemo("armory:brief", () => armoryBrief(env)).catch(() => null)} : {}));
+    if (what === "now") { const anns = await annFor(env, who).catch(() => []);
+      return sxJson(Object.assign({}, await liveMemo("now", () => hubNowData(env)), {announce: anns[0] || null, announces: anns},
+      who.leader ? {armory: await liveMemo("armory:brief", () => armoryBrief(env)).catch(() => null)} : {})); }
     return sxJson({ok: false, error: "unknown"}, 400);
   }
   // 🤝 RECRUITMENT from the HB Suite script (Nov 14 2026) - leaders; the same list / actions as the Leaders' Recruitment
@@ -3938,22 +3939,29 @@ function ocPingText(did, x, T) {
 // Leaders: annDo (the Suite's op "announce" and the site's /l/ann/*). Members: annFor, sent with op live "now".
 // Plain text only, 200 characters at most.
 // ======================================================================================================
-const ANN_MAX = 200;
-async function annState(env) { const s = await ocSnapGet(env, "hub", "announce").catch(() => null); const d = (s && s.data) || {}; return {cur: d.cur || null, log: Array.isArray(d.log) ? d.log : []}; }
+// (Dec 7 2026, HB Suite 0.3.35, user: "Leader Announcements can only be sent one at a time. Multiple announcements should
+// be visible if they're active, up to 3." -> "End the oldest of that type. There should only ever be 1 urgent notification
+// and 2 possible normal notifications.") Stored now as {list: [active, newest first], log}; an old {cur} is read as a
+// one-item list. Sending ends the OLDEST active one of the same type once that type is full (urgent 1 · announce 2).
+// Delete takes {id}; with no id (an older Suite) it ends the newest. `cur` is still returned (= the newest) for older Suites.
+const ANN_MAX = 200, ANN_LIMIT = {urgent: 1, announce: 2};
+async function annState(env) { const s = await ocSnapGet(env, "hub", "announce").catch(() => null); const d = (s && s.data) || {};
+  const list = Array.isArray(d.list) ? d.list : d.cur ? [d.cur] : [];
+  return {list, log: Array.isArray(d.log) ? d.log : []}; }
 async function annSave(env, st) {
   await env.OC_DB.prepare("INSERT INTO oc_snap (env, ds, as_of, data, by) VALUES ('hub', 'announce', ?, ?, 'hub') " +
     "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data, by = excluded.by").bind(Date.now(), JSON.stringify(st)).run();
   delete LIVE_MEMO.ann;                                    // members see the change on their next "now" (this instance at once)
 }
 // an expired current announcement moves to the log (done lazily, whenever a leader looks or sends)
-function annRetire(st, how, by) { if (!st.cur) return;
-  st.log.unshift(Object.assign({}, st.cur, {ended: how, ended_at: how === "expired" ? st.cur.until : Date.now(), ended_by: by || null}));
-  st.log = st.log.slice(0, 50); st.cur = null; }
+function annRetire(st, a, how, by) { if (!a) return;
+  st.log.unshift(Object.assign({}, a, {ended: how, ended_at: how === "expired" ? a.until : Date.now(), ended_by: by || null}));
+  st.log = st.log.slice(0, 50); st.list = st.list.filter(x => x.id !== a.id); }
 async function annDo(env, ctx, who, b) {
   if (!env.OC_DB) return {ok: false, error: "Hub storage isn't set up yet"};
   const st = await annState(env), now = Date.now(), by = `${who.name} [${who.id}]`;
   let dirty = false;
-  if (st.cur && st.cur.until && st.cur.until <= now) { annRetire(st, "expired"); dirty = true; }
+  for (const a of st.list.slice()) if (a.until && a.until <= now) { annRetire(st, a, "expired"); dirty = true; }
   if (b.do === "send") {
     const text = String(b.text || "").replace(/\s+/g, " ").trim();
     if (!text) return {ok: false, error: "Write a message first."};
@@ -3965,30 +3973,40 @@ async function annDo(env, ctx, who, b) {
     const aud = {all: !!a.all, queue: !!a.queue, leaders: !!a.leaders, roles: (Array.isArray(a.roles) ? a.roles : []).map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 20)};
     if (!aud.all && !aud.queue && !aud.leaders && !aud.roles.length) return {ok: false, error: "Pick who should see it."};
     if (aud.all) { aud.queue = false; aud.leaders = false; aud.roles = []; }
-    if (st.cur) annRetire(st, "replaced", by);
-    st.cur = {id: now.toString(36), text, type, aud, by, at: now, until: hours ? now + hours * 3600e3 : null};
+    // that type full -> the oldest of that type ends ("replaced")
+    const same = st.list.filter(x => x.type === type).sort((x, y) => x.at - y.at);
+    while (same.length >= ANN_LIMIT[type]) annRetire(st, same.shift(), "replaced", by);
+    st.list.unshift({id: now.toString(36), text, type, aud, by, at: now, until: hours ? now + hours * 3600e3 : null});
     dirty = true;
   } else if (b.do === "delete") {
-    if (st.cur) { annRetire(st, "deleted", by); dirty = true; }
+    const a = b.id ? st.list.find(x => x.id === String(b.id)) : st.list[0];
+    if (a) { annRetire(st, a, "deleted", by); dirty = true; }
   }
+  st.list.sort((x, y) => y.at - x.at);
   if (dirty) await annSave(env, st);
   // the positions leaders can pick from: the current roster's
   let positions = [];
   try { const ms = await currentMembers(env, ctx); positions = [...new Set([...(ms ? ms.values() : [])].map(m => m.position || "").filter(Boolean))].sort((x, y) => x.localeCompare(y)); } catch (e) {}
-  return {ok: true, cur: st.cur, log: st.log.slice(0, 30), positions, max: ANN_MAX};
+  return {ok: true, list: st.list, cur: st.list[0] || null, limit: ANN_LIMIT, log: st.log.slice(0, 30), positions, max: ANN_MAX};
 }
-// one member's view of the current announcement: {id, text, type, by, at, until} or null (none / expired / not for them)
+// one member's view of the active announcements: [{id, text, type, by, at, until}] - urgent first, then newest (expired /
+// not for them left out). (0.3.35: a list; op live "now" sends it as `announces` + the first as `announce` for older Suites)
 async function annFor(env, who) {
-  if (!env.OC_DB || !who) return null;
-  const st = await liveMemo("ann", () => annState(env)), c = st && st.cur, now = Date.now();
-  if (!c || (c.until && c.until <= now)) return null;
-  const a = c.aud || {}, pos = String(who.position || "").trim().toLowerCase();
-  let ok = !!a.all || (a.leaders && !!who.leader) || (a.roles || []).some(r => String(r).trim().toLowerCase() === pos);
-  if (!ok && a.queue && env.CHAINROOM) {
-    try { const bd = await liveMemo("board", async () => (await cwStub(env).fetch("https://do/board")).json());
-      ok = ((bd && bd.queue) || []).some(x => Number(x.pid) === Number(who.id)); } catch (e) {}
+  if (!env.OC_DB || !who) return [];
+  const st = await liveMemo("ann", () => annState(env)), now = Date.now(), pos = String(who.position || "").trim().toLowerCase();
+  let board = null;
+  const out = [];
+  for (const c of (st && st.list) || []) {
+    if (c.until && c.until <= now) continue;
+    const a = c.aud || {};
+    let ok = !!a.all || (a.leaders && !!who.leader) || (a.roles || []).some(r => String(r).trim().toLowerCase() === pos);
+    if (!ok && a.queue && env.CHAINROOM) {
+      try { if (!board) board = await liveMemo("board", async () => (await cwStub(env).fetch("https://do/board")).json());
+        ok = ((board && board.queue) || []).some(x => Number(x.pid) === Number(who.id)); } catch (e) {}
+    }
+    if (ok) out.push({id: c.id, text: c.text, type: c.type, by: c.by, at: c.at, until: c.until || null});
   }
-  return ok ? {id: c.id, text: c.text, type: c.type, by: c.by, at: c.at, until: c.until || null} : null;
+  return out.sort((x, y) => (x.type === "urgent" ? 0 : 1) - (y.type === "urgent" ? 0 : 1) || y.at - x.at);
 }
 // ✅ RECENTLY COMPLETED for one member (op live "recent"). User's choices (Nov 16 2026): "1. Everyone" sees it ·
 // the last 5 completed crimes · "6. Yes keep them if they're unpaid" (an unpaid crime older than the last 5 stays

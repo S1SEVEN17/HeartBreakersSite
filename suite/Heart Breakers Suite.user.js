@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.34
+// @version      0.3.35
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.34';
+    const VERSION = '0.3.35';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -121,6 +121,7 @@
         ui: 'hbs_ui',
         armAlert: 'hbs_arm_alert',
         annDismiss: 'hbs_ann_dismiss',
+        annCache: 'hbs_ann_cache',
         upd: 'hbs_update',
         layout: 'hbs_layout',
         meC: 'hbs_me',
@@ -1271,6 +1272,18 @@
             #hbs-panel .hbs-armset label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px;} #hbs-panel .hbs-armset .hbs-input{width:74px;text-align:right;}
             #hbs-panel .hbs-ann{margin:0 12px 6px;padding:7px 10px;border-radius:8px;background:#2a2414;border:1px solid #6b4a18;color:#ffd9a0;font-size:12.5px;line-height:1.4;word-break:break-word;position:relative;}
             #hbs-panel .hbs-ann.urgent{background:#4a1616;border-color:#ff6b6b;color:#ffe0e0;}
+            #hbs-panel .hbs-anns .hbs-ann{display:block;} #hbs-panel .hbs-annmore{display:block;margin:-2px 12px 6px auto;background:none;border:0;color:#FFB454;font-size:11px;cursor:pointer;padding:2px 4px;}
+            /* (0.3.35) 📢 announcement strips on every Torn page (option B, centered) - under Torn's news ticker */
+            #hbs-annstrip{font:12px/1.4 Arial,sans-serif;position:relative;z-index:5;}
+            #hbs-annstrip .s{position:relative;text-align:center;padding:6px 64px;word-break:break-word;}
+            #hbs-annstrip .s.u{background:#4a1616;color:#ffe0e0;border-bottom:1px solid #ff6b6b;} #hbs-annstrip .s.y{background:#2a2414;color:#ffd9a0;border-bottom:1px solid #6b4a18;}
+            #hbs-annstrip .p{display:inline-block;color:#fff;border-radius:4px;padding:1px 6px;font-weight:bold;font-size:11px;margin-right:8px;white-space:nowrap;}
+            #hbs-annstrip .s.u .p{background:#e4382e;} #hbs-annstrip .s.y .p{background:#b8862e;}
+            #hbs-annstrip .r{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:11px;opacity:.8;white-space:nowrap;}
+            #hbs-annstrip .l{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:11px;white-space:nowrap;cursor:pointer;background:none;border:0;color:inherit;padding:4px;}
+            #hbs-annstrip button.x{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;font-size:14px;cursor:pointer;padding:4px 8px;min-width:30px;min-height:30px;}
+            #hbs-annstrip .s.y.hasx .r{right:40px;}
+            @media (max-width:600px){ #hbs-annstrip .s{padding:6px 40px;} #hbs-annstrip .s .p{display:block;width:max-content;margin:0 auto 3px;} #hbs-annstrip .r.by{display:none;} }
             #hbs-panel .hbs-ann small{display:block;opacity:.7;font-size:10.5px;margin-top:2px;}
             #hbs-panel .hbs-ann.dis{padding-right:30px;} #hbs-panel .hbs-ann button{position:absolute;top:2px;right:2px;width:28px;height:28px;background:none;border:0;color:inherit;cursor:pointer;font-size:13px;}
             #hbs-panel .hbs-annbox{width:100%;min-height:64px;resize:vertical;font:13px var(--font);margin:0;}
@@ -1447,7 +1460,7 @@
             </div>
             <div class="hbs-chipbar"></div>
             <div class="hbs-upd" style="display:none"></div>
-            <div class="hbs-ann" style="display:none"></div>
+            <div class="hbs-anns" style="display:none"></div>
             <div class="hbs-pin" style="display:none"></div>
             <div class="hbs-pin hbs-ocpin" style="display:none"></div>
             <div class="hbs-tabs"></div>
@@ -1464,8 +1477,9 @@
         ocPinEl = panel.querySelector('.hbs-ocpin');
         ocPinEl.addEventListener('click', e => { if (e.target.closest('a')) return; if (!e.target.closest('[data-ocpin]')) return; tab = 'oc'; store.set(K.tab, tab); showSettings = false; render(); });
         pinEl.addEventListener('click', e => { const b = e.target.closest('[data-pin]'); if (b) cwAction(b.dataset.pin, b.tagName === 'BUTTON' ? b : null); });
-        annEl = panel.querySelector('.hbs-ann');
-        annEl.addEventListener('click', e => { if (!e.target.closest('[data-anndis]')) return; const a = nowData && nowData.announce; if (a) store.set(K.annDismiss, a.id); drawAnn(); });
+        annEl = panel.querySelector('.hbs-anns');
+        annEl.addEventListener('click', e => { const d = e.target.closest('[data-anndis]'); if (d) { annDismiss(d.dataset.anndis); return; }
+            if (e.target.closest('[data-annmore]')) { annMore = !annMore; drawAnn(); } });
         updEl.addEventListener('click', e => { if (!e.target.closest('[data-upd]')) return; const U = store.get(K.upd, {}) || {}; U.dismissed = U.ver; store.set(K.upd, U); drawUpdate(); });
         chipsEl.addEventListener('click', e => { const b = e.target.closest('[data-gotab]'); if (!b || hrefTab(b.dataset.gotab) || !tabOk(b.dataset.gotab)) return;
             tab = b.dataset.gotab; store.set(K.tab, tab); showSettings = false; render(); });
@@ -2774,19 +2788,70 @@
         if (collapsed || document.visibilityState !== 'visible' || !me) return;
         if (!force && Date.now() - nowAt < 30000) return;
         nowAt = Date.now();
-        try { nowData = await live('now'); } catch (e) {   }   // [HB Suite] Hub API — op live "now"
+        try { nowData = await live('now'); annSave(); } catch (e) {   }   // [HB Suite] Hub API — op live "now"
         drawChips();
     }
-    let annEl = null;
-    function drawAnn() {
-        if (!annEl) return;
-        const a = nowData && nowData.announce, dead = !a || (a.until && a.until <= Date.now()) || (a.type !== 'urgent' && store.get(K.annDismiss, '') === a.id);
-        if (dead) { annEl.style.display = 'none'; annEl.innerHTML = ''; return; }
-        const urgent = a.type === 'urgent';
-        annEl.className = 'hbs-ann' + (urgent ? ' urgent' : ' dis'); annEl.style.display = '';
-        annEl.innerHTML = `${urgent ? '🚨' : '📢'} ${esc(a.text)}<small>${esc(String(a.by || '').replace(/\s*\[\d+\]$/, ''))}${a.at ? ' · ' + ago(Math.floor(a.at / 1000)) : ''}${urgent && a.until ? ` · until ${ocWhen(Math.floor(a.until / 1000))}` : ''}</small>`
-            + (urgent ? '' : '<button type="button" data-anndis title="Dismiss">✕</button>');
+    let annEl = null, annMore = false;
+    function annList() {
+        const now = Date.now();
+        let L = nowData ? (Array.isArray(nowData.announces) ? nowData.announces : nowData.announce ? [nowData.announce] : []) : null;
+        if (!L) { const c = store.get(K.annCache, null); L = c && Array.isArray(c.list) ? c.list : []; }
+        return L.filter(a => a && a.id && !(a.until && a.until <= now));
     }
+    const annDismissed = () => { const d = store.get(K.annDismiss, []); return Array.isArray(d) ? d : d ? [String(d)] : []; };
+    const annShown = () => { const D = annDismissed(); return annList().filter(a => a.type === 'urgent' || !D.includes(a.id)); };
+    function annDismiss(id) { const D = annDismissed().filter(x => x !== id); D.unshift(String(id)); store.set(K.annDismiss, D.slice(0, 20)); drawAnn(); }
+    function drawAnn() {
+        try { annStripDraw(); } catch (e) {   }
+        if (!annEl) return;
+        const L = annShown();
+        if (!L.length) { annEl.style.display = 'none'; annEl.innerHTML = ''; return; }
+        const one = a => { const urgent = a.type === 'urgent';
+            return `<div class="hbs-ann${urgent ? ' urgent' : ' dis'}">${urgent ? '🚨' : '📢'} ${esc(a.text)}<small>${esc(String(a.by || '').replace(/\s*\[\d+\]$/, ''))}${a.at ? ' · ' + ago(Math.floor(a.at / 1000)) : ''}${a.until ? ` · until ${ocWhen(Math.floor(a.until / 1000))}` : ''}</small>`
+                + (urgent ? '' : `<button type="button" data-anndis="${esc(a.id)}" title="Dismiss">✕</button>`) + '</div>'; };
+        const fold = CMP() && L.length > 1 && !annMore;
+        annEl.style.display = '';
+        annEl.innerHTML = (fold ? one(L[0]) : L.map(one).join(''))
+            + (CMP() && L.length > 1 ? `<button type="button" class="hbs-annmore" data-annmore>${annMore ? 'Show less ▴' : `+${L.length - 1} more ▾`}</button>` : '');
+    }
+    let annStripMore = false;
+    function annStripHost() {
+        const hb = document.querySelector('.header-wrapper-bottom');
+        if (hb && hb.parentNode) return { after: hb };
+        const hd = document.querySelector('#header-root, #topHeaderBanner, header, #header');
+        if (hd && hd.parentNode) return { after: hd };
+        const mc = document.querySelector('#mainContainer, .content-wrapper');
+        return mc ? { before: mc } : null;
+    }
+    function annStripDraw() {
+        let box = document.getElementById('hbs-annstrip');
+        const L = me ? annShown().filter(a => a.type === 'urgent' || uiOpt('annstrip') !== false) : [];
+        if (!L.length) { if (box) box.remove(); return; }
+        const host = annStripHost(); if (!host) return;
+        if (!box) { box = el('div'); box.id = 'hbs-annstrip';
+            box.addEventListener('click', e => { const x = e.target.closest('[data-asx]'); if (x) { annDismiss(x.dataset.asx); return; }
+                if (e.target.closest('[data-asmore]')) { annStripMore = !annStripMore; box.dataset.sig = ''; annStripDraw(); } }); }
+        if (host.after && box.previousElementSibling !== host.after) host.after.after(box);
+        else if (host.before && box.nextElementSibling !== host.before) host.before.before(box);
+        const U = L.filter(a => a.type === 'urgent'), Y = L.filter(a => a.type !== 'urgent'), Ys = annStripMore ? Y : Y.slice(0, 1);
+        const by = a => esc(String(a.by || '').replace(/\s*\[\d+\]$/, ''));
+        const left = a => { if (!a.until) return ''; const h = (a.until - Date.now()) / 3600e3; return h >= 1 ? Math.round(h) + ' h' : Math.max(1, Math.round(h * 60)) + ' min'; };
+        const html = U.map(a => `<div class="s u"><span class="p">🚨 URGENT</span>${esc(a.text)}<span class="r by">${by(a)}${a.until ? ' · ' + left(a) : ''}</span></div>`).join('')
+            + Ys.map((a, i) => `<div class="s y hasx">${i === 0 && Y.length > 1 ? `<button type="button" class="l" data-asmore>${annStripMore ? '▴ less' : `+${Y.length - 1} more ▾`}</button>` : ''}<span class="p">📢 HEART BREAKERS</span>${esc(a.text)}<span class="r by">${by(a)}</span><button type="button" class="x" data-asx="${esc(a.id)}" title="Dismiss">✕</button></div>`).join('');
+        if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
+    }
+    async function annPoll() {
+        if (!me || document.visibilityState !== 'visible') return;
+        if (!collapsed) return;
+        if (Date.now() - nowAt < 60000) return;
+        const c = store.get(K.annCache, null);
+        if (!nowData && c && Date.now() - num(c.at) < 60000) { nowAt = num(c.at); return; }
+        nowAt = Date.now();
+        try { nowData = await live('now'); annSave(); } catch (e) {   }   // [HB Suite] Hub API — op live "now" (announcement strips, panel closed)
+        drawAnn();
+    }
+    const annSave = () => { if (nowData) store.set(K.annCache, { at: Date.now(), list: Array.isArray(nowData.announces) ? nowData.announces : nowData.announce ? [nowData.announce] : [] }); };
+    setInterval(() => { try { annStripDraw(); } catch (e) {   } annPoll().catch(() => {}); }, 2000);
     let armS = null, armAt = 0, armMsg = '';
     const armMoney = n => { n = num(n); return '$' + (n >= 1e9 ? (n / 1e9).toFixed(2) + 'b' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'm' : n >= 1e5 ? Math.round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'k' : String(Math.round(n))); };
     const armAlertOn = () => store.get(K.armAlert, true) !== false;
@@ -2945,14 +3010,16 @@
         if (!me.leader) return '<div class="hbs-empty">Leaders only.</div>';
         // [HB Suite] Hub API — op "announce" get (leaders: the current announcement, history, positions)
         if (!annS || Date.now() - annAt > 30000) { try { annS = await hub('announce', { do: 'get' }); annAt = Date.now(); } catch (e) { return `<div class="hbs-empty">${esc(e.message)}</div>`; } }
-        const c = annS.cur, max = annS.max || 200;
+        const max = annS.max || 200, LIM = annS.limit || { urgent: 1, announce: 2 };
+        const act = (Array.isArray(annS.list) ? annS.list : annS.cur ? [annS.cur] : []).slice().sort((x, y) => (x.type === 'urgent' ? 0 : 1) - (y.type === 'urgent' ? 0 : 1) || y.at - x.at);
         const hist = (annS.log || []).map(x => `<div class="hbs-li" style="display:block;text-align:left"><span class="hbs-tag ${x.type === 'urgent' ? 'hbs-red' : ''}">${x.type === 'urgent' ? 'Urgent' : 'Announcement'}</span> ${esc(x.text)}
             <div class="hbs-hint" style="text-align:left;margin:2px 0 0">${esc(x.by || '')} · ${fmtD(Math.floor(num(x.at) / 1000))} · ${esc(annAud(x.aud))} · ${esc(x.ended || 'expired')}${x.ended_by ? ' by ' + esc(x.ended_by) : ''}</div></div>`).join('');
-        return `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">📢 Showing now</span></div>
-                ${c ? `<div class="hbs-ann${c.type === 'urgent' ? ' urgent' : ''}" style="margin:6px 0 0">${c.type === 'urgent' ? '🚨' : '📢'} ${esc(c.text)}<small>${esc(c.by || '')} · ${esc(annAud(c.aud))} · ${c.until ? 'expires ' + ocWhen(Math.floor(c.until / 1000)) : 'no expiry'}</small></div>
-                    <div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-anndel>Delete it</button></div>` : '<div class="hbs-hint">Nothing is showing right now.</div>'}</div>
+        const nU = act.filter(x => x.type === 'urgent').length, nY = act.length - nU;
+        return `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">📢 Active now</span><span class="hbs-chip">${nU}/${LIM.urgent} urgent · ${nY}/${LIM.announce} normal</span></div>
+                ${act.length ? act.map(c => `<div class="hbs-ann${c.type === 'urgent' ? ' urgent' : ''}" style="margin:6px 0 0">${c.type === 'urgent' ? '🚨' : '📢'} ${esc(c.text)}<small>${esc(c.by || '')} · ${esc(annAud(c.aud))} · ${c.until ? 'expires ' + ocWhen(Math.floor(c.until / 1000)) : 'no expiry'}</small></div>
+                    <div class="hbs-actions" style="margin-top:4px"><button type="button" class="hbs-btn hbs-ghost hbs-mini" data-anndel="${esc(c.id)}">Delete</button></div>`).join('') : '<div class="hbs-hint">Nothing is showing right now.</div>'}</div>
             <div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">✍ New announcement</span><span class="hbs-chip" data-anncn>0 / ${max}</span></div>
-                <div class="hbs-hint" style="text-align:left">One at a time - sending replaces the one showing now. Members see it within about half a minute.</div>
+                <div class="hbs-hint" style="text-align:left">Up to 1 urgent and 2 normal at once - sending another of a kind that's full ends the oldest of that kind. Shown in the Suite and as a strip on every Torn page, within about a minute.</div>
                 <textarea class="hbs-input hbs-annbox" data-anntx maxlength="${max}" placeholder="Chain starts at 20:00 TCT - join the queue"></textarea>
                 ${sec('Kind')}<div class="hbs-annpick" data-annkind><label class="on"><input type="radio" name="hbs-annk" value="announce" checked> Announcement (yellow, can be dismissed)</label>
                     <label><input type="radio" name="hbs-annk" value="urgent"> Urgent (red, can't be dismissed)</label></div>
@@ -2984,11 +3051,13 @@
             const text = tx.value.trim(), A = [...bodyEl.querySelectorAll('[data-annaud] input:checked')];
             const aud = { all: A.some(i => i.value === 'all'), queue: A.some(i => i.value === 'queue'), leaders: A.some(i => i.value === 'leaders'), roles: A.filter(i => i.dataset.role).map(i => i.value) };
             if (!text) { q('[data-annmsg]').textContent = 'Write a message first.'; return; }
-            if (!confirm(`Send this ${kind() === 'urgent' ? 'URGENT ' : ''}announcement to: ${annAud(aud) || 'nobody'}?${annS && annS.cur ? '\n\nIt replaces the one showing now.' : ''}`)) return;
+            const LIM = annS.limit || { urgent: 1, announce: 2 }, same = (Array.isArray(annS.list) ? annS.list : []).filter(x => (x.type === 'urgent') === (kind() === 'urgent')).sort((x, y) => x.at - y.at);
+            const full = same.length >= LIM[kind() === 'urgent' ? 'urgent' : 'announce'];
+            if (!confirm(`Send this ${kind() === 'urgent' ? 'URGENT ' : ''}announcement to: ${annAud(aud) || 'nobody'}?${full ? `\n\nIt ends the oldest ${kind() === 'urgent' ? 'urgent one' : 'normal one'}: ${same[0].text.slice(0, 60)}` : ''}`)) return;
             act({ do: 'send', text, type: kind(), hours: Number(q('[data-annhrs]').value), aud }, 'Sent ✓');
         });
-        const del = q('[data-anndel]');
-        if (del) del.addEventListener('click', () => { if (confirm("Delete the current announcement? It disappears from every member's Suite.")) act({ do: 'delete' }, 'Deleted ✓'); });
+        bodyEl.querySelectorAll('[data-anndel]').forEach(d => d.addEventListener('click', () => {
+            if (confirm("Delete this announcement? It disappears from every member's Suite and Torn pages.")) act({ do: 'delete', id: d.dataset.anndel }, 'Deleted ✓'); }));
     }
     function drawChips() {
         drawAnn();
@@ -4512,7 +4581,7 @@
     }
     setInterval(() => refreshBadges(false), 30000);
 
-    const UI_DEF = { compact: true, pin: true };
+    const UI_DEF = { compact: true, pin: true, annstrip: true };
     if (isPDA() && !store.get(K.uiPdaMig, 0)) { store.set(K.uiPdaMig, 1); store.set(K.ui, Object.assign({}, store.get(K.ui, {}) || {}, { compact: true })); }
     const uiOpt = k => Object.assign({}, UI_DEF, store.get(K.ui, {}) || {})[k];
     function applyUi() { if (panel) panel.classList.toggle('hbs-compact', !!uiOpt('compact')); drawPin(); }
@@ -4601,6 +4670,7 @@
         box.innerHTML = `<div class="hbs-sec">Display (this device)</div>
             <label class="hbs-ck hbs-ckx"><input type="checkbox" data-ui="compact"${U.compact ? ' checked' : ''}> 🗜 Compact mode - smaller cards and text</label>
             <label class="hbs-ck hbs-ckx"><input type="checkbox" data-ui="pin"${U.pin ? ' checked' : ''}> 📌 Pinned Chain Watch tile on every tab</label>
+            <label class="hbs-ck hbs-ckx"><input type="checkbox" data-ui="annstrip"${U.annstrip !== false ? ' checked' : ''}> 📢 Announcement strips on Torn pages <small>- leaders' announcements under Torn's news ticker. Urgent ones always show.</small></label>
             <label class="hbs-ck hbs-ckx"><input type="checkbox" data-dockon${num(store.get(K.dockOn, 0)) === 1 ? ' checked' : ''}> 🧲 Torn Dock <small>- gathers every minimized script icon into one bar you can drag and reorder. Keeps your Torn Dock layout if you used it before.</small></label>
             <div class="hbs-dockwarn" data-dockwarn${dockConflict && num(store.get(K.dockOn, 0)) === 1 ? '' : ' style="display:none"'}><b>⚠ Two docks installed</b><br>The separate Torn Dock script is also running, so the built-in Dock is paused. Turn off the Torn Dock script in Tampermonkey / PDA's userscripts, or switch this off.</div>
             <div class="hbs-tzrow"><span><b>🕒 Times shown in</b><small>Every clock time and date in the Suite - the same switch as on the chain watching schedule.</small></span>
@@ -4611,7 +4681,7 @@
         if (tz) tz.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
             if (b.dataset.v) store.set(K.schTz, b.dataset.v); else if (b.dataset.hr) store.set(K.schHr, b.dataset.hr);
             displayBox(box); });
-        box.querySelectorAll('[data-ui]').forEach(c => c.addEventListener('change', () => { const u = Object.assign({}, UI_DEF, store.get(K.ui, {}) || {}); u[c.dataset.ui] = c.checked; store.set(K.ui, u); applyUi(); }));
+        box.querySelectorAll('[data-ui]').forEach(c => c.addEventListener('change', () => { const u = Object.assign({}, UI_DEF, store.get(K.ui, {}) || {}); u[c.dataset.ui] = c.checked; store.set(K.ui, u); applyUi(); drawAnn(); }));
         const dk = box.querySelector('[data-dockon]');
         if (dk) dk.addEventListener('change', () => { store.set(K.dockOn, dk.checked ? 1 : 0); store.set(K.dockNote, '1');
             if (dk.checked) { dockStart(); toast(dockConflict ? '⚠ The separate Torn Dock script is running - the built-in Dock is paused.' : '🧲 Torn Dock on.', !!dockConflict); }
@@ -5825,7 +5895,7 @@
     const cvClampY = y => Math.max(6, Math.min(Math.max(6, window.innerHeight - (cvEl ? cvEl.offsetHeight : 60) - 6), num(y)));
     function cvDraw() {
         const show = cvShown();
-        if (launcher) launcher.classList.toggle('hbs-cvhide', show);
+        if (launcher) launcher.classList.toggle('hbs-cvhide', show && !launcher.closest('#torn-dock'));
         if (!show) { if (cvEl) cvEl.style.display = 'none'; cvSig = ''; return; }
         cvEnsure();
         const C = cvGet(), S = cw.state || {}, c = cwChain(), live = c.current > 0 && num(c.expires_at) > 0;

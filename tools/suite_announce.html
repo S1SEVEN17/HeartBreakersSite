@@ -11,6 +11,8 @@
   chain queue / leadership / positions); history below. No Torn call from this page. Gatekeeper: GET /l/ann/state.json,
   POST /l/ann/do {do: "send", text, type, hours, aud: {all, queue, leaders, roles: []}} | {do: "delete"} - worker.js
   annDo (the same code the Suite's Announce tab uses). Placeholders: __CONFIG__ ({gate}), __MENU__.
+  Dec 7 2026 (Suite 0.3.35, user: "There should only ever be 1 urgent notification and 2 possible normal notifications"
+  + "End the oldest of that type"): "Showing now" lists every active one with its own Delete ({do: "delete", id}).
 -->
 <style>
 :root{--bg:#100a0b;--card:#170d0e;--edge:#5c1c1a;--gold:#e8be5a;--red:#e4382e;--sub:#9a9a9c;--green:#78c878}
@@ -39,9 +41,9 @@ button.alt{background:#1a1012;color:#ddd;border:1px solid var(--edge);font-weigh
 </style></head><body>
 __MENU__
 <h1>Suite announcement</h1>
-<div class="sub">Send a message tile to members using the Heart Breakers Suite. One announcement at a time - a new one replaces the current one.</div>
+<div class="sub">Send a message tile to members using the Heart Breakers Suite - shown in the Suite and as a strip on every Torn page. Up to 1 urgent and 2 normal announcements at once; sending another of a kind that's full ends the oldest of that kind.</div>
 
-<div class="card"><h2>Showing now</h2><div id="cur"><div class="empty">Loading…</div></div></div>
+<div class="card"><h2>Active now</h2><div id="cur"><div class="empty">Loading…</div></div></div>
 
 <div class="card"><h2>New announcement</h2>
   <textarea id="tx" maxlength="200" placeholder="Chain starts at 20:00 TCT - join the queue"></textarea>
@@ -71,11 +73,15 @@ function hoursOpts() { const urgent = document.querySelector("input[name=k]:chec
   const L = urgent ? [1, 2, 3, 6, 12, 24] : [0, 1, 6, 12, 24, 72, 168];
   $("hrs").innerHTML = L.map(h => `<option value="${h}"${h === (urgent ? 6 : 0) ? " selected" : ""}>${h === 0 ? "Stays until replaced or deleted" : h < 48 ? h + " hour" + (h === 1 ? "" : "s") : (h / 24) + " days"}</option>`).join(""); }
 function marks() { document.querySelectorAll(".pick label").forEach(l => l.classList.toggle("on", l.querySelector("input").checked)); }
+const LIM = () => (S && S.limit) || {urgent: 1, announce: 2};
+const actList = () => (S && Array.isArray(S.list) ? S.list : S && S.cur ? [S.cur] : []).slice().sort((x, y) => (x.type === "urgent" ? 0 : 1) - (y.type === "urgent" ? 0 : 1) || y.at - x.at);
 function draw() {
-  const c = S.cur;
-  $("cur").innerHTML = c ? `<div class="tile ${c.type === "urgent" ? "urgent" : "announce"}">${c.type === "urgent" ? "🚨" : "📢"} ${esc(c.text)}<small>${esc(c.by)} · ${when(c.at)} · ${esc(audTxt(c.aud))} · ${c.until ? "expires " + when(c.until) : "no expiry"}</small></div>
-      <div class="acts"><button class="alt" id="del">Delete it</button></div>` : `<div class="empty">Nothing is showing right now.</div>`;
-  if ($("del")) $("del").onclick = () => { if (confirm("Delete the current announcement? It disappears from every member's Suite.")) act({do: "delete"}, "Deleted."); };
+  const L = actList();
+  $("cur").innerHTML = L.length ? L.map(c => `<div class="tile ${c.type === "urgent" ? "urgent" : "announce"}" style="margin-bottom:8px">${c.type === "urgent" ? "🚨" : "📢"} ${esc(c.text)}<small>${esc(c.by)} · ${when(c.at)} · ${esc(audTxt(c.aud))} · ${c.until ? "expires " + when(c.until) : "no expiry"}</small>
+      <div class="acts" style="margin-top:6px"><button class="alt" data-del="${esc(c.id)}">Delete</button></div></div>`).join("")
+      + `<div class="note">${L.filter(x => x.type === "urgent").length}/${LIM().urgent} urgent · ${L.filter(x => x.type !== "urgent").length}/${LIM().announce} normal</div>`
+    : `<div class="empty">Nothing is showing right now.</div>`;
+  $("cur").querySelectorAll("[data-del]").forEach(b => b.onclick = () => { if (confirm("Delete this announcement? It disappears from every member's Suite and Torn pages.")) act({do: "delete", id: b.dataset.del}, "Deleted."); });
   if (!$("aud").dataset.done) { $("aud").dataset.done = "1";
     $("aud").innerHTML = `<label><input type="checkbox" value="all" checked> Everyone</label><label><input type="checkbox" value="queue"> In the chain queue</label><label><input type="checkbox" value="leaders"> All leaders</label>`
       + (S.positions || []).map(p => `<label><input type="checkbox" data-role="1" value="${esc(p)}"> ${esc(p)}</label>`).join("");
@@ -104,7 +110,8 @@ $("send").onclick = async () => {
   const text = $("tx").value.trim(), type = document.querySelector("input[name=k]:checked").value, hours = +$("hrs").value;
   const A = [...$("aud").querySelectorAll("input:checked")], aud = {all: A.some(i => i.value === "all"), queue: A.some(i => i.value === "queue"), leaders: A.some(i => i.value === "leaders"), roles: A.filter(i => i.dataset.role).map(i => i.value)};
   if (!text) { msg("Write a message first.", true); return; }
-  if (!confirm(`Send this ${type === "urgent" ? "URGENT " : ""}announcement to: ${audTxt(aud) || "nobody"}?${S && S.cur ? "\n\nIt replaces the one showing now." : ""}`)) return;
+  const same = actList().filter(x => (x.type === "urgent") === (type === "urgent")).sort((x, y) => x.at - y.at), full = same.length >= LIM()[type === "urgent" ? "urgent" : "announce"];
+  if (!confirm(`Send this ${type === "urgent" ? "URGENT " : ""}announcement to: ${audTxt(aud) || "nobody"}?${full ? "\n\nIt ends the oldest " + (type === "urgent" ? "urgent one" : "normal one") + ": " + same[0].text.slice(0, 60) : ""}`)) return;
   if (await act({do: "send", text, type, hours, aud}, "Sent - members see it within about half a minute.")) { $("tx").value = ""; $("cn").textContent = "0"; }
 };
 hoursOpts(); marks(); load();
