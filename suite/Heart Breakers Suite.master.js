@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.26
+// @version      0.3.27
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.27 (Dec 7 2026) - 🧲 Top Mount (PDA): while the dock is closed, its round button shows a badge - how many alerts are waiting, red / amber / green by the most urgent. No alert wording on the Top Mount.
  *  v0.3.26 (Dec 7 2026) - 🧰 Loan / Retrieve on Torn PDA (and narrow windows) open Torn's Loan / Retrieve again - Torn hides a row's actions there until its options icon is tapped.
  *  v0.3.25 (Dec 5 2026) - ↩ Retals: a 🔔 Retal alerts On / Off toggle at the top of the open Retals fold (the same setting as "New retal target" in the alert settings).
  *  v0.3.24 (Dec 4 2026) - ⛓ Chain Watch where live connections are blocked (Chrome): updates arrive within about a second instead of every 15 s.
@@ -524,7 +525,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.26';
+    const VERSION = '0.3.27';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1355,6 +1356,13 @@
             /* (0.3.13, user: "HB Suite dock arrow tab doesn't need a notify highlight and shake effect. The icon already has it.")
                the tab / pill is no longer recoloured or animated - only the small label stays */
             #torn-dock[data-open="true"] .torn-dock-tab .hbs-dtl{display:none;}
+            /* 0.3.27 - 🧲 Top Mount badge on the closed dock's round button (count + colour, no wording) */
+            #torn-dock .torn-dock-pill .hbs-tmb{position:absolute;top:-5px;right:-6px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;
+                border-radius:9px;border:1.5px solid #191b20;font:700 11px/14px Arial,sans-serif;text-align:center;pointer-events:none;}
+            #torn-dock .torn-dock-pill .hbs-tmb.r{background:#e53935;color:#fff;}
+            #torn-dock .torn-dock-pill .hbs-tmb.a{background:#FFB454;color:#3a2600;}
+            #torn-dock .torn-dock-pill .hbs-tmb.g{background:#3ecf6e;color:#0b2a14;}
+            #torn-dock.torn-dock--top .hbs-loc{display:none;}   /* 0.3.27 - no alert wording on the Top Mount */
             /* 0.2.99 - 🧲 built-in Dock: the Home card + the two-docks warning */
             #hbs-panel .hbs-docknote{border-color:#FFB454 !important;}
             #hbs-panel .hbs-dockwarn{margin:4px 0 8px;padding:7px 9px;border:1px solid #e53935;border-radius:7px;background:#2a1717;color:#ffd6d6;font-size:11.5px;line-height:1.4;}
@@ -5911,7 +5919,39 @@
         const fl = Date.now() < alFlashUntil;
         launcher.classList.toggle('hbs-l-flash', fl); launcher.classList.toggle('hbs-l-panic', fl && alFlashLvl >= 4);
         try { ocIconAlert(); } catch (e) { /* (0.2.94) never break the chain timer */ }
+        try { topMountBadge(); } catch (e) { /* (0.3.27) never break the chain timer */ }
     }, 1000);
+    // (0.3.27, user: "Top Mount needs some notifications." -> picked option A (badge on the pill) -> "Go with A only. No
+    // wording for alerts on Top Mount.") While the Torn Dock is on Top Mount (PDA) and CLOSED, the Suite icon is hidden
+    // inside it, so its alerts couldn't be seen. Its round button (.torn-dock-pill) now carries a badge: the number of
+    // alerts waiting, coloured by the most urgent - the same alerts the Suite icon shows, nothing new is worked out:
+    //   red    chain: you're up / an alert ringing (hbs-l-flash: chain alerts, retals ...) / timer <= 30 s; not in an OC
+    //   amber  chain timer under your 1st alert time (the icon's amber timer)
+    //   green  New OC assignment; each Notify item not looked at yet (leaders)
+    // Seen = the same as the icon (open the OC tab). Open dock -> no badge (the pill is hidden; the icon alerts itself).
+    // The edge tab (desktop) gets nothing (user, 0.3.13 / 0.3.14). The icon's wording label is hidden on Top Mount (CSS).
+    function topMountBadge() {
+        const d = launcher.closest('#torn-dock');
+        const pill = d && d.classList.contains('torn-dock--top') ? d.querySelector('.torn-dock-pill') : null;
+        document.querySelectorAll('.torn-dock-pill .hbs-tmb').forEach(n => { if (n.parentNode !== pill) n.remove(); });
+        if (!pill) return;
+        const L = launcher.classList, t = launcher.querySelector('.hbs-ltime');
+        let red = 0, amber = 0, green = 0;
+        if (L.contains('hbs-l-up') || L.contains('hbs-l-flash') || (t && t.classList.contains('red'))) red++;
+        else if (t && t.classList.contains('amber')) amber++;
+        const k = ocAlKeys(), ack = store.get(K.ntfAlAck, []);
+        if (k.join) red++;
+        else if (k.oc && k.oc !== store.get(K.ocAlAck, '')) green++;
+        green += k.ntf.filter(x => !ack.includes(x)).length;
+        const n = red + amber + green;
+        let b = pill.querySelector('.hbs-tmb');
+        if (!n) { if (b) b.remove(); return; }
+        if (!b) { b = el('span', 'hbs-tmb'); pill.appendChild(b); }
+        const txt = n > 9 ? '9+' : String(n), cls = 'hbs-tmb ' + (red ? 'r' : amber ? 'a' : 'g');
+        if (b.textContent !== txt) b.textContent = txt;
+        if (b.className !== cls) b.className = cls;
+        pill.setAttribute('aria-label', `Expand dock - ${n} alert${n === 1 ? '' : 's'}`);
+    }
     // =====================================================================
     // 🧲 TORN DOCK, BUILT IN (0.2.99; 0.3.0 = Torn Dock 2.3.0) - see build_patch_0299.py + build_patch_0300.py. The
     // user's Torn Dock 2.3.0 (dock/torn-dock-2.3.0.user.js, pulled in at build time) wrapped so it can start / stop.

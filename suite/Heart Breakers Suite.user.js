@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.25
+// @version      0.3.27
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.25';
+    const VERSION = '0.3.27';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -818,6 +818,13 @@
             /* (0.3.13, user: "HB Suite dock arrow tab doesn't need a notify highlight and shake effect. The icon already has it.")
                the tab / pill is no longer recoloured or animated - only the small label stays */
             #torn-dock[data-open="true"] .torn-dock-tab .hbs-dtl{display:none;}
+            /* 0.3.27 - 🧲 Top Mount badge on the closed dock's round button (count + colour, no wording) */
+            #torn-dock .torn-dock-pill .hbs-tmb{position:absolute;top:-5px;right:-6px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;
+                border-radius:9px;border:1.5px solid #191b20;font:700 11px/14px Arial,sans-serif;text-align:center;pointer-events:none;}
+            #torn-dock .torn-dock-pill .hbs-tmb.r{background:#e53935;color:#fff;}
+            #torn-dock .torn-dock-pill .hbs-tmb.a{background:#FFB454;color:#3a2600;}
+            #torn-dock .torn-dock-pill .hbs-tmb.g{background:#3ecf6e;color:#0b2a14;}
+            #torn-dock.torn-dock--top .hbs-loc{display:none;}   /* 0.3.27 - no alert wording on the Top Mount */
             /* 0.2.99 - 🧲 built-in Dock: the Home card + the two-docks warning */
             #hbs-panel .hbs-docknote{border-color:#FFB454 !important;}
             #hbs-panel .hbs-dockwarn{margin:4px 0 8px;padding:7px 9px;border:1px solid #e53935;border-radius:7px;background:#2a1717;color:#ffd6d6;font-size:11.5px;line-height:1.4;}
@@ -4680,7 +4687,30 @@
         const fl = Date.now() < alFlashUntil;
         launcher.classList.toggle('hbs-l-flash', fl); launcher.classList.toggle('hbs-l-panic', fl && alFlashLvl >= 4);
         try { ocIconAlert(); } catch (e) {   }
+        try { topMountBadge(); } catch (e) {   }
     }, 1000);
+    function topMountBadge() {
+        const d = launcher.closest('#torn-dock');
+        const pill = d && d.classList.contains('torn-dock--top') ? d.querySelector('.torn-dock-pill') : null;
+        document.querySelectorAll('.torn-dock-pill .hbs-tmb').forEach(n => { if (n.parentNode !== pill) n.remove(); });
+        if (!pill) return;
+        const L = launcher.classList, t = launcher.querySelector('.hbs-ltime');
+        let red = 0, amber = 0, green = 0;
+        if (L.contains('hbs-l-up') || L.contains('hbs-l-flash') || (t && t.classList.contains('red'))) red++;
+        else if (t && t.classList.contains('amber')) amber++;
+        const k = ocAlKeys(), ack = store.get(K.ntfAlAck, []);
+        if (k.join) red++;
+        else if (k.oc && k.oc !== store.get(K.ocAlAck, '')) green++;
+        green += k.ntf.filter(x => !ack.includes(x)).length;
+        const n = red + amber + green;
+        let b = pill.querySelector('.hbs-tmb');
+        if (!n) { if (b) b.remove(); return; }
+        if (!b) { b = el('span', 'hbs-tmb'); pill.appendChild(b); }
+        const txt = n > 9 ? '9+' : String(n), cls = 'hbs-tmb ' + (red ? 'r' : amber ? 'a' : 'g');
+        if (b.textContent !== txt) b.textContent = txt;
+        if (b.className !== cls) b.className = cls;
+        pill.setAttribute('aria-label', `Expand dock - ${n} alert${n === 1 ? '' : 's'}`);
+    }
     let D_ = null;
     let dockConflict = false, dockConflictToast = false;
     const dockForeign = () => [...document.querySelectorAll('#torn-dock')].some(d => d.dataset.hbs !== '1');
@@ -6266,6 +6296,14 @@
     }
     try { const g = JSON.parse(sessionStorage.getItem('hbs_arm_go') || 'null'); sessionStorage.removeItem('hbs_arm_go');
         if (g && Date.now() - g.at < 30000) setTimeout(() => armFindLoaned(Number(g.iid), Number(g.pid), 0, g.mode), 1200); } catch (e) {   }
+    function armRowAction(rowEl, role, cb, n = 0) {
+        const b = rowEl.querySelector(`.item-action [data-role="${role}"]`);
+        if (b && b.offsetParent !== null) { cb(b); return; }
+        if (n === 0) { const o = rowEl.querySelector('.options-wrap .show-option-icon, .options-wrap .options');
+            if (o && o.offsetParent !== null) o.click(); else { cb(null); return; } }
+        if (n < 10) { setTimeout(() => armRowAction(rowEl, role, cb, n + 1), 150); return; }
+        cb(null);
+    }
     function armouryAct(mode, iid, pid, name) {
         if (mode === 'retrieve') {
             if (store.get(K.armHide, false)) { store.set(K.armHide, false); try { armFilterApply(); } catch (e) {   } }
@@ -6281,19 +6319,20 @@
         if (mode === 'retrieve') {
             const row = rows.find(r => rowPid(r) === pid); if (!row) { toast('That loaned copy isn\'t on this tab.', true); return; }
             row.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.el.classList.add('hbs-arm-pulse'); setTimeout(() => row.el.classList.remove('hbs-arm-pulse'), 2400);
-            const b = row.el.querySelector('.item-action [data-role="retrieve"]');
-            if (b && b.offsetParent !== null) { b.click(); toast('Confirm in Torn\'s pop-up (Yes).'); } else toast('Row found - tap Torn\'s Retrieve, then Yes.', true);
+            armRowAction(row.el, 'retrieve', b => {
+                if (b) { b.click(); toast('Confirm in Torn\'s pop-up (Yes).'); } else toast('Row found - tap Torn\'s Retrieve, then Yes.', true); });
             loanWatch('retrieve', iid, pid, 0); return;
         }
         const row = rows.find(rowAvail) || rows.find(r => rowPid(r) == null) || rows[0];
         row.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.el.classList.add('hbs-arm-pulse'); setTimeout(() => row.el.classList.remove('hbs-arm-pulse'), 2400);
-        const b = row.el.querySelector('.item-action [data-role="loan"]');
-        if (!b || b.offsetParent === null) { toast('Row found - tap Torn\'s Loan; member: ' + label, true); return; }
-        b.click();
-        let n = 0; const fill = () => { const f = row.el.querySelector('.loan-cont input[name="user"], .loan-cont input.ac-search');
-            if (!f || f.offsetParent === null) { if (++n < 10) setTimeout(fill, 180); else toast('Type the member yourself: ' + label, true); return; }
-            f.focus(); setNative(f, label); toast('Member filled (' + label + ') - pick them if a list shows, then press LOAN.'); };
-        fill(); loanWatch('loan', iid, pid, 0);
+        armRowAction(row.el, 'loan', b => {
+            if (!b) { toast('Row found - tap Torn\'s Loan; member: ' + label, true); return; }
+            b.click();
+            let n = 0; const fill = () => { const f = row.el.querySelector('.loan-cont input[name="user"], .loan-cont input.ac-search');
+                if (!f || f.offsetParent === null) { if (++n < 10) setTimeout(fill, 180); else toast('Type the member yourself: ' + label, true); return; }
+                f.focus(); setNative(f, label); toast('Member filled (' + label + ') - pick them if a list shows, then press LOAN.'); };
+            fill(); loanWatch('loan', iid, pid, 0);
+        });
     }
     function loanWatch(mode, iid, pid, t) {
         if (t > 25) return;
