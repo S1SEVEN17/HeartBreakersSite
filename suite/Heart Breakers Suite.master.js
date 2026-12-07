@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.33
+// @version      0.3.34
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.34 (Dec 7 2026) - Fix: 0.3.33 still called itself 0.3.32 inside the panel (header + "v0.3.33 is out" banner).
  *  v0.3.33 (Dec 7 2026) - 🏠 Home is your profile now: 📰 Latest at the top, then your profile card (the 👤 Me tab, which is
  *          gone), 🕵 My organized crime under it, totals / reliability / stats / gym / payouts, and Wars, Chains and
  *          Organized crimes 5 each with "Show more" (opens 📜 History on that list - History now lists every chain and
@@ -537,7 +538,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.32';
+    const VERSION = '0.3.34';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
