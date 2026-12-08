@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.38
+// @version      0.3.39
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.39 (Dec 8 2026) - Tiles fit the panel: a tile's number shrinks with the tile (PDA / narrow screens) instead of
+ *          being cut off with "…"; on browsers without container queries a long value wraps instead.
  *  v0.3.38 (Dec 8 2026) - Tab redesigns (layout A) + ⚖ Termed war mode.
  *          HOME: the Chains list shows only chains you hit in; battle / work stats sharing is Off / Leaders / Faction.
  *          CHAIN: one chain card (timer, count / bonus, Live / Idle, your spot, energy / cooldowns, I'm hitting, Target /
@@ -567,7 +569,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.38';
+    const VERSION = '0.3.39';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1960,6 +1962,17 @@
             #hbs-panel.hbs-compact{font-size:11px;}
             #hbs-panel.hbs-compact .hbs-card{padding:6px 8px;margin-top:5px;border-radius:9px;}
             #hbs-panel.hbs-compact .hbs-tiles{gap:4px;} #hbs-panel.hbs-compact .hbs-tiles div{padding:4px;} #hbs-panel.hbs-compact .hbs-tiles b{font-size:13px;}
+            /* (0.3.39, user on PDA: "Some text cuts off in PDA display. Make the text in tiles match the panel width to ensure
+               nothing gets cut off.") a tile's number shrinks with the tile (container query - 1cqw = 1% of the tile's width)
+               instead of ending in "…"; if a value still can't fit (an old browser), it wraps rather than being cut. */
+            #hbs-panel .hbs-tiles b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.15;}
+            #hbs-panel .hbs-tiles > div > span,#hbs-panel .hbs-tiles i{overflow-wrap:break-word;}
+            @supports (container-type:inline-size){
+                #hbs-panel .hbs-tiles > div{container-type:inline-size;}
+                #hbs-panel .hbs-tiles b{font-size:min(15px,17cqw);}
+                #hbs-panel .hbs-wtiles .hbs-tiles b{font-size:min(13.5px,17cqw);}
+                #hbs-panel.hbs-compact .hbs-tiles b{font-size:min(13px,17cqw);}
+            }
             #hbs-panel.hbs-compact .hbs-big{font-size:22px;} #hbs-panel.hbs-compact .hbs-btn{padding:4px 8px;font-size:10.5px;}
             #hbs-panel.hbs-compact .hbs-tabs button{padding:4px 2px 3px;font-size:9px;} #hbs-panel.hbs-compact .hbs-tabs button span{font-size:14px;}
             #hbs-panel.hbs-compact .hbs-li{padding:3px 0;font-size:11px;} #hbs-panel.hbs-compact .hbs-sec{margin:9px 0 3px;}
