@@ -8860,6 +8860,7 @@
         // [HB Suite] Hub API (calling) — CallRoom "cancel": release your call
         const r = await ask({ t: 'cancel' }); drawAll();
         if (!quiet && r.ok && t && set.catMirror && catPress(t, 'my-call')) toast(`You cancelled ${tn}: cancelled in HB and CAT.`, 'inf');
+        if (r.ok && t) { setTimeout(() => { try { catMirSync(); } catch (e) {   } }, 1500); setTimeout(() => { try { catMirSync(); } catch (e) {   } }, 4500); }
     }
     function catCancelOwn(tid, tname) {
         if (set.catMirror && catPress(tid, 'my-call')) return toast(`Cancelled your CAT call on ${tname}.`, 'inf');
@@ -9005,20 +9006,20 @@
         const b0 = catBtn(catRow(tid));
         if (!b0) { if (CAT.on || CAT.everSeen) toast(`Called ${tname} in HB. CAT isn't on this page, so CAT-only members won't see it.`, 'inf'); return; }
         let s0 = catRead(b0);
-        if (s0.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
+        if (s0.mine) { catMirAdd(tid); toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
         if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
         const old = warRows(' .call-button.my-call').find(x => { const r = rowInfo(x.closest('li.enemy')); return r && r.tid !== tid; });
         if (old) old.click();                                                    // [HB Suite] CAT (calling) — uncall your old CAT call
         if (old || s0.locked) {
             const t1 = Date.now();
             while (Date.now() - t1 < 3000) { await sleep(40); s0 = catRead(catBtn(catRow(tid))) || s0; if (!s0.free || !s0.locked) break; }
-            if (s0.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
+            if (s0.mine) { catMirAdd(tid); toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
             if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
             if (s0.locked) { toast(`Called ${tname} in HB. CAT still shows your other call, so it wasn't called in CAT.`, 'inf'); return; }
         }
         // [HB Suite] CAT (calling) — presses CAT's own Call button (CAT sends the call with its own login; HB never sees it)
         const b1 = catBtn(catRow(tid)); if (!b1) return;
-        b1.click();
+        b1.click(); catMirAdd(tid);
         const t0 = Date.now();
         while (Date.now() - t0 < 4000) {
             await sleep(40);
@@ -9027,6 +9028,29 @@
             await catConflict(tid, tname, s.name); return;
         }
         toast(`Called ${tname} in HB. CAT didn't confirm in time - check CAT's button.`, 'inf');
+    }
+
+    const catMir = store.get('catMir', null) || {};
+    const catMirSave = () => store.set('catMir', catMir);
+    function catMirAdd(tid) { catMir[tid] = Date.now(); catMirSave(); }
+    const catMirAt = {};
+    function catMirSync() {
+        if (!set.catMirror || !CAT.on || !visible()) return;
+        let ch = false;
+        Object.keys(catMir).forEach(k => {
+            const tid = num(k);
+            if (Date.now() - num(catMir[k]) > 6 * 3600e3) { delete catMir[k]; ch = true; return; }
+            const b = catBtn(catRow(tid)); if (!b) return;
+            const c = catRead(b);
+            if (!c) return;
+            if (!c.mine) { if (myCall() !== tid && Date.now() - num(catMir[k]) > 5000) { delete catMir[k]; ch = true; } return; }
+            if (myCall() === tid || pending[tid]) return;
+            if (Date.now() - num(catMirAt[tid]) < 3000) return;
+            catMirAt[tid] = Date.now();
+            b.click();                                                                  // [HB Suite] CAT (calling) — uncall the CAT copy of an ended Suite call
+            addLog(`Uncalled ${(S.calls[tid] && S.calls[tid].tname) || '#' + tid} in CAT (your Suite call had ended)`, null);
+        });
+        if (ch) catMirSave();
     }
     async function catConflict(tid, tname, by) {
         if (myCall() === tid) await doCancel(true);
@@ -9129,6 +9153,7 @@
             const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
             send({ t: 'st', list: list2 }); }, 300); }
+        try { catMirSync(); } catch (e) {   }
         if (CAT.on && visible() && live && Date.now() - CAT.since > 3000) {
             const list3 = Object.entries(cLocal).map(([t, c]) => [num(t), c.mine ? '' : c.name, c.mine ? 1 : 0, c.tname]).sort((a, b) => a[0] - b[0]);
             const key = JSON.stringify(list3);
@@ -9177,30 +9202,35 @@
     const FIT_STD = /^(member|level|left|points|status|attack|clear|hbc-col|hbc-colh|cat-la-col|cat-la-header|cat-lo-col|cat-lo-header|hbc-hl)$/;
     const FX = ':not(#hbcx0):not(#hbcx1)';
     const colKey = el => { const c = String(el.className || '').split(/\s+/)[0] || ''; return c.replace(/___.*$/, ''); };
-    let fitSig = '', fitOn = false;
+    let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null;
     function fitWarList(rows, ul, head, compact) {
         let st = document.getElementById('hbc-fit');
         if (!compact || !ul || !rows.length) { if (st) st.textContent = ''; if (fitOn) { fitOn = false; document.documentElement.classList.remove('hbc-fitted'); } return; }
         fitOn = true; document.documentElement.classList.add('hbc-fitted');
         if (!st) { st = document.createElement('style'); st.id = 'hbc-fit'; document.head.appendChild(st); }
-        const vis = rows.filter(li => li.offsetWidth).slice(0, 80); if (!vis.length) return;
-        const r0 = vis[0];
-        const measure = (cell) => { const o = cell.style.cssText;
-            cell.style.setProperty('width', 'max-content', 'important'); cell.style.setProperty('max-width', 'none', 'important'); cell.style.setProperty('flex', '0 0 auto', 'important');
-            const w = cell.scrollWidth; cell.style.cssText = o; return w; };
-        const shown = c => getComputedStyle(c).display !== 'none' && c.getBoundingClientRect().width > 0;
-        const cols = [...r0.children].filter(shown).map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|hbc-col|cat-la-col|cat-lo-col)$/.test(k));
-        const W = {};
-        cols.forEach(k => {
-            if (k === 'attack') return;
-            let mx = 0;
-            vis.forEach(li => { const c = [...li.children].find(x => colKey(x) === k); if (c && getComputedStyle(c).display !== 'none') mx = Math.max(mx, measure(c)); });
-            if (!mx) return;
-            if (k === 'points') mx = Math.max(22, Math.min(mx, 48));
-            else if (k === 'status') mx = Math.max(62, Math.min(mx, 72));
-            else mx = Math.min(mx, 64);
-            W[k] = Math.ceil(mx);
-        });
+        const vis = rows.slice(0, 30); if (!vis.length || !rows[0].offsetWidth) return;
+        const r0 = rows[0];
+        const colsAll = [...r0.children].filter(c => !/display:\s*none/.test(c.getAttribute('style') || '') && c.offsetWidth > 0);
+        const cols = colsAll.map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|hbc-col|cat-la-col|cat-lo-col)$/.test(k));
+        const meas = cols.filter(k => k !== 'attack');
+        const txtSig = meas.join('|') + '#' + vis.map(li => meas.map(k => { const c = [...li.children].find(x => colKey(x) === k); return c ? (c.textContent || '').length : 0; }).join(',')).join(';');
+        let W = fitWidths;
+        if (txtSig !== fitTxt || !W) {
+            fitTxt = txtSig; W = {};
+            const cells = [];
+            vis.forEach(li => meas.forEach(k => { const c = [...li.children].find(x => colKey(x) === k); if (c) cells.push([k, c, c.style.cssText]); }));
+            cells.forEach(([, c]) => { c.style.setProperty('width', 'max-content', 'important'); c.style.setProperty('max-width', 'none', 'important'); c.style.setProperty('flex', '0 0 auto', 'important'); });
+            const ws = cells.map(([, c]) => c.scrollWidth);
+            cells.forEach(([, c, o]) => { c.style.cssText = o; });
+            cells.forEach(([k], n) => { W[k] = Math.max(W[k] || 0, ws[n]); });
+            Object.keys(W).forEach(k => { let mx = W[k];
+                if (k === 'points') mx = Math.max(22, Math.min(mx, 48));
+                else if (k === 'status') mx = Math.max(62, Math.min(mx, 72));
+                else mx = Math.min(mx, 64);
+                W[k] = Math.ceil(mx); });
+            fitWidths = W;
+        }
+        W = Object.assign({}, W);
         W.attack = 46 + 4 + 22 + 4 + 26 + 6;
         const la = !!r0.querySelector(':scope > .cat-la-col');
         const sig = JSON.stringify([W, la, cols]);
