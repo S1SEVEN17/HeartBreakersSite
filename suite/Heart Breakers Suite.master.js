@@ -36,6 +36,10 @@
  *          "enemy ↔ member" listed on the War tab and the war list; the termed warnings stop only for the member who
  *          made it. @sandbox DOM (the Suite runs in its own space on Chrome - the browser's own WebSocket, as the test
  *          script did).
+ *          Torn's war list: fitted columns, aligned headers, Call + 🤝 Rally (with Suite or CAT rally) + ⚔. ⚖ TERMED
+ *          WAR CARD on the war page in place of CAT's "Termed? / Score target" bar: Right now, expected final, 4 tiles,
+ *          the terms and the med-out deals (3 per line, 2 on phones); ▴ Hide / ▾ Show keeps only the expected scores.
+ *          PDA: taps register even while the list redraws; call / cancel show at once; reconnects by itself.
  *  v0.3.40 (Dec 8 2026) - ⚖ Termed war attack page: a big red "⛔ DO NOT ATTACK" card on the enemy's side of the fight
  *          (not over their weapons) when they're online or idle under the leaders' minutes - from the moment the termed
  *          war is set, before the start too; "✋ STOP ATTACKING" once our score is reached. ✕ / Close (this page), and
@@ -4321,7 +4325,100 @@
         if (w) h += `<div class="s t warn"><span class="p">⚠ TERMED WAR</span>${w}</div>`;
         return h;
     }
-    setInterval(() => { try { annStripDraw(); } catch (e) { /* */ } try { termAtkDraw(); } catch (e) { /* (0.3.40) never breaks Torn's page */ } annPoll().catch(() => {}); }, 2000);
+    // =====================================================================
+    // ⚖ TERMED WAR CARD ON TORN'S WAR PAGE (0.3.41, card "B"). User: 'Above the War Board, CAT has a "Termed War" section.
+    // Can we hide theirs, when both scripts are active, and show ours with the termed rules, scores, etc?' -> picked B
+    // -> "Under that, show med out agreements. [Our Member] - [Enemy Member] - [Duration Remaining]" -> "These rows can
+    // be shorter so multiple med agreements can fit on the same line. Maybe 3 columns." -> "This card should be able to
+    // be minimized to show only the expected war scores." -> "Minimize button needs to be more visible" (amber Show/Hide).
+    // WHEN: a termed war is set (from the announcement to the end) AND CAT's "Termed? / Score target" bar is on the page
+    // (#cat-war-status-bar) - ours takes its place and CAT's is hidden (body.hbs-tw-on). No CAT bar = nothing changes.
+    // DATA: the same termed state as the War tab card (termState - no Torn call); med-out deals from 📞 calling (HBC).
+    // Redrawn by the 2 s strip timer only when its text changes; minimized / open is remembered (hbs_tcard_min).
+    // =====================================================================
+    const TW_MIN = 'hbs_tcard_min';
+    // the expected final scores: the losing side reaches the agreed score (or more, if already over), the winning side
+    // that + the lead needed at the end (decay: at the chosen end time; finish: the lead needed now - so "~")
+    function termFinal(o) {
+        const need = o.decay ? o.needEnd : o.needNow; if (!o.orig || !need) return null;
+        if (o.win) { const them = Math.max(o.their, o.agreed); return { us: o.decay ? Math.max(o.our, them + need) : them + need, them, approx: !o.decay }; }
+        const us = Math.max(o.our, o.agreed); return { us, them: Math.max(o.their, us + need), approx: !o.decay };
+    }
+    function termWarCardHtml(o, W) {
+        const F = termFinal(o), min = !!store.get(TW_MIN, false), en = esc(W.opponent || 'Enemy'), OUR = 'HEART BREAKERS';
+        const ap = F && F.approx ? '~' : '';
+        const exp = F ? `<span class="them">${en} <b>${ap}${int(F.them)}</b></span><span class="da">–</span><span class="us"><b>${ap}${int(F.us)}</b> ${OUR}</span>` : '<span>shows once Torn sets the target</span>';
+        const T = o.T, chips = [];
+        if (T.offOnly) chips.push(`🟢 Offline only (idle ${int(T.idleMin || 20)}+ min)`);
+        if (T.noTravel) chips.push('✈ No travelling');
+        if (T.noHosp) chips.push('🏥 No self-hosp');
+        if (T.custom) chips.push('📝 ' + esc(T.custom));
+        const tile = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+        const tl = [tile(int(o.win ? o.their : o.our), o.win ? 'Their score' : 'Our score'), tile(int(o.agreed), 'Agreed')].concat(o.decay
+            ? [tile(int(o.win ? o.stop : o.stopW), o.win ? 'Our stop score' : 'Their stop score'), tile(esc(tLoc(o.ends)), o.over ? 'Ends (new)' : 'Ends')]
+            : [tile(int(o.needNow), 'Lead needed'), tile(o.win ? 'We finish' : 'They finish', 'Max score')]).join('');
+        const L = HBC ? HBC.moAll().sort((x, y) => (y.pid === num(me && me.id)) - (x.pid === num(me && me.id)) || num(y.until) - num(x.until)) : [];
+        const left = d => HBC && HBC.moLeftMin ? HBC.moLeftMin(d) : Math.max(1, Math.ceil((num(d.until) - Date.now()) / 60000));
+        const mo = `<div class="mo"><div class="h"><b>🩹 Med-out deals</b><small>${L.length ? L.length + ' active · ' : ''}30 min each</small></div>${L.length
+            ? `<div class="grid">${L.map(d => { const m = left(d); return `<div class="r${d.pid === num(me && me.id) ? ' me' : ''}"><span class="us">${esc(d.name)}</span><span class="ar">↔</span><span class="en">${esc(d.tname)}</span><span class="t${m <= 5 ? ' low' : ''}">${m}m</span></div>`; }).join('')}</div>`
+            : '<div class="none">None right now.</div>'}</div>`;
+        return `<div class="hbs-tw${min ? ' min' : ''}${o.started && o.halt ? ' stop' : ''}"><div class="r1"><span class="nm"><b>⚖ Termed war</b> <span class="vs">vs ${en}</span></span>
+            <span class="ex"><small>Expected</small>${exp}</span>
+            <span class="rt"><span class="bd ${o.win ? 'w' : 'l'}">${o.win ? 'TERMED WIN' : 'TERMED LOSS'}</span><button type="button" class="mn" data-twmin>${min ? '▾ Show' : '▴ Hide'}</button></span></div>
+            <div class="now"><small>Right now</small><b>${esc(termLine(o))}</b><div class="xf">Expected final: ${exp}</div></div>
+            <div class="tl">${tl}</div>
+            ${chips.length ? `<div class="tm">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}${mo}</div>`;
+    }
+    function termWarCardDraw() {
+        const cat = document.getElementById('cat-war-status-bar');
+        const W = me && cat ? termWarAny() : null, o = W ? termState(W) : null;
+        let box = document.getElementById('hbs-twcard');
+        if (!o || !cat) { if (box) box.remove(); document.body.classList.remove('hbs-tw-on'); return; }
+        if (!document.getElementById('hbs-twcss')) { const st = document.createElement('style'); st.id = 'hbs-twcss'; st.textContent = `
+            body.hbs-tw-on #cat-war-status-bar{display:none !important;}
+            #hbs-twcard{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
+            .hbs-tw{background:linear-gradient(160deg,#14233a,#12161c);border:1px solid #3d7bd1;border-radius:9px;padding:8px 10px;color:#d6e9ff;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
+            .hbs-tw.stop{border-color:#e0a03a;}
+            .hbs-tw b{color:#fff;}
+            .hbs-tw .r1{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;}
+            .hbs-tw .nm{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .hbs-tw .vs{color:#9cb4d6;}
+            .hbs-tw .rt{display:flex;align-items:center;margin-left:auto;flex:0 0 auto;}
+            .hbs-tw .bd{display:inline-block;font:700 10px/1.7 Arial,sans-serif;border-radius:4px;padding:0 7px;letter-spacing:.04em;background:#2f6fd0;color:#fff;} .hbs-tw .bd.l{background:#8a4fd0;}
+            .hbs-tw .mn{display:inline-flex;align-items:center;gap:4px;background:#FFB454;border:0;color:#1a1206;border-radius:6px;padding:2px 9px;font:bold 11px/18px Arial,sans-serif;margin-left:8px;cursor:pointer;touch-action:manipulation;}
+            .hbs-tw .ex{display:none;align-items:center;gap:8px;font-size:12px;min-width:0;flex-wrap:wrap;}
+            .hbs-tw.min .ex{display:flex;} .hbs-tw.min .nm{display:none;} .hbs-tw.min > :not(.r1){display:none !important;}
+            .hbs-tw .them{color:#ff9b9b;} .hbs-tw .us{color:#9be7ad;} .hbs-tw .da{color:#6b86ad;margin:0 4px;} .hbs-tw .ex .da{margin:0;}
+            .hbs-tw .ex b{font-size:14px;} .hbs-tw .ex small{color:#9cb4d6;font-size:10px;text-transform:uppercase;letter-spacing:.04em;}
+            .hbs-tw .now{margin:5px 0 6px;font-size:13px;}
+            .hbs-tw .now small{display:block;font-size:10px;color:#9cb4d6;text-transform:uppercase;letter-spacing:.05em;}
+            .hbs-tw .now .xf{font-size:11px;color:#9cb4d6;margin-top:2px;}
+            .hbs-tw .tl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:6px;}
+            .hbs-tw .tl div{background:#0f1a2a;border:1px solid #27466f;border-radius:7px;padding:4px;min-width:0;}
+            .hbs-tw .tl b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+            .hbs-tw .tl span{display:block;font-size:9px;color:#9cb4d6;text-transform:uppercase;letter-spacing:.04em;}
+            .hbs-tw .tm{display:flex;gap:5px;flex-wrap:wrap;font-size:11px;text-align:left;}
+            .hbs-tw .tm span{background:rgba(61,123,209,.18);border:1px solid rgba(61,123,209,.45);border-radius:10px;padding:0 7px;}
+            .hbs-tw .mo{margin-top:7px;border-top:1px solid rgba(61,123,209,.35);padding-top:6px;text-align:left;}
+            .hbs-tw .mo .h{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#c9b6ff;margin-bottom:3px;} .hbs-tw .mo .h b{color:#e4d4ff;} .hbs-tw .mo .h small{color:#9a8cc4;}
+            .hbs-tw .mo .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
+            .hbs-tw .mo .r{display:grid;grid-template-columns:auto auto 1fr auto;align-items:center;gap:4px;padding:2px 6px;border-radius:6px;background:rgba(180,140,255,.08);font-size:11px;white-space:nowrap;min-width:0;}
+            .hbs-tw .mo .r .us,.hbs-tw .mo .r .en{overflow:hidden;text-overflow:ellipsis;min-width:0;font-weight:bold;}
+            .hbs-tw .mo .r .en{color:#ff9b9b;} .hbs-tw .mo .r .ar{color:#b48cff;} .hbs-tw .mo .r .t{color:#c9b6ff;font-size:10px;text-align:right;}
+            .hbs-tw .mo .r.me{background:rgba(87,217,138,.12);outline:1px solid rgba(87,217,138,.35);} .hbs-tw .mo .r .t.low{color:#FFB454;}
+            .hbs-tw .mo .none{font-size:11px;color:#9a8cc4;}
+            @container (max-width:560px){ .hbs-tw .mo .grid{grid-template-columns:repeat(2,minmax(0,1fr));} .hbs-tw .tl b{font-size:12px;} .hbs-tw .tl span{font-size:8px;} .hbs-tw .vs{display:none;} }
+            @media (max-width:600px){ .hbs-tw .mo .grid{grid-template-columns:repeat(2,minmax(0,1fr));} }`;
+            document.head.appendChild(st); }
+        if (!box) { box = document.createElement('div'); box.id = 'hbs-twcard';
+            box.addEventListener('click', ev => { const b = ev.target.closest('[data-twmin]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
+                store.set(TW_MIN, !store.get(TW_MIN, false)); box.dataset.sig = ''; termWarCardDraw(); }); }
+        // sits where CAT's bar is (its parent is Torn's war info box)
+        if (box.parentNode !== cat.parentNode || box.nextSibling !== cat) cat.parentNode.insertBefore(box, cat);
+        document.body.classList.add('hbs-tw-on');
+        const html = termWarCardHtml(o, W);
+        if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
+    }
+    setInterval(() => { try { annStripDraw(); } catch (e) { /* */ } try { termAtkDraw(); } catch (e) { /* (0.3.40) never breaks Torn's page */ } try { termWarCardDraw(); } catch (e) { /* (0.3.41) */ } annPoll().catch(() => {}); }, 2000);
     // ---------------------------------------------------------------------
     // 🧰 ARMORY (0.2.78) — see build_patch_0278.py. armS = the last op live "armory" answer {at, rows: [{key, name, label,
     // group, qty, min, price, short, cost}], low, cost, prices_at}, re-read when over a minute old. No Torn call here.
