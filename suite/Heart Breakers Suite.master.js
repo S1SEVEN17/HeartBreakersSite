@@ -40,6 +40,9 @@
  *          WAR CARD on the war page in place of CAT's "Termed? / Score target" bar: Right now, expected final, 4 tiles,
  *          the terms and the med-out deals (3 per line, 2 on phones); ▴ Hide / ▾ Show keeps only the expected scores.
  *          PDA: taps register even while the list redraws; call / cancel show at once; reconnects by itself.
+ *          🔎 WAR FILTERS: one centred panel under the termed card replaces CAT's, FFScouter's and TornTools' filters -
+ *          Quick select (Hittable now / My FF range / Out of hosp <5m / Allowed by terms / All), Activity, Status, FF,
+ *          Stats, Sort (overrides every other sort, header taps too), Show, Columns, ⇄ Compare activity (FFScouter only).
  *  v0.3.40 (Dec 8 2026) - ⚖ Termed war attack page: a big red "⛔ DO NOT ATTACK" card on the enemy's side of the fight
  *          (not over their weapons) when they're online or idle under the leaders' minutes - from the moment the termed
  *          war is set, before the start too; "✋ STOP ATTACKING" once our score is reached. ✕ / Close (this page), and
@@ -4380,12 +4383,12 @@
             .hbs-tw{background:linear-gradient(160deg,#14233a,#12161c);border:1px solid #3d7bd1;border-radius:9px;padding:8px 10px;color:#d6e9ff;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
             .hbs-tw.stop{border-color:#e0a03a;}
             .hbs-tw b{color:#fff;}
-            .hbs-tw .r1{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;}
+            .hbs-tw .r1{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;}
             .hbs-tw .nm{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .hbs-tw .vs{color:#9cb4d6;}
-            .hbs-tw .rt{display:flex;align-items:center;margin-left:auto;flex:0 0 auto;}
+            .hbs-tw .rt{display:flex;align-items:center;flex:0 0 auto;}
             .hbs-tw .bd{display:inline-block;font:700 10px/1.7 Arial,sans-serif;border-radius:4px;padding:0 7px;letter-spacing:.04em;background:#2f6fd0;color:#fff;} .hbs-tw .bd.l{background:#8a4fd0;}
             .hbs-tw .mn *{pointer-events:none;} .hbs-tw .mn{display:inline-flex;align-items:center;gap:4px;background:#FFB454;border:0;color:#1a1206;border-radius:6px;padding:2px 9px;font:bold 11px/18px Arial,sans-serif;margin-left:8px;cursor:pointer;touch-action:manipulation;}
-            .hbs-tw .ex{display:none;align-items:center;gap:8px;font-size:12px;min-width:0;flex-wrap:wrap;}
+            .hbs-tw .ex{display:none;align-items:center;justify-content:center;gap:8px;font-size:12px;min-width:0;flex-wrap:wrap;}
             .hbs-tw.min .ex{display:flex;} .hbs-tw.min .nm{display:none;} .hbs-tw.min > :not(.r1){display:none !important;}
             .hbs-tw .them{color:#ff9b9b;} .hbs-tw .us{color:#9be7ad;} .hbs-tw .da{color:#6b86ad;margin:0 4px;} .hbs-tw .ex .da{margin:0;}
             .hbs-tw .ex b{font-size:14px;} .hbs-tw .ex small{color:#9cb4d6;font-size:10px;text-transform:uppercase;letter-spacing:.04em;}
@@ -4396,16 +4399,16 @@
             .hbs-tw .tl div{background:#0f1a2a;border:1px solid #27466f;border-radius:7px;padding:4px;min-width:0;}
             .hbs-tw .tl b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
             .hbs-tw .tl span{display:block;font-size:9px;color:#9cb4d6;text-transform:uppercase;letter-spacing:.04em;}
-            .hbs-tw .tm{display:flex;gap:5px;flex-wrap:wrap;font-size:11px;text-align:left;}
+            .hbs-tw .tm{display:flex;justify-content:center;gap:5px;flex-wrap:wrap;font-size:11px;}
             .hbs-tw .tm span{background:rgba(61,123,209,.18);border:1px solid rgba(61,123,209,.45);border-radius:10px;padding:0 7px;}
-            .hbs-tw .mo{margin-top:7px;border-top:1px solid rgba(61,123,209,.35);padding-top:6px;text-align:left;}
-            .hbs-tw .mo .h{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#c9b6ff;margin-bottom:3px;} .hbs-tw .mo .h b{color:#e4d4ff;} .hbs-tw .mo .h small{color:#9a8cc4;}
+            .hbs-tw .mo{margin-top:7px;border-top:1px solid rgba(61,123,209,.35);padding-top:6px;}
+            .hbs-tw .mo .h{display:flex;justify-content:center;align-items:center;gap:8px;font-size:11px;color:#c9b6ff;margin-bottom:3px;} .hbs-tw .mo .h b{color:#e4d4ff;} .hbs-tw .mo .h small{color:#9a8cc4;}
             .hbs-tw .mo .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
-            .hbs-tw .mo .r{display:grid;grid-template-columns:auto auto 1fr auto;align-items:center;gap:4px;padding:2px 6px;border-radius:6px;background:rgba(180,140,255,.08);font-size:11px;white-space:nowrap;min-width:0;}
+            .hbs-tw .mo .r{display:flex;justify-content:center;align-items:center;gap:4px;padding:2px 6px;border-radius:6px;background:rgba(180,140,255,.08);font-size:11px;white-space:nowrap;min-width:0;}
             .hbs-tw .mo .r .us,.hbs-tw .mo .r .en{overflow:hidden;text-overflow:ellipsis;min-width:0;font-weight:bold;}
-            .hbs-tw .mo .r .en{color:#ff9b9b;} .hbs-tw .mo .r .ar{color:#b48cff;} .hbs-tw .mo .r .t{color:#c9b6ff;font-size:10px;text-align:right;}
+            .hbs-tw .mo .r .en{color:#ff9b9b;} .hbs-tw .mo .r .ar{color:#b48cff;} .hbs-tw .mo .r .t{color:#c9b6ff;font-size:10px;flex:0 0 auto;margin-left:2px;}
             .hbs-tw .mo .r.me{background:rgba(87,217,138,.12);outline:1px solid rgba(87,217,138,.35);} .hbs-tw .mo .r .t.low{color:#FFB454;}
-            .hbs-tw .mo .none{font-size:11px;color:#9a8cc4;}
+            .hbs-tw .mo .none{font-size:11px;color:#9a8cc4;text-align:center;}
             @container (max-width:560px){ .hbs-tw .mo .grid{grid-template-columns:repeat(2,minmax(0,1fr));} .hbs-tw .tl b{font-size:12px;} .hbs-tw .tl span{font-size:8px;} .hbs-tw .vs{display:none;} }
             @media (max-width:600px){ .hbs-tw .mo .grid{grid-template-columns:repeat(2,minmax(0,1fr));} }`;
             document.head.appendChild(st); }
@@ -10729,6 +10732,7 @@
                 let tg = document.elementFromPoint(e.clientX, e.clientY);
                 if (!tg || !el.contains(tg)) tg = d.tg && d.tg.isConnected && el.contains(d.tg) ? d.tg : null;
                 if (!tg) return;
+                if (tg.closest('input, select, textarea, label')) return;      // (0.3.41) form fields: the browser's own tap
                 const b = tg.closest('button, a, [data-a], [data-b], [data-i]') || tg;
                 if (b.disabled || !el.contains(b)) return;
                 el._hbSkip = Date.now() + 2000;                         // the browser's own click (if any) is dropped
@@ -11470,7 +11474,8 @@
                 bar.addEventListener('click', e => { const b = e.target.closest('[data-bonus]'); if (b) doBonus(b.dataset.bonus); }); tapify(bar); }
             if (bar) { if (!bl) bar.remove(); else if (bar.dataset.h !== bl) { bar.dataset.h = bl; bar.innerHTML = bl; } }
         }
-        try { fitWarList(rows, list, head, compact); } catch (e) { /* never breaks Torn's page */ }
+        try { wfTick(rows, head); } catch (e) { console.warn(LOG, e); }      // (0.3.41) 🔎 the Suite's filters + sort
+        try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact); } catch (e) { /* never breaks Torn's page */ }
         if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
             const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};      // [tid, status, hospital until]
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
@@ -11557,6 +11562,217 @@
     const FIT_STD = /^(member|level|left|points|status|attack|clear|hbc-col|hbc-colh|cat-la-col|cat-la-header|cat-lo-col|cat-lo-header|hbc-hl)$/;
     const FX = ':not(#hbcx0):not(#hbcx1)';
     const colKey = el => { const c = String(el.className || '').split(/\s+/)[0] || ''; return c.replace(/___.*$/, ''); };
+    // =====================================================================================================================
+    // 🔎 WAR FILTERS (0.3.41). User, Dec 8 2026: "CAT and FFScouter both have their own filters and additional options for
+    // the war page. When using the Suite, can we override those controls and implement our own so that even when using
+    // multiple scripts, only the Suites filters show and work." -> TornTools' Ranked War Filter too ("Yes") · "Suite
+    // overrides all other sorting functions." · "Visible columns can be added to the Suite options, along with the compare
+    // function. Compare function should only exist if the user has FFScout installed." · picked "B and C" -> "Quick
+    // selections should be an option under the filters tab. These should collapse together." · "Remove Name filter.
+    // Remove level filter" · "Panels should also be centered" · "On desktop they should be centered in the war table
+    // space, not on the overall browser. On PDA they should just be centered."
+    // WHAT: one panel under the termed war card (the war table's own width), in place of CAT's ▶ FILTER, FFScouter's
+    // "Filter & Sort Controls" and TornTools' "Ranked War Filter" (hidden while the Suite runs: body.hbf-on). Only the
+    // ENEMY list is filtered / sorted.
+    //   Quick select: 🎯 Hittable now (Okay + your War tab FF range) · 📏 My FF range · ⏱ Out of hosp <5m (Okay + hospital
+    //   ending in 5 min) · ⚖ Allowed by terms (termed wars only: offline / idle long enough) · 👥 All. Any change by hand
+    //   = "⚙ Custom".
+    //   Activity · Status · FF score · Stats (est.) · Sort · Show (CAT's EST / IPS cell: FF + stats / FF / stats / none) ·
+    //   Columns (the columns on the page: Score / Status / Est / IPS / Last action / Level) · ⇄ Compare activity (presses
+    //   FFScouter's own button - only when FFScouter is on the page) · Reset · ▴ Hide / ▾ Show (remembered).
+    // HOW: rows the filters drop get .hbf-hide; rows another script hid are shown again (the Suite decides). Sort = CSS
+    // `order` through data-hbo + one stylesheet rule per position (beats the other scripts' inline order) - no rows are
+    // moved, so Torn's page is never broken. Header taps (our labels and Torn's own cells) sort with the Suite.
+    // DATA: from the page only (CAT's EST / FF cell, FFScouter's cell, Torn's status / timer / online marker) + the
+    // Suite's own FFScouter numbers - no API calls.
+    // =====================================================================================================================
+    const WF_DEF = () => ({ preset: 'all', act: { online: 1, idle: 1, offline: 1 }, st: { Okay: 1, Hospital: 1, Traveling: 1, Abroad: 1, Jail: 1, Federal: 1 },
+        ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'torn', show: 'both', cols: {}, min: false });
+    let WF = (() => { const d = WF_DEF(), v = store.get('wf', null) || {};
+        return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}), cols: Object.assign({}, v.cols || {}) }); })();
+    const wfSave = () => store.set('wf', WF);
+    const WF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Out of hosp <5m'], ['terms', '⚖ Allowed by terms'], ['all', '👥 All']];
+    const WF_SORT = [['torn', 'Torn default'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
+        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['stat', 'Status (okay, then hosp time)'], ['la', 'Last action (recent first)']];
+    const WF_SHOW = [['both', 'FF + stats'], ['ff', 'FF only'], ['stats', 'Stats only'], ['none', 'None']];
+    const WF_ACT = [['online', 'Online'], ['idle', 'Idle'], ['offline', 'Offline']];
+    const WF_ST = [['Okay', 'Okay'], ['Hospital', 'Hosp'], ['Traveling', 'Travel'], ['Abroad', 'Abroad'], ['Jail', 'Jail'], ['Federal', 'Fed']];
+    // the columns the Columns chips can hide: [key, label, row-cell selector, header selector]
+    const WF_COLS = [['level', 'Level', '[class*="level___"]', '[class*="level___"]'], ['points', 'Score', '[class*="points___"]', '[class*="points___"], .hbc-hl[data-k="points"]'],
+        ['status', 'Status', '[class*="status___"]', '[class*="status___"], .hbc-hl[data-k="status"]'], ['est', 'Est / IPS', '.ti-column', '.ti-column, [class*="ti-header"], .hbc-hl[data-k="ti-column"]'],
+        ['la', 'Last action', '.cat-la-col', '.cat-la-header, .hbc-hl[data-k="la"]']];
+    const wfNum = v => { const m = /([\d.]+)\s*([kmbt]?)/i.exec(String(v || '').replace(/,/g, '')); if (!m) return null;
+        return Number(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9, t: 1e12 }[m[2].toLowerCase()] || 1); };
+    const wfFF = (li, tid, FM) => { const a = li.querySelector('.ti-ff'), m = a && /FF\s*([\d.]+)/i.exec(a.textContent);
+        if (m) return Number(m[1]);
+        const b = li.querySelector('.ff-column'), n = b && /fair fight\s*([\d.]+)/i.exec(b.textContent); if (n) return Number(n[1]);
+        const f = FM[tid]; return f && f.ff != null ? Number(f.ff) : null; };
+    const wfStats = (li, tid, FM) => { const e = num(li.getAttribute('data-est-value')); if (e > 0) return e;
+        const a = li.querySelector('.ti-value'); const v = a ? wfNum(a.textContent) : null; if (v) return v;
+        const f = FM[tid]; return f && f.est ? wfNum(f.est) : null; };
+    const wfLevel = li => { const a = li.querySelector('[class*="level___"]'); const m = a ? /(\d+)/.exec(a.textContent) : /Lvl\s*(\d+)/.exec((li.querySelector('[class*="member"]') || li).textContent); return m ? num(m[1]) : null; };
+    const wfLA = li => { const a = li.querySelector('.cat-la-col'); if (!a) return null; const t = a.textContent.toLowerCase();
+        if (/now|online/.test(t)) return 0; const m = /(\d+)\s*(m|h|d)/.exec(t); return m ? num(m[1]) * ({ m: 1, h: 60, d: 1440 }[m[2]]) : null; };
+    const wfFFS = () => !!document.querySelector('[class*="_ff-filter-box"], .ff-column, .ffscouter-cell');
+    const wfVal = (k, lo) => { const v = String(WF[k] || '').trim(); if (!v) return null; return /s/.test(k) ? wfNum(v) : Number(v) || (v === '0' ? 0 : null); };
+    function wfPreset(k) {
+        const d = WF_DEF(), R = SU.ffRange ? SU.ffRange() : null;
+        Object.assign(WF, { preset: k, act: d.act, st: d.st, ffMin: '', ffMax: '', sMin: '', sMax: '' });
+        if ((k === 'hit' || k === 'ff') && R) { WF.ffMin = Number(R.lo).toFixed(2); WF.ffMax = Number(R.hi).toFixed(2); }
+        if (k === 'hit') WF.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        if (k === 'hosp5') WF.st = { Okay: 1, Hospital: 1, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        wfSave();
+    }
+    function wfMatch(li, r, FM) {
+        if (r.on && !WF.act[r.on]) return false;
+        const st = r.st || 'Okay'; if (WF.st[st] === 0) return false;
+        if (WF.preset === 'hosp5' && st === 'Hospital' && !(r.left > 0 && r.left <= 300)) return false;
+        if (WF.preset === 'terms' && SU.termOn() && SU.termBad(r.tid, r.on)) return false;
+        const f0 = wfVal('ffMin'), f1 = wfVal('ffMax');
+        if (f0 != null || f1 != null) { const v = wfFF(li, r.tid, FM); if (v == null || (f0 != null && v < f0) || (f1 != null && v > f1)) return false; }
+        const s0 = wfVal('sMin'), s1 = wfVal('sMax');
+        if (s0 != null || s1 != null) { const v = wfStats(li, r.tid, FM); if (v == null || (s0 != null && v < s0) || (s1 != null && v > s1)) return false; }
+        return true;
+    }
+    // the sort value of a row (null = goes last)
+    function wfKey(li, r, FM, i) {
+        const k = WF.sort.replace(/_[ad]$/, ''), d = /_d$/.test(WF.sort) ? -1 : 1;
+        let v = null;
+        if (k === 'ff') v = wfFF(li, r.tid, FM); else if (k === 'st') v = wfStats(li, r.tid, FM); else if (k === 'lv') v = wfLevel(li);
+        else if (k === 'sc') v = wfNum((li.querySelector('[class*="points___"]') || {}).textContent);
+        else if (k === 'stat') { const st = r.st || 'Okay'; v = st === 'Okay' ? 0 : st === 'Hospital' ? 1 + (r.left || 99999) / 1e6 : 2; }
+        else if (k === 'la') { const a = { online: 0, idle: 1, offline: 2 }[r.on]; const m = wfLA(li); v = (a == null ? 3 : a) * 1e6 + (m == null ? 9e5 : m); }
+        return v == null ? null : v * d;
+    }
+    // header tap -> the Suite's sort (twice = the other direction); true = handled
+    function wfHeadSort(k) {
+        k = String(k || '');
+        const base = /points/.test(k) ? 'sc' : /status/.test(k) ? 'stat' : /level/.test(k) ? 'lv' : /^la$|cat-la|lact/i.test(k) ? 'la'
+            : /ff/.test(k) ? 'ff' : /ti-|est|bs|ts-|ips/.test(k) ? 'st' : /member/.test(k) ? 'torn' : '';
+        if (!base) return false;
+        if (base === 'torn' || base === 'stat' || base === 'la') WF.sort = base;
+        else WF.sort = WF.sort === base + '_d' ? base + '_a' : base + '_d';
+        wfSave(); wfSig = ''; drawAll(); return true;
+    }
+    function wfKeyOfCell(c) {
+        const cl = String(c.className || ''), t = (c.textContent || '').trim();
+        if (/member/.test(cl)) return 'member'; if (/points/.test(cl)) return 'points'; if (/status/.test(cl)) return 'status';
+        if (/level/.test(cl) && !/ffscouter/.test(cl)) return 'level'; if (/cat-la|lact/i.test(cl) || /^L\.?Act/i.test(t)) return 'la';
+        if (/ff-/.test(cl) || /^FF/.test(t)) return 'ff'; if (/ti-|ts-|est|bs/.test(cl) || /EST|IPS/.test(t)) return 'ti-column';
+        return '';
+    }
+    let wfSig = '', wfOrdN = 0;
+    function wfTick(rows, head) {
+        const FM = SU.ffMap ? SU.ffMap() : {};
+        const termOn = !!SU.termOn();
+        if (WF.preset === 'terms' && !termOn) wfPreset('all');
+        document.body.classList.add('hbf-on');
+        wfCss();
+        // header taps on Torn's / the other scripts' own cells sort with the Suite (captured before their handlers)
+        if (head && !head.__hbfH) { head.__hbfH = true;
+            head.addEventListener('click', ev => { if (ev.target.closest('.hbc-hl')) return;
+                const c = [...head.children].find(x => x.contains(ev.target)); if (!c) return;
+                const k = wfKeyOfCell(c); if (!k) return;
+                ev.preventDefault(); ev.stopImmediatePropagation(); wfHeadSort(k); }, true); }
+        // filter + sort
+        let shown = 0; const keyed = [];
+        rows.forEach((li, i) => {
+            const r = rowInfo(li); if (!r) return;
+            const ok = wfMatch(li, r, FM);
+            li.classList.toggle('hbf-hide', !ok);
+            if (ok && li.style.display === 'none') li.style.removeProperty('display');   // hidden by another script: the Suite decides
+            if (ok && !li.classList.contains('hbc-hide')) shown++;
+            keyed.push([li, WF.sort === 'torn' ? i : wfKey(li, r, FM, i), i]);
+        });
+        if (WF.sort !== 'torn') keyed.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
+        keyed.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
+        if (keyed.length > wfOrdN) { wfOrdN = keyed.length + 20; const o = document.getElementById('hbf-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbf-ord' }));
+            let t = ''; for (let n = 1; n <= wfOrdN; n++) t += `ul[class*="members-list"] > li.enemy[data-hbo="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+        wfPanel(rows, shown, termOn);
+    }
+    function wfCss() {
+        let st = document.getElementById('hbf-css');
+        const off = WF_COLS.filter(c => WF.cols[c[0]] === 0);
+        const sig = JSON.stringify([off.map(c => c[0]), WF.show]);
+        if (st && st.dataset.sig === sig) return;
+        if (!st) { st = document.createElement('style'); st.id = 'hbf-css'; document.head.appendChild(st); }
+        st.dataset.sig = sig;
+        const L = `body.hbf-on ul[class*="members-list"] > li.enemy`;
+        st.textContent = `
+body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-container.tt-filter, body.hbf-on [class*="_ff-filter-box"]{display:none !important;}
+${L}.hbf-hide${FX}{display:none !important;}
+${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
+${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
+${WF.show === 'ff' || WF.show === 'none' ? `${L} .ti-value${FX}{display:none !important;}` : ''}
+${WF.show === 'stats' || WF.show === 'none' ? `${L} .ti-ff${FX}{display:none !important;}` : ''}
+#hbf-panel{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
+.hbf{background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:7px 9px;color:#e6e6e6;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
+.hbf .hd{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;} .hbf .nm{font-weight:bold;color:#fff;font-size:13px;}
+.hbf .ct{color:#9aa0a8;font-size:11px;white-space:nowrap;} .hbf .ct b{color:#FFB454;}
+.hbf .btn{background:#FFB454;color:#2a1c00;border:0;border-radius:6px;font:bold 11px/18px Arial,sans-serif;padding:1px 8px;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
+.hbf .gh{background:transparent;color:#FFB454;border:1px solid #FFB454;} .hbf .bl{background:transparent;color:#8fb0ff;border:1px solid #8fb0ff;}
+.hbf .row{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;}
+.hbf .ch{display:inline-flex;align-items:center;gap:4px;border:1px solid #444;background:#26292e;color:#cfd3d8;border-radius:12px;padding:2px 8px;font:11px/16px Arial,sans-serif;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
+.hbf .ch.on{background:rgba(255,180,84,.16);border-color:#FFB454;color:#ffd9a6;} .hbf .ch.off{opacity:.45;text-decoration:line-through;}
+.hbf .ps .ch{border-radius:7px;padding:3px 9px;font-weight:bold;}
+.hbf .sec{background:#16181b;border:1px solid #2c3036;border-radius:7px;padding:5px 6px;min-width:0;}
+.hbf .t{font:bold 10px Arial,sans-serif;color:#9aa0a8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;}
+.hbf .qs{margin-top:7px;} .hbf .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:7px;} .hbf .wide{grid-column:span 2;}
+.hbf select,.hbf input{background:#121417;border:1px solid #3a3f47;color:#e6e6e6;border-radius:5px;font:12px Arial,sans-serif;padding:2px 4px;text-align:center;max-width:100%;}
+.hbf input{width:58px;}
+.hbf.min .bd{display:none;}
+@container (max-width:560px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media (max-width:600px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }`;
+    }
+    function wfHtml(shown, all, termOn, cols, ffs) {
+        const pl = WF.preset === 'custom' ? '⚙ Custom' : (WF_PRE.find(x => x[0] === WF.preset) || WF_PRE[4])[1];
+        const ch = (grp, k, l, on) => `<button type="button" class="ch ${on ? 'on' : 'off'}" data-wf="${grp}:${k}">${esc(l)}</button>`;
+        const opt = (L, v) => L.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+        const inp = (k, ph) => `<input type="text" inputmode="decimal" autocomplete="off" data-wfi="${k}" placeholder="${ph}" value="${esc(WF[k] || '')}">`;
+        const pre = WF_PRE.filter(x => x[0] !== 'terms' || termOn);
+        return `<div class="hbf${WF.min ? ' min' : ''}"><div class="hd"><span class="nm">🔎 Filters</span><span class="ct"><b class="hbf-n">${shown}</b> / ${all} shown · ${esc(pl)}</span>
+            ${ffs ? '<button type="button" class="btn bl" data-wfa="cmp">⇄ Compare activity</button>' : ''}<button type="button" class="btn gh" data-wfa="reset">Reset</button><button type="button" class="btn" data-wfa="min">${WF.min ? '▾ Show' : '▴ Hide'}</button></div>
+            <div class="bd"><div class="sec qs"><div class="t">Quick select</div><div class="row ps">${pre.map(([k, l]) => `<button type="button" class="ch${WF.preset === k ? ' on' : ''}" data-wfp="${k}">${esc(l)}</button>`).join('')}</div></div>
+            <div class="g">
+              <div class="sec"><div class="t">Activity</div><div class="row">${WF_ACT.map(([k, l]) => ch('act', k, l, WF.act[k] !== 0)).join('')}</div></div>
+              <div class="sec"><div class="t">Status</div><div class="row">${WF_ST.map(([k, l]) => ch('st', k, l, WF.st[k] !== 0)).join('')}</div></div>
+              <div class="sec"><div class="t">FF score</div><div class="row">${inp('ffMin', 'Min')} – ${inp('ffMax', 'Max')}</div></div>
+              <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min')} – ${inp('sMax', 'Max')}</div></div>
+              <div class="sec"><div class="t">Sort</div><select data-wfs="sort">${opt(WF_SORT, WF.sort)}</select></div>
+              <div class="sec"><div class="t">Show</div><select data-wfs="show">${opt(WF_SHOW, WF.show)}</select></div>
+              ${cols.length ? `<div class="sec wide"><div class="t">Columns</div><div class="row">${cols.map(c => ch('col', c[0], c[1], WF.cols[c[0]] !== 0)).join('')}</div></div>` : ''}
+            </div></div></div>`;
+    }
+    function wfPanel(rows, shown, termOn) {
+        const wrap = rows[0] && rows[0].closest('.faction-war'), host = wrap && wrap.parentNode; if (!host) return;
+        let P = document.getElementById('hbf-panel');
+        if (!P) { P = document.createElement('div'); P.id = 'hbf-panel';
+            P.addEventListener('click', ev => {
+                const b = ev.target.closest('[data-wf], [data-wfp], [data-wfa]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
+                if (b.dataset.wfp) wfPreset(b.dataset.wfp);
+                else if (b.dataset.wfa === 'min') WF.min = !WF.min;
+                else if (b.dataset.wfa === 'reset') { const keep = { sort: WF.sort, show: WF.show, cols: WF.cols, min: WF.min }; WF = Object.assign(WF_DEF(), keep); }   // Reset = the filters (sort / show / columns stay)
+                else if (b.dataset.wfa === 'cmp') { const f = [...document.querySelectorAll('button')].find(x => /Compare Activity/i.test(x.textContent) && !x.closest('#hbf-panel'));
+                    // [HB Suite] FFScouter — presses FFScouter's own "Compare Activity" (it opens its comparison page)
+                    if (f) f.click(); else toast('FFScouter\'s Compare activity isn\'t on this page.', 'inf'); return; }
+                else { const [g, k] = b.dataset.wf.split(':'); const o = g === 'act' ? WF.act : g === 'st' ? WF.st : WF.cols;
+                    o[k] = o[k] === 0 ? 1 : 0; if (g !== 'col') WF.preset = 'custom'; }
+                wfSave(); wfSig = ''; drawAll(); });
+            P.addEventListener('change', ev => { const t = ev.target;
+                if (t.dataset.wfi) { WF[t.dataset.wfi] = t.value.trim(); WF.preset = 'custom'; }
+                else if (t.dataset.wfs) WF[t.dataset.wfs] = t.value; else return;
+                wfSave(); wfSig = ''; drawAll(); });
+            tapify(P); }
+        if (P.parentNode !== host || P.nextSibling !== wrap) host.insertBefore(P, wrap);
+        // the columns on this page (hidden by the Suite still listed so they can come back)
+        const r0 = rows.find(li => li.offsetWidth) || rows[0];
+        const cols = WF_COLS.filter(c => WF.cols[c[0]] === 0 || [...r0.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > '))].some(x => x.offsetWidth > 0));
+        const ffs = wfFFS();
+        const sig = JSON.stringify([WF, rows.length, termOn, cols.map(c => c[0]), ffs]);
+        const act = document.activeElement;
+        if (sig !== wfSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { wfSig = sig; P.innerHTML = wfHtml(shown, rows.length, termOn, cols, ffs); }
+        const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
+    }
     let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null;
     function fitWarList(rows, ul, head, compact) {
         let st = document.getElementById('hbc-fit');
@@ -11629,6 +11845,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
                     let o = null;
                     if (x.k === 'points' || x.k === 'status' || x.k === 'attack') o = hc.find(c => colKey(c) === x.k);
                     else o = hc.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); })[x.idx] || null;
+                    if (wfHeadSort(x.k)) return;                               // (0.3.41) the Suite's sort, not CAT's
                     if (o) o.click(); });
                 head.appendChild(d); return d; });
         }
@@ -11649,7 +11866,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             if (Math.abs(diff) >= 0.5) d.style.setProperty('margin-left', Math.round(cur + diff) + 'px', 'important'); });
         let lh = head.querySelector(':scope > .hbc-lah');
         if (la && !lh) { lh = document.createElement('div'); lh.className = 'hbc-hl hbc-lah'; lh.dataset.k = 'la'; lh.textContent = 'LAct';
-            lh.addEventListener('click', ev => { ev.preventDefault(); const o = head.querySelector(':scope > .cat-la-header'); if (o) o.click(); }); head.appendChild(lh); }
+            lh.addEventListener('click', ev => { ev.preventDefault(); if (wfHeadSort('la')) return; const o = head.querySelector(':scope > .cat-la-header'); if (o) o.click(); }); head.appendChild(lh); }
         if (!la && lh) lh.remove();
         if (la && lh) { const c = r0.querySelector(':scope > .cat-la-col'), hr = head.getBoundingClientRect(), cr = c.getBoundingClientRect();
             const r = Math.round(hr.right - cr.right) + 'px', w = Math.round(cr.width) + 'px';
@@ -12250,7 +12467,9 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         if (HBC) return;
         setTimeout(() => {
             if (HBC || callsTestScript()) return;
-            try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad });
+            try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
+                    // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
+                    ffRange: () => warRange(), ffMap: () => { const C = store.get(K.warFF, null) || {}; return C.m || {}; } });
                 // the old test script quits when it finds #hbc-panel - so a copy that loads later stays off
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
