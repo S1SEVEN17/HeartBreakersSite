@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.40
+// @version      0.3.41
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -14,6 +14,7 @@
 // @connect      ffscouter.com
 // @run-at       document-idle
 // @noframes
+// @sandbox      DOM
 // @homepageURL  https://greasyfork.org/en/scripts/605562-heart-breakers-suite
 // @supportURL   https://greasyfork.org/en/scripts/605562-heart-breakers-suite/feedback
 // @downloadURL  https://update.greasyfork.org/scripts/605562/Heart%20Breakers%20Suite.user.js
@@ -25,7 +26,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.40';
+    const VERSION = '0.3.41';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2396,9 +2397,9 @@
         if (!Object.keys(FM).length && wt.ffBusy) list = '<div class="hbs-hint">Asking FFScouter…</div>';
         else if (!show.length) list = `<div class="hbs-hint">Nobody in ${rng} right now. Widen your range to see more targets.</div>`;
         else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);
-            if (!termAllowed(x, TO)) return `<div class="off nallow"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>Not allowed</i></span>${ffTag(x.ff, true)}</div>`;
+            if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>Not allowed</i></span>${ffTag(x.ff, true)}</div>`;
             return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" href="${atk(x.pid)}"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>${s[1]}</i></span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
-        else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
+        else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}" data-tid="${x.pid}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
             <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
         return `${TO ? '' : warPrioHtml(all)}<div class="hbs-card">${head}${list}
@@ -2624,6 +2625,7 @@
                 : `<div class="hbs-hint">${wt.mineErr ? esc(wt.mineErr) : 'Reading your attack log…'}</div>`; }
         out += warRulesRow(W);
         const sub = TO ? 'targets' : warSub || (on ? 'targets' : 'scout');
+        out += '<div data-hbc-anchor></div>';
         if (!TO) out += chips('ws', on ? [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']] : [['scout', '🔎 Enemy Scout'], ['targets', '🎯 Targets']], sub);
         if (sub === 'scout') out += await scoutHtml(W);
         else if (TO && TO.started && TO.halt) out += `<div class="hbs-card hbs-tstop"><div class="hbs-r1"><span class="hbs-name">✋ Stop attacking</span><span class="hbs-chip">${TO.win ? 'Termed win' : 'Termed loss'}</span></div>
@@ -3249,6 +3251,20 @@
         if (o.T.noTravel && o.started && (/travelagency\.php/.test(path) || q.get('sid') === 'travel')) return 'No travelling - agreed in the terms.';
         return '';
     }
+    const termNowAny = () => { const W = termWarAny(); return W ? termState(W) : null; };
+    function termBad(tid, domOn) {
+        const W = termWarAny(), o = W ? termState(W) : null; if (!o || !o.T.offOnly) return null;
+        const idleMin = Math.max(1, num(o.T.idleMin) || 20);
+        if (domOn === 'online') return { kind: 'online', mins: null, idleMin };
+        if (domOn === 'offline') return null;
+        const fid = num(W.opponent_id); if (fid) termAtkLoad(fid);
+        const L = termAtk.fid === fid && termAtk.m ? termAtk.m : wt.fid === fid ? wt.mem : null;
+        const x = L ? L.find(m => num(m.pid) === num(tid)) : null;
+        if (!x) return domOn === 'idle' ? { kind: 'idle', mins: null, idleMin } : null;
+        if (termAllowed(x, o)) return null;
+        const la = String(x.la || '').toLowerCase();
+        return { kind: la === 'idle' ? 'idle' : 'online', mins: la === 'idle' && num(x.lt) ? Math.floor((Date.now() / 1000 - num(x.lt)) / 60) : null, idleMin };
+    }
     let termAtkClosed = '';
     function termAtkCase() {
         const path = location.pathname, q = new URLSearchParams(location.search);
@@ -3265,9 +3281,8 @@
         return { o, pid, name, kind: la === 'idle' ? 'idle' : 'online', mins };
     }
     function termMedLeft(o, pid) {
-        const M = store.get(K.termMed, null);
-        if (!M || String(M.id) !== String(o.T.id)) return 0;
-        return Math.max(0, num((M.m || {})[pid]) - Date.now());
+        const d = HBC && HBC.moMine();
+        return d && num(d.tid) === num(pid) ? Math.max(0, num(d.until) - Date.now()) : 0;
     }
     function termAtkDraw() {
         let zone = document.getElementById('hbs-tatk');
@@ -3286,9 +3301,8 @@
                 const cc = termAtkCase(); if (!cc) return;
                 if (b.dataset.tak === 'close') termAtkClosed = `${cc.pid}:${cc.kind}`;
                 if (b.dataset.tak === 'med' || b.dataset.tak === 'show') {
-                    let M = store.get(K.termMed, null); if (!M || String(M.id) !== String(cc.o.T.id)) M = { id: cc.o.T.id, m: {} };
-                    if (b.dataset.tak === 'med') M.m[cc.pid] = Date.now() + 3600e3; else delete M.m[cc.pid];
-                    store.set(K.termMed, M);
+                    if (!HBC) toast('Calling isn\'t connected yet - try again in a moment.', true);
+                    else if (b.dataset.tak === 'med') HBC.doMo(cc.pid, cc.name); else HBC.doMoEnd();
                 }
                 zone.dataset.sig = ''; termAtkDraw();
             });
@@ -3299,7 +3313,7 @@
         let html;
         if (left > 0) {
             zone.className = 'pill';
-            html = `<div class="hbs-tpill"><span>🩹 Med-out deal · hidden for <b>${esc(c.name)}</b> · ${Math.max(1, Math.ceil(left / 60000))}m left</span><button type="button" data-tak="show">Show</button></div>`;
+            html = `<div class="hbs-tpill"><span>🩹 Your med-out deal with <b>${esc(c.name)}</b> · ${Math.max(1, Math.ceil(left / 60000))}m left</span><button type="button" data-tak="show">End</button></div>`;
         } else {
             zone.className = '';
             zone.style.paddingTop = Math.round(wr.height * 0.5) + 'px';
@@ -3308,9 +3322,11 @@
                 : c.kind === 'idle' ? (c.mins != null ? `<b>${esc(c.name)} has been idle ${c.mins} min.</b> Idle counts as offline after ${idleMin} min - ${Math.max(1, num(idleMin) - c.mins)} more minute${num(idleMin) - c.mins === 1 ? '' : 's'}.`
                                                       : `<b>${esc(c.name)} is idle.</b> The terms allow offline targets only (idle ${idleMin}+ min counts as offline).`)
                 : `<b>${esc(c.name)} is ONLINE.</b> The terms allow offline targets only (idle ${idleMin}+ min counts as offline).`;
+            const others = c.kind === 'stop' || !HBC ? [] : HBC.moAll().filter(d => num(d.tid) === num(c.pid) && d.pid !== me.id);
             html = `<div class="hbs-tcard"><button type="button" class="x" data-tak="close" title="Close">✕</button>
                 <div class="h">${c.kind === 'stop' ? '✋ STOP ATTACKING' : '⛔ DO NOT ATTACK'}</div><div class="m">${msg}</div>
-                <div class="b">${c.kind === 'stop' ? '' : '<button type="button" class="mo" data-tak="med">🩹 Med-Out Deal?<small>(Hide for 60m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
+                ${others.length ? `<div class="m">🩹 Med-out deal: <b>${others.map(d => esc(d.name)).join(', ')}</b> - not you.</div>` : ''}
+                <div class="b">${c.kind === 'stop' ? '' : '<button type="button" class="mo" data-tak="med">🩹 Med-Out Deal?<small>(Hide for 30m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
                 <div class="f">⚖ ${side}${o.started ? '' : ` · the war starts ${esc(tLoc(o.st))}`} · a warning only - Torn still lets you attack</div></div>`;
         }
         if (zone.dataset.sig !== html) { zone.dataset.sig = html; zone.innerHTML = html; }
@@ -5173,6 +5189,20 @@
                     prefsApply(JSON.parse(b64d(t))); m.textContent = 'Restored ✓'; }
             } catch (e) { m.textContent = e.message || "That didn't work."; }
         }));
+    }
+    function callsBox(box) {
+        if (!HBC) { box.innerHTML = callsTestScript() ? `<div class="hbs-sec">📞 Calls</div><div class="hbs-hint" style="text-align:left">⚠ <b>HB Calls (Test)</b> is still installed, so it runs the calling instead of the Suite. Remove it in Tampermonkey / TornPDA - the test is over and the Suite has calling built in now.</div>` : ''; return; }
+        const S2 = HBC.set, ck = (k, label, sub) => `<label class="hbs-ck hbs-ckx"><input type="checkbox" data-hbc="${k}"${S2[k] ? ' checked' : ''}> ${label}${sub ? ` <small>- ${sub}</small>` : ''}</label>`;
+        box.innerHTML = `<div class="hbs-sec">📞 Calls (this device)</div>
+            ${ck('sound', '🔔 Sound', 'when your queued target comes out, help requests, termed warnings')}
+            ${ck('vib', '📳 Vibrate', 'phones / TornPDA')}
+            ${ck('hide', '🙈 Hide called', "hide teammates' calls on the war list and the War tab (yours always stays)")}
+            <div class="hbs-hint" style="text-align:left;margin-top:6px"><b>CAT</b> · ${esc(HBC.catState())}</div>
+            ${ck('catShow', "Show CAT's calls")}
+            ${ck('catMirror', 'Also call / cancel in CAT when I use the Suite')}
+            ${ck('catOne', "One Call column", "the Suite's Call in CAT's slot - narrow lists (PDA) do this by themselves")}
+            <div class="hbs-hint" style="text-align:left">The Suite never reads your CAT login - it only reads and presses CAT's buttons on the war list. ${HBC.live() ? '● Calling live' : '⚠ Calling not live - reconnecting'}</div>`;
+        box.querySelectorAll('[data-hbc]').forEach(c => c.addEventListener('change', () => HBC.save(c.dataset.hbc, c.checked)));
     }
     function displayBox(box) {
         const U = Object.assign({}, UI_DEF, store.get(K.ui, {}) || {});
@@ -8080,6 +8110,7 @@
             <div class="hbs-msg" data-xmsg>${me ? `Signed in as <b>${esc(me.name)}</b> (${esc(me.position)}${me.leader ? ' - leader tools on' : ''}).` : ''}</div>
             <div data-sharebox></div>
             <div data-dispbox></div>
+            <div data-callsbox></div>
             <div data-bkbox></div>
             ${(() => { const o = oldScripts(); return o.length ? `<div class="hbs-banner">⚠ <b>Old scripts still installed:</b> ${o.map(esc).join(', ')}.<br>
                 The Suite replaces them - uninstall them in Tampermonkey (or TornPDA → Userscripts) so the same features don't run twice.</div>` : ''; })()}`;
@@ -8102,6 +8133,7 @@
                 setStatus('');
             } catch (e) { msgEl.textContent = e.message; }
         };
+        { const cb = bodyEl.querySelector('[data-callsbox]'); if (cb) callsBox(cb); }
         { const db = bodyEl.querySelector('[data-dispbox]'); if (db) displayBox(db); const bb = bodyEl.querySelector('[data-bkbox]'); if (bb && me) backupBox(bb); }
         drawPin();
         const fg = bodyEl.querySelector('[data-x="forget"]');
@@ -8520,6 +8552,1113 @@
         launcher.style.top = clamp(parseInt(launcher.style.top, 10) || 0, 0, Math.max(0, window.innerHeight - s)) + 'px';
     }
 
+
+    function hbCallsModule(SU) {
+    const VERSION = SU.ver;
+    const HUB = 'https://hb-gate.heartbreakers.workers.dev';
+    const FACTION_ID = 51384;
+    const LOG = '[HB Calls]';
+
+    const store = {
+        get(k, d) { try { if (typeof GM_getValue === 'function') { const v = GM_getValue('hbc_' + k); return v === undefined ? d : v; } } catch (e) {   }
+            try { const v = localStorage.getItem('hbc_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+        set(k, v) { try { if (typeof GM_setValue === 'function') { GM_setValue('hbc_' + k, v); return; } } catch (e) {   }
+            try { localStorage.setItem('hbc_' + k, JSON.stringify(v)); } catch (e) {   } },
+    };
+    const num = v => Number(v) || 0;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const visible = () => document.visibilityState === 'visible';
+    const hhmmss = t => new Date(t).toTimeString().slice(0, 8);
+
+    function post(path, body) {
+        const url = HUB + path, payload = JSON.stringify(body);
+        return new Promise((resolve, reject) => {
+            const done = (status, txt) => { let r = null; try { r = txt ? JSON.parse(txt) : null; } catch (e) {   }
+                if (!r) return reject(new Error('Hub error (' + (status || 'no response') + ')'));
+                if (num(status) >= 400 || r.ok === false) return reject(new Error(r.error || 'Hub error (' + status + ')'));
+                resolve(r); };
+            if (typeof PDA_httpPost === 'function') {
+                try { Promise.resolve(PDA_httpPost(url, { 'Content-Type': 'application/json' }, payload))
+                    .then(r => done(r && r.status, (r && (r.responseText || r.response || r.body || r.text)) || ''))
+                    .catch(() => reject(new Error('Hub unreachable'))); return; } catch (e) {   }
+            }
+            if (typeof GM_xmlhttpRequest === 'function') {
+                GM_xmlhttpRequest({ method: 'POST', url, data: payload, timeout: 25000, redirect: 'manual', headers: { 'Content-Type': 'application/json' },
+                    onload: r => done(r.status, r.responseText), onerror: () => reject(new Error('Hub unreachable')),
+                    ontimeout: () => reject(new Error('Hub timed out')) });
+                return;
+            }
+            fetch(url, { method: 'POST', body: payload, headers: { 'Content-Type': 'application/json' } })
+                .then(r => r.text().then(t => done(r.status, t))).catch(() => reject(new Error('Hub unreachable')));
+        });
+    }
+
+    function pagePid() {
+        try { const n = document.getElementById('websocketConnectionData');
+              const m = n && /"?userID"?\s*[:=]\s*"?(\d{1,9})/.exec(n.textContent || n.value || '');
+              if (m) return num(m[1]); } catch (e) {   }
+        const c = /(?:^|;\s*)uid=(\d{1,9})/.exec(document.cookie || ''); return c ? num(c[1]) : 0;
+    }
+    let me = { pid: 0, name: '', lead: false }, token = null, tokenExp = 0;
+    async function session() {
+        if (token && tokenExp - Date.now() > 60e3) return token;
+        const c = store.get('ses', null);
+        if (c && c.pid === me.pid && num(c.exp) - Date.now() > 60e3) { token = c.token; tokenExp = c.exp; me.name = c.name || me.name; me.lead = !!c.lead; return token; }
+        // [HB Suite] Hub API — /cw/hello (calling): client-reported identity {pid, faction} -> session token (no key is ever sent)
+        const r = await post('/cw/hello', { pid: me.pid, faction: FACTION_ID, name: '', ver: 'suite-calls-' + VERSION });
+        token = r.token; tokenExp = num(r.expires) || Date.now() + 12 * 3600e3; me.name = r.name || me.name; me.lead = !!r.is_leader;
+        store.set('ses', { pid: me.pid, token, exp: tokenExp, name: me.name, lead: me.lead });
+        return token;
+    }
+
+    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, cat: {}, en: {}, ours: {}, testers: 0, offset: 0, chain: null, mo: {} };
+    const DOMEN = {};
+    const srvNow = () => Math.floor((Date.now() + S.offset) / 1000);
+    const logList = [];
+    const set = { sound: store.get('sound', true), vib: store.get('vib', true), hide: store.get('hide', false),
+        catShow: store.get('catShow', true), catMirror: store.get('catMirror', true), catOne: store.get('catOne', false) };
+    const myCall = () => { const k = Object.keys(S.calls).find(t => num(S.calls[t].pid) === me.pid); return k ? num(k) : 0; };
+    const myLoc = () => { const o = S.ours[me.pid]; return o ? o[1] : 'Torn'; };
+    const mySt = () => { const o = S.ours[me.pid]; return o ? o[0] : 'Okay'; };
+    const enOf = tid => { const e = S.en[tid], d = DOMEN[tid], fresh = d && Date.now() - d.at < 60000;
+        if (!e && !fresh) return null;
+        return { st: (fresh && d.st) || (e ? e[0] : 'Okay'), loc: e ? e[1] : 'Torn', until: (fresh && d.st === 'Hospital' && d.until) || (e ? e[2] : 0),
+                 name: (e && e[3]) || (d && d.name) || '', on: fresh ? d.on : '' }; };
+    const myJoin = () => { const k = Object.keys(S.calls).find(t => S.calls[t].j && S.calls[t].j[me.pid]); return k ? num(k) : 0; };
+    function callable(tid, domSt) {
+        const e = enOf(tid), st = domSt || (e && e.st) || 'Okay', loc = e ? e.loc : 'Torn';
+        if (st === 'Traveling') return { ok: false, label: '—' };
+        if (st === 'Federal' || st === 'Fallen') return { ok: false, label: '—' };
+        if (loc !== myLoc()) return { ok: false, label: (loc === 'Torn' ? 'Torn' : loc) + ' only' };
+        return { ok: true, queued: st === 'Hospital' || st === 'Jail' };
+    }
+
+    let wsFails = 0;
+    let ws = null, live = false, lastMsg = 0, polling = false, pollT = 0, hbT = 0, connecting = false, outQ = [];
+    let rid = 0; const waiting = {};
+    let lastErr = '';
+    function wsUrl() { return HUB.replace(/^http/, 'ws') + '/calls/ws?token=' + encodeURIComponent(token); }
+    let wsRetryT = 0, wsBlocked = false;
+    async function connect() {
+        if (connecting || (ws && ws.readyState <= 1)) return;
+        connecting = true;
+        try { await session(); } catch (e) { connecting = false; lastErr = 'Sign-in failed: ' + e.message; setLive(false); setTimeout(connect, 15000); return; }
+        if (typeof WebSocket !== 'function') { connecting = false; addLog('Live connection not available here - polling', null); startPolling(); return; }
+        let opened = false;
+        try { if (!connect._said && !/\[native code\]/.test(Function.prototype.toString.call(WebSocket))) { connect._said = true; addLog('Note: another script has replaced the page\'s WebSocket', null, 'HB may not connect live - long poll if it fails'); } } catch (e) {   }
+        const failed = why => { ws = null; connecting = false; token = null; store.set('ses', null);
+            if (++wsFails >= 2) { wsFails = 0; addLog(`Live connection failed: ${why}`, null, wsBlocked ? 'long polling instead (this page never allows it)' : polling ? 'still long polling · next try in 3 min' : 'long polling instead · next try in 3 min'); startPolling(); }
+            else setTimeout(connect, 1000); };
+        try { ws = new WebSocket(wsUrl()); } catch (e) { connecting = false; ws = null; wsFails = 1; wsBlocked = true; failed('blocked by the page (' + (e && e.message || e) + ')'); return; }
+        const wsT0 = Date.now();
+        const openT = setTimeout(() => { if (!opened) { const w = ws; ws = null; try { w && w.close(); } catch (e) {   } failed("didn't open within 8 s"); } }, 8000);
+        ws.onopen = () => { opened = true; wsFails = 0; clearTimeout(openT); connecting = false; lastErr = '';
+            if (polling) { polling = false; clearTimeout(pollT); clearTimeout(wsRetryT); addLog('Live connection up - polling stopped', null); }
+            helloT0 = Date.now(); send({ t: 'hello' }); heartbeat(); };
+        ws.onmessage = e => { lastMsg = Date.now(); if (e.data === 'pong') { if (pingAt) { pingMs = Date.now() - pingAt; pingAt = 0; drawPanel(); } return; } let m; try { m = JSON.parse(e.data); } catch (x) { return; } onIn(m); };
+        ws.onclose = ev => { if (ws && ws !== sock) return;
+            clearTimeout(openT); const was = ws; connecting = false; setLive(false);
+            if (!opened && Date.now() - wsT0 < 150) { wsBlocked = true; wsFails = 1; if (was) failed('blocked by the page (Torn only allows torn.com connections)'); return; }
+            if (!opened) { if (was) failed(`closed before opening (code ${ev && ev.code}${ev && ev.reason ? ', ' + ev.reason : ''})`); return; }
+            ws = null;
+            if (ev && ev.code === 4000) { lastErr = 'Connected in another tab.'; return; }
+            setTimeout(connect, 2000); };
+        const sock = ws;
+        ws.onerror = () => { lastErr = 'Live connection error.';
+            if (opened || ws !== sock) return;
+            clearTimeout(openT); sock.onclose = null;
+            const ms = Date.now() - wsT0;
+            if (!connect._world) { connect._world = true; addLog('How HB runs here: ' + hbWorld(), null, 'for troubleshooting the live connection'); }
+            if (ms < 150) { wsBlocked = true; wsFails = 1; failed('blocked by the page (Torn only allows torn.com connections)'); }
+            else failed(`error before opening (after ${ms} ms)`); };
+    }
+    function hbWorld() {
+        try { const g = typeof GM_info !== 'undefined' ? GM_info : null; if (!g) return 'no GM_info (TornPDA / other)';
+            return [(g.scriptHandler || '?') + ' ' + (g.version || ''), 'sandbox: ' + (g.sandboxMode || '?'), g.injectInto ? 'inject: ' + g.injectInto : '',
+                    'page WebSocket ' + (/\[native code\]/.test(Function.prototype.toString.call(WebSocket)) ? 'native' : 'replaced')].filter(Boolean).join(' · ');
+        } catch (e) { return 'unknown'; } }
+    let pingAt = 0, pingMs = null;
+    function ping() { if (!ws || ws.readyState !== 1) return; pingAt = Date.now(); try { ws.send('ping'); } catch (e) {   } }
+    function heartbeat() {
+        clearInterval(hbT); setTimeout(ping, 500);
+        hbT = setInterval(() => {
+            if (!ws || ws.readyState !== 1) return;
+            ping();
+            if (Date.now() - lastMsg > 45000) { setLive(false); try { ws.close(); } catch (e) {   } }
+        }, 20000);
+    }
+    function startPolling() {
+        if (!polling) { polling = true; setLive(false); pollRun(); }
+        clearTimeout(wsRetryT);
+        if (wsBlocked) return;
+        const retry = () => { if (!polling) return; if (visible()) connect(); else wsRetryT = setTimeout(retry, 30000); };
+        wsRetryT = setTimeout(retry, 180e3);
+    }
+    let lpBusy = false, flushT = 0, flushing = false;
+    async function pollRun() {
+        if (!polling || lpBusy) return;
+        lpBusy = true; clearTimeout(pollT);
+        let ok = true;
+        try {
+            await session();
+            const out = S.seq ? [] : [{ t: 'hello' }];
+            // [HB Suite] Hub API (calling) — /calls/sync long poll: held by the Hub until the calls change (no-WebSocket fallback)
+            const r = await post('/calls/sync', { token, out, since: S.seq, wait: visible() ? 15 : 0 });
+            lastMsg = Date.now();
+            (r.in || []).forEach(onIn);
+        } catch (e) { ok = false; lastErr = e.message; setLive(false); if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); } }
+        lpBusy = false;
+        if (polling) pollT = setTimeout(pollRun, !ok ? 3000 : visible() ? 0 : 10000);
+    }
+    async function flushOut() {
+        if (flushing || !outQ.length) return;
+        flushing = true;
+        const out = outQ.splice(0, 20);
+        try {
+            await session();
+            helloT0 = Date.now();
+            // [HB Suite] Hub API (calling) — /calls/sync: send your calls / cancels / reports now (answered right away)
+            const r = await post('/calls/sync', { token, out, since: S.seq });
+            lastMsg = Date.now();
+            (r.in || []).forEach(onIn);
+        } catch (e) { lastErr = e.message; if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); } }
+        flushing = false;
+        if (outQ.length) flushOut();
+    }
+    function send(m) {
+        if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(m)); return true; } catch (e) {   } }
+        if (polling) { outQ.push(m); clearTimeout(flushT); flushT = setTimeout(flushOut, 0); return true; }
+        return false;
+    }
+    function ask(m) {
+        return new Promise(resolve => {
+            m.rid = ++rid; waiting[m.rid] = { resolve, sent: Date.now() };
+            if (!send(m)) { delete waiting[m.rid]; return resolve({ ok: false, why: 'offline' }); }
+            setTimeout(() => { if (waiting[m.rid]) { delete waiting[m.rid]; resolve({ ok: false, why: 'timeout' }); } }, 8000);
+        });
+    }
+    let helloT0 = 0;
+    function setLive(v) { live = v; drawAll(); }
+
+    function onIn(m) {
+        if (!m || !m.t) return;
+        if (m.t === 'snap') {
+            const t1 = Date.now(); if (helloT0 && t1 - helloT0 < 3000) S.offset = num(m.now) - (helloT0 + t1) / 2; helloT0 = 0;
+            if (num(m.seq) >= S.seq || !S.seq) {
+                Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, cat: m.cat || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers), mo: m.mo || {} });
+                if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
+                if (m.latest) { S.latest = String(m.latest); updCheck(); }
+                if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }
+            }
+            setLive(true); return;
+        }
+        if (m.t === 'up') {
+            if (num(m.seq) <= S.seq) return;
+            const gap = num(m.seq) > S.seq + 1 && S.seq;
+            S.seq = num(m.seq); S.calls = m.calls || {}; if (m.cat) S.cat = m.cat; if (m.mo) S.mo = m.mo;
+            if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
+            (m.ev || []).forEach(onEvent);
+            if (gap) { helloT0 = Date.now(); send({ t: 'hello' }); }
+            drawAll(); return;
+        }
+        if (m.t === 'res') { const w = waiting[m.rid]; if (w) { delete waiting[m.rid]; m.rtt = Date.now() - w.sent; w.resolve(m); } return; }
+    }
+    const lat = at => Math.max(0, Math.round(Date.now() + S.offset - num(at)));
+    const WHY = { t_hospital: 'went to hospital', t_jail: 'went to jail', t_federal: 'went to federal jail', t_traveling: 'started travelling',
+        t_fallen: 'is no longer available', t_moved: 'moved country', hit: 'hit by a teammate (win)', win: 'hit (win)', cancel: 'cancelled', switch: 'switched target',
+        leader: 'cleared by a leader', c_hospital: 'caller hospitalised', c_jail: 'caller jailed', c_federal: 'caller in federal jail',
+        c_traveling: 'caller travelling', c_offline: 'caller offline 5+ min', c_fallen: 'caller unavailable',
+        c_idle: 'no answer to "still on it?" (idle 10+ min)' };
+    function onEvent(e) {
+        if (!e) return;
+        const ms = lat(e.at);
+        if (e.k === 'cat') {
+            if (num(e.rp) !== me.pid) addLog(e.stale ? `CAT call on ${e.tname} dropped (no CAT report for 2 min)` : `${e.by} ${e.on ? 'called' : 'released'} ${e.tname} in CAT`, e.stale ? null : ms, e.stale ? '' : 'CAT → a tester → Hub → you');
+            return;
+        }
+        if (e.k === 'mo') return;
+        if (e.k === 'call') { if (num(e.byPid) !== me.pid) addLog(`${e.by} ${e.q ? 'queued' : 'called'} ${e.tname}`, ms, 'Hub → you'); return; }
+        if (e.k === 'join') {
+            if (num(e.byPid) !== me.pid) addLog(`${e.by} ${e.on ? 'joined' : 'left'} ${e.owner}'s call on ${e.tname}${e.n ? ` (+${e.n})` : ''}`, ms, 'Hub → you');
+            if (e.on && num(e.ownerPid) === me.pid && num(e.byPid) !== me.pid) toast(`🤝 ${e.by} joined your call on ${e.tname} (+${e.n}).`, 'inf');
+            if (e.auto && num(e.byPid) === me.pid) toast(`You left the rally on ${e.tname} (you're unavailable).`, 'inf');
+            return;
+        }
+        if (e.k === 'bonus') {
+            addLog(e.on ? `${e.by} took bonus hit ${e.next}` : `Bonus hit ${e.next || ''} is free again`, ms, 'Chain Watch → Hub → you');
+            return;
+        }
+        if (e.k === 'ask') {
+            if (num(e.ownerPid) === me.pid) askStill(e); else addLog(`${e.owner} idle ${e.idle}m on ${e.tname} - asked`, ms, 'Hub → you');
+            return;
+        }
+        if (e.k === 'help') {
+            if (num(e.byPid) === me.pid) return;
+            addLog(`${e.by} asked for help on ${e.tname}`, ms, 'Hub → you');
+            const c = S.calls[e.tid], where = e.st ? ` (${e.st}${e.loc && e.loc !== 'Torn' ? ' · ' + e.loc : ''})` : '';
+            const atk = () => { location.href = 'https://www.torn.com/page.php?sid=attack&user2ID=' + num(e.tid); };
+            if (c && num(c.pid) === me.pid) toast(`🆘 ${e.by} needs help on ${e.tname}, your call.`, 'err', 12000);
+            else if (c && !(c.j && c.j[me.pid])) toastAct(`🆘 <b>${esc(e.by)}</b> needs help on <b>${esc(e.tname)}</b>${esc(where)}`, 'Join', () => doJoin(num(e.tid), e.tname), 'err', 15000);
+            else toastAct(`🆘 <b>${esc(e.by)}</b> needs help on <b>${esc(e.tname)}</b>${esc(where)}`, 'Attack', atk, 'err', 15000);
+            alertMe(); return;
+        }
+        if (e.k === 'keep') { if (num(e.ownerPid) !== me.pid) addLog(`${e.owner} kept ${e.tname}`, ms, 'Hub → you'); else closeAsk(); return; }
+        if (e.k === 'live') {
+            addLog(`${e.tname} ${e.why === 'revived' ? 'was revived' : 'is out of hospital'} (${e.owner}'s queued call is live)`, ms, 'Hub → you');
+            if (num(e.ownerPid) === me.pid) { toast(`🔔 ${e.tname} ${e.why === 'revived' ? 'was revived' : 'is out of hospital'}. Your queued call is live, hit now!`, 'q', 9000); alertMe(); }
+            return;
+        }
+        if (e.k === 'rel') {
+            addLog(`${e.tname} released: ${WHY[e.why] || e.why}${e.owner ? ` (${e.owner}'s call)` : ''}`, ms, 'Hub → you');
+            const own = num(e.ownerPid) === me.pid;
+            if (e.why === 'leader') toast(`${e.tname}'s call was cleared by leader ${e.by || ''}.`, 'inf');
+            else if (own && e.why === 'win') {   }
+            else if (own && /^c_/.test(e.why)) toast(`Your call on ${e.tname} was released: ${e.why === 'c_offline' ? 'you were offline 5+ min' : e.why === 'c_idle' ? 'no answer to "still on it?"' : 'you\'re ' + (WHY[e.why] || '').replace('caller ', '')}.`, 'inf');
+            else if (own && /^t_|^hit$/.test(e.why)) toast(`${e.tname} released: ${WHY[e.why]}.`, 'inf');
+            if (own) closeAsk();
+            if ((e.j || []).map(num).includes(me.pid) && !own) toast(`🤝 The rally on ${e.tname} ended: ${WHY[e.why] || e.why}.`, 'inf');
+            if (own && (e.why === 'win' || e.why === 'hit')) setTimeout(() => offerNext(e.tname), 400);
+        }
+    }
+    function addLog(text, ms, det) { logList.unshift({ at: Date.now(), text, ms, det }); logList.length = Math.min(logList.length, 30); }
+
+    const pending = {};
+    let armed = { tid: 0, until: 0 };
+    async function doCall(tid, tname, domSt) {
+        tid = num(tid); if (!tid || pending[tid]) return;
+        if (!live) return toast('Not live - calls are paused until the connection is back.', 'err');
+        const c = callOf(tid, catRaw());
+        if (c && c.mine) return c.src === 'HB' ? doCancel() : catCancelOwn(tid, tname);
+        if (c && c.src === 'HB') return doJoin(tid, tname);
+        if (c) return toast(`${tname} is called by ${c.name}${c.src === 'CAT' ? ' in CAT' : ''}.`, 'err');
+        const can = callable(tid, domSt);
+        if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.label.replace(' only', '') === 'Torn' ? 'in Torn' : 'in ' + can.label.replace(' only', '')} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
+        const sw = armed.tid === tid && Date.now() < armed.until; armed = { tid: 0, until: 0 };
+        pending[tid] = true; drawAll();
+        const t0 = Date.now();
+        // [HB Suite] Hub API (calling) — CallRoom "call": first tap wins (the Hub decides)
+        const r = await ask({ t: 'call', tid, tname, tst: domSt || '', sw, name: me.name });
+        delete pending[tid];
+        if (r.ok) { const total = r.rtt != null ? r.rtt : Date.now() - t0, hubMs = num(r.pt);
+            addLog(`Your call on ${tname} confirmed${r.q ? ' (queued)' : ''}`, total, `network ${Math.max(0, total - hubMs)}ms · Hub ${hubMs}ms`);
+            if (!r.same) catMirror(tid, tname);
+            if (!r.same) termOnCall(tid, tname); }
+        else {
+            const MSG = { taken: `Couldn't call ${tname}: ${r.by} called them first.`, travel: `Can't call ${tname}: travelling.`,
+                loc: `Can't call ${tname}: they're ${r.tloc === 'Torn' ? 'in Torn' : 'in ' + r.tloc} and you're ${r.cloc === 'Torn' ? 'in Torn' : 'in ' + r.cloc}.`,
+                you: `You can't call while you're ${String(r.st || '').toLowerCase()}.`, cat: `Couldn't call ${tname}: called in CAT by ${r.by}.`, nowar: 'No ranked war right now.', gone: `Can't call ${tname}.`,
+                offline: 'Not live - try again in a moment.', timeout: 'The Hub didn\'t answer - try again.' };
+            if (r.why === 'have') { armed = { tid, until: Date.now() + 6000 }; toast(`You already have a call (${r.curName}). Tap Call on ${tname} again to switch.`, 'inf', 6000); }
+            else toast(MSG[r.why] || 'Couldn\'t call - try again.', 'err');
+            if (r.why === 'taken') addLog(`You failed to call ${tname} (${r.by} first)`, r.rtt);
+        }
+        drawAll();
+    }
+    async function doCancel(quiet) {
+        const t = myCall(), tn = t && S.calls[t] ? S.calls[t].tname : '';
+        // [HB Suite] Hub API (calling) — CallRoom "cancel": release your call
+        const r = await ask({ t: 'cancel' }); drawAll();
+        if (!quiet && r.ok && t && set.catMirror && catPress(t, 'my-call')) toast(`You cancelled ${tn}: cancelled in HB and CAT.`, 'inf');
+    }
+    function catCancelOwn(tid, tname) {
+        if (set.catMirror && catPress(tid, 'my-call')) return toast(`Cancelled your CAT call on ${tname}.`, 'inf');
+        toast(`That call on ${tname} was made in CAT - cancel it with CAT's button.`, 'inf');
+    }
+    async function doJoin(tid, tname) {
+        const c = S.calls[tid]; if (!c) return;
+        // [HB Suite] Hub API (calling) — CallRoom "join": join / leave a teammate's call (rally)
+        const r = await ask({ t: 'join', tid, name: me.name });
+        if (r.ok) toast(r.on ? `🤝 Joined ${c.name} on ${tname} (+${r.n}). Tap again to leave.` : `Left the rally on ${tname}.`, r.on ? 'ok' : 'inf');
+        else toast({ you: `You can't join while you're ${String(r.st || '').toLowerCase()}.`, loc: `Can't join: ${tname} is ${r.tloc === 'Torn' ? 'in Torn' : 'in ' + r.tloc} and you're ${r.cloc === 'Torn' ? 'in Torn' : 'in ' + r.cloc}.`,
+            nocall: `${tname} isn't called any more.`, offline: 'Not live - try again in a moment.', timeout: 'The Hub didn\'t answer - try again.' }[r.why] || 'Couldn\'t join - try again.', 'err');
+        drawAll();
+    }
+    async function doBonus(what) {
+        // [HB Suite] Hub API (calling) — CallRoom "bonus": claim / drop the next chain bonus hit (passed to Chain Watch)
+        const r = await ask({ t: 'bonus', do: what, name: me.name });
+        if (r.ok) toast(what === 'drop' ? 'Bonus hit released.' : `🏅 Bonus hit ${r.next || ''} is yours.`, 'ok');
+        else toast({ taken: `Bonus hit ${r.next || ''} is already taken by ${r.by}.`, notyours: `Only ${r.by} or a leader can remove that bonus.`,
+            nobonus: 'No bonus to claim right now.', chain: 'Chain Watch didn\'t answer - try again.', offline: 'Not live - try again in a moment.',
+            timeout: 'The Hub didn\'t answer - try again.' }[r.why] || 'Couldn\'t do that - try again.', 'err');
+    }
+    function bonusInfo() {
+        const B = S.chain; if (!B || !B.next || !B.cur) return null;
+        const inWarn = B.cur >= (B.warn || B.next), holder = num(B.pid), mine = holder && holder === me.pid, left = B.next - B.cur;
+        return { B, inWarn, holder, mine, left, last: left === 1 };
+    }
+    function bonusHtml(compact) {
+        const I = bonusInfo(); if (!I) return '';
+        const { B, inWarn, holder, mine, left, last } = I;
+        const btn = !holder ? '<button type="button" class="hbc-bb" data-bonus="claim">Claim</button>'
+            : mine ? '<button type="button" class="hbc-bb g" data-bonus="drop">Release</button>'
+            : me.lead ? '<button type="button" class="hbc-bb r" data-bonus="drop">Remove</button>' : '';
+        let t;
+        if (inWarn) t = `🎯 Bonus hit <b>${B.next}</b> in <b>${left}</b>${holder ? ` · taken by <b>${esc(mine ? 'you' : B.name)}</b>` : ''}${last && holder && !mine ? ' · <b>Hold - the bonus is theirs</b>' : ''}${last && mine ? ' · <b>Your hit is next!</b>' : ''}`;
+        else if (holder) t = `★ Bonus hit <b>${B.next}</b> → <b>${esc(mine ? 'you' : B.name)}</b>${compact ? '' : ` <span class="hbc-dim">(chain ${B.cur})</span>`}`;
+        else if (compact) return '';
+        else t = `🏅 Next bonus hit: <b>${B.next}</b> <span class="hbc-dim">(chain ${B.cur})</span>`;
+        return `<div class="hbc-bonus${inWarn ? ' warn' : ''}${last && holder && !mine ? ' hold' : ''}"><span>${t}</span>${btn}</div>`;
+    }
+    let bonusSaid = '';
+    function bonusCheck() {
+        const I = bonusInfo(); if (!I || !I.holder) return;
+        const key = I.B.next + ':' + I.B.cur;
+        if (I.last && bonusSaid !== key) { bonusSaid = key;
+            if (I.mine) { toast(`🏅 Bonus hit ${I.B.next} is NEXT - it's yours, hit now!`, 'q', 9000); alertMe(); }
+            else toast(`✋ Hold - bonus hit ${I.B.next} is ${I.B.name}'s.`, 'inf', 7000); }
+        else if (I.mine && I.inWarn && I.B.cur === I.B.warn && bonusSaid !== key) { bonusSaid = key; toast(`🏅 Your bonus hit ${I.B.next} is ${I.left} hits away.`, 'q', 6000); }
+    }
+    function nextTarget() {
+        const b = bestTarget(); if (b) return { tid: b.tid, name: b.name, st: 'Okay' };
+        const cr = catRaw(), ids = new Set([...Object.keys(S.en), ...Object.keys(DOMEN)].map(num));
+        const free = [...ids].filter(t => t && !S.calls[t] && !cr[t]).map(t => ({ tid: t, e: enOf(t) })).filter(x => x.e && (x.e.loc || 'Torn') === myLoc());
+        const ok = free.filter(x => x.e.st === 'Okay' || x.e.st === 'Abroad');
+        if (ok.length) { ok.sort((a, b) => (num((DOMEN[a.tid] || {}).est) || 9e15) - (num((DOMEN[b.tid] || {}).est) || 9e15)); return { tid: ok[0].tid, name: ok[0].e.name || ('#' + ok[0].tid), st: 'Okay' }; }
+        const hosp = free.filter(x => (x.e.st === 'Hospital' || x.e.st === 'Jail') && x.e.until).sort((a, b) => a.e.until - b.e.until);
+        if (hosp.length) return { tid: hosp[0].tid, name: hosp[0].e.name || ('#' + hosp[0].tid), st: hosp[0].e.st, until: hosp[0].e.until };
+        return null;
+    }
+    function offerNext(wonOn) {
+        const n = nextTarget();
+        if (!n) return toast(`✔ Win on ${wonOn}, call released. No free target right now.`, 'ok', 7000);
+        const when = n.until ? ` <span class="hbc-dim">out in ${mmss(n.until - srvNow())}</span>` : '';
+        toastAct(`✔ Win on ${esc(wonOn)}, call released. Next: <b>${esc(n.name)}</b>${when}`, n.until ? 'Queue' : 'Call', () => doCall(n.tid, n.name, n.st), 'ok', 12000);
+    }
+    let askEl = null, askT = 0;
+    function askStill(e) {
+        closeAsk(); alertMe();
+        let left = 60;
+        askEl = toastAct(`⏱ Still on <b>${esc(e.tname)}</b>? Your last action was ${e.idle} min ago. Released in <b data-left>${left}</b>s if you don't answer.`,
+            'Keep', () => { closeAsk(); ask({ t: 'keep' }).then(r => { if (r.ok) toast(`Kept ${e.tname}.`, 'ok'); }); }, 'q', 61000,     // [HB Suite] Hub API (calling) — CallRoom "keep"
+            'Release', () => { closeAsk(); doCancel(); });
+        askT = setInterval(() => { left--; const b = askEl && askEl.querySelector('[data-left]'); if (b) b.textContent = Math.max(0, left); if (left <= 0) closeAsk(); }, 1000);
+    }
+    function closeAsk() { clearInterval(askT); if (askEl) { askEl.remove(); askEl = null; } }
+    async function doClear(tid) {
+        // [HB Suite] Hub API (calling) — CallRoom "clear": a leader releases someone's call
+        const r = await ask({ t: 'clear', tid: num(tid) });
+        if (!r.ok) toast(r.why === 'leaders' ? 'Leaders only.' : r.why === 'notyet' ? 'The Hub is still reading the member list - try again in a few seconds.' : 'Couldn\'t clear that call.', 'err');
+    }
+
+    function bestTarget() {
+        const L = store.get('yt', null); if (!L || !Array.isArray(L.ids)) return null;
+        const cr = catRaw();
+        for (const x of L.ids) {
+            const tid = num(x[0]); if (!tid || S.calls[tid] || cr[tid]) continue;
+            const e = enOf(tid), st = (e && e.st) || x[2] || 'Okay';
+            if (st !== 'Okay' && st !== 'Abroad') continue;
+            if (((e && e.loc) || 'Torn') !== myLoc()) continue;
+            return { tid, name: x[1], ff: x[3] };
+        }
+        return null;
+    }
+
+    const CAT = { on: false, since: 0, at: 0, local: {}, sent: '', sentAt: 0, everSeen: store.get('catSeen', false) };
+    const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const catBtn = li => li && li.querySelector('.call-button');
+    function catRead(b) {
+        if (!b) return null;
+        const p = String(b.getAttribute('data-call-state') || '').split(':');
+        if (b.classList.contains('my-call') || p[0] === 'my') return { mine: true, name: p[1] || me.name || 'You' };
+        if (b.classList.contains('other-call') || (p[0] && p[0] !== 'none' && p[1])) {
+            let n = p[0] && p[0] !== 'none' && p[1] ? p[1] : String(b.getAttribute('data-tooltip') || '').trim().replace(/^called by:?\s*/i, '').replace(/\s*\(.*$/, '');
+            if (!n) n = String(b.textContent || '').trim();
+            return { mine: false, name: n.slice(0, 40) || '?' };
+        }
+        return { free: true, locked: !!(b.disabled || b.classList.contains('call-locked')) };
+    }
+    function catNarrow(ul, li) {
+        const w = li.clientWidth; if (!w) return ul.classList.contains('hbc-compact');
+        if (!ul.classList.contains('hbc-compact')) {
+            let need = 0;
+            [...li.children].forEach(ch => { const cs = getComputedStyle(ch); if (cs.position === 'absolute' || cs.display === 'none') return;
+                const m = (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+                need += (/member/.test(ch.className) ? 90 : ch.getBoundingClientRect().width) + m; });
+            if (li.querySelector(':scope > .cat-la-col')) need += 40;
+            CAT.need = Math.ceil(need);
+        }
+        return !!CAT.need && w < CAT.need;
+    }
+    const WAR_ROWS = 'ul[class*="members-list"] > li.enemy';
+    function warRows(extra) { if (/war\/chain/.test(location.hash)) return []; return [...document.querySelectorAll(extra ? WAR_ROWS + extra : WAR_ROWS)]; }
+    function catRow(tid) { return warRows().find(li => { const r = rowInfo(li); return r && r.tid === tid; }) || null; }
+    function catRaw() {
+        if (CAT.on && Date.now() - CAT.at < 15000) return CAT.local;
+        const o = {}; Object.entries(S.cat || {}).forEach(([t, v]) => { const a = Array.isArray(v) ? v : [v, '']; o[t] = { name: a[0], tname: a[1], mine: same(a[0], me.name) }; });
+        return o;
+    }
+    const catMap = () => set.catShow ? catRaw() : {};
+    const showTags = () => set.catShow && (CAT.on || CAT.everSeen || Object.keys(S.cat || {}).length > 0);
+    function callOf(tid, cm) {
+        const h = S.calls[tid], c = (cm || catMap())[tid];
+        if (h) return { src: 'HB', name: h.name, pid: num(h.pid), mine: num(h.pid) === me.pid, q: h.q, also: c && !same(c.name, h.name) ? c.name : '',
+                        n: Object.keys(h.j || {}).length, joined: !!(h.j && h.j[me.pid]), idle: num(h.idle),
+                        gold: !!(S.chain && num(S.chain.pid) && num(S.chain.pid) === num(h.pid)) };
+        if (c) return { src: 'CAT', name: c.name, mine: !!c.mine, q: false, tname: c.tname };
+        return null;
+    }
+    function catPress(tid, need) { const b = catBtn(catRow(tid)); if (b && b.classList.contains(need)) { b.click(); return true; } return false; }
+    async function catMirror(tid, tname) {
+        if (!set.catMirror) return;
+        const b0 = catBtn(catRow(tid));
+        if (!b0) { if (CAT.on || CAT.everSeen) toast(`Called ${tname} in HB. CAT isn't on this page, so CAT-only members won't see it.`, 'inf'); return; }
+        let s0 = catRead(b0);
+        if (s0.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
+        if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
+        const old = warRows(' .call-button.my-call').find(x => { const r = rowInfo(x.closest('li.enemy')); return r && r.tid !== tid; });
+        if (old) old.click();                                                    // [HB Suite] CAT (calling) — uncall your old CAT call
+        if (old || s0.locked) {
+            const t1 = Date.now();
+            while (Date.now() - t1 < 3000) { await sleep(40); s0 = catRead(catBtn(catRow(tid))) || s0; if (!s0.free || !s0.locked) break; }
+            if (s0.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
+            if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
+            if (s0.locked) { toast(`Called ${tname} in HB. CAT still shows your other call, so it wasn't called in CAT.`, 'inf'); return; }
+        }
+        // [HB Suite] CAT (calling) — presses CAT's own Call button (CAT sends the call with its own login; HB never sees it)
+        const b1 = catBtn(catRow(tid)); if (!b1) return;
+        b1.click();
+        const t0 = Date.now();
+        while (Date.now() - t0 < 4000) {
+            await sleep(40);
+            const s = catRead(catBtn(catRow(tid))); if (!s || s.free) continue;
+            if (s.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); addLog(`CAT confirmed your call on ${tname}`, Date.now() - t0, 'CAT button → CAT'); return; }
+            await catConflict(tid, tname, s.name); return;
+        }
+        toast(`Called ${tname} in HB. CAT didn't confirm in time - check CAT's button.`, 'inf');
+    }
+    async function catConflict(tid, tname, by) {
+        if (myCall() === tid) await doCancel(true);
+        toast(`Couldn't call ${tname}: called in CAT by ${by}. Your HB call was cancelled.`, 'err', 6000);
+        addLog(`Your HB call on ${tname} lost to ${by} in CAT`, null);
+    }
+
+    const ST_OF = cl => /\bhospital\b/.test(cl) ? 'Hospital' : /\btraveling\b/.test(cl) ? 'Traveling' : /\babroad\b/.test(cl) ? 'Abroad'
+        : /\bfederal\b/.test(cl) ? 'Federal' : /\bjail\b/.test(cl) ? 'Jail' : /\bokay\b/.test(cl) ? 'Okay' : '';
+    const seen = {};
+    let repT = 0, repQ = {};
+    function rowInfo(li) {
+        const a = li.querySelector('a[href*="user2ID="]') || li.querySelector('a[href*="profiles.php?XID="]');
+        const m = a && /(?:user2ID|XID)=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return null;
+        const sc = li.querySelector('[class*="status"]');
+        const nameA = li.querySelector('a[href*="profiles.php?XID="]');
+        const nm = (nameA && (nameA.getAttribute('aria-label') || '').replace(/^View profile of /, '')) || (nameA && nameA.textContent.trim()) || ('#' + m[1]);
+        const tm = sc && /(\d{1,2}):(\d{2}):(\d{2})/.exec(sc.textContent || '');
+        const left = tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0;
+        const onEl = li.querySelector('[aria-label$=" is online"], [aria-label$=" is idle"], [aria-label$=" is offline"]');
+        const on = onEl ? (/ is (online|idle|offline)$/.exec(onEl.getAttribute('aria-label') || '') || [])[1] || '' : '';
+        return { tid: num(m[1]), name: nm, st: sc ? ST_OF(sc.className) : '', left, on, est: num(li.getAttribute('data-est-value')) };
+    }
+    function warListTick() {
+        if (!/factions\.php/.test(location.href)) return;
+        const rows = warRows();
+        if (!rows.length) return;
+        const best = bestTarget();
+        const cLocal = {}; let cFound = 0;
+        rows.forEach(li => { const cb = catBtn(li); if (!cb) return; cFound++; const r = rowInfo(li); const c = r && catRead(cb);
+            if (c && !c.free) cLocal[r.tid] = { name: c.name, mine: c.mine, tname: r.name }; });
+        if (cFound && visible()) { if (!CAT.on) { CAT.on = true; CAT.since = Date.now();
+                setTimeout(() => { try { warListTick(); } catch (e) {   } }, 3200); }
+            CAT.at = Date.now(); CAT.local = cLocal;
+            if (!CAT.everSeen) { CAT.everSeen = true; store.set('catSeen', true); } }
+        else if (!cFound) CAT.on = false;
+        const cm = catMap(), cnt = { online: 0, idle: 0, offline: 0 };
+        rows.forEach(li => {
+            const r = rowInfo(li); if (!r) return;
+            if (visible() && r.st) { const prevU = DOMEN[r.tid] && DOMEN[r.tid].st === r.st ? DOMEN[r.tid].until : 0;
+                DOMEN[r.tid] = { st: r.st, until: r.left ? srvNow() + r.left : (r.st === 'Hospital' ? prevU : 0), on: r.on, name: r.name, est: r.est, at: Date.now() }; }
+            if (r.on) { cnt[r.on]++; }
+            ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
+            if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
+                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0]; }
+            let col = li.querySelector(':scope > .hbc-col'), b = col && col.querySelector('.hbc-cb');
+            if (!col) { col = document.createElement('div'); col.className = 'hbc-col';
+                b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-cb'; col.appendChild(b);
+                const atk = li.querySelector(':scope > [class*="attack"]'); if (atk) li.insertBefore(col, atk); else { const cl = li.querySelector(':scope > .clear'); li.insertBefore(col, cl || null); }
+                li.classList.add('hbc-row');
+                b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
+            paintBtn(b, r.tid, r.st, cm);
+            moBtn(col, r.tid, r.name);
+            const c = callOf(r.tid, cm), other = c && !c.mine;
+            li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
+            li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
+            li.classList.toggle('hbc-mine', !!(c && !other));
+            const atk = li.querySelector(':scope > [class*="attack"]'), cbtn = atk && atk.querySelector('.call-button');
+            li.classList.toggle('hbc-cat', !!cbtn);
+            let bi = atk && atk.querySelector(':scope > .hbc-incell');
+            if (cbtn && !bi) { bi = document.createElement('button'); bi.type = 'button'; bi.dataset.k = ' hbc-incell'; bi.className = 'hbc-cb hbc-incell';
+                atk.insertBefore(bi, cbtn);
+                bi.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
+            if (bi) paintBtn(bi, r.tid, r.st, cm);
+            if (atk && bi) moBtn(atk, r.tid, r.name, bi);
+        });
+        const ul0 = rows[0].closest('ul');
+        const compact = !!(cFound && ul0 && (set.catOne || catNarrow(ul0, [...rows].find(li => li.offsetWidth) || rows[0])));
+        if (ul0) ul0.classList.toggle('hbc-compact', compact);
+        if (ul0 && cFound && !ul0.__hbcRO && window.ResizeObserver) { let rT = 0; ul0.__hbcRO = new ResizeObserver(() => { clearTimeout(rT); rT = setTimeout(() => { try { warListTick(); } catch (e) {   } }, 150); }); ul0.__hbcRO.observe(ul0); }
+        if (cFound) {
+            let w = 0;
+            warRows('.hbc-cat > [class*="attack"]').slice(0, 6).forEach(a => {
+                let sum = 0, n = 0; [...a.children].forEach(ch => { const cw = ch.offsetWidth; if (cw) { sum += cw; n++; } });
+                w = Math.max(w, sum + Math.max(0, n - 1) * 4 + 6); });
+            if (w > 30) { w = Math.min(140, Math.ceil(w)); if (CAT.atkW !== w) { CAT.atkW = w; document.documentElement.style.setProperty('--hbc-atk', w + 'px'); } }
+        }
+        const list = rows[0].closest('ul');
+        const head = list && list.previousElementSibling && !list.previousElementSibling.classList.contains('hbc-bar') ? list.previousElementSibling
+            : list && list.previousElementSibling && list.previousElementSibling.previousElementSibling;
+        if (head && !head.querySelector(':scope > .hbc-col') && head.querySelector(':scope > [class*="attack"]')) {
+            const hc = document.createElement('div'); hc.className = 'hbc-col hbc-colh'; hc.textContent = 'Call';
+            head.insertBefore(hc, head.querySelector(':scope > [class*="attack"]')); head.classList.add('hbc-row');
+        }
+        if (head && head.classList.contains('hbc-row')) {
+            head.classList.toggle('hbc-cat', cFound > 0);
+            head.classList.toggle('hbc-compact', compact);
+        }
+        if (list && !list.previousElementSibling?.classList?.contains('hbc-bar')) {
+            const bar = document.createElement('div'); bar.className = 'hbc-bar';
+            list.parentNode.insertBefore(bar, list);
+            bar.addEventListener('change', e => { if (e.target.matches('[data-hide]')) { set.hide = e.target.checked; store.set('hide', set.hide); drawAll(); } });
+            bar.addEventListener('click', e => { const b = e.target.closest('[data-bonus]'); if (b) doBonus(b.dataset.bonus);
+                const mb = e.target.closest('[data-moend]'); if (mb) doMoEnd(); });
+        }
+        const bar = list && list.previousElementSibling;
+        if (bar && bar.classList.contains('hbc-bar')) {
+            const hidden = [...rows].filter(li => li.classList.contains('hbc-hide')).length;
+            const counts = cnt.online + cnt.idle + cnt.offline ? `<span class="hbc-cnt"><i class="hbc-d on"></i>${cnt.online} online <i class="hbc-d idle"></i>${cnt.idle} idle <i class="hbc-d off"></i>${cnt.offline} offline</span>` : '';
+            const html = `<span class="${live ? 'hbc-ok' : 'hbc-bad'}">${live ? '● HB Calls live' : '⚠ HB Calls not live - calls paused'}</span>${counts}
+                <label><input type="checkbox" data-hide${set.hide ? ' checked' : ''}> Hide called${set.hide && hidden ? ` (${hidden} hidden)` : ''}</label>${best ? '<span>★ = best free target</span>' : ''}${CAT.on ? '<span>CAT linked</span>' : ''}${bonusHtml(false)}`;
+            const html2 = html + moBarHtml();
+            if (bar.dataset.h !== html2) { bar.dataset.h = html2; bar.innerHTML = html2; }
+        }
+        if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
+            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};
+            // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
+            send({ t: 'st', list: list2 }); }, 300); }
+        if (CAT.on && visible() && live && Date.now() - CAT.since > 3000) {
+            const list3 = Object.entries(cLocal).map(([t, c]) => [num(t), c.mine ? '' : c.name, c.mine ? 1 : 0, c.tname]).sort((a, b) => a[0] - b[0]);
+            const key = JSON.stringify(list3);
+            if (key !== CAT.sent || (list3.length && Date.now() - CAT.sentAt > 30000)) { CAT.sent = key; CAT.sentAt = Date.now();
+                // [HB Suite] Hub API (calling) — CallRoom "cat": the calls CAT's buttons show on this war list
+                send({ t: 'cat', list: list3, name: me.name }); }
+        }
+    }
+    function fitName(b) {
+        const n = b.querySelector('.hbc-cn'); if (!n) return;
+        let fs = 9; n.style.fontSize = fs + 'px';
+        while (fs > 7 && n.scrollWidth > n.clientWidth + 0.5) { fs -= 0.5; n.style.fontSize = fs + 'px'; }
+        b.dataset.fit = '1';
+    }
+    function paintBtn(b, tid, domSt, cm) {
+        const c = callOf(tid, cm), can = callable(tid, domSt);
+        let cls = 'hbc-cb' + (b.dataset.k || ''), txt = 'Call', dis = false, src = '';
+        if (pending[tid]) { cls += ' hbc-pend'; txt = 'Calling…'; }
+        else if (c && c.mine) { cls += ' hbc-me'; txt = c.name || me.name || 'You'; src = c.src; }
+        else if (c) { cls += ' hbc-them'; txt = c.name; src = c.src; }
+        else if (!can.ok) { cls += ' hbc-no'; txt = can.label; dis = true; }
+        else if (!live) { cls += ' hbc-no'; txt = 'Call'; dis = true; }
+        const two = !!(src && (showTags() || (c && (c.n || c.idle || c.gold))) && (b.dataset.k || '').includes('incell'));
+        if (two) cls += ' hbc-two';
+        if (c && c.joined) cls += ' hbc-joined';
+        if (c && c.idle) cls += ' hbc-idle';
+        if (c && c.gold) cls += ' hbc-gold';
+        const tt = c && c.src === 'HB' ? termTag(tid, c.pid) : '';
+        if (tt) cls += tt === '🩹' ? ' hbc-tmo' : ' hbc-tbad';
+        const extra = c ? `${c.gold ? '🏅' : ''}${c.n ? ' +' + c.n : ''}${c.idle ? ' ⏱' + c.idle + 'm' : ''}${tt ? ' ' + tt : ''}` : '';
+        if (b.className !== cls) b.className = cls;
+        const html = two ? `<span class="hbc-cn">${esc(txt)}</span><i class="hbc-src2">${src}${extra ? ' ·' + extra : ''}</i>`
+            : `<span class="hbc-cn">${esc(txt)}</span>${src && showTags() ? `<b class="hbc-src hbc-s-${src.toLowerCase()}">${src}${extra}</b>` : extra ? `<b class="hbc-src hbc-s-hb">${extra.trim()}</b>` : ''}`;
+        if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; b.dataset.fit = ''; }
+        if (two && b.dataset.fit !== '1' && b.offsetWidth) fitName(b);
+        b.disabled = dis;
+        if (b.hasAttribute('title')) b.removeAttribute('title');
+    }
+
+    function suiteTick() {
+        const P = document.getElementById('hbs-panel'); if (!P) return;
+        const yt = [];
+        P.querySelectorAll('.hbs-wrow, .hbs-wgrid a').forEach(n => {
+            const a = n.matches('a') ? n : n.querySelector('a[href*="user2ID="]'); const m = a && /user2ID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
+            const nm = (n.querySelector('.n a, b') || {}).textContent || ('#' + m[1]);
+            const ff = /FF\s*([\d.]+)/.exec(n.textContent || ''); const st = /Hosp|Hospital/.test(n.textContent) ? 'Hospital' : /Travel/.test(n.textContent) ? 'Traveling' : 'Okay';
+            yt.push([num(m[1]), nm.trim(), st, ff ? ff[1] : '']);
+        });
+        if (yt.length) { const old = store.get('yt', null); if (!old || JSON.stringify(old.ids) !== JSON.stringify(yt)) store.set('yt', { at: Date.now(), ids: yt }); }
+        const chipsWs = P.querySelector('[data-hbc-anchor]');
+        if (chipsWs) {
+            let ml = P.querySelector('.hbc-molist');
+            const mh = moListHtml();
+            if (mh) { if (!ml || ml.nextElementSibling !== chipsWs) { if (ml) ml.remove(); ml = document.createElement('div'); ml.className = 'hbc-molist';
+                    chipsWs.parentNode.insertBefore(ml, chipsWs);
+                    ml.addEventListener('click', e => { const b = e.target.closest('[data-moend]'); if (b) { e.preventDefault(); e.stopPropagation(); doMoEnd(); } }); }
+                if (ml.dataset.h !== mh) { ml.dataset.h = mh; ml.innerHTML = mh; } }
+            else if (ml) ml.remove();
+            let card = P.querySelector('.hbc-suitecall');
+            const at = P.querySelector('.hbc-molist') || chipsWs;
+            if (!card || card.nextElementSibling !== at) { if (card) card.remove(); card = document.createElement('div'); card.className = 'hbc-suitecall';
+                at.parentNode.insertBefore(card, at);
+                card.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation();
+                    if (b.dataset.sc != null) doCancel(); else if (b.dataset.sl) doJoin(num(b.dataset.sl), b.dataset.sn || ''); else if (b.dataset.cc) catCancelOwn(num(b.dataset.cc), b.dataset.sn || ''); else if (b.dataset.bonus) doBonus(b.dataset.bonus); }); }
+            const html = suiteCallHtml();
+            if (card.dataset.h !== html) { card.dataset.h = html; card.innerHTML = html; }
+            card.style.display = html ? '' : 'none';
+        }
+        const best = bestTarget(), cm = catMap();
+        P.querySelectorAll('.hbs-wrow, .hbs-prow, .hbs-wgrid a, .hbs-wgrid div[data-tid]').forEach(n => {
+            const a = n.matches('a') ? n : n.querySelector('a[href*="user2ID="]'); const m = a && /user2ID=(\d+)/.exec(a.getAttribute('href') || '');
+            const tid = m ? num(m[1]) : num(n.dataset.tid); if (!tid) return;
+            let b = n.querySelector('.hbc-cb');
+            if (!b) {
+                b = document.createElement(n.matches('a') ? 'span' : 'button'); if (b.tagName === 'BUTTON') b.type = 'button';
+                const nmEl = n.querySelector('.n a, .a .n, b');
+                b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doCall(tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), ''); });
+                if (n.matches('a, .hbs-wgrid div[data-tid]')) n.appendChild(b);
+                else { const atk = n.querySelector('a.hbs-btn[href*="user2ID="], .hbs-nallow') || a; atk.parentNode.insertBefore(b, atk); }
+            }
+            paintBtn(b, tid, '', cm);
+            { const nmEl = n.querySelector('.n a, .a .n, b'); moBtn(b.parentNode, tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), b); }
+            n.classList.toggle('hbc-best', !!(best && best.tid === tid));
+            const c = callOf(tid, cm); n.classList.toggle('hbc-hide', !!(set.hide && c && !c.mine && !c.joined));
+        });
+    }
+
+    let fightDone = false;
+    function attackWatch() {
+        const m = /sid=attack.*user2ID=(\d+)/.exec(location.href); if (!m) return;
+        const tid = num(m[1]);
+        let lookT = 0;
+        const look = () => {
+            if (fightDone || !visible()) return;
+            const parts = [...document.querySelectorAll('[class*="dialog"], [class*="result"], [class*="title"]')].map(n => n.textContent);
+            let txt = parts.join(' ').slice(0, 6000);
+            if (!/\bYou\b/.test(txt)) { const root = document.getElementById('react-root') || document.querySelector('.content-wrapper'); txt = root ? (root.innerText || '').slice(0, 20000) : ''; }
+            if (/\bYou (hospitali[sz]ed|mugged|left)\b/i.test(txt)) {
+                fightDone = true;
+                // [HB Suite] Hub API (calling) — CallRoom "win": your fight against this target ended in a win
+                send({ t: 'win', tid }); addLog('Fight result read: win', 0);
+            } else if (/\b(stalemate|you lost|escaped|took too long)\b/i.test(txt)) { fightDone = true; addLog('Fight result read: not a win - call kept', 0); }
+        };
+        new MutationObserver(() => { if (lookT) return; lookT = setTimeout(() => { lookT = 0; look(); }, 250); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+
+    let audioCtx = null;
+    function alertMe() {
+        if (set.sound) { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.25); } catch (e) {   } }
+        if (set.vib) { try { navigator.vibrate && navigator.vibrate([150, 80, 150]); } catch (e) {   } }
+    }
+    let toastBox = null;
+    function updCheck() {   }
+    function toast(text, kind, ms) {
+        if (!toastBox) { toastBox = document.createElement('div'); toastBox.id = 'hbc-toasts'; document.body.appendChild(toastBox); }
+        const t = document.createElement('div'); t.className = 'hbc-toast hbc-' + (kind || 'inf'); t.textContent = text;
+        toastBox.appendChild(t); setTimeout(() => t.remove(), ms || 4500);
+        while (toastBox.children.length > 4) toastBox.firstChild.remove();
+    }
+    function toastAct(html, label, fn, kind, ms, label2, fn2) {
+        if (!toastBox) { toastBox = document.createElement('div'); toastBox.id = 'hbc-toasts'; document.body.appendChild(toastBox); }
+        const t = document.createElement('div'); t.className = 'hbc-toast hbc-act hbc-' + (kind || 'inf');
+        t.innerHTML = `<span>${html}</span><span class="hbc-tb"><button type="button" data-a>${esc(label)}</button>${label2 ? `<button type="button" class="g" data-b>${esc(label2)}</button>` : ''}</span>`;
+        t.querySelector('[data-a]').addEventListener('click', () => { t.remove(); fn(); });
+        if (label2) t.querySelector('[data-b]').addEventListener('click', () => { t.remove(); fn2(); });
+        toastBox.appendChild(t); setTimeout(() => t.remove(), ms || 9000);
+        while (toastBox.children.length > 4) toastBox.firstChild.remove();
+        return t;
+    }
+
+    let strip = null;
+    function buildStrip() {
+        strip = document.createElement('div'); strip.id = 'hbc-strip';
+        document.body.appendChild(strip);
+        const y = store.get('stripY', 0); strip.style.top = clamp(num(y), 0, Math.max(0, window.innerHeight - 40)) + 'px';
+        let d = null;
+        strip.addEventListener('pointerdown', e => { if (!e.target.closest('[data-grip]')) return; d = { id: e.pointerId, dy: e.clientY - strip.getBoundingClientRect().top };
+            try { strip.setPointerCapture(e.pointerId); } catch (x) {   } e.preventDefault(); });
+        strip.addEventListener('pointermove', e => { if (!d || e.pointerId !== d.id) return; e.preventDefault();
+            strip.style.top = clamp(e.clientY - d.dy, 0, window.innerHeight - strip.offsetHeight) + 'px'; });
+        const end = e => { if (!d || e.pointerId !== d.id) return; d = null; store.set('stripY', parseInt(strip.style.top, 10) || 0); };
+        strip.addEventListener('pointerup', end); strip.addEventListener('pointercancel', end);
+        strip.addEventListener('click', e => {
+            const b = e.target.closest('button'); if (!b) return;
+            if (b.dataset.sc != null) doCancel();
+            else if (b.dataset.sl) doJoin(num(b.dataset.sl), b.dataset.sn || '');
+            else if (b.dataset.cc) catCancelOwn(num(b.dataset.cc), b.dataset.sn || '');
+            else if (b.dataset.bonus) doBonus(b.dataset.bonus);
+        });
+    }
+    function suiteCallHtml() {
+        const mt = myCall(), jt = mt ? 0 : myJoin(), cr = catRaw();
+        const ct = mt || jt ? 0 : num(Object.keys(cr).find(t => cr[t].mine) || 0), tid = mt || jt || ct;
+        const bonus = bonusInfo(), bl = bonus && (bonus.inWarn || bonus.mine) ? bonusHtml(true) : '';
+        if (!tid) return bl ? `<div class="hbc-sc0">${bl}</div>` : '';
+        const c = S.calls[tid], tname = (c && c.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
+        const st = stripStatus(tid), okNow = /^(Okay|Abroad)/.test(st);
+        const since = c && c.at ? Math.max(0, Math.floor((Date.now() + S.offset - num(c.at)) / 1000)) : 0;
+        const what = mt ? `📞 <b>${esc(tname)}</b>` : jt ? `🤝 <b>${esc(tname)}</b> <span class="hbc-dim">rally · ${esc(c.name)}</span>` : `📞 <b>${esc(tname)}</b> <b class="hbc-src hbc-s-cat">CAT</b>`;
+        const info = `<span class="${okNow ? 'hbc-ok' : 'hbc-hos'}">${esc(st)}</span>${c && c.q ? ' <span class="hbc-dim">queued</span>' : ''}${since ? ` <span class="hbc-dim">· ${mmss(since)}</span>` : ''}${c && c.n ? ` <span class="hbc-dim">· +${c.n}</span>` : ''}`;
+        const btns = `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Attack</a>${mt ? '<button type="button" class="hbc-sb" data-sc>Cancel</button>' : jt ? `<button type="button" class="hbc-sb" data-sl="${tid}" data-sn="${esc(tname)}">Leave</button>` : CAT.on ? `<button type="button" class="hbc-sb" data-cc="${tid}" data-sn="${esc(tname)}">Cancel</button>` : ''}`;
+        return `<div class="hbc-sc"><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btns}</span></div>${bl}`;
+    }
+    function stripStatus(tid) {
+        const e = enOf(tid); if (!e) return 'Okay';
+        if ((e.st === 'Hospital' || e.st === 'Jail') && e.until) return `${e.st === 'Jail' ? 'Jail' : 'Hosp'} ${mmss(e.until - srvNow())}`;
+        return e.st === 'Abroad' ? 'Abroad · ' + e.loc : e.st;
+    }
+    function drawStrip() {
+        if (!strip) return;
+        const mt = myCall(), jt = mt ? 0 : myJoin(), cr = catRaw();
+        const ct = mt || jt ? 0 : num(Object.keys(cr).find(t => cr[t].mine) || 0);
+        const tid = mt || jt || ct;
+        if (!tid) { if (strip.dataset.h !== '' || strip.style.display !== 'none') { strip.dataset.h = ''; strip.innerHTML = ''; strip.style.display = 'none'; } return; }
+        const c = S.calls[tid], tname = (c && c.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
+        const st = stripStatus(tid), okNow = /^(Okay|Abroad)/.test(st);
+        const since = c && c.at ? Math.max(0, Math.floor((Date.now() + S.offset - num(c.at)) / 1000)) : 0;
+        const onAtk = new RegExp('sid=attack.*user2ID=' + tid + '(\\D|$)').test(location.href);
+        const what = mt ? `📞 <b>${esc(tname)}</b>` : jt ? `🤝 <b>${esc(tname)}</b> <span class="hbc-dim">rally · ${esc(c.name)}</span>` : `📞 <b>${esc(tname)}</b> <b class="hbc-src hbc-s-cat">CAT</b>`;
+        const info = `<span class="${okNow ? 'hbc-ok' : 'hbc-hos'}">${esc(st)}</span>${c && c.q ? ' <span class="hbc-dim">queued</span>' : ''}${since ? ` <span class="hbc-dim">· ${mmss(since)}</span>` : ''}${c && c.n ? ` <span class="hbc-dim">· +${c.n}</span>` : ''}${c && c.idle ? ` <span class="hbc-hos">· ⏱${c.idle}m</span>` : ''}`;
+        const btns = `${onAtk ? '' : `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Attack</a>`}${mt ? '<button type="button" class="hbc-sb" data-sc>Cancel</button>' : jt ? `<button type="button" class="hbc-sb" data-sl="${tid}" data-sn="${esc(tname)}">Leave</button>` : CAT.on ? `<button type="button" class="hbc-sb" data-cc="${tid}" data-sn="${esc(tname)}">Cancel</button>` : ''}`;
+        const bonus = bonusInfo(); const bl = bonus && (bonus.inWarn || bonus.mine) ? bonusHtml(true) : '';
+        const inl = stripInline();
+        const btnsI = `${onAtk ? '' : `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Atk</a>`}${mt ? '<button type="button" class="hbc-sb hbc-sx" data-sc aria-label="Cancel">✕</button>' : jt ? `<button type="button" class="hbc-sb hbc-sx" data-sl="${tid}" data-sn="${esc(tname)}" aria-label="Leave">✕</button>` : CAT.on ? `<button type="button" class="hbc-sb hbc-sx" data-cc="${tid}" data-sn="${esc(tname)}" aria-label="Cancel">✕</button>` : ''}`;
+        const h = inl ? `<div class="hbc-srow"><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btnsI}</span></div>${bl}`
+            : `<div class="hbc-srow"><span class="hbc-grip" data-grip aria-label="Drag">☰</span><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btns}</span></div>${bl}`;
+        placeStrip(inl);
+        const tb = mt && termBadFor(mt);
+        strip.classList.toggle('hbc-sbad', !!tb);
+        const h2 = tb ? h.replace('<span class="hbc-sw">', '<span class="hbc-sw"><b class="hbc-ttag">⚖ ' + (tb.kind === 'idle' ? 'idle' : 'online') + ' · outside the terms</b> ') : h;
+        if (strip.dataset.h !== h2) { strip.dataset.h = h2; strip.innerHTML = h2; }
+        strip.style.display = 'block';
+        if (!inl) strip.style.top = clamp(parseInt(strip.style.top, 10) || 0, 0, Math.max(0, window.innerHeight - strip.offsetHeight)) + 'px';
+    }
+    const stripInline = () => typeof PDA_httpPost === 'function' || window.innerWidth < 600;
+    function ensurePin() {
+        const host = document.querySelector('.content-wrapper') || document.getElementById('mainContainer') || document.body;
+        let pin = document.getElementById('hbc-pin');
+        if (!pin) { pin = document.createElement('div'); pin.id = 'hbc-pin';
+            pin.addEventListener('click', e => { const b = e.target.closest('button, a[data-back]'); if (!b) return;
+                if (b.dataset.back != null) { e.preventDefault(); if (history.length > 1) history.back(); else location.href = 'https://www.torn.com/factions.php?step=your#/war/rank'; }
+                else if (b.dataset.aj) doJoin(num(b.dataset.aj), b.dataset.an || '');
+                else if (b.dataset.help) doHelp(num(b.dataset.help), b.dataset.an || '');
+                else if (b.dataset.aclr) doClear(num(b.dataset.aclr)); }); }
+        if (pin.parentElement !== host || host.firstElementChild !== pin) host.insertBefore(pin, host.firstElementChild);
+        return pin;
+    }
+    function placeStrip(inl) {
+        strip.classList.toggle('hbc-inline', inl);
+        if (!inl) { if (strip.parentElement !== document.body) document.body.appendChild(strip); return; }
+        const pin = ensurePin();
+        if (strip.parentElement !== pin || pin.lastElementChild !== strip) pin.appendChild(strip);
+    }
+
+    const atkTid = () => { const m = /sid=attack.*user2ID=(\d+)/.exec(location.href); return m ? num(m[1]) : 0; };
+    let atkEl = null;
+    function drawAtk() {
+        const tid = atkTid(); if (!tid) return;
+        const pin = ensurePin();
+        if (!atkEl) { atkEl = document.createElement('div'); atkEl.id = 'hbc-atk'; }
+        if (atkEl.parentElement !== pin || pin.firstElementChild !== atkEl) pin.insertBefore(atkEl, pin.firstElementChild);
+        const cr = catRaw(), c = callOf(tid, set.catShow ? cr : cr), h = S.calls[tid];
+        const tname = (h && h.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
+        let warn = '';
+        if (c && !c.mine) {
+            if (c.src === 'HB' && c.joined) warn = `<div class="hbc-aw j">🤝 <span>You're in <b>${esc(c.name)}</b>'s rally on <b>${esc(tname)}</b>${c.n ? ` (+${c.n})` : ''}</span><span class="hbc-ab"><button type="button" class="o" data-aj="${tid}" data-an="${esc(tname)}">Leave rally</button></span></div>`;
+            else if (c.src === 'HB') warn = `<div class="hbc-aw">⚠ <span><b>${esc(c.name)}</b> called ${esc(tname)} (HB${c.n ? ' · +' + c.n : ''}${c.q ? ' · queued' : ''})</span><span class="hbc-ab">${me.lead ? `<button type="button" class="o" data-aclr="${tid}">Clear</button>` : ''}<button type="button" class="g" data-aj="${tid}" data-an="${esc(tname)}">Join rally</button><a href="#" class="o" data-back>Leave page</a></span></div>`;
+            else warn = `<div class="hbc-aw cat">⚠ <span><b>${esc(c.name)}</b> called ${esc(tname)} in CAT</span><span class="hbc-ab"><a href="#" class="o" data-back>Leave page</a></span></div>`;
+        }
+        const help = `<div class="hbc-ah"><span>${c && c.mine ? `📞 Your call on <b>${esc(tname)}</b>` : `Attacking <b>${esc(tname)}</b>`}</span><button type="button" class="hbc-help" data-help="${tid}" data-an="${esc(tname)}">🆘 Need help</button></div>`;
+        const html = live ? warn + help : warn;
+        if (atkEl.dataset.h !== html) { atkEl.dataset.h = html; atkEl.innerHTML = html; }
+    }
+    async function doHelp(tid, tname) {
+        // [HB Suite] Hub API (calling) — CallRoom "help": ask every tester to help on this target (once every 2 min)
+        const r = await ask({ t: 'help', tid, tname, name: me.name });
+        if (r.ok) toast(`🆘 Help request on ${tname} sent to everyone.`, 'ok');
+        else toast(r.why === 'wait' ? `You can ask for help again in ${r.s}s.` : r.why === 'offline' ? 'Not live - try again in a moment.' : 'Couldn\'t send that - try again.', 'err');
+    }
+
+
+    const moAll = () => { const now = Date.now() + S.offset; return Object.entries(S.mo || {}).map(([p, d]) => Object.assign({ pid: num(p) }, d)).filter(d => num(d.until) > now); };
+    const moMine = () => moAll().find(d => d.pid === me.pid) || null;
+    const moLeftMin = d => Math.max(1, Math.ceil((num(d.until) - Date.now() - S.offset) / 60000));
+    function termBadFor(tid) {
+        if (!SU.termOn()) return null;
+        const mine = moMine(); if (mine && num(mine.tid) === num(tid)) return null;
+        return SU.termBad(tid, (DOMEN[tid] && Date.now() - DOMEN[tid].at < 60000) ? DOMEN[tid].on : '');
+    }
+    function termTag(tid, callerPid) {
+        if (!SU.termOn()) return '';
+        const d = moAll().find(x => x.pid === num(callerPid));
+        if (d && num(d.tid) === num(tid)) return '🩹';
+        return SU.termBad(tid, (DOMEN[tid] && Date.now() - DOMEN[tid].at < 60000) ? DOMEN[tid].on : '') ? '⚖ online' : '';
+    }
+    let moArmed = { tid: 0, until: 0 };
+    async function doMo(tid, tname) {
+        tid = num(tid); if (!tid) return;
+        const mine = moMine();
+        if (mine && num(mine.tid) === tid) return doMoEnd();
+        if (!live) return toast('Not live - try again in a moment.', 'err');
+        if (mine && !(moArmed.tid === tid && Date.now() < moArmed.until)) {
+            moArmed = { tid, until: Date.now() + 6000 }; drawAll();
+            return toast(`You already have a med-out deal (${mine.tname}). Tap 🩹 on ${tname} again to switch.`, 'inf', 6000);
+        }
+        moArmed = { tid: 0, until: 0 };
+        // [HB Suite] Hub API (calling) — CallRoom "mo": set YOUR med-out deal (one per member, 30 min)
+        const r = await ask({ t: 'mo', do: 'set', tid, tname, name: me.name });
+        if (r.ok) toast(`🩹 Med-out deal with ${tname} for 30 min${r.replaced ? ` (replaces ${r.replaced})` : ''} - no termed warnings for you on them.`, 'ok', 6000);
+        else toast(r.why === 'nowar' ? 'No ranked war right now.' : r.why === 'offline' ? 'Not live - try again in a moment.' : 'Couldn\'t set that - try again.', 'err');
+        drawAll();
+    }
+    async function doMoEnd() {
+        const mine = moMine(); if (!mine) return;
+        // [HB Suite] Hub API (calling) — CallRoom "mo": end your med-out deal
+        const r = await ask({ t: 'mo', do: 'end' });
+        if (r.ok) toast(`🩹 Med-out deal with ${mine.tname} ended.`, 'inf'); else toast('Couldn\'t end it - try again.', 'err');
+        drawAll();
+    }
+    function moBtn(host, tid, tname, after) {
+        let b = host && host.querySelector(':scope > .hbc-mo');
+        if (!SU.termOn()) { if (b) b.remove(); return; }
+        if (!host) return;
+        if (!b) { b = document.createElement(host.matches && host.matches('a') ? 'span' : 'button'); if (b.tagName === 'BUTTON') b.type = 'button'; b.className = 'hbc-mo';
+            b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doMo(num(b.dataset.tid), b.dataset.tn || ''); });
+            if (after && after.parentNode === host) host.insertBefore(b, after.nextSibling); else host.appendChild(b); }
+        b.dataset.tid = tid; b.dataset.tn = tname;
+        const L = moAll().filter(d => num(d.tid) === num(tid)), mine = L.find(d => d.pid === me.pid);
+        const cls = 'hbc-mo' + (mine ? ' mine' : L.length ? ' on' : '') + (moArmed.tid === num(tid) && Date.now() < moArmed.until ? ' arm' : '');
+        if (b.className !== cls) b.className = cls;
+        const t = '🩹' + (L.length > 1 || (L.length && !mine) ? (L.length > 1 ? L.length : '') : '');
+        if (b.textContent !== t) b.textContent = t;
+        b.setAttribute('aria-label', mine ? 'End your med-out deal' : 'Med-out deal');
+    }
+    function moBarHtml() {
+        if (!SU.termOn()) return '';
+        const L = moAll(); if (!L.length) return '';
+        return `<div class="hbc-mobar">🩹 <b>Med-out deals</b> ${L.map(d => `<span>${esc(d.tname)} ↔ <b>${d.pid === me.pid ? 'you' : esc(d.name)}</b> · ${moLeftMin(d)}m${d.pid === me.pid ? ' <button type="button" data-moend>End</button>' : ''}</span>`).join('')}</div>`;
+    }
+    function moListHtml() {
+        if (!SU.termOn()) return '';
+        const L = moAll().sort((x, y) => (y.pid === me.pid) - (x.pid === me.pid) || num(x.until) - num(y.until));
+        return `<div class="hbc-mh">🩹 Med-out deals<small>30 min · one per member</small></div>${L.length ? L.map(d => `<div class="hbc-mr"><span><b>${esc(d.tname)}</b> ↔ ${d.pid === me.pid ? '<b class="hbc-me2">you</b>' : `<b>${esc(d.name)}</b>`}</span>
+            <span class="hbc-mt" style="flex:0 0 auto">${moLeftMin(d)}m left</span>${d.pid === me.pid ? '<button type="button" data-moend>End</button>' : ''}</div>`).join('')
+            : '<div class="hbc-mt">None. Tap 🩹 on a target to record your deal - your termed warnings for that enemy stop for 30 min.</div>'}`;
+    }
+    function toastBtns(html, btns, kind, ms) {
+        if (!toastBox) { toastBox = document.createElement('div'); toastBox.id = 'hbc-toasts'; document.body.appendChild(toastBox); }
+        const t = document.createElement('div'); t.className = 'hbc-toast hbc-act hbc-' + (kind || 'inf');
+        t.innerHTML = `<span>${html}</span><span class="hbc-tb n3">${btns.map((b, i) => `<button type="button" class="${b[2] || ''}" data-i="${i}">${esc(b[0])}</button>`).join('')}</span>`;
+        t.querySelectorAll('[data-i]').forEach(x => x.addEventListener('click', () => { t.remove(); btns[num(x.dataset.i)][1](); }));
+        toastBox.appendChild(t); setTimeout(() => t.remove(), ms || 30000);
+        while (toastBox.children.length > 4) toastBox.firstChild.remove();
+        return t;
+    }
+    let tState = { tid: 0, bad: false };
+    function termWarnToast(tid, tname, bad, mid) {
+        const why = bad.kind === 'idle' ? `has only been idle ${bad.mins != null ? bad.mins + ' min' : 'a short time'} (offline after ${num(bad.idleMin) || 20} min)` : 'is ONLINE';
+        alertMe();
+        toastBtns(`⚖ <b>${esc(tname)}</b> ${mid ? 'just came online - ' : ''}${why} - outside the termed agreement. Only attack them if they agreed to it or with a med-out deal.`, [
+            ['Keep call', () => {   }],
+            ['🩹 Med-out deal', () => doMo(tid, tname), 'p'],
+            [mid ? 'Release' : 'Cancel call', async () => { await doCancel(); offerAfterCancel(tid); }, 'r']], 'err', 45000);
+    }
+    function offerAfterCancel(was) {
+        const n = nextTarget();
+        if (!n || n.tid === num(was)) return toast('Call cancelled - pick a new target on the war list or the War tab.', 'inf', 6000);
+        const when = n.until ? ` <span class="hbc-dim">out in ${mmss(n.until - srvNow())}</span>` : '';
+        toastAct(`Call cancelled. Next: <b>${esc(n.name)}</b>${when}`, n.until ? 'Queue' : 'Call', () => doCall(n.tid, n.name, n.st), 'inf', 12000);
+    }
+    function termOnCall(tid, tname) {
+        const bad = termBadFor(tid);
+        tState = { tid: num(tid), bad: !!bad };
+        if (bad) termWarnToast(tid, tname, bad, false);
+    }
+    function termWatch() {
+        const mt = myCall();
+        if (!mt) { tState = { tid: 0, bad: false }; return; }
+        if (tState.tid !== mt) tState = { tid: mt, bad: false };
+        const bad = termBadFor(mt);
+        if (!bad) { tState.bad = false; return; }
+        if (tState.bad) return;
+        tState.bad = true;
+        termWarnToast(mt, (S.calls[mt] && S.calls[mt].tname) || ('#' + mt), bad, true);
+    }
+    function css() {
+        const s = document.createElement('style'); s.id = 'hbc-css';
+        s.textContent = `
+            border:1px solid #2a2f37;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.5);font:12px/1.4 Arial,Helvetica,sans-serif;}
+        .hbc-ok{color:#57d98a;} .hbc-bad{color:#ff7676;}
+            justify-content:center;cursor:pointer;touch-action:none;box-shadow:0 2px 8px rgba(0,0,0,.5);}
+        #hbc-toasts{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:999995;display:flex;flex-direction:column;gap:6px;width:min(340px,calc(100vw - 20px));pointer-events:none;}
+        .hbc-toast{background:#1b2130;border-left:3px solid #7fb3ff;color:#cfe0ff;padding:7px 9px;border-radius:0 7px 7px 0;font:12px/1.35 Arial,sans-serif;box-shadow:0 3px 10px rgba(0,0,0,.45);}
+        .hbc-toast.hbc-err{background:#241b1b;border-color:#ff7676;color:#f2c2c2;} .hbc-toast.hbc-ok{background:#1b2420;border-color:#57d98a;color:#bfe8cf;}
+        .hbc-toast.hbc-q{background:#221b2c;border-color:#c9a6ff;color:#e4d4ff;}
+        /* Torn's war list + the Suite's rows */
+        /* (0.1.1) Torn's war list: own Call column. The row is a flex row; fixed widths for Level / Score / Status /
+           Call / Attack, the member column shrinks; anything else other scripts add (TornTools' "Stats Estimate"
+           line etc.) wraps onto its own full-width line below, as before. */
+        .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
+        .hbc-row > [class*="member"]{flex:1 1 0 !important;width:auto !important;min-width:0 !important;overflow:hidden;}
+        .hbc-row > [class*="level"]{flex:0 0 36px !important;width:36px !important;box-sizing:border-box;}
+        .hbc-row > [class*="points"]{flex:0 0 44px !important;width:44px !important;box-sizing:border-box;}
+        .hbc-row > [class*="status"]{flex:0 0 58px !important;width:58px !important;box-sizing:border-box;}
+        .hbc-row > [class*="attack"]{flex:0 0 46px !important;width:46px !important;box-sizing:border-box;}
+        .hbc-row > .hbc-col{flex:0 0 68px;width:68px;box-sizing:border-box;padding:0 3px;display:flex;align-items:center;justify-content:center;align-self:stretch;}
+        .hbc-row > .hbc-colh{font-weight:bold;}
+        .hbc-row > .clear{display:none !important;}
+        /* (0.2.1, user's saved war page with CAT 1.9.174) CAT's CALL + rally buttons live INSIDE Torn's Attack cell
+           (.cat-has-call), so with CAT that cell gets the measured width of its buttons (--hbc-atk), and CAT's L.Act
+           (absolute, right edge) gets 48px of room so nothing overlaps it. One Call column hides CAT's CALL button. */
+        .hbc-row.hbc-cat > [class*="attack"]{flex:0 0 var(--hbc-atk,96px) !important;width:var(--hbc-atk,96px) !important;overflow:hidden !important;}
+        /* (0.2.1) Option A: on a list too narrow for both (or with One Call column on), HB's Call takes CAT's CALL slot */
+        .hbc-cb.hbc-incell{display:none !important;}
+        ul.hbc-compact > li.enemy .hbc-cb.hbc-incell{display:inline-flex !important;flex:0 0 52px;width:52px;max-width:52px;height:22px;margin:0;}
+        ul.hbc-compact > li.enemy .hbc-cb.hbc-incell.hbc-two{flex-direction:column;justify-content:center;gap:0;height:28px;padding:0 2px;line-height:1.1;}
+        .hbc-cb.hbc-two .hbc-cn{display:block;width:100%;text-align:center;white-space:nowrap;font-size:9px;}
+        .hbc-cb.hbc-two .hbc-src2{font-style:normal;font-size:7.5px;font-weight:bold;opacity:.85;}
+        ul.hbc-compact > li.enemy > .hbc-col, .hbc-row.hbc-compact > .hbc-col{display:none !important;}
+        .desc-wrap ul.hbc-compact > li.enemy .call-button, ul.hbc-compact > li.enemy .call-button{display:none !important;}
+        .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear):not([style*="flex: 0 0"]):not(.cat-la-col):not(.cat-la-header){flex:0 0 100% !important;}
+        .hbc-col .hbc-cb{width:100%;max-width:100%;padding:0 3px;font-size:10px;}
+        .hbc-cb{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
+            text-overflow:ellipsis;background:#444;border:1px solid #777;color:#eee;touch-action:manipulation;box-sizing:border-box;}
+        .hbc-cb .hbc-cn{overflow:hidden;text-overflow:ellipsis;min-width:0;}
+        .hbc-src{flex:0 0 auto;font:bold 8.5px/12px Arial,sans-serif;border-radius:3px;padding:0 3px;}
+        .hbc-s-hb{background:#FFB454;color:#2a1a00;} .hbc-s-cat{background:#8fb0ff;color:#0d1a3a;}
+        .hbc-cb.hbc-me{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-cb.hbc-them{background:#9a2a2a;border-color:#c44;color:#fff;}
+        .hbc-cb.hbc-pend{border-style:dashed;color:#cfd8e6;background:#3a3f47;} .hbc-cb.hbc-no{background:transparent;border-color:#555;color:#777;font-weight:normal;cursor:default;}
+        li.enemy.hbc-hide,.hbc-hide{display:none !important;}
+        li.enemy.hbc-best{box-shadow:inset 3px 0 0 #FFB454;}
+        .hbc-bar{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:4px 8px;font:11px Arial,sans-serif;color:#bbb;background:#262626;border-bottom:1px solid #3a3a3a;}
+        .hbc-bar label{display:flex;align-items:center;gap:4px;cursor:pointer;}
+        #hbs-panel .hbs-wgrid a .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
+        #hbs-panel .hbc-best{box-shadow:inset 3px 0 0 #FFB454;}
+        #hbs-panel .hbs-wrow .hbc-cb,#hbs-panel .hbs-prow .hbc-cb{flex:0 0 auto;margin-right:4px;height:24px;line-height:22px;}
+        /* (0.3.0) rally / idle / bonus on the buttons */
+        .hbc-cb.hbc-joined{box-shadow:0 0 0 2px #57d98a;} .hbc-cb.hbc-idle{opacity:.55;} .hbc-cb.hbc-gold{box-shadow:0 0 0 2px #FFD54A;}
+        .hbc-cb.hbc-joined.hbc-gold{box-shadow:0 0 0 2px #FFD54A,0 0 0 4px #57d98a;}
+        /* (0.3.0) online dot from Torn's own marker, in the status cell */
+        li.enemy.hbc-la-online > [class*="status"]::before, li.enemy.hbc-la-idle > [class*="status"]::before, li.enemy.hbc-la-offline > [class*="status"]::before{
+            content:'';display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:3px;vertical-align:middle;}
+        li.enemy.hbc-la-online > [class*="status"]::before{background:#57d98a;} li.enemy.hbc-la-idle > [class*="status"]::before{background:#e8c547;}
+        li.enemy.hbc-la-offline > [class*="status"]::before{background:#666;}
+        .hbc-cnt{display:inline-flex;align-items:center;gap:3px;} .hbc-d{display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:4px;}
+        .hbc-d.on{background:#57d98a;} .hbc-d.idle{background:#e8c547;} .hbc-d.off{background:#666;}
+        .hbc-dim{color:#98a1ab;font-weight:normal;} .hbc-hos{color:#ff8a8a;}
+        /* (0.3.0) chain bonus line (war list bar, strip, panel) - Chain Watch's colours */
+        .hbc-bonus{flex:1 1 100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 8px;border-radius:6px;background:#2a2440;border:1px solid #4a3f6e;color:#d9ccff;font:11.5px Arial,sans-serif;}
+        .hbc-bonus.warn{background:#3a3215;border-color:#6b5a1f;color:#ffe9a8;} .hbc-bonus.hold{background:#4a1f1f;border-color:#a55;color:#ffd0d0;}
+        .hbc-bonus b{color:#fff;} .hbc-bb{margin-left:auto;background:none;border:1px solid #FFD54A;color:#FFD54A;border-radius:5px;padding:1px 8px;font:11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        .hbc-bb.g{border-color:#7a8b7d;color:#cfd8d0;} .hbc-bb.r{border-color:#a55;color:#ff9b9b;}
+        /* (0.3.0) toasts with buttons */
+        .hbc-toast.hbc-act{display:flex;align-items:center;gap:8px;pointer-events:auto;} .hbc-toast .hbc-tb{margin-left:auto;display:flex;gap:6px;flex:0 0 auto;}
+        .hbc-toast .hbc-tb button{background:#2a6fbf;border:1px solid #4d94e6;color:#fff;border-radius:5px;padding:4px 10px;font:bold 11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        .hbc-toast .hbc-tb button.g{background:transparent;border-color:#7a8b7d;color:#cfd8d0;}
+        /* (0.3.0) my call strip - every page while you have a call */
+        #hbc-strip{position:fixed;left:50%;transform:translateX(-50%);z-index:999986;width:min(520px,calc(100vw - 8px));background:#173a1e;border:1px solid #2e6b38;border-bottom:2px solid #4caf50;
+            border-radius:0 0 9px 9px;box-shadow:0 3px 10px rgba(0,0,0,.45);font:12px/1.3 Arial,sans-serif;color:#e8f5e9;display:none;}
+        #hbc-strip .hbc-srow{display:flex;align-items:center;gap:6px;padding:5px 6px;}
+        #hbc-strip .hbc-grip{cursor:ns-resize;touch-action:none;color:#9fd5a8;padding:0 4px;user-select:none;font-size:14px;}
+        #hbc-strip .hbc-sw{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #hbc-strip .hbc-sw b{color:#fff;}
+        #hbc-strip .hbc-sbtn{display:flex;gap:5px;flex:0 0 auto;}
+        #hbc-strip .hbc-sa{background:#2a6fbf;border:1px solid #4d94e6;color:#fff;border-radius:5px;padding:4px 11px;font:bold 11.5px Arial,sans-serif;text-decoration:none;}
+        #hbc-strip .hbc-sb{background:transparent;border:1px solid #7a8b7d;color:#cfd8d0;border-radius:5px;padding:4px 8px;font:11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        #hbc-strip .hbc-ok{color:#9be7ad;} #hbc-strip .hbc-bonus{margin:0 6px 6px;}
+        /* (0.3.1, user picked "D") PDA / narrow: one slim line inside the page, under Torn's top navigation */
+        #hbc-strip.hbc-inline{position:static;transform:none;left:auto;top:auto;width:auto;margin:4px 6px 6px;border:1px solid #4caf50;border-radius:6px;box-shadow:none;font-size:11px;z-index:auto;}
+        #hbc-strip.hbc-inline .hbc-srow{padding:2px 3px 2px 7px;gap:5px;min-height:22px;}
+        #hbc-strip.hbc-inline .hbc-sa{padding:2px 8px;font-size:11px;}
+        #hbc-strip.hbc-inline .hbc-sx{padding:1px 7px;font-size:12px;line-height:16px;}
+        #hbc-strip.hbc-inline .hbc-bonus{margin:0 3px 3px;padding:2px 6px;font-size:10.5px;}
+        #hbc-strip.hbc-inline .hbc-bb{padding:0 6px;font-size:10px;}
+        /* (0.3.2) the pin (top of Torn's content): attack page warning + Need help, then the inline strip */
+        #hbc-pin{display:block;margin:0;} #hbc-pin:empty{display:none;}
+        #hbc-atk .hbc-aw{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 6px;padding:5px 8px;border-radius:6px;background:#4a1f1f;border:1px solid #a55;color:#ffd0d0;font:12px/1.3 Arial,sans-serif;}
+        #hbc-atk .hbc-aw.cat{background:#1b2130;border-color:#5b7fc4;color:#cfe0ff;} #hbc-atk .hbc-aw.j{background:#173a1e;border-color:#4caf50;color:#e8f5e9;}
+        #hbc-atk .hbc-aw b,#hbc-atk .hbc-ah b{color:#fff;}
+        #hbc-atk .hbc-ab{margin-left:auto;display:flex;gap:5px;}
+        #hbc-atk .hbc-ab button,#hbc-atk .hbc-ab a{padding:3px 9px;border-radius:5px;font:bold 11px Arial,sans-serif;cursor:pointer;text-decoration:none;touch-action:manipulation;border:1px solid;}
+        #hbc-atk .hbc-ab .g{background:#2f7d32;border-color:#4caf50;color:#fff;} #hbc-atk .hbc-ab .o{background:transparent;border-color:#7a8b7d;color:#cfd8d0;}
+        #hbc-atk .hbc-ah{display:flex;align-items:center;gap:6px;margin:4px 6px;padding:4px 8px;border-radius:6px;background:#14171c;border:1px solid #2a2f37;color:#c9ced4;font:11.5px Arial,sans-serif;}
+        #hbc-atk .hbc-help{margin-left:auto;padding:3px 10px;border-radius:5px;background:#5a1f1f;border:1px solid #c44;color:#fff;font:bold 11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        /* (0.3.2) the Suite War tab card */
+        #hbs-panel .hbc-suitecall{margin:6px 0;border:1px solid #2e6b38;background:#173a1e;border-radius:9px;padding:6px 8px;color:#e8f5e9;font:12px/1.3 Arial,sans-serif;}
+        #hbs-panel .hbc-suitecall .hbc-sc{display:flex;align-items:center;gap:6px;flex-wrap:wrap;} #hbs-panel .hbc-suitecall .hbc-sw{flex:1;min-width:0;} #hbs-panel .hbc-suitecall b{color:#fff;}
+        #hbs-panel .hbc-suitecall .hbc-sbtn{display:flex;gap:5px;margin-left:auto;}
+        #hbs-panel .hbc-suitecall .hbc-sa{background:#2a6fbf;border:1px solid #4d94e6;color:#fff;border-radius:5px;padding:3px 10px;font:bold 11px Arial,sans-serif;text-decoration:none;}
+        #hbs-panel .hbc-suitecall .hbc-sb{background:transparent;border:1px solid #7a8b7d;color:#cfd8d0;border-radius:5px;padding:3px 8px;font:11px Arial,sans-serif;cursor:pointer;}
+        #hbs-panel .hbc-suitecall .hbc-ok{color:#9be7ad;} #hbs-panel .hbc-suitecall .hbc-bonus{margin-top:5px;}
+        #hbs-panel .hbc-suitecall:has(.hbc-sc0){background:none;border:0;padding:0;}
+        /* (Suite 0.3.41) termed war: ⚖ online / 🩹 med-out tags on calls, the 🩹 buttons, the med-out list, the red strip */
+        .hbc-cb.hbc-tbad{box-shadow:0 0 0 2px #ff3b3b;} .hbc-cb.hbc-tmo{box-shadow:0 0 0 2px #b48cff;}
+        .hbc-mo{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:22px;height:20px;padding:0 3px;margin:0 0 0 3px;border-radius:3px;border:1px solid #555;
+            background:transparent;color:#ccc;font:11px/18px Arial,sans-serif;cursor:pointer;touch-action:manipulation;box-sizing:border-box;filter:grayscale(.6);opacity:.75;}
+        .hbc-mo.on{filter:none;opacity:1;background:#3a2a5a;border-color:#b48cff;color:#fff;} .hbc-mo.mine{filter:none;opacity:1;background:#2f7d32;border-color:#4caf50;color:#fff;}
+        .hbc-mo.arm{border-style:dashed;border-color:#FFB454;}
+        .hbc-col .hbc-mo{min-width:20px;} .hbc-row > .hbc-col:has(.hbc-mo){flex-basis:92px !important;width:92px !important;}
+        .hbc-row > [class*="attack"] > .hbc-mo{display:none !important;} ul.hbc-compact > li.enemy > [class*="attack"] > .hbc-mo{display:inline-flex !important;}
+        #hbs-panel .hbs-wgrid a .hbc-mo,#hbs-panel .hbs-wgrid div[data-tid] .hbc-mo{margin:3px 0 0 3px;}
+        #hbs-panel .hbs-wgrid div[data-tid] .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
+        #hbs-panel .hbs-wgrid a:has(.hbc-mo) .hbc-cb,#hbs-panel .hbs-wgrid div[data-tid]:has(.hbc-mo) .hbc-cb{display:inline-flex;max-width:calc(100% - 28px);}
+        .hbc-mobar{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:3px 8px;border-radius:6px;background:#2a2440;border:1px solid #4a3f6e;color:#e4d4ff;font:11px Arial,sans-serif;}
+        .hbc-mobar b{color:#fff;} .hbc-mobar button{background:none;border:1px solid #b48cff;color:#e4d4ff;border-radius:5px;padding:0 7px;font:10.5px Arial,sans-serif;cursor:pointer;}
+        #hbs-panel .hbc-molist{margin:6px 0;border:1px solid #4a3f6e;background:#211c33;border-radius:9px;padding:6px 8px;color:#e4d4ff;font:12px/1.35 Arial,sans-serif;}
+        #hbs-panel .hbc-molist .hbc-mh{display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:#fff;margin-bottom:3px;} #hbs-panel .hbc-molist .hbc-mh small{font-weight:normal;color:#b9a9e0;}
+        #hbs-panel .hbc-molist .hbc-mr{display:flex;align-items:center;gap:6px;padding:3px 0;border-top:1px solid rgba(180,140,255,.18);} #hbs-panel .hbc-molist .hbc-mr:first-of-type{border-top:0;}
+        #hbs-panel .hbc-molist .hbc-mr span{flex:1;min-width:0;} #hbs-panel .hbc-molist b{color:#fff;} #hbs-panel .hbc-molist .hbc-me2{color:#9be7ad;}
+        #hbs-panel .hbc-molist button{background:none;border:1px solid #b48cff;color:#e4d4ff;border-radius:5px;padding:2px 8px;font:11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        #hbs-panel .hbc-molist .hbc-mt{color:#b9a9e0;font-size:11px;}
+        #hbc-strip.hbc-sbad{background:#4a1616;border-color:#a33;border-bottom-color:#ff3b3b;} #hbc-strip.hbc-sbad.hbc-inline{border-color:#ff3b3b;}
+        #hbc-strip .hbc-ttag{color:#ff9b9b;margin-right:4px;}
+        .hbc-toast .hbc-tb.n3{flex-wrap:wrap;justify-content:flex-end;} .hbc-toast .hbc-tb button.r{background:#7a1f1f;border-color:#c44;}
+        .hbc-toast .hbc-tb button.p{background:#3a2a5a;border-color:#b48cff;}`;
+        document.head.appendChild(s);
+    }
+    let drawT = 0;
+    function drawAll() { clearTimeout(drawT); drawT = setTimeout(() => { try { warListTick(); } catch (e) { console.warn(LOG, e); } try { suiteTick(); } catch (e) { console.warn(LOG, e); } drawPanel(); drawLauncher(); try { drawStrip(); drawAtk(); } catch (e) { console.warn(LOG, e); } }, 30); }
+    function drawLauncher() {   }
+    function drawPanel() {   }
+    const mmss = s => { s = Math.max(0, num(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+    function start() {
+        css(); buildStrip();
+        window.addEventListener('resize', () => { try { drawStrip(); } catch (e) {   } });
+        let obsT = 0; new MutationObserver(muts => {
+            if (muts.every(x => x.target.closest && (x.target.closest('.hbc-cb') || x.target.closest('.hbc-mo') || x.target.closest('#hbc-toasts') || x.target.closest('#hbc-strip') || x.target.closest('#hbc-pin') || x.target.closest('.hbc-molist') || x.target.closest('.hbc-suitecall')))) return;
+            clearTimeout(obsT); obsT = setTimeout(() => { try { warListTick(); } catch (e) {   } try { suiteTick(); } catch (e) {   } }, 120);
+        }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
+            if (visible() && polling && !lpBusy) { clearTimeout(pollT); pollRun(); }
+            drawAll(); });
+        setInterval(() => { if (visible() && (ws && ws.readyState === 1 || polling)) { helloT0 = Date.now(); send({ t: 'hello' }); } }, 5 * 60e3);
+        setInterval(() => { try { drawStrip(); drawAtk(); termWatch(); } catch (e) {   } }, 1000);
+        setInterval(() => { if (visible()) { try { warListTick(); suiteTick(); } catch (e) {   } } }, 10000);
+        attackWatch();
+        let tries = 0;
+        (function findMe() {
+            me.pid = pagePid();
+            if (!me.pid) { if (++tries < 30) setTimeout(findMe, 2000); return; }
+            connect();
+        })();
+    }
+    start();
+    return {
+        live: () => live,
+        set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
+        catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
+        moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
+    };
+    }
+
+    let HBC = null;
+    function callsTestScript() { const p = document.getElementById('hbc-panel'); return !!((p && !p.dataset.suite) || document.querySelector('meta[name="hb-script"][content="HB Calls (Test)"]')); }
+    function callsStart() {
+        if (HBC) return;
+        setTimeout(() => {
+            if (HBC || callsTestScript()) return;
+            try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad });
+                const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
+            } catch (e) { console.warn(LOG, 'calls:', e.message); }
+        }, 1500);
+    }
     function init() {
         if (document.getElementById('hbs-panel')) return;
     try { if (window.top !== window.self) return; } catch (e) { return; }
@@ -8547,6 +9686,7 @@
             try { if (!me) setMe((await hub('whoami')).me); } catch (e) { return; }
             refreshBadges(true); checkUpdate();
             if (modOn('chain')) cwWatch();
+            callsStart();
             if (modOn('ocpage') && /factions\.php/.test(location.href)) ocPageWatch();
             if (/profiles\.php/i.test(location.href)) profBtnWatch();
             if (me.leader) loanPageWatch();

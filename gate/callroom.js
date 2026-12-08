@@ -81,6 +81,12 @@ const IDLE_ANSWER_MS = 60e3;                // (0.3.0) no answer within this -> 
 // or forgotten tab can't pile up connections forever.
 const MAX_WS_PER_MEMBER = 6;
 const HELP_EVERY_MS = 120e3;                // (0.3.2) one "Need help" per member this often
+// (Dec 8 2026, HB Suite 0.3.41 - termed wars) 🩹 MED-OUT DEALS. User: "An option to designate Med-Out targets, before
+// calling/attacking. Should show the enemy and the members name who is initiating it." -> "30 minutes for all med-outs
+// and hidden alerts." · "These are initiated by members only. One med out agreement per member active at any given
+// time." · the termed warnings stop only for the member who made the deal. S.mo = {pid: {tid, tname, name, at, until}};
+// a new deal replaces the member's old one; ends on "end", after 30 min, or when the war changes.
+const MO_MS = 30 * 60e3;
 
 const CORS = {
   "Access-Control-Allow-Origin": "https://www.torn.com",
@@ -148,7 +154,7 @@ export class CallRoom {
   async load() {
     if (this.s) return this.s;
     this.s = (await this.state.storage.get("s")) || {};
-    this.s = Object.assign({ seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, enAt: 0, ours: {}, oursAt: 0, log: [], cat: {}, catAt: 0 }, this.s);
+    this.s = Object.assign({ seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, enAt: 0, ours: {}, oursAt: 0, log: [], cat: {}, catAt: 0, mo: {} }, this.s);
     return this.s;
   }
   // (0.1.1, user picked "#3") allowUnconfirmed: replies / pushes go out without waiting for the write to be confirmed
@@ -252,7 +258,7 @@ export class CallRoom {
         const them = F.find(f => Number(f.id) !== facId(this.env)); fid = Number(them && them.id) || 0;
       }
       if (wid !== S.wid) {                               // a new war (or the war ended): start clean
-        S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.seq++;
+        S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.mo = {}; S.seq++;
         await this.save(); this.broadcastState();
       } else { S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; }
     } catch (e) { /* keep the last context */ }
@@ -377,6 +383,25 @@ export class CallRoom {
       if (ev.length) await this.commit(ev); else await this.save();
       return null;
     }
+    if (t === "mo") {
+      // (Suite 0.3.41) 🩹 set / end YOUR med-out deal (one per member, 30 min) - the termed warnings stop for you only
+      await this.warCtx();
+      if (!S.wid) return res(false, { why: "nowar" });
+      S.mo = S.mo || {};
+      const C = S.ours[pid], name = (C && C.name) || String(m.name || "").slice(0, 40) || ("#" + pid), old = S.mo[pid], ev = [];
+      if (m.do === "end") {
+        if (!old) return res(true, { none: true });
+        delete S.mo[pid]; ev.push({ k: "mo", on: false, tid: old.tid, tname: old.tname, by: name, byPid: pid, at: now });
+        await this.commit(ev); return res(true, {});
+      }
+      const tid = Number(m.tid) || 0; if (!tid) return res(false, { why: "bad" });
+      const E = S.en[tid], tname = String(m.tname || (E && E.name) || ("#" + tid)).slice(0, 40);
+      if (old && old.tid !== tid) ev.push({ k: "mo", on: false, tid: old.tid, tname: old.tname, by: name, byPid: pid, at: now, sw: true });
+      S.mo[pid] = { tid, tname, name, at: now, until: now + MO_MS };
+      ev.push({ k: "mo", on: true, tid, tname, by: name, byPid: pid, until: now + MO_MS, at: now });
+      await this.commit(ev);
+      return res(true, { tid, until: now + MO_MS, replaced: old && old.tid !== tid ? old.tname : null });
+    }
     if (t === "clear") {
       const tid = Number(m.tid) || 0;
       if (!(S.ours[pid] && S.ours[pid].lead)) return res(false, { why: S.oursAt ? "leaders" : "notyet" });   // no Torn read on a tap (0.1.1)
@@ -437,7 +462,7 @@ export class CallRoom {
     ev.forEach(e => { S.log.unshift(e); });
     S.log = S.log.slice(0, MAX_LOG);
     await this.save();
-    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), chain: S.chain || null, ev });
+    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), ev });
     for (const ws of this.state.getWebSockets()) { try { ws.send(msg); } catch (e) { /* closed */ } }
     // (0.2.4) answer every waiting long poll with the same update
     if (this.waiters && this.waiters.size) { const up = JSON.parse(msg); for (const w of this.waiters) { clearTimeout(w.t); w.res(up); } this.waiters.clear(); }
@@ -454,7 +479,7 @@ export class CallRoom {
     // (0.3.0) + the name, so a script away from the war list can offer "next target" by name
     const en = {}; Object.entries(S.en).forEach(([id, e]) => { en[id] = [e.st, e.loc || "Torn", e.until || 0, e.name || ""]; });
     const ours = {}; Object.entries(S.ours).forEach(([id, o]) => { ours[id] = [o.st, o.loc]; });
-    return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), chain: S.chain || null, en, ours,
+    return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), en, ours,
              me: { pid, lead: me ? !!me.lead : null, name: me ? me.name : "" } /* lead null = the member list isn't read yet */, log: S.log.slice(0, 20),
              testers: this.testerCount(), latest: CALLS_LATEST /* (Dec 4 2026) update prompt */ };
   }
@@ -468,6 +493,10 @@ export class CallRoom {
 
   /* ---- (0.2.0) CAT calls: fresh only (a report in the last 2 min) ------------------- */
   catFresh(now) { return now - (this.s.catAt || 0) < CAT_STALE_MS; }
+  // (Suite 0.3.41) live 🩹 med-out deals only (expired ones are dropped here and on the next save)
+  moOut() { const S = this.s, now = Date.now(), o = {};
+    Object.keys(S.mo || {}).forEach(k => { const d = S.mo[k]; if (d && d.until > now) o[k] = d; else delete S.mo[k]; });
+    return o; }
   catOut() { return this.catFresh(Date.now()) ? (this.s.cat || {}) : {}; }
 
   /* ---- the Hub's backup read (alarm) ---------------------------------------------- */
