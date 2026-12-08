@@ -11206,7 +11206,7 @@
                 li.classList.add('hbc-row');
                 b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
             paintBtn(b, r.tid, r.st, cm);
-            moBtn(col, r.tid, r.name);                                   // (0.3.41) 🩹 med-out deal (termed war)
+            { const old = col.querySelector('.hbc-mo'); if (old) old.remove(); }   // (0.3.41) no 🩹 on Torn's war list (user)
             const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
@@ -11222,7 +11222,6 @@
                 atk.insertBefore(bi, cbtn);
                 bi.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
             if (bi) paintBtn(bi, r.tid, r.st, cm);
-            if (atk && bi) moBtn(atk, r.tid, r.name, bi);                // (0.3.41) narrow lists: 🩹 next to the Call in CAT's slot
         });
         // (0.2.1) Option A: one list at a time - HB's own column when there's room, CAT's CALL slot when there isn't
         // (or always, with "One Call column" on)
@@ -11252,24 +11251,18 @@
             head.classList.toggle('hbc-cat', cFound > 0);
             head.classList.toggle('hbc-compact', compact);
         }
-        // the strip above the enemy list: live state + Hide called
-        if (list && !list.previousElementSibling?.classList?.contains('hbc-bar')) {
-            const bar = document.createElement('div'); bar.className = 'hbc-bar';
-            list.parentNode.insertBefore(bar, list);
-            bar.addEventListener('change', e => { if (e.target.matches('[data-hide]')) { set.hide = e.target.checked; store.set('hide', set.hide); drawAll(); } });
-            bar.addEventListener('click', e => { const b = e.target.closest('[data-bonus]'); if (b) doBonus(b.dataset.bonus);
-                const mb = e.target.closest('[data-moend]'); if (mb) doMoEnd(); });
+        // (0.3.41, user: "All of the info in the screenshot can be removed. This is not needed.") the bar above the list
+        // (live state, online counts, Hide called, ★ note, CAT linked) is gone - Hide called is in ⚙ Settings → 📞 Calls.
+        // Only the chain bonus line still shows there, and only while a bonus is coming up.
+        {
+            const bl = (() => { const I = bonusInfo(); return I && (I.inWarn || I.mine) ? bonusHtml(false) : ''; })();
+            let bar = list && list.previousElementSibling && list.previousElementSibling.classList.contains('hbc-bar') ? list.previousElementSibling : null;
+            if (bl && list && !bar) { bar = document.createElement('div'); bar.className = 'hbc-bar';
+                list.parentNode.insertBefore(bar, list);
+                bar.addEventListener('click', e => { const b = e.target.closest('[data-bonus]'); if (b) doBonus(b.dataset.bonus); }); }
+            if (bar) { if (!bl) bar.remove(); else if (bar.dataset.h !== bl) { bar.dataset.h = bl; bar.innerHTML = bl; } }
         }
-        const bar = list && list.previousElementSibling;
-        if (bar && bar.classList.contains('hbc-bar')) {
-            const hidden = [...rows].filter(li => li.classList.contains('hbc-hide')).length;
-            // (0.3.0) + online counts from Torn's own markers, + the chain bonus line
-            const counts = cnt.online + cnt.idle + cnt.offline ? `<span class="hbc-cnt"><i class="hbc-d on"></i>${cnt.online} online <i class="hbc-d idle"></i>${cnt.idle} idle <i class="hbc-d off"></i>${cnt.offline} offline</span>` : '';
-            const html = `<span class="${live ? 'hbc-ok' : 'hbc-bad'}">${live ? '● HB Calls live' : '⚠ HB Calls not live - calls paused'}</span>${counts}
-                <label><input type="checkbox" data-hide${set.hide ? ' checked' : ''}> Hide called${set.hide && hidden ? ` (${hidden} hidden)` : ''}</label>${best ? '<span>★ = best free target</span>' : ''}${CAT.on ? '<span>CAT linked</span>' : ''}${bonusHtml(false)}`;
-            const html2 = html + moBarHtml();                             // (0.3.41) 🩹 med-out deals on this war
-            if (bar.dataset.h !== html2) { bar.dataset.h = html2; bar.innerHTML = html2; }
-        }
+        try { fitWarList(rows, list, head, compact); } catch (e) { /* never breaks Torn's page */ }
         if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
             const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};      // [tid, status, hospital until]
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
@@ -11283,6 +11276,114 @@
                 // [HB Suite] Hub API (calling) — CallRoom "cat": the calls CAT's buttons show on this war list
                 send({ t: 'cat', list: list3, name: me.name }); }
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // (0.3.41) FITTED WAR LIST (user, Dec 8 2026: "Each column should be resized to fit the information displayed.
+    // Score width can be slimmed down a lot." · "some headers are misaligned with their columns" · "Name columns can be
+    // sacrificed slightly to make more room." · "Status column needs adjusted to better show hospital timers" · "Attack
+    // button looks slightly misaligned" · picked "B" - Call + ⚔, "Remove the med out icon from torns war page." ·
+    // "EST/IPS sorting eventually disappears after clicking a few times.")
+    // Only on the narrow / CAT layout (the Call sits in CAT's slot inside the Attack cell). Every 1-2 s (and on Torn's /
+    // the other scripts' redraws) it:
+    //   - measures each column's widest content on the list and fixes that width on every row: Score (~26px), the
+    //     other scripts' columns (EST / IPS / FF... - found by class, whatever they're called this moment), Status
+    //     (at least 62px - hospital timers in full), the Attack cell = Call + ⚔ exactly; Members takes what's left;
+    //   - keeps 40px clear at the right for CAT's L.Act (it sits on top of the row) - as a margin on the Attack cell,
+    //     because CAT / FFScouter force `padding: 0 !important` on the rows themselves;
+    //   - hides CAT's rally button (tapping a teammate's call already joins their rally) and shows Torn's Attack as ⚔;
+    //   - HEADER: CAT keeps re-aligning Torn's header cells with forced inline margins, which fights any width change,
+    //     so those cells are hidden and our own labels sit exactly over each column (positions read from the first
+    //     row). A label mirrors its original's text (EST ↔ IPS, the sort arrow) and a tap is passed to the original
+    //     LOOKED UP AT TAP TIME - the other scripts replace their header cell when they re-sort, which is why a stored
+    //     reference stopped working after a few clicks.
+    // Styles go in one <style id="hbc-fit"> (rewritten only when a width changes); :not(#hbcx0):not(#hbcx1) lifts the
+    // rules above the other scripts' own !important rules.
+    // ---------------------------------------------------------------------------------------------------------------
+    const FIT_STD = /^(member|level|left|points|status|attack|clear|hbc-col|hbc-colh|cat-la-col|cat-la-header|cat-lo-col|cat-lo-header|hbc-hl)$/;
+    const FX = ':not(#hbcx0):not(#hbcx1)';
+    const colKey = el => { const c = String(el.className || '').split(/\s+/)[0] || ''; return c.replace(/___.*$/, ''); };
+    let fitSig = '', fitOn = false;
+    function fitWarList(rows, ul, head, compact) {
+        let st = document.getElementById('hbc-fit');
+        if (!compact || !ul || !rows.length) { if (st) st.textContent = ''; if (fitOn) { fitOn = false; document.documentElement.classList.remove('hbc-fitted'); } return; }
+        fitOn = true; document.documentElement.classList.add('hbc-fitted');
+        if (!st) { st = document.createElement('style'); st.id = 'hbc-fit'; document.head.appendChild(st); }
+        const vis = rows.filter(li => li.offsetWidth).slice(0, 80); if (!vis.length) return;
+        const r0 = vis[0];
+        const measure = (cell) => { const o = cell.style.cssText;
+            cell.style.setProperty('width', 'max-content', 'important'); cell.style.setProperty('max-width', 'none', 'important'); cell.style.setProperty('flex', '0 0 auto', 'important');
+            const w = cell.scrollWidth; cell.style.cssText = o; return w; };
+        // the columns as the first row has them (standard + the other scripts' extra columns, in order)
+        const cols = [...r0.children].map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|hbc-col|cat-la-col|cat-lo-col)$/.test(k));
+        const W = {};
+        cols.forEach(k => {
+            if (k === 'attack') return;
+            let mx = 0;
+            vis.forEach(li => { const c = [...li.children].find(x => colKey(x) === k); if (c && getComputedStyle(c).display !== 'none') mx = Math.max(mx, measure(c)); });
+            if (!mx) return;
+            if (k === 'points') mx = Math.max(22, Math.min(mx, 48));
+            else if (k === 'status') mx = Math.max(62, Math.min(mx, 72));
+            else mx = Math.min(mx, 64);
+            W[k] = Math.ceil(mx);
+        });
+        W.attack = 46 + 4 + 26 + 6;                                    // Call + gap + ⚔ + padding
+        const la = !!r0.querySelector(':scope > .cat-la-col');
+        const sig = JSON.stringify([W, la, cols]);
+        if (sig !== fitSig) {
+            fitSig = sig;
+            const R = (k, css) => `ul.hbc-compact > li.enemy > [class^="${k}"]${FX}, ul.hbc-compact > li.enemy > [class*=" ${k}"]${FX}{${css}}`;
+            const fix = w => `flex:0 0 ${w}px !important;width:${w}px !important;min-width:0 !important;max-width:${w}px !important;overflow:hidden !important;white-space:nowrap;text-overflow:ellipsis;box-sizing:border-box !important;margin-left:0 !important;`;
+            let css = Object.entries(W).map(([k, w]) => R(k, fix(w) + (k === 'attack' ? `display:flex !important;align-items:center !important;justify-content:flex-start !important;gap:4px !important;padding:0 3px !important;overflow:visible !important;${la ? 'margin-right:40px !important;' : ''}` : ''))).join('\n');
+            css += `\nul.hbc-compact > li.enemy > [class*="member"]${FX}{flex:1 1 0 !important;width:0 !important;min-width:0 !important;max-width:none !important;}
+ul.hbc-compact > li.enemy .rally-button${FX}{display:none !important;}
+ul.hbc-compact > li.enemy > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0 46px !important;width:46px !important;max-width:46px !important;height:22px;}
+ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
+  display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0;border-radius:3px;background:#1d2a3a;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;}
+ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;}
+.hbc-row.hbc-compact${FX}{display:flex !important;flex-wrap:nowrap !important;align-items:center !important;padding-right:0 !important;}
+.hbc-row.hbc-compact > *:not([class*="member"]):not(.hbc-hl)${FX}{display:none !important;}
+.hbc-row.hbc-compact > .hbc-hl${FX}{display:flex !important;}`;
+            st.textContent = css;
+        }
+        // HEADER: our labels over each column (positions from the first row; text + tap from the live original)
+        if (!head) return;
+        const hcells = [...head.children].filter(c => !c.classList.contains('hbc-hl'));
+        const hm = hcells.find(c => /member/.test(colKey(c)));
+        const extrasH = hcells.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); });
+        const extrasR = cols.filter(k => !/^(points|status|attack)$/.test(k));
+        const lab = cols.map(k => ({ k, text: k === 'points' ? 'Sc' : k === 'status' ? 'Status' : k === 'attack' ? 'Attack' : '', idx: extrasR.indexOf(k) }));
+        let L = [...head.querySelectorAll(':scope > .hbc-hl')];
+        if (L.length !== lab.length || L.some((d, i) => d.dataset.k !== lab[i].k)) {
+            L.forEach(d => d.remove());
+            L = lab.map(x => { const d = document.createElement('div'); d.className = 'hbc-hl'; d.dataset.k = x.k;
+                d.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation();
+                    const hc = [...head.children].filter(c => !c.classList.contains('hbc-hl'));      // looked up now - the original may have been replaced
+                    let o = null;
+                    if (x.k === 'points' || x.k === 'status' || x.k === 'attack') o = hc.find(c => colKey(c) === x.k);
+                    else o = hc.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); })[x.idx] || null;
+                    if (o) o.click(); });
+                head.appendChild(d); return d; });
+        }
+        if (hm) { const mw = Math.round(([...r0.children].find(c => /member/.test(colKey(c))) || r0).getBoundingClientRect().width);
+            if (hm.dataset.fw !== String(mw)) { hm.dataset.fw = String(mw); ['flex', 'width', 'max-width', 'min-width'].forEach(p => hm.style.setProperty(p, p === 'flex' ? `0 0 ${mw}px` : mw + 'px', 'important'));
+                hm.style.setProperty('box-sizing', 'border-box', 'important'); hm.style.setProperty('margin', '0', 'important'); } }
+        L.forEach((d, i) => {
+            const x = lab[i], cell = [...r0.children].find(c => colKey(c) === x.k);
+            const w = cell ? Math.round(cell.getBoundingClientRect().width) : 0;
+            let t = x.text;
+            if (!t) { const o = extrasH[x.idx]; t = o ? String(o.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 8) : ''; }
+            if (d.textContent !== t) d.textContent = t;
+            if (d.dataset.w !== String(w)) { d.dataset.w = String(w); ['flex', 'width', 'max-width'].forEach(p => d.style.setProperty(p, p === 'flex' ? `0 0 ${w}px` : w + 'px', 'important')); }
+        });
+        // exact left edges (the other scripts add their own margins to the row cells)
+        L.forEach((d, i) => { const cell = [...r0.children].find(c => colKey(c) === lab[i].k); if (!cell) return;
+            const cur = parseFloat(d.style.marginLeft) || 0, diff = cell.getBoundingClientRect().left - d.getBoundingClientRect().left;
+            if (Math.abs(diff) >= 0.5) d.style.setProperty('margin-left', Math.round(cur + diff) + 'px', 'important'); });
+        let lh = head.querySelector(':scope > .hbc-lah');
+        if (la && !lh) { lh = document.createElement('div'); lh.className = 'hbc-hl hbc-lah'; lh.dataset.k = 'la'; lh.textContent = 'LAct';
+            lh.addEventListener('click', ev => { ev.preventDefault(); const o = head.querySelector(':scope > .cat-la-header'); if (o) o.click(); }); head.appendChild(lh); }
+        if (!la && lh) lh.remove();
     }
     // (0.2.2) shrink the caller's name until it fits the narrow button (9px down to 7px, then it ends in "…")
     function fitName(b) {
@@ -11805,6 +11906,9 @@
         #hbs-panel .hbs-wgrid a .hbc-mo,#hbs-panel .hbs-wgrid div[data-tid] .hbc-mo{display:inline-flex !important;width:auto !important;min-width:24px;height:22px;margin:3px 0 0 3px;vertical-align:top;font-size:12px;}
         #hbs-panel .hbs-wgrid div[data-tid] .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
         #hbs-panel .hbs-wgrid a:has(.hbc-mo) .hbc-cb,#hbs-panel .hbs-wgrid div[data-tid]:has(.hbc-mo) .hbc-cb{display:inline-flex;max-width:calc(100% - 28px);}
+        /* (0.3.41) fitted war list: our header labels (see fitWarList) */
+        .hbc-hl{flex:0 0 auto;align-items:center;justify-content:center;font:bold 10.5px Arial,sans-serif;color:#ddd;cursor:pointer;white-space:nowrap;overflow:hidden;box-sizing:border-box;}
+        .hbc-hl.hbc-lah{position:absolute;right:0;top:0;bottom:0;width:40px;}
         .hbc-mobar{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:3px 8px;border-radius:6px;background:#2a2440;border:1px solid #4a3f6e;color:#e4d4ff;font:11px Arial,sans-serif;}
         .hbc-mobar b{color:#fff;} .hbc-mobar button{background:none;border:1px solid #b48cff;color:#e4d4ff;border-radius:5px;padding:0 7px;font:10.5px Arial,sans-serif;cursor:pointer;}
         #hbs-panel .hbc-molist{margin:6px 0;border:1px solid #4a3f6e;background:#211c33;border-radius:9px;padding:6px 8px;color:#e4d4ff;font:12px/1.35 Arial,sans-serif;}
@@ -11831,10 +11935,10 @@
 
     function start() {
         css(); buildStrip();
-        window.addEventListener('resize', () => { try { drawStrip(); } catch (e) { /* */ } });
+        window.addEventListener('resize', () => { try { drawStrip(); } catch (e) { /* */ } fitSig = ''; setTimeout(() => { try { warListTick(); } catch (e) { /* */ } }, 150); });
         // Torn's war list + the Suite's panel redraw often: re-attach the buttons right away (debounced)
         let obsT = 0; new MutationObserver(muts => {
-            if (muts.every(x => x.target.closest && (x.target.closest('.hbc-cb') || x.target.closest('.hbc-mo') || x.target.closest('#hbc-toasts') || x.target.closest('#hbc-strip') || x.target.closest('#hbc-pin') || x.target.closest('.hbc-molist') || x.target.closest('.hbc-suitecall')))) return;
+            if (muts.every(x => x.target.closest && (x.target.closest('.hbc-hl') || x.target.closest('.hbc-cb') || x.target.closest('.hbc-mo') || x.target.closest('#hbc-toasts') || x.target.closest('#hbc-strip') || x.target.closest('#hbc-pin') || x.target.closest('.hbc-molist') || x.target.closest('.hbc-suitecall')))) return;
             clearTimeout(obsT); obsT = setTimeout(() => { try { warListTick(); } catch (e) { /* */ } try { suiteTick(); } catch (e) { /* */ } }, 120);
         }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
         document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
@@ -11843,6 +11947,7 @@
         setInterval(() => { if (visible() && (ws && ws.readyState === 1 || polling)) { helloT0 = Date.now(); send({ t: 'hello' }); } }, 5 * 60e3);   // full state now and then
         setInterval(() => { try { drawStrip(); drawAtk(); termWatch(); } catch (e) { /* */ } }, 1000);   // countdowns + ⚖ termed check
         setInterval(() => { if (visible()) { try { warListTick(); suiteTick(); } catch (e) { /* */ } } }, 10000);   // CAT report heartbeat + 🩹 minutes
+        setInterval(() => { if (visible() && document.documentElement.classList.contains('hbc-fitted')) { try { warListTick(); } catch (e) { /* */ } } }, 2000);   // (0.3.41) fitted list + header labels
         attackWatch();
         let tries = 0;
         (function findMe() {
