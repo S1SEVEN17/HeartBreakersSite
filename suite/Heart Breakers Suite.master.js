@@ -11801,7 +11801,8 @@
         .hbc-mo.arm{border-style:dashed;border-color:#FFB454;}
         .hbc-col .hbc-mo{min-width:20px;} .hbc-row > .hbc-col:has(.hbc-mo){flex-basis:92px !important;width:92px !important;}
         .hbc-row > [class*="attack"] > .hbc-mo{display:none !important;} ul.hbc-compact > li.enemy > [class*="attack"] > .hbc-mo{display:inline-flex !important;}
-        #hbs-panel .hbs-wgrid a .hbc-mo,#hbs-panel .hbs-wgrid div[data-tid] .hbc-mo{margin:3px 0 0 3px;}
+        /* (0.3.41 test) the Suite's tile spans are display:block - keep 🩹 a small square next to Call */
+        #hbs-panel .hbs-wgrid a .hbc-mo,#hbs-panel .hbs-wgrid div[data-tid] .hbc-mo{display:inline-flex !important;width:auto !important;min-width:24px;height:22px;margin:3px 0 0 3px;vertical-align:top;font-size:12px;}
         #hbs-panel .hbs-wgrid div[data-tid] .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
         #hbs-panel .hbs-wgrid a:has(.hbc-mo) .hbc-cb,#hbs-panel .hbs-wgrid div[data-tid]:has(.hbc-mo) .hbc-cb{display:inline-flex;max-width:calc(100% - 28px);}
         .hbc-mobar{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:3px 8px;border-radius:6px;background:#2a2440;border:1px solid #4a3f6e;color:#e4d4ff;font:11px Arial,sans-serif;}
