@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.39
+// @version      0.3.40
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.39';
+    const VERSION = '0.3.40';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -82,6 +82,7 @@
         warMine: 'hbs_war_mine',
         warPace: 'hbs_war_pace',
         termHide: 'hbs_term_hide',
+        termMed: 'hbs_term_med',
         ffCache: 'hbs_ff_cache',
         rtHide: 'hbs_rt_hide',
         rtSort: 'hbs_rt_sort',
@@ -1347,6 +1348,24 @@
             #hbs-annstrip .s.t{background:#10263f;color:#d6e9ff;border-bottom:1px solid #3d7bd1;} #hbs-annstrip .s.t .p{background:#2f6fd0;}
             #hbs-annstrip .s.t.stop{background:#4a1616;color:#ffe0e0;border-bottom:1px solid #ff6b6b;} #hbs-annstrip .s.t.stop .p{background:#e4382e;}
             #hbs-annstrip .s.t.warn{background:#3a2208;color:#ffd7a8;border-bottom:1px solid #e08a2e;} #hbs-annstrip .s.t.warn .p{background:#d9771f;}
+            /* (0.3.40) ⛔ termed war attack-page card - over Torn's player window on the enemy's side; taps pass through
+               everywhere but the card itself; sizes follow the area's width (container query) for PDA */
+            @keyframes hbs-tpulse{0%,100%{box-shadow:0 0 0 2px #ff2d2d,0 0 22px 4px rgba(255,45,45,.55);}50%{box-shadow:0 0 0 2px #ff2d2d,0 0 6px 1px rgba(255,45,45,.25);}}
+            #hbs-tatk{position:absolute;z-index:50;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:6px;pointer-events:none;container-type:inline-size;
+                background:rgba(60,0,0,.35);outline:3px solid #ff2d2d;outline-offset:-3px;font-family:Arial,sans-serif;}
+            #hbs-tatk.pill{background:none;outline:0;align-items:flex-start;padding:6px !important;}
+            #hbs-tatk .hbs-tcard{pointer-events:auto;position:relative;width:100%;max-width:360px;box-sizing:border-box;background:rgba(55,7,7,.97);border:3px solid #ff2d2d;border-radius:12px;
+                padding:12px 12px 10px;text-align:center;animation:hbs-tpulse 1.6s infinite;}
+            #hbs-tatk .h{font:900 22px/1.1 Arial,sans-serif;font-size:min(22px,7.6cqw);color:#ff3b3b;text-shadow:0 2px 0 #000;white-space:nowrap;padding:0 22px;}
+            #hbs-tatk .m{color:#ffe3e3;font-size:13px;font-size:min(13px,4.6cqw);line-height:1.35;margin-top:6px;}
+            #hbs-tatk .m b{color:#fff;} #hbs-tatk .f{color:#ffbdbd;font-size:10.5px;font-size:min(10.5px,3.8cqw);opacity:.8;margin-top:6px;}
+            #hbs-tatk .x{position:absolute;top:2px;right:4px;background:none;border:0;color:#ffd0d0;font-size:20px;line-height:1;padding:4px 6px;cursor:pointer;touch-action:manipulation;}
+            #hbs-tatk .b{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:9px;}
+            #hbs-tatk .b button{background:#2a0b0b;color:#ffe3e3;border:1px solid #ff6b6b;border-radius:7px;padding:7px 12px;min-height:34px;font:600 12px Arial,sans-serif;font-size:min(12px,4.4cqw);cursor:pointer;touch-action:manipulation;line-height:1.15;}
+            #hbs-tatk .b button small{display:block;font-weight:400;font-size:.85em;opacity:.85;}
+            #hbs-tatk .hbs-tpill{pointer-events:auto;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;background:#2a1a08;border:1px solid #e08a2e;
+                color:#ffd7a8;border-radius:8px;padding:5px 9px;font:12px Arial,sans-serif;font-size:min(12px,4.2cqw);}
+            #hbs-tatk .hbs-tpill button{background:none;border:1px solid #e08a2e;color:#ffd7a8;border-radius:6px;padding:4px 9px;min-height:28px;font:600 11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
             /* (0.3.36, user: "Alerts should show who they were issued by on the alert.") the sender, inline after the text */
             #hbs-annstrip .by{opacity:.75;font-size:11px;white-space:nowrap;margin-left:6px;}
             @media (max-width:600px){ #hbs-annstrip .s{padding:6px 40px;} #hbs-annstrip .s .p{display:block;width:max-content;margin:0 auto 3px;} #hbs-annstrip .by{display:block;margin:2px 0 0;} }
@@ -2382,9 +2401,7 @@
         else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
             <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
-        return `${warPrioHtml(all)}<div class="hbs-card">${head}${list}
-            ${TO && TO.T.offOnly ? `<div class="hbs-hint">⚖ Termed war: offline targets only (idle ${int(TO.T.idleMin || 20)}+ min counts) - the rest show "Not allowed".</div>` : ''}
-            <div class="hbs-hint">Higher FF = more respect per hit. ${inR.length} in range · <b>${ok.length}</b> hittable now${ok.length > slots ? ` (top ${slots} shown)` : ''}${noFF ? ` · ${noFF} without FF data` : ''}${wt.memAt ? ` · checked ${ago(Math.floor(wt.memAt / 1000))}` : ''}</div>
+        return `${TO ? '' : warPrioHtml(all)}<div class="hbs-card">${head}${list}
             ${wt.ffErr ? `<div class="hbs-msg">${esc(wt.ffErr)}</div>` : ''}${wt.err ? `<div class="hbs-msg">${esc(wt.err)}</div>` : ''}</div>`;
     }
     const TERM_ENDS = [['mon06', 1, 6], ['mon12', 1, 12], ['mon18', 1, 18], ['tue00', 2, 0], ['tue06', 2, 6]];
@@ -2462,12 +2479,10 @@
             : tiles([[`${int(o.win ? o.their : o.our)}`, o.win ? 'Their score' : 'Our score', `agreed ${int(o.agreed)}`],
                      [int(o.needNow), 'Lead needed now', `lead ${o.lead >= 0 ? '+' : '−'}${int(Math.abs(o.lead))}`],
                      [o.win ? 'We finish' : 'They finish', 'How it ends', 'max score']]);
-        const plan = o.decay ? `${o.win ? 'They' : 'We'} score about ${int(o.agreed)}, then ${o.win ? 'we' : 'they'} take the lead needed at ${termTct(T.endAt)} (${tLoc(o.endAt)} your time) and let it decay.`
-            : `${o.win ? 'They' : 'We'} score about ${int(o.agreed)}, then ${o.win ? 'we finish' : 'they finish'} the war at max score.`;
         return `<div class="hbs-card hbs-term${o.halt ? ' stop' : ''}"><div class="hbs-r1"><span class="hbs-name">⚖ Termed war</span><span class="hbs-chip hbs-tbadge ${o.win ? 'w' : 'l'}">${o.win ? 'Termed win' : 'Termed loss'}</span></div>
             <div class="hbs-tnow"><span>Right now</span><b>${esc(termLine(o))}</b></div>
             ${o.decay && o.over && o.started ? `<div class="hbs-tnote">ℹ ${o.win ? 'Our' : 'Their'} lead is ${int(o.lead - o.needEnd)} above the plan - the war now ends ~${tLoc(o.ends)} (was ${tLoc(o.endAt)}).</div>` : ''}
-            ${tl}<div class="hbs-hint" style="text-align:left">${plan} The agreed score is a guide - the stop score follows ${o.win ? 'their' : 'our'} real score.</div>
+            ${tl}
             ${terms.length ? `<div class="hbs-sec2">Terms</div><div class="hbs-tterms">${terms.map(t => `<div>${t}</div>`).join('')}</div>` : ''}
             <div class="hbs-hint">Set by ${esc(String(T.by || '').replace(/\s*\[\d+\]$/, '') || 'leadership')}${T.at ? ' · ' + ago(Math.floor(T.at / 1000)) : ''} · warnings only - nothing is blocked.</div></div>`;
     }
@@ -2608,8 +2623,8 @@
                                  [num(mine.resp).toFixed(1), 'Your respect'], [mine.hits ? (num(mine.resp) / mine.hits).toFixed(2) : '-', 'Respect / hit']])
                 : `<div class="hbs-hint">${wt.mineErr ? esc(wt.mineErr) : 'Reading your attack log…'}</div>`; }
         out += warRulesRow(W);
-        const sub = warSub || (on ? 'targets' : 'scout');
-        out += chips('ws', on ? [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']] : [['scout', '🔎 Enemy Scout'], ['targets', '🎯 Targets']], sub);
+        const sub = TO ? 'targets' : warSub || (on ? 'targets' : 'scout');
+        if (!TO) out += chips('ws', on ? [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']] : [['scout', '🔎 Enemy Scout'], ['targets', '🎯 Targets']], sub);
         if (sub === 'scout') out += await scoutHtml(W);
         else if (TO && TO.started && TO.halt) out += `<div class="hbs-card hbs-tstop"><div class="hbs-r1"><span class="hbs-name">✋ Stop attacking</span><span class="hbs-chip">${TO.win ? 'Termed win' : 'Termed loss'}</span></div>
             <div style="text-align:left;line-height:1.45">We've reached our ${TO.win ? 'stop' : 'agreed'} score (${int(TO.our)}). ${TO.decay ? `The war ends ${TO.over ? '~' : ''}${esc(tLoc(TO.ends))} your time.` : 'They finish the war.'}</div></div>`;
@@ -2774,16 +2789,6 @@
                 <div class="hbs-scax"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
                 <div class="hbs-hint">Lines every 10 members · tap a bar for its count. ${A.quiet ? `Grey = their quietest stretch (${hh(A.quiet[0])}–${hh(A.quiet[1])} TCT). ` : 'Quiet hours show once half the day is sampled. '}${A.peak ? `Peak ${hh(A.peak.h)} TCT (~${A.peak.n} online).` : ''} ${int(A.samples)} sample${A.samples === 1 ? '' : 's'} so far.</div>`
                 : '<div class="hbs-hint">The Hub checks who\'s online every 30 minutes until the war starts - the chart fills in as it goes.</div>'}</div>`;
-        const T = await readOpt('m', 'db/war_targets.json').catch(() => null);
-        const ST = T && T.strength;
-        if (ST && (ST.them || []).some(Boolean)) {
-            const big = Math.max(1, ...ST.them, ...ST.us), lab = ([lo, hi]) => hi ? `${shortNum(lo)}–${shortNum(hi)}` : `${shortNum(lo)}+`;
-            const mine = T.members && T.members[String(me.id)], easy = mine && Array.isArray(mine.t) ? mine.t.filter(r => num(r[1]) <= 3).length : null;
-            out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Roster strength</span><span class="hbs-chip"><span class="hbs-bad">them</span> · <span class="hbs-good">us</span></span></div>
-                ${ST.bands.map((b, i) => `<div class="hbs-scband"><span>${i === 0 ? '&lt; ' + shortNum(b[1]) : lab(b)}</span><div><i class="t" style="width:${Math.round(100 * ST.them[i] / big)}%"></i><em>${ST.them[i]}</em></div>
-                    <div><i class="u" style="width:${Math.round(100 * ST.us[i] / big)}%"></i><em>${ST.us[i]}</em></div></div>`).join('')}
-                <div class="hbs-hint">${easy != null ? `<b>${easy}</b> of theirs are FF ≤ 3 for you. ` : ''}Estimated total battle stats (FFScouter; ours use shared stats where members share them).</div></div>`;
-        }
         out += `<div class="hbs-hint">Scout built by the Hub ${D.as_of ? ago(Math.floor(D.as_of / 1000)) : ''} · no API calls from your key.</div>`;
         return out;
     }
@@ -3239,18 +3244,76 @@
         hub('war_feed', { do: 'get', fid }).then(r => { if (r && Array.isArray(r.members)) { termAtk.fid = fid; termAtk.m = r.members; } })
             .catch(() => {}).then(() => { termAtk.busy = false; });
     }
-    function termWarn(o, W) {
+    function termWarn(o) {
         const path = location.pathname, q = new URLSearchParams(location.search);
-        if (o.T.noTravel && (/travelagency\.php/.test(path) || q.get('sid') === 'travel')) return 'No travelling - agreed in the terms.';
-        if (!((q.get('sid') === 'attack' && /page\.php/.test(path)) || /loader\.php/.test(path)) || !o.started) return '';
-        const pid = num(q.get('user2ID')), fid = num(W.opponent_id); if (!pid || !fid) return '';
+        if (o.T.noTravel && o.started && (/travelagency\.php/.test(path) || q.get('sid') === 'travel')) return 'No travelling - agreed in the terms.';
+        return '';
+    }
+    let termAtkClosed = '';
+    function termAtkCase() {
+        const path = location.pathname, q = new URLSearchParams(location.search);
+        if (!me || !((q.get('sid') === 'attack' && /page\.php/.test(path)) || /loader\.php/.test(path))) return null;
+        const W = termWarAny(), o = W ? termState(W) : null; if (!o) return null;
+        const pid = num(q.get('user2ID')), fid = num(W.opponent_id); if (!pid || !fid) return null;
         termAtkLoad(fid);
-        const x = termAtk.fid === fid && termAtk.m ? termAtk.m.find(m => num(m.pid) === pid) : null;
-        if (!x) return '';
-        if (o.halt) return `We've reached our score - stop attacking${o.decay ? ` (the war ends ${o.over ? '~' : ''}${esc(tLoc(o.ends))})` : ''}.`;
-        if (termAllowed(x, o)) return '';
-        const la = String(x.la || '').toLowerCase(), mins = num(x.lt) ? Math.floor((Date.now() / 1000 - num(x.lt)) / 60) : null;
-        return `${esc(x.name || 'This player')} is ${la === 'idle' ? `idle${mins != null ? ' ' + mins + ' min' : ''}` : esc(la || 'online')} - the terms allow offline targets only (idle ${int(o.T.idleMin || 20)}+ min counts).`;
+        const L = termAtk.fid === fid && termAtk.m ? termAtk.m : wt.fid === fid ? wt.mem : null;
+        const x = L ? L.find(m => num(m.pid) === pid) : null; if (!x) return null;
+        const name = String(x.name || 'This player');
+        if (o.started && o.halt) return { o, pid, name, kind: 'stop' };
+        if (termAllowed(x, o)) return null;
+        const la = String(x.la || '').toLowerCase(), mins = la === 'idle' && num(x.lt) ? Math.floor((Date.now() / 1000 - num(x.lt)) / 60) : null;
+        return { o, pid, name, kind: la === 'idle' ? 'idle' : 'online', mins };
+    }
+    function termMedLeft(o, pid) {
+        const M = store.get(K.termMed, null);
+        if (!M || String(M.id) !== String(o.T.id)) return 0;
+        return Math.max(0, num((M.m || {})[pid]) - Date.now());
+    }
+    function termAtkDraw() {
+        let zone = document.getElementById('hbs-tatk');
+        const c = termAtkCase();
+        if (!c || termAtkClosed === `${c.pid}:${c.kind}`) { if (zone) zone.remove(); return; }
+        const boxes = document.querySelectorAll('[class*="player___"]'), host = boxes[boxes.length - 1];
+        const win = host && host.querySelector('[class*="playerWindow___"]');
+        if (!host || !win) { if (zone) zone.remove(); return; }
+        if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+        if (!zone || zone.parentNode !== host) {
+            if (zone) zone.remove();
+            zone = document.createElement('div'); zone.id = 'hbs-tatk'; host.appendChild(zone);
+            zone.addEventListener('click', e => {
+                const b = e.target.closest('[data-tak]'); if (!b) return;
+                e.preventDefault(); e.stopPropagation();
+                const cc = termAtkCase(); if (!cc) return;
+                if (b.dataset.tak === 'close') termAtkClosed = `${cc.pid}:${cc.kind}`;
+                if (b.dataset.tak === 'med' || b.dataset.tak === 'show') {
+                    let M = store.get(K.termMed, null); if (!M || String(M.id) !== String(cc.o.T.id)) M = { id: cc.o.T.id, m: {} };
+                    if (b.dataset.tak === 'med') M.m[cc.pid] = Date.now() + 3600e3; else delete M.m[cc.pid];
+                    store.set(K.termMed, M);
+                }
+                zone.dataset.sig = ''; termAtkDraw();
+            });
+        }
+        const hr = host.getBoundingClientRect(), wr = win.getBoundingClientRect();
+        Object.assign(zone.style, { left: (wr.left - hr.left) + 'px', top: (wr.top - hr.top) + 'px', width: wr.width + 'px', height: wr.height + 'px' });
+        const o = c.o, left = c.kind === 'stop' ? 0 : termMedLeft(o, c.pid), side = o.win ? 'Termed win' : 'Termed loss';
+        let html;
+        if (left > 0) {
+            zone.className = 'pill';
+            html = `<div class="hbs-tpill"><span>🩹 Med-out deal · hidden for <b>${esc(c.name)}</b> · ${Math.max(1, Math.ceil(left / 60000))}m left</span><button type="button" data-tak="show">Show</button></div>`;
+        } else {
+            zone.className = '';
+            zone.style.paddingTop = Math.round(wr.height * 0.5) + 'px';
+            const idleMin = int(o.T.idleMin || 20);
+            const msg = c.kind === 'stop' ? `<b>We've reached our score.</b> ${o.decay ? `The war ends ${o.over ? '~' : ''}${esc(tLoc(o.ends))}.` : 'They finish the war.'}`
+                : c.kind === 'idle' ? (c.mins != null ? `<b>${esc(c.name)} has been idle ${c.mins} min.</b> Idle counts as offline after ${idleMin} min - ${Math.max(1, num(idleMin) - c.mins)} more minute${num(idleMin) - c.mins === 1 ? '' : 's'}.`
+                                                      : `<b>${esc(c.name)} is idle.</b> The terms allow offline targets only (idle ${idleMin}+ min counts as offline).`)
+                : `<b>${esc(c.name)} is ONLINE.</b> The terms allow offline targets only (idle ${idleMin}+ min counts as offline).`;
+            html = `<div class="hbs-tcard"><button type="button" class="x" data-tak="close" title="Close">✕</button>
+                <div class="h">${c.kind === 'stop' ? '✋ STOP ATTACKING' : '⛔ DO NOT ATTACK'}</div><div class="m">${msg}</div>
+                <div class="b">${c.kind === 'stop' ? '' : '<button type="button" class="mo" data-tak="med">🩹 Med-Out Deal?<small>(Hide for 60m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
+                <div class="f">⚖ ${side}${o.started ? '' : ` · the war starts ${esc(tLoc(o.st))}`} · a warning only - Torn still lets you attack</div></div>`;
+        }
+        if (zone.dataset.sig !== html) { zone.dataset.sig = html; zone.innerHTML = html; }
     }
     function termStripHtml() {
         if (!me) return '';
@@ -3258,11 +3321,11 @@
         let h = '';
         if (o.T.strip !== false && String(store.get(K.termHide, '')) !== String(o.T.id))
             h += `<div class="s t${o.started && o.halt ? ' stop' : ''} hasx"><span class="p">⚖ ${o.win ? 'TERMED WIN' : 'TERMED LOSS'}</span>${esc(termLine(o))}<button type="button" class="x" data-tsx="${esc(String(o.T.id))}" title="Hide until the next termed war">✕</button></div>`;
-        const w = termWarn(o, W);
+        const w = termWarn(o);
         if (w) h += `<div class="s t warn"><span class="p">⚠ TERMED WAR</span>${w}</div>`;
         return h;
     }
-    setInterval(() => { try { annStripDraw(); } catch (e) {   } annPoll().catch(() => {}); }, 2000);
+    setInterval(() => { try { annStripDraw(); } catch (e) {   } try { termAtkDraw(); } catch (e) {   } annPoll().catch(() => {}); }, 2000);
     let armS = null, armAt = 0, armMsg = '';
     const armMoney = n => { n = num(n); return '$' + (n >= 1e9 ? (n / 1e9).toFixed(2) + 'b' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'm' : n >= 1e5 ? Math.round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'k' : String(Math.round(n))); };
     const armAlertOn = () => store.get(K.armAlert, true) !== false;
