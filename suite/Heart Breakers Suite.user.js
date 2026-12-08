@@ -9118,7 +9118,7 @@
             [...li.children].forEach(ch => { const cs = getComputedStyle(ch); if (cs.position === 'absolute' || cs.display === 'none') return;
                 const m = (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
                 need += (/member/.test(ch.className) ? 90 : ch.getBoundingClientRect().width) + m; });
-            if (li.querySelector(':scope > .cat-la-col')) need += 40;
+            if (li.querySelector(':scope > .cat-la-col') && WF.cols.la !== 0) need += 40;
             CAT.need = Math.ceil(need);
         }
         return !!CAT.need && w < CAT.need;
@@ -9441,7 +9441,20 @@
         keyed.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
         if (keyed.length > wfOrdN) { wfOrdN = keyed.length + 20; const o = document.getElementById('hbf-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbf-ord' }));
             let t = ''; for (let n = 1; n <= wfOrdN; n++) t += `ul[class*="members-list"] > li.enemy[data-hbo="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+        wfColsInline(rows, head);
         wfPanel(rows, shown, termOn);
+    }
+    function wfColsInline(rows, head) {
+        const cells = [];
+        WF_COLS.forEach(c => { const off = WF.cols[c[0]] === 0;
+            rows.forEach(li => li.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])));
+            if (head) head.querySelectorAll(':scope > ' + c[3].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])); });
+        cells.forEach(([x, off]) => {
+            if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
+                else if (!x.style.display) x.style.setProperty('display', 'none', 'important'), x.dataset.hbfD = x.dataset.hbfD || ''; }
+            else if (x.dataset.hbfD != null) { const d = x.dataset.hbfD; delete x.dataset.hbfD;
+                if (x.style.display === 'none') { if (d) x.style.setProperty('display', d, 'important'); else x.style.removeProperty('display'); } }
+        });
     }
     function wfCss() {
         let st = document.getElementById('hbf-css');
@@ -9555,7 +9568,7 @@ ${WF.show === 'stats' || WF.show === 'none' ? `${L} .ti-ff${FX}{display:none !im
         }
         W = Object.assign({}, W);
         W.attack = 46 + 4 + 22 + 4 + 26 + 6;
-        const la = !!r0.querySelector(':scope > .cat-la-col');
+        const la = !!r0.querySelector(':scope > .cat-la-col') && WF.cols.la !== 0;
         const sig = JSON.stringify([W, la, cols]);
         if (sig !== fitSig) {
             fitSig = sig;
