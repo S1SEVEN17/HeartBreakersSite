@@ -11315,7 +11315,9 @@
             cell.style.setProperty('width', 'max-content', 'important'); cell.style.setProperty('max-width', 'none', 'important'); cell.style.setProperty('flex', '0 0 auto', 'important');
             const w = cell.scrollWidth; cell.style.cssText = o; return w; };
         // the columns as the first row has them (standard + the other scripts' extra columns, in order)
-        const cols = [...r0.children].map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|hbc-col|cat-la-col|cat-lo-col)$/.test(k));
+        // only the cells actually showing (the other scripts keep hidden copies when you switch EST / IPS / FF)
+        const shown = c => getComputedStyle(c).display !== 'none' && c.getBoundingClientRect().width > 0;
+        const cols = [...r0.children].filter(shown).map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|hbc-col|cat-la-col|cat-lo-col)$/.test(k));
         const W = {};
         cols.forEach(k => {
             if (k === 'attack') return;
@@ -11341,6 +11343,9 @@ ul.hbc-compact > li.enemy > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0
 ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
   display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0;border-radius:3px;background:#1d2a3a;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;}
 ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;}
+ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
+  display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444;border-radius:3px;background:transparent;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;}
+ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{content:'⚔';font-size:13px;color:#888;}
 .hbc-row.hbc-compact${FX}{display:flex !important;flex-wrap:nowrap !important;align-items:center !important;padding-right:0 !important;}
 .hbc-row.hbc-compact > *:not([class*="member"]):not(.hbc-hl)${FX}{display:none !important;}
 .hbc-row.hbc-compact > .hbc-hl${FX}{display:flex !important;}`;
@@ -11348,7 +11353,8 @@ ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}::before{content:'⚔';fon
         }
         // HEADER: our labels over each column (positions from the first row; text + tap from the live original)
         if (!head) return;
-        const hcells = [...head.children].filter(c => !c.classList.contains('hbc-hl'));
+        // the original header cells (hidden by us - so "showing" = what the other scripts themselves don't hide: inline display)
+        const hcells = [...head.children].filter(c => !c.classList.contains('hbc-hl') && !/display:\s*none/.test(c.getAttribute('style') || ''));
         const hm = hcells.find(c => /member/.test(colKey(c)));
         const extrasH = hcells.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); });
         const extrasR = cols.filter(k => !/^(points|status|attack)$/.test(k));
@@ -11358,7 +11364,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}::before{content:'⚔';fon
             L.forEach(d => d.remove());
             L = lab.map(x => { const d = document.createElement('div'); d.className = 'hbc-hl'; d.dataset.k = x.k;
                 d.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation();
-                    const hc = [...head.children].filter(c => !c.classList.contains('hbc-hl'));      // looked up now - the original may have been replaced
+                    const hc = [...head.children].filter(c => !c.classList.contains('hbc-hl') && !/display:\s*none/.test(c.getAttribute('style') || ''));   // looked up now - the original may have been replaced
                     let o = null;
                     if (x.k === 'points' || x.k === 'status' || x.k === 'attack') o = hc.find(c => colKey(c) === x.k);
                     else o = hc.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); })[x.idx] || null;
@@ -11384,6 +11390,9 @@ ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}::before{content:'⚔';fon
         if (la && !lh) { lh = document.createElement('div'); lh.className = 'hbc-hl hbc-lah'; lh.dataset.k = 'la'; lh.textContent = 'LAct';
             lh.addEventListener('click', ev => { ev.preventDefault(); const o = head.querySelector(':scope > .cat-la-header'); if (o) o.click(); }); head.appendChild(lh); }
         if (!la && lh) lh.remove();
+        if (la && lh) { const c = r0.querySelector(':scope > .cat-la-col'), hr = head.getBoundingClientRect(), cr = c.getBoundingClientRect();
+            const r = Math.round(hr.right - cr.right) + 'px', w = Math.round(cr.width) + 'px';
+            if (lh.style.right !== r) lh.style.right = r; if (lh.style.width !== w) lh.style.width = w; }
     }
     // (0.2.2) shrink the caller's name until it fits the narrow button (9px down to 7px, then it ends in "…")
     function fitName(b) {
