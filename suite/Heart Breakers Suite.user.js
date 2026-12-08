@@ -10188,9 +10188,39 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
         }, 1500);
     }
+    function suiteTaps() {
+        const ROOTS = '#hbs-panel, #hbs-launcher, #torn-dock, #torn-dock-settings, #hbs-compact, #hbs-annstrip, #hbs-toast, #hbs-full, #hbs-dmcover, #hbs-dmwarn, #hbs-tatk';
+        let dn = null, last = null, skipUntil = 0, skipRoot = null;
+        const own = el => { for (let x = el; x && x !== document.body; x = x.parentElement) if (x._hbTap || x.id === 'hbs-twcard') return true; return false; };
+        document.addEventListener('pointerdown', e => {
+            if (e.pointerType === 'mouse' || e.button > 0) { dn = null; return; }
+            const root = e.target && e.target.closest && e.target.closest(ROOTS);
+            dn = root && !own(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), root, clicked: false } : null;
+        }, true);
+        document.addEventListener('pointerup', e => {
+            const d = dn; if (!d || e.pointerId !== d.id) return; dn = null;
+            if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12 || Date.now() - d.t > 900) return;
+            last = d;
+            const x = e.clientX, y = e.clientY;
+            setTimeout(() => {
+                if (d.clicked) return;
+                const tg = document.elementFromPoint(x, y);
+                if (!tg || !d.root.isConnected || !d.root.contains(tg)) return;
+                if (tg.closest('input, select, textarea, label, option') || own(tg)) return;
+                skipUntil = Date.now() + 1500; skipRoot = d.root;
+                try { tg.click(); } catch (_) {   }
+            }, 0);
+        }, true);
+        document.addEventListener('click', e => {
+            if (!e.isTrusted) return;
+            if (last && last.root.contains(e.target)) last.clicked = true;
+            if (Date.now() < skipUntil && skipRoot && skipRoot.contains(e.target)) { skipUntil = 0; skipRoot = null; e.preventDefault(); e.stopImmediatePropagation(); }
+        }, true);
+    }
     function init() {
         if (document.getElementById('hbs-panel')) return;
     try { if (window.top !== window.self) return; } catch (e) { return; }
+        suiteTaps();
         try { const mt = document.createElement('meta'); mt.name = 'hb-script'; mt.content = 'Heart Breakers Suite'; mt.dataset.version = VERSION;
               (document.head || document.documentElement).appendChild(mt); } catch (e) {   }
         injectStyles();

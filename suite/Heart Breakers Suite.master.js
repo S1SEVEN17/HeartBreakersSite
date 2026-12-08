@@ -12534,9 +12534,52 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
         }, 1500);
     }
+    // =====================================================================================================================
+    // 👆 TAPS ON THE SUITE'S OWN UI (0.3.41). User on PDA: "Overall the script seems to be having trouble with clicking the
+    // UI. Opening the script from the dock, minimizing the dock, etc. all seems to have trouble on PDA." A phone browser
+    // only turns a tap into a click when the page stood still in between - Torn's and the scripts' redraws (and a busy
+    // page) swallow some taps. The war list's buttons already press on the finger lifting (tapify, which fixed calling);
+    // this does the same for the rest of the Suite: the panel, its launcher, the built-in Torn Dock (its tab, ⌃ / ⌄, ⚙ and
+    // every icon in it), the compact Chain Watch, the strips, toasts and the attack-page card.
+    // HOW: touch / pen only (a mouse is left alone). A finger that lifts within 12 px and 900 ms of where it went down
+    // presses the element under it right after the page's own pointer handlers ran (so drags, long-presses and the dock's
+    // reorder still win); the browser's own click that may follow is dropped, so nothing counts twice. If the browser's
+    // click already came, nothing extra happens. Form fields (inputs, dropdowns, labels) keep the browser's own tap, and
+    // the parts with their own tap handling (tapify / the termed card) are skipped.
+    // =====================================================================================================================
+    function suiteTaps() {
+        const ROOTS = '#hbs-panel, #hbs-launcher, #torn-dock, #torn-dock-settings, #hbs-compact, #hbs-annstrip, #hbs-toast, #hbs-full, #hbs-dmcover, #hbs-dmwarn, #hbs-tatk';
+        let dn = null, last = null, skipUntil = 0, skipRoot = null;
+        const own = el => { for (let x = el; x && x !== document.body; x = x.parentElement) if (x._hbTap || x.id === 'hbs-twcard') return true; return false; };
+        document.addEventListener('pointerdown', e => {
+            if (e.pointerType === 'mouse' || e.button > 0) { dn = null; return; }
+            const root = e.target && e.target.closest && e.target.closest(ROOTS);
+            dn = root && !own(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), root, clicked: false } : null;
+        }, true);
+        document.addEventListener('pointerup', e => {
+            const d = dn; if (!d || e.pointerId !== d.id) return; dn = null;
+            if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12 || Date.now() - d.t > 900) return;
+            last = d;
+            const x = e.clientX, y = e.clientY;
+            setTimeout(() => {                                     // after the page's own pointerup handlers (drags end there)
+                if (d.clicked) return;                             // the browser's click already came: nothing to do
+                const tg = document.elementFromPoint(x, y);
+                if (!tg || !d.root.isConnected || !d.root.contains(tg)) return;
+                if (tg.closest('input, select, textarea, label, option') || own(tg)) return;
+                skipUntil = Date.now() + 1500; skipRoot = d.root;
+                try { tg.click(); } catch (_) { /* */ }
+            }, 0);
+        }, true);
+        document.addEventListener('click', e => {
+            if (!e.isTrusted) return;
+            if (last && last.root.contains(e.target)) last.clicked = true;                 // the browser's own click
+            if (Date.now() < skipUntil && skipRoot && skipRoot.contains(e.target)) { skipUntil = 0; skipRoot = null; e.preventDefault(); e.stopImmediatePropagation(); }
+        }, true);
+    }
     function init() {
         if (document.getElementById('hbs-panel')) return;     // double-inject guard (the Hub script uses hbx-, so no clash)
     try { if (window.top !== window.self) return; } catch (e) { return; }   // (0.2.21) top page only - a copy in a frame would fight for the Chain Watch socket + alert tab
+        suiteTaps();                                          // (0.3.41) PDA: every tap on the Suite's own UI counts
         // SCRIPT DETECTION (v2.1.0): tell other suite scripts (and the Scripts tab) this one is installed + its version
         try { const mt = document.createElement('meta'); mt.name = 'hb-script'; mt.content = 'Heart Breakers Suite'; mt.dataset.version = VERSION;
               (document.head || document.documentElement).appendChild(mt); } catch (e) { /* no head yet */ }
