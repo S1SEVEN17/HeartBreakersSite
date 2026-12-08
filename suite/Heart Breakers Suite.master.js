@@ -4205,6 +4205,25 @@
         hub('war_feed', { do: 'get', fid }).then(r => { if (r && Array.isArray(r.members)) { termAtk.fid = fid; termAtk.m = r.members; } })
             .catch(() => {}).then(() => { termAtk.busy = false; });
     }
+    // (0.3.41, user: "The attack warning seems to not work reliably. Sometimes it works, sometimes it doesn't. Sometimes I
+    // need to refresh.") the shared enemy list on the Hub is only as fresh as the last member who read it (online /
+    // offline can be minutes old - or it hadn't arrived yet when the page opened), so the card missed online targets.
+    // Now the attack page reads THIS target's own Torn profile once (online / idle / offline + last action time + faction)
+    // while a termed war is set: one Torn call per target, kept 30 s (the Suite's shared Torn queue and its 30 s memo),
+    // only while the page is visible - and redraws the card the moment it answers. The Hub list is still used meanwhile.
+    const termAtkLA = {};                                         // pid -> {at, busy, ok, la, lt, fid, name}
+    function termAtkPeek(pid) {
+        const c = termAtkLA[pid];
+        if ((!c || (!c.busy && Date.now() - c.at > 30000)) && getKey() && document.visibilityState === 'visible') {
+            const n = termAtkLA[pid] = Object.assign({}, c || {}, { busy: true, at: Date.now() });
+            // [HB Suite] Torn API — user/{id}?selections=profile (attack-page termed warning): the target's online state now
+            tornGet(`https://api.torn.com/user/${pid}?selections=profile`).then(d => {
+                const la = d && d.last_action;
+                if (la) Object.assign(n, { ok: true, la: String(la.status || '').toLowerCase(), lt: num(la.timestamp), fid: num(d.faction && d.faction.faction_id), name: String(d.name || '') });
+            }).catch(() => {}).then(() => { n.busy = false; n.at = Date.now(); try { termAtkDraw(); } catch (e) { /* */ } });
+        }
+        return c && c.ok ? c : null;
+    }
     // (0.3.40, user: "Travel Agency warnings should only trigger when war actually starts. Travelling before is perfectly
     // fine.") - the strip's warning row is the travel page only now; the attack page has its own red card (termAtkDraw)
     function termWarn(o) {
@@ -4255,7 +4274,11 @@
         const pid = num(q.get('user2ID')), fid = num(W.opponent_id); if (!pid || !fid) return null;
         termAtkLoad(fid);
         const L = termAtk.fid === fid && termAtk.m ? termAtk.m : wt.fid === fid ? wt.mem : null;
-        const x = L ? L.find(m => num(m.pid) === pid) : null; if (!x) return null;
+        let x = L ? L.find(m => num(m.pid) === pid) : null;
+        // (0.3.41) the target's own profile (fresh) beats the shared list: their online state, and whether they're an enemy
+        const F = termAtkPeek(pid);
+        if (F && (x || F.fid === fid)) x = Object.assign({ pid, name: F.name }, x || {}, { la: F.la, lt: F.lt });
+        if (!x) return null;
         const name = String(x.name || 'This player');
         if (o.started && o.halt) return { o, pid, name, kind: 'stop' };
         if (termAllowed(x, o)) return null;

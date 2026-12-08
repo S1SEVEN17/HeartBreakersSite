@@ -3247,6 +3247,19 @@
         hub('war_feed', { do: 'get', fid }).then(r => { if (r && Array.isArray(r.members)) { termAtk.fid = fid; termAtk.m = r.members; } })
             .catch(() => {}).then(() => { termAtk.busy = false; });
     }
+    const termAtkLA = {};
+    function termAtkPeek(pid) {
+        const c = termAtkLA[pid];
+        if ((!c || (!c.busy && Date.now() - c.at > 30000)) && getKey() && document.visibilityState === 'visible') {
+            const n = termAtkLA[pid] = Object.assign({}, c || {}, { busy: true, at: Date.now() });
+            // [HB Suite] Torn API — user/{id}?selections=profile (attack-page termed warning): the target's online state now
+            tornGet(`https://api.torn.com/user/${pid}?selections=profile`).then(d => {
+                const la = d && d.last_action;
+                if (la) Object.assign(n, { ok: true, la: String(la.status || '').toLowerCase(), lt: num(la.timestamp), fid: num(d.faction && d.faction.faction_id), name: String(d.name || '') });
+            }).catch(() => {}).then(() => { n.busy = false; n.at = Date.now(); try { termAtkDraw(); } catch (e) {   } });
+        }
+        return c && c.ok ? c : null;
+    }
     function termWarn(o) {
         const path = location.pathname, q = new URLSearchParams(location.search);
         if (o.T.noTravel && o.started && (/travelagency\.php/.test(path) || q.get('sid') === 'travel')) return 'No travelling - agreed in the terms.';
@@ -3274,7 +3287,10 @@
         const pid = num(q.get('user2ID')), fid = num(W.opponent_id); if (!pid || !fid) return null;
         termAtkLoad(fid);
         const L = termAtk.fid === fid && termAtk.m ? termAtk.m : wt.fid === fid ? wt.mem : null;
-        const x = L ? L.find(m => num(m.pid) === pid) : null; if (!x) return null;
+        let x = L ? L.find(m => num(m.pid) === pid) : null;
+        const F = termAtkPeek(pid);
+        if (F && (x || F.fid === fid)) x = Object.assign({ pid, name: F.name }, x || {}, { la: F.la, lt: F.lt });
+        if (!x) return null;
         const name = String(x.name || 'This player');
         if (o.started && o.halt) return { o, pid, name, kind: 'stop' };
         if (termAllowed(x, o)) return null;
