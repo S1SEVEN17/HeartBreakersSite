@@ -10783,11 +10783,15 @@
         let ok = true;
         try {
             await session();
-            const out = S.seq ? [] : [{ t: 'hello' }];
+            // (0.3.41, user: "Sometimes clicking call doesn't even call the target") after a failed poll we're "not live":
+            // ask for the full state again (hello) so live comes back on the next good poll, not 5 min later
+            const out = S.seq && live ? [] : [{ t: 'hello' }];
+            if (out.length) helloT0 = Date.now();
             // [HB Suite] Hub API (calling) — /calls/sync long poll: held by the Hub until the calls change (no-WebSocket fallback)
             const r = await post('/calls/sync', { token, out, since: S.seq, wait: visible() ? 15 : 0 });
             lastMsg = Date.now();
             (r.in || []).forEach(onIn);
+            if (!live) setLive(true);                                            // (0.3.41) a good answer = live
         } catch (e) { ok = false; lastErr = e.message; setLive(false); if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); } }
         lpBusy = false;
         if (polling) pollT = setTimeout(pollRun, !ok ? 3000 : visible() ? 0 : 10000);
@@ -10803,7 +10807,10 @@
             const r = await post('/calls/sync', { token, out, since: S.seq });
             lastMsg = Date.now();
             (r.in || []).forEach(onIn);
-        } catch (e) { lastErr = e.message; if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); } }
+            if (!live) setLive(true);                                            // (0.3.41) a good answer = live
+        } catch (e) { lastErr = e.message; if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); }
+            // (0.3.41) a tap that couldn't be sent: answer its ask() now (not after 8 s) so the button frees up
+            out.forEach(m => { const w = m.rid && waiting[m.rid]; if (w) { delete waiting[m.rid]; w.resolve({ ok: false, why: 'offline' }); } }); }
         flushing = false;
         if (outQ.length) flushOut();
     }
@@ -10821,6 +10828,15 @@
     }
     let helloT0 = 0;
     function setLive(v) { live = v; drawAll(); }
+    // (0.3.41) a tap while "not live": kick the connection and wait up to `ms` for it instead of refusing the tap.
+    // Polling sends taps in their own request (flushOut), so there it can go straight away.
+    async function ensureLive(ms) {
+        if (live || polling || (ws && ws.readyState === 1)) return true;
+        connect();
+        const t0 = Date.now();
+        while (Date.now() - t0 < ms) { await new Promise(r => setTimeout(r, 150)); if (live || polling || (ws && ws.readyState === 1)) return true; }
+        return false;
+    }
 
     // ---------------------------------------------------------------------------------------------------------------
     // INCOMING
@@ -10912,11 +10928,16 @@
     // ---------------------------------------------------------------------------------------------------------------
     // CALL / CANCEL / CLEAR (the Hub decides; the button says "Calling…" until it answers)
     // ---------------------------------------------------------------------------------------------------------------
-    const pending = {};                                  // tid -> true while asking
+    const pending = {};                                  // tid -> 'call' | 'cancel' while asking
+    const pendUndo = {};                                 // (0.3.41) tid -> true: tapped again while "Calling…" = cancel once it's in
     let armed = { tid: 0, until: 0 };                    // second tap = switch
     async function doCall(tid, tname, domSt) {
-        tid = num(tid); if (!tid || pending[tid]) return;
-        if (!live) return toast('Not live - calls are paused until the connection is back.', 'err');
+        tid = num(tid); if (!tid) return;
+        // (0.3.41, user: "Call is still a bit slow when calling and uncalling quickly") a tap while "Calling…" is kept:
+        // it toggles "cancel it as soon as it's in" (the button says Cancelling…) instead of being ignored
+        if (pending[tid] === 'call') { pendUndo[tid] = !pendUndo[tid]; drawAll(); return; }
+        if (pending[tid]) return;
+        if (!live && !(await ensureLive(4000))) return toast('Reconnecting to the Hub - tap Call again in a moment.', 'err');
         const c = callOf(tid, catRaw());
         if (c && c.mine) return c.src === 'HB' ? doCancel() : catCancelOwn(tid, tname);
         if (c && c.src === 'HB') return doJoin(tid, tname);           // (0.3.0) rally
@@ -10924,11 +10945,18 @@
         const can = callable(tid, domSt);
         if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.label.replace(' only', '') === 'Torn' ? 'in Torn' : 'in ' + can.label.replace(' only', '')} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
         const sw = armed.tid === tid && Date.now() < armed.until; armed = { tid: 0, until: 0 };
-        pending[tid] = true; drawAll();
+        pending[tid] = 'call'; delete pendUndo[tid]; drawAll();
         const t0 = Date.now();
         // [HB Suite] Hub API (calling) — CallRoom "call": first tap wins (the Hub decides)
         const r = await ask({ t: 'call', tid, tname, tst: domSt || '', sw, name: me.name });
         delete pending[tid];
+        const undo = pendUndo[tid]; delete pendUndo[tid];
+        if (r.ok) {
+            // (0.3.41) show it as yours right away (the Hub's update follows and replaces it)
+            Object.keys(S.calls).forEach(k => { if (num(S.calls[k].pid) === me.pid && num(k) !== tid) delete S.calls[k]; });
+            if (!S.calls[tid]) S.calls[tid] = { pid: me.pid, name: me.name, tname, at: Date.now() + S.offset, q: !!r.q };
+            if (undo) { drawAll(); return doCancel(false, tid); }           // tapped again while calling: release it now
+        }
         if (r.ok) { const total = r.rtt != null ? r.rtt : Date.now() - t0, hubMs = num(r.pt);
             addLog(`Your call on ${tname} confirmed${r.q ? ' (queued)' : ''}`, total, `network ${Math.max(0, total - hubMs)}ms · Hub ${hubMs}ms`);
             if (!r.same) catMirror(tid, tname);
@@ -10944,10 +10972,17 @@
         }
         drawAll();
     }
-    async function doCancel(quiet) {
-        const t = myCall(), tn = t && S.calls[t] ? S.calls[t].tname : '';
+    async function doCancel(quiet, tidHint) {
+        const t = myCall() || num(tidHint), tn = t && S.calls[t] ? S.calls[t].tname : '';
+        if (t && pending[t]) return;
+        if (!live && !(await ensureLive(4000))) { if (!quiet) toast('Reconnecting to the Hub - tap again in a moment.', 'err'); return; }
+        if (t) { pending[t] = 'cancel'; drawAll(); }                       // (0.3.41) "Cancelling…" until the Hub answers
         // [HB Suite] Hub API (calling) — CallRoom "cancel": release your call
-        const r = await ask({ t: 'cancel' }); drawAll();
+        const r = await ask({ t: 'cancel' });
+        if (t) delete pending[t];
+        if (r.ok && t && S.calls[t] && num(S.calls[t].pid) === me.pid) delete S.calls[t];   // (0.3.41) free at once
+        if (!r.ok && !quiet) toast(r.why === 'timeout' ? 'The Hub didn\'t answer - tap again to cancel.' : r.why === 'offline' ? 'Not live - tap again in a moment.' : 'Couldn\'t cancel - try again.', 'err');
+        drawAll();
         // (0.2.0) cancel it in CAT too (only when CAT's button on that row shows it as your call)
         if (!quiet && r.ok && t && set.catMirror && catPress(t, 'my-call')) toast(`You cancelled ${tn}: cancelled in HB and CAT.`, 'inf');
         // (0.3.41) CAT may still have been confirming it: check again shortly (catMirSync uncalls it if it shows up)
@@ -11490,11 +11525,11 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
     function paintBtn(b, tid, domSt, cm) {
         const c = callOf(tid, cm), can = callable(tid, domSt);
         let cls = 'hbc-cb' + (b.dataset.k || ''), txt = 'Call', dis = false, src = '';
-        if (pending[tid]) { cls += ' hbc-pend'; txt = 'Calling…'; }
+        if (pending[tid]) { cls += ' hbc-pend'; txt = pending[tid] === 'cancel' || pendUndo[tid] ? 'Cancelling…' : 'Calling…'; }
         else if (c && c.mine) { cls += ' hbc-me'; txt = c.name || me.name || 'You'; src = c.src; }
         else if (c) { cls += ' hbc-them'; txt = c.name; src = c.src; }
         else if (!can.ok) { cls += ' hbc-no'; txt = can.label; dis = true; }
-        else if (!live) { cls += ' hbc-no'; txt = 'Call'; dis = true; }
+        // (0.3.41) not live: Call stays tappable (the tap reconnects and is sent, see ensureLive)
         // (0.2.2, user picked "C with the text shrinking of B when necessary") in CAT's narrow CALL slot a called
         // button has two lines: the caller's name, then HB / CAT under it; the name's font shrinks (9px -> 7px) to fit
         const two = !!(src && (showTags() || (c && (c.n || c.idle || c.gold))) && (b.dataset.k || '').includes('incell'));
@@ -11923,6 +11958,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         .hbc-cb{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
             text-overflow:ellipsis;background:#444;border:1px solid #777;color:#eee;touch-action:manipulation;box-sizing:border-box;}
         .hbc-cb .hbc-cn{overflow:hidden;text-overflow:ellipsis;min-width:0;}
+        .hbc-cb > *{pointer-events:none;}
         .hbc-src{flex:0 0 auto;font:bold 8.5px/12px Arial,sans-serif;border-radius:3px;padding:0 3px;}
         .hbc-s-hb{background:#FFB454;color:#2a1a00;} .hbc-s-cat{background:#8fb0ff;color:#0d1a3a;}
         .hbc-cb.hbc-me{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-cb.hbc-them{background:#9a2a2a;border-color:#c44;color:#fff;}
