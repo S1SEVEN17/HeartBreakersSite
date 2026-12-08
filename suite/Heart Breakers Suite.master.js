@@ -4404,10 +4404,12 @@
             <div class="tl">${tl}</div>
             ${chips.length ? `<div class="tm">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}${mo}</div>`;
     }
+    let twSeen = { on: false, at: 0 };
     function termWarCardDraw() {
         const cat = document.getElementById('cat-war-status-bar');
         const W = me && cat ? termWarAny() : null, o = W ? termState(W) : null;
         let box = document.getElementById('hbs-twcard');
+        twSeen = { on: !!(o && cat), at: Date.now() };              // (0.3.41) for the page watcher below
         if (!o || !cat) { if (box) box.remove(); document.body.classList.remove('hbs-tw-on'); return; }
         if (!document.getElementById('hbs-twcss')) { const st = document.createElement('style'); st.id = 'hbs-twcss'; st.textContent = `
             body.hbs-tw-on #cat-war-status-bar{display:none !important;}
@@ -4462,6 +4464,21 @@
         const html = termWarCardHtml(o, W);
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
     }
+    // (0.3.41, user: "The termed war header is taking a while to deploy. Is there a way to make this faster?") the card
+    // waited for the 2 s timer AFTER CAT's bar appeared (up to 2 s, plus the Suite's own start). Now a page watcher draws
+    // it the moment CAT's "Termed? / Score target" bar shows up (or Torn redraws the war box and drops our card) - checked
+    // once per animation frame at most, on the faction page only, and only two id lookups per check.
+    (function termCardWatch() {
+        if (!/factions\.php/.test(location.href) || !window.MutationObserver) return;
+        let q = false;
+        const check = () => { q = false;
+            const cat = document.getElementById('cat-war-status-bar'); if (!cat) return;
+            if (!twSeen.on && Date.now() - twSeen.at < 2000) return;   // no termed war a moment ago: leave it to the 2 s timer
+            const box = document.getElementById('hbs-twcard');
+            if (!box || box.nextSibling !== cat || !document.body.classList.contains('hbs-tw-on')) { try { termWarCardDraw(); } catch (e) { /* never breaks Torn's page */ } } };
+        new MutationObserver(() => { if (!q) { q = true; requestAnimationFrame(check); } }).observe(document.documentElement, { childList: true, subtree: true });
+        check();
+    })();
     setInterval(() => { try { annStripDraw(); } catch (e) { /* */ } try { termAtkDraw(); } catch (e) { /* (0.3.40) never breaks Torn's page */ } try { termWarCardDraw(); } catch (e) { /* (0.3.41) */ } annPoll().catch(() => {}); }, 2000);
     // ---------------------------------------------------------------------
     // 🧰 ARMORY (0.2.78) — see build_patch_0278.py. armS = the last op live "armory" answer {at, rows: [{key, name, label,

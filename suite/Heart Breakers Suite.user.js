@@ -3393,10 +3393,12 @@
             <div class="tl">${tl}</div>
             ${chips.length ? `<div class="tm">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}${mo}</div>`;
     }
+    let twSeen = { on: false, at: 0 };
     function termWarCardDraw() {
         const cat = document.getElementById('cat-war-status-bar');
         const W = me && cat ? termWarAny() : null, o = W ? termState(W) : null;
         let box = document.getElementById('hbs-twcard');
+        twSeen = { on: !!(o && cat), at: Date.now() };
         if (!o || !cat) { if (box) box.remove(); document.body.classList.remove('hbs-tw-on'); return; }
         if (!document.getElementById('hbs-twcss')) { const st = document.createElement('style'); st.id = 'hbs-twcss'; st.textContent = `
             body.hbs-tw-on #cat-war-status-bar{display:none !important;}
@@ -3447,6 +3449,17 @@
         const html = termWarCardHtml(o, W);
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
     }
+    (function termCardWatch() {
+        if (!/factions\.php/.test(location.href) || !window.MutationObserver) return;
+        let q = false;
+        const check = () => { q = false;
+            const cat = document.getElementById('cat-war-status-bar'); if (!cat) return;
+            if (!twSeen.on && Date.now() - twSeen.at < 2000) return;
+            const box = document.getElementById('hbs-twcard');
+            if (!box || box.nextSibling !== cat || !document.body.classList.contains('hbs-tw-on')) { try { termWarCardDraw(); } catch (e) {   } } };
+        new MutationObserver(() => { if (!q) { q = true; requestAnimationFrame(check); } }).observe(document.documentElement, { childList: true, subtree: true });
+        check();
+    })();
     setInterval(() => { try { annStripDraw(); } catch (e) {   } try { termAtkDraw(); } catch (e) {   } try { termWarCardDraw(); } catch (e) {   } annPoll().catch(() => {}); }, 2000);
     let armS = null, armAt = 0, armMsg = '';
     const armMoney = n => { n = num(n); return '$' + (n >= 1e9 ? (n / 1e9).toFixed(2) + 'b' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'm' : n >= 1e5 ? Math.round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'k' : String(Math.round(n))); };
