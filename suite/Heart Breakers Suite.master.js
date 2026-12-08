@@ -4398,7 +4398,7 @@
             ? `<div class="grid">${L.map(d => { const m = left(d); return `<div class="r${d.pid === num(me && me.id) ? ' me' : ''}"><span class="us">${esc(d.name)}</span><span class="ar">↔</span><span class="en">${esc(d.tname)}</span><span class="t${m <= 5 ? ' low' : ''}">${m}m</span></div>`; }).join('')}</div>`
             : '<div class="none">None right now.</div>'}</div>`;
         return `<div class="hbs-tw${min ? ' min' : ''}${o.started && o.halt ? ' stop' : ''}"><div class="r1"><span class="nm"><b>⚖ Termed war</b> <span class="vs">vs ${en}</span></span>
-            <span class="ex"><small>Expected</small>${exp}</span>
+            <span class="ex"><small>Expected final</small>${F ? `<span class="rows"><span class="them">${en}</span><b>${ap}${int(F.them)}</b><span class="us">${OUR}</span><b>${ap}${int(F.us)}</b></span>` : exp}</span>
             <span class="rt"><span class="bd ${o.win ? 'w' : 'l'}">${o.win ? 'TERMED WIN' : 'TERMED LOSS'}</span><button type="button" class="mn" data-twmin>${min ? '▾ Show' : '▴ Hide'}</button></span></div>
             <div class="now"><small>Right now</small><b>${esc(termLine(o))}</b><div class="xf">Expected final: ${exp}</div></div>
             <div class="tl">${tl}</div>
@@ -4422,8 +4422,12 @@
             .hbs-tw .rt{display:flex;align-items:center;flex:0 0 auto;}
             .hbs-tw .bd{display:inline-block;font:700 10px/1.7 Arial,sans-serif;border-radius:4px;padding:0 7px;letter-spacing:.04em;background:#2f6fd0;color:#fff;} .hbs-tw .bd.l{background:#8a4fd0;}
             .hbs-tw .mn *{pointer-events:none;} .hbs-tw .mn{display:inline-flex;align-items:center;gap:4px;background:#FFB454;border:0;color:#1a1206;border-radius:6px;padding:2px 9px;font:bold 11px/18px Arial,sans-serif;margin-left:8px;cursor:pointer;touch-action:manipulation;}
-            .hbs-tw .ex{display:none;align-items:center;justify-content:center;gap:8px;font-size:12px;min-width:0;flex-wrap:wrap;}
-            .hbs-tw.min .ex{display:flex;} .hbs-tw.min .nm{display:none;} .hbs-tw.min > :not(.r1){display:none !important;}
+            .hbs-tw .ex{display:none;flex-direction:column;align-items:center;gap:3px;font-size:12px;min-width:0;}
+            .hbs-tw.min .ex{display:flex;flex:1 1 100%;} .hbs-tw.min .nm{display:none;} .hbs-tw.min > :not(.r1){display:none !important;}
+            .hbs-tw.min .rt{flex:1 1 100%;justify-content:center;margin-top:4px;}
+            /* (0.3.41, user: "Each team and score should have its own row.") minimized: one row per faction - name, then score */
+            .hbs-tw .ex .rows{display:grid;grid-template-columns:auto auto;column-gap:14px;row-gap:2px;align-items:baseline;}
+            .hbs-tw .ex .rows > span{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw;} .hbs-tw .ex .rows > b{text-align:right;white-space:nowrap;}
             .hbs-tw .them{color:#ff9b9b;} .hbs-tw .us{color:#9be7ad;} .hbs-tw .da{color:#6b86ad;margin:0 4px;} .hbs-tw .ex .da{margin:0;}
             .hbs-tw .ex b{font-size:14px;} .hbs-tw .ex small{color:#9cb4d6;font-size:10px;text-transform:uppercase;letter-spacing:.04em;}
             .hbs-tw .now{margin:5px 0 6px;font-size:13px;}
