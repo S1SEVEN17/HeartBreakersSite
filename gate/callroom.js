@@ -288,6 +288,10 @@ export class CallRoom {
       if (tloc !== cloc) return refuse({ why: "loc", tloc, cloc });
       const cur = S.calls[tid];
       if (cur && cur.pid !== pid) return refuse({ why: "taken", by: cur.name, byPid: cur.pid });
+      // (Suite 0.3.41, user: "A med agreement call should never cancel, until the agreement ends or until the user cancels
+      // the agreement.") a live med-out deal holds the enemy for the member who made it - nobody else can call them
+      const md = this.moOn(tid, now);
+      if (md && md.pid !== pid) return refuse({ why: "mo", by: md.name, byPid: md.pid, until: md.until });
       if (cur && cur.pid === pid) { if (pre.length) await this.commit(pre); return res(true, { tid, same: true }); }
       // (0.2.0) CAT shows someone else's call on this target -> refused (first tap wins across HB and CAT)
       const cname = (C && C.name) || String(m.name || "");
@@ -390,11 +394,21 @@ export class CallRoom {
       S.mo = S.mo || {};
       const C = S.ours[pid], name = (C && C.name) || String(m.name || "").slice(0, 40) || ("#" + pid), old = S.mo[pid], ev = [];
       if (m.do === "end") {
-        if (!old) return res(true, { none: true });
-        delete S.mo[pid]; ev.push({ k: "mo", on: false, tid: old.tid, tname: old.tname, by: name, byPid: pid, at: now });
-        await this.commit(ev); return res(true, {});
+        // (Suite 0.3.41, user: "Leaders should have a way to override med agreements, mainly for if the users logout and
+        // the deal is no longer active, but still exists in the script.") a leader ends ANY member's deal (m.pid)
+        const who = Number(m.pid) || pid;
+        if (who !== pid && !(S.ours[pid] && S.ours[pid].lead)) return res(false, { why: S.oursAt ? "leaders" : "notyet" });
+        const o = S.mo[who];
+        if (!o) return res(true, { none: true });
+        delete S.mo[who]; ev.push({ k: "mo", on: false, tid: o.tid, tname: o.tname, by: name, byPid: pid, owner: o.name, ownerPid: who, leader: who !== pid, at: now });
+        await this.commit(ev); return res(true, { tname: o.tname, owner: o.name });
       }
       const tid = Number(m.tid) || 0; if (!tid) return res(false, { why: "bad" });
+      // (Suite 0.3.41) one deal per enemy: a teammate's live deal or call on them comes first
+      const md = this.moOn(tid, now);
+      if (md && md.pid !== pid) return res(false, { why: "mo", by: md.name, byPid: md.pid });
+      const cc0 = S.calls[tid];
+      if (cc0 && cc0.pid !== pid) return res(false, { why: "taken", by: cc0.name, byPid: cc0.pid });
       const E = S.en[tid], tname = String(m.tname || (E && E.name) || ("#" + tid)).slice(0, 40);
       if (old && old.tid !== tid) ev.push({ k: "mo", on: false, tid: old.tid, tname: old.tname, by: name, byPid: pid, at: now, sw: true });
       S.mo[pid] = { tid, tname, name, at: now, until: now + MO_MS };
@@ -494,6 +508,8 @@ export class CallRoom {
   /* ---- (0.2.0) CAT calls: fresh only (a report in the last 2 min) ------------------- */
   catFresh(now) { return now - (this.s.catAt || 0) < CAT_STALE_MS; }
   // (Suite 0.3.41) live 🩹 med-out deals only (expired ones are dropped here and on the next save)
+  // (Suite 0.3.41) the live med-out deal on an enemy, if any: {pid, name, until, ...}
+  moOn(tid, now) { const S = this.s; for (const k of Object.keys(S.mo || {})) { const d = S.mo[k]; if (d && d.tid === tid && d.until > now) return Object.assign({ pid: Number(k) }, d); } return null; }
   moOut() { const S = this.s, now = Date.now(), o = {};
     Object.keys(S.mo || {}).forEach(k => { const d = S.mo[k]; if (d && d.until > now) o[k] = d; else delete S.mo[k]; });
     return o; }
