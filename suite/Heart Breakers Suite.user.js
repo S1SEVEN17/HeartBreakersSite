@@ -9175,11 +9175,11 @@
 ul.hbc-compact > li.enemy .rally-button${FX}{display:none !important;}
 ul.hbc-compact > li.enemy > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0 46px !important;width:46px !important;max-width:46px !important;height:22px;}
 ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
-  display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0;border-radius:3px;background:#1d2a3a;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;}
-ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;}
+  display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0;border-radius:3px;background:#1d2a3a;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;position:relative !important;padding:0 !important;}
+ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}  /* (0.3.41) centred over the whole button - Torn's hidden "Attack" text no longer shifts it */
 ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
-  display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444;border-radius:3px;background:transparent;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;}
-ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{content:'⚔';font-size:13px;color:#888;}
+  display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444;border-radius:3px;background:transparent;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
+ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
 .hbc-row.hbc-compact${FX}{display:flex !important;flex-wrap:nowrap !important;align-items:center !important;padding-right:0 !important;}
 .hbc-row.hbc-compact > *:not([class*="member"]):not(.hbc-hl)${FX}{display:none !important;}
 .hbc-row.hbc-compact > .hbc-hl${FX}{display:flex !important;}`;
