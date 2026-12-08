@@ -4384,7 +4384,7 @@
             .hbs-tw .nm{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .hbs-tw .vs{color:#9cb4d6;}
             .hbs-tw .rt{display:flex;align-items:center;margin-left:auto;flex:0 0 auto;}
             .hbs-tw .bd{display:inline-block;font:700 10px/1.7 Arial,sans-serif;border-radius:4px;padding:0 7px;letter-spacing:.04em;background:#2f6fd0;color:#fff;} .hbs-tw .bd.l{background:#8a4fd0;}
-            .hbs-tw .mn{display:inline-flex;align-items:center;gap:4px;background:#FFB454;border:0;color:#1a1206;border-radius:6px;padding:2px 9px;font:bold 11px/18px Arial,sans-serif;margin-left:8px;cursor:pointer;touch-action:manipulation;}
+            .hbs-tw .mn *{pointer-events:none;} .hbs-tw .mn{display:inline-flex;align-items:center;gap:4px;background:#FFB454;border:0;color:#1a1206;border-radius:6px;padding:2px 9px;font:bold 11px/18px Arial,sans-serif;margin-left:8px;cursor:pointer;touch-action:manipulation;}
             .hbs-tw .ex{display:none;align-items:center;gap:8px;font-size:12px;min-width:0;flex-wrap:wrap;}
             .hbs-tw.min .ex{display:flex;} .hbs-tw.min .nm{display:none;} .hbs-tw.min > :not(.r1){display:none !important;}
             .hbs-tw .them{color:#ff9b9b;} .hbs-tw .us{color:#9be7ad;} .hbs-tw .da{color:#6b86ad;margin:0 4px;} .hbs-tw .ex .da{margin:0;}
@@ -4410,8 +4410,17 @@
             @media (max-width:600px){ .hbs-tw .mo .grid{grid-template-columns:repeat(2,minmax(0,1fr));} }`;
             document.head.appendChild(st); }
         if (!box) { box = document.createElement('div'); box.id = 'hbs-twcard';
+            // (0.3.41, user: "Clicking Hide/Show button on the header doesn't respond sometimes") on a phone the browser's
+            // click from a tap can be lost when the page changes under the finger: the finger lifting on the button
+            // toggles at once (pointerup), and the browser's own click that may follow is dropped (no double toggle)
+            const toggle = () => { store.set(TW_MIN, !store.get(TW_MIN, false)); box.dataset.sig = ''; termWarCardDraw(); };
+            let dn = null, skip = 0;
+            box.addEventListener('pointerdown', ev => { dn = ev.pointerType === 'mouse' ? null : { x: ev.clientX, y: ev.clientY, t: Date.now(), on: !!ev.target.closest('[data-twmin]') }; }, { passive: true });
+            box.addEventListener('pointerup', ev => { const d = dn; dn = null; if (!d || !d.on) return;
+                if (Math.abs(ev.clientX - d.x) > 12 || Math.abs(ev.clientY - d.y) > 12 || Date.now() - d.t > 900) return;
+                skip = Date.now() + 1500; toggle(); });
             box.addEventListener('click', ev => { const b = ev.target.closest('[data-twmin]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
-                store.set(TW_MIN, !store.get(TW_MIN, false)); box.dataset.sig = ''; termWarCardDraw(); }); }
+                if (Date.now() < skip) { skip = 0; return; } toggle(); }); }
         // sits where CAT's bar is (its parent is Torn's war info box)
         if (box.parentNode !== cat.parentNode || box.nextSibling !== cat) cat.parentNode.insertBefore(box, cat);
         document.body.classList.add('hbs-tw-on');
