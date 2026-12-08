@@ -9080,6 +9080,7 @@
                 b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
             paintBtn(b, r.tid, r.st, cm);
             { const old = col.querySelector('.hbc-mo'); if (old) old.remove(); }
+            rallyBtn(col, r.tid, r.name, b, li);
             const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
@@ -9091,6 +9092,7 @@
                 atk.insertBefore(bi, cbtn);
                 bi.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
             if (bi) paintBtn(bi, r.tid, r.st, cm);
+            if (bi) rallyBtn(atk, r.tid, r.name, bi, li);
         });
         const ul0 = rows[0].closest('ul');
         const compact = !!(cFound && ul0 && (set.catOne || catNarrow(ul0, [...rows].find(li => li.offsetWidth) || rows[0])));
@@ -9136,6 +9138,42 @@
         }
     }
 
+
+    const catRally = li => li ? li.querySelector('.rally-button') : null;
+    const catRallyOn = b => !!b && (b.getAttribute('aria-pressed') === 'true' || b.classList.contains('active') || b.classList.contains('rallied'));
+    function rallyBtn(host, tid, tname, after, li) {
+        if (!host) return;
+        let b = host.querySelector(':scope > .hbc-ra');
+        if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-ra';
+            b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doRally(num(b.dataset.tid), b.dataset.tn || '', b.closest('li')); });
+            if (after && after.parentNode === host) host.insertBefore(b, after.nextSibling); else host.appendChild(b); }
+        b.dataset.tid = tid; b.dataset.tn = tname;
+        const h = S.calls[tid], mine = !!(h && num(h.pid) === me.pid), joined = !!(h && h.j && h.j[me.pid]);
+        const cb = catRally(li), on = joined || catRallyOn(cb), n = h ? Object.keys(h.j || {}).length : 0;
+        const dis = mine || (!h && !cb);
+        const cls = 'hbc-ra' + (on ? ' on' : '') + (dis ? ' off' : '');
+        if (b.className !== cls) b.className = cls;
+        const t = '🤝' + (n ? n : '');
+        if (b.textContent !== t) b.textContent = t;
+        b.disabled = dis;
+        b.setAttribute('aria-label', on ? 'Leave the rally' : 'Rally');
+    }
+    async function doRally(tid, tname, li) {
+        tid = num(tid); if (!tid) return;
+        const h = S.calls[tid], cb = catRally(li);
+        if (h && num(h.pid) !== me.pid) {
+            const was = !!(h.j && h.j[me.pid]);
+            await doJoin(tid, tname);
+            const now = !!(S.calls[tid] && S.calls[tid].j && S.calls[tid].j[me.pid]);
+            // [HB Suite] CAT (calling) — presses CAT's rally on this row so CAT-only members see you rallying too
+            if (cb && set.catMirror && now !== was && catRallyOn(cb) !== now) cb.click();
+            drawAll(); return;
+        }
+        if (h && num(h.pid) === me.pid) return toast(`${tname} is your call - teammates rally on you.`, 'inf');
+        // [HB Suite] CAT (calling) — CAT's own rally on an enemy nobody has called in the Suite
+        if (cb) { cb.click(); setTimeout(drawAll, 300); return; }
+        toast(`Nobody has called ${tname} yet - rally once a teammate calls them.`, 'inf');
+    }
     const FIT_STD = /^(member|level|left|points|status|attack|clear|hbc-col|hbc-colh|cat-la-col|cat-la-header|cat-lo-col|cat-lo-header|hbc-hl)$/;
     const FX = ':not(#hbcx0):not(#hbcx1)';
     const colKey = el => { const c = String(el.className || '').split(/\s+/)[0] || ''; return c.replace(/___.*$/, ''); };
@@ -9163,7 +9201,7 @@
             else mx = Math.min(mx, 64);
             W[k] = Math.ceil(mx);
         });
-        W.attack = 46 + 4 + 26 + 6;
+        W.attack = 46 + 4 + 22 + 4 + 26 + 6;
         const la = !!r0.querySelector(':scope > .cat-la-col');
         const sig = JSON.stringify([W, la, cols]);
         if (sig !== fitSig) {
@@ -9172,7 +9210,7 @@
             const fix = w => `flex:0 0 ${w}px !important;width:${w}px !important;min-width:0 !important;max-width:${w}px !important;overflow:hidden !important;white-space:nowrap;text-overflow:ellipsis;box-sizing:border-box !important;margin-left:0 !important;`;
             let css = Object.entries(W).map(([k, w]) => R(k, fix(w) + (k === 'attack' ? `display:flex !important;align-items:center !important;justify-content:flex-start !important;gap:4px !important;padding:0 3px !important;overflow:visible !important;${la ? 'margin-right:40px !important;' : ''}` : ''))).join('\n');
             css += `\nul.hbc-compact > li.enemy > [class*="member"]${FX}{flex:1 1 0 !important;width:0 !important;min-width:0 !important;max-width:none !important;}
-ul.hbc-compact > li.enemy .rally-button${FX}{display:none !important;}
+ul.hbc-compact > li.enemy .rally-button${FX}{display:none !important;}   /* CAT's own - our 🤝 presses it for you */
 ul.hbc-compact > li.enemy > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0 46px !important;width:46px !important;max-width:46px !important;height:22px;}
 ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
   display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0;border-radius:3px;background:#1d2a3a;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;position:relative !important;padding:0 !important;}
@@ -9684,6 +9722,11 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         /* (0.3.41) fitted war list: our header labels (see fitWarList) */
         .hbc-hl{flex:0 0 auto;align-items:center;justify-content:center;font:bold 10.5px Arial,sans-serif;color:#ddd;cursor:pointer;white-space:nowrap;overflow:hidden;box-sizing:border-box;}
         .hbc-hl.hbc-lah{position:absolute;right:0;top:0;bottom:0;width:40px;}
+        /* (0.3.41) 🤝 Rally - same square as ⚔, green while you're in a rally (Suite or CAT) */
+        .hbc-ra{display:inline-flex;align-items:center;justify-content:center;flex:0 0 22px;width:22px;min-width:22px;height:22px;padding:0;margin:0;border-radius:3px;border:1px solid #4a5568;
+            background:#22262c;color:#ddd;font:10px/1 Arial,sans-serif;cursor:pointer;touch-action:manipulation;box-sizing:border-box;white-space:nowrap;overflow:hidden;}
+        .hbc-ra.on{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-ra.off{opacity:.35;cursor:default;filter:grayscale(1);}
+        .hbc-col .hbc-ra{margin-left:3px;} .hbc-row > .hbc-col:has(.hbc-ra){flex-basis:94px !important;width:94px !important;}
         .hbc-mobar{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:3px 8px;border-radius:6px;background:#2a2440;border:1px solid #4a3f6e;color:#e4d4ff;font:11px Arial,sans-serif;}
         .hbc-mobar b{color:#fff;} .hbc-mobar button{background:none;border:1px solid #b48cff;color:#e4d4ff;border-radius:5px;padding:0 7px;font:10.5px Arial,sans-serif;cursor:pointer;}
         #hbs-panel .hbc-molist{margin:6px 0;border:1px solid #4a3f6e;background:#211c33;border-radius:9px;padding:6px 8px;color:#e4d4ff;font:12px/1.35 Arial,sans-serif;}
@@ -9708,7 +9751,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         css(); buildStrip();
         window.addEventListener('resize', () => { try { drawStrip(); } catch (e) {   } fitSig = ''; setTimeout(() => { try { warListTick(); } catch (e) {   } }, 150); });
         let obsT = 0; new MutationObserver(muts => {
-            if (muts.every(x => x.target.closest && (x.target.closest('.hbc-hl') || x.target.closest('.hbc-cb') || x.target.closest('.hbc-mo') || x.target.closest('#hbc-toasts') || x.target.closest('#hbc-strip') || x.target.closest('#hbc-pin') || x.target.closest('.hbc-molist') || x.target.closest('.hbc-suitecall')))) return;
+            if (muts.every(x => x.target.closest && (x.target.closest('.hbc-hl') || x.target.closest('.hbc-ra') || x.target.closest('.hbc-cb') || x.target.closest('.hbc-mo') || x.target.closest('#hbc-toasts') || x.target.closest('#hbc-strip') || x.target.closest('#hbc-pin') || x.target.closest('.hbc-molist') || x.target.closest('.hbc-suitecall')))) return;
             clearTimeout(obsT); obsT = setTimeout(() => { try { warListTick(); } catch (e) {   } try { suiteTick(); } catch (e) {   } }, 120);
         }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
         document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
