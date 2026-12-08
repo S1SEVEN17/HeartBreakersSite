@@ -8902,7 +8902,9 @@
             if (num(e.rp) !== me.pid) addLog(e.stale ? `CAT call on ${e.tname} dropped (no CAT report for 2 min)` : `${e.by} ${e.on ? 'called' : 'released'} ${e.tname} in CAT`, e.stale ? null : ms, e.stale ? '' : 'CAT → a tester → Hub → you');
             return;
         }
-        if (e.k === 'mo') return;
+        if (e.k === 'mo') {
+            if (e.leader && num(e.ownerPid) === me.pid) toast(`🩹 Your med-out deal with ${e.tname} was ended by leader ${e.by}.`, 'inf', 8000);
+            return; }
         if (e.k === 'call') { if (num(e.byPid) !== me.pid) addLog(`${e.by} ${e.q ? 'queued' : 'called'} ${e.tname}`, ms, 'Hub → you'); return; }
         if (e.k === 'join') {
             if (num(e.byPid) !== me.pid) addLog(`${e.by} ${e.on ? 'joined' : 'left'} ${e.owner}'s call on ${e.tname}${e.n ? ` (+${e.n})` : ''}`, ms, 'Hub → you');
@@ -8955,6 +8957,12 @@
         tid = num(tid); if (!tid) return;
         if (pending[tid] === 'call') { pendUndo[tid] = !pendUndo[tid]; drawAll(); return; }
         if (pending[tid]) return;
+        const md = moOn(tid);
+        if (md) {
+            if (md.pid === me.pid) return toastAct(`🩹 Your med-out deal with <b>${esc(md.tname)}</b> · ${moLeftMin(md)}m left.`, 'End deal', () => doMoEnd(), 'inf', 9000);
+            if (me.lead) return toastAct(`🩹 <b>${esc(md.name)}</b> has a med-out deal with <b>${esc(md.tname)}</b> · ${moLeftMin(md)}m left.`, 'End deal (leader)', () => doMoEnd(md.pid), 'inf', 9000);
+            return toast(`🩹 ${md.name} has a med-out deal with ${md.tname} · ${moLeftMin(md)}m left.`, 'inf');
+        }
         if (!live && !(await ensureLive(4000))) return toast('Reconnecting to the Hub - tap Call again in a moment.', 'err');
         const c = callOf(tid, catRaw());
         if (c && c.mine) return c.src === 'HB' ? doCancel() : catCancelOwn(tid, tname);
@@ -8982,6 +8990,7 @@
             const MSG = { taken: `Couldn't call ${tname}: ${r.by} called them first.`, travel: `Can't call ${tname}: travelling.`,
                 loc: `Can't call ${tname}: they're ${r.tloc === 'Torn' ? 'in Torn' : 'in ' + r.tloc} and you're ${r.cloc === 'Torn' ? 'in Torn' : 'in ' + r.cloc}.`,
                 you: `You can't call while you're ${String(r.st || '').toLowerCase()}.`, cat: `Couldn't call ${tname}: called in CAT by ${r.by}.`, nowar: 'No ranked war right now.', gone: `Can't call ${tname}.`,
+                mo: `${tname} has a 🩹 med-out deal with ${r.by}.`,
                 offline: 'Not live - try again in a moment.', timeout: 'The Hub didn\'t answer - try again.' };
             if (r.why === 'have') { armed = { tid, until: Date.now() + 6000 }; toast(`You already have a call (${r.curName}). Tap Call on ${tname} again to switch.`, 'inf', 6000); }
             else toast(MSG[r.why] || 'Couldn\'t call - try again.', 'err');
@@ -9637,6 +9646,18 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         b.dataset.fit = '1';
     }
     function paintBtn(b, tid, domSt, cm) {
+        const md = !pending[tid] && moOn(tid);
+        if (md) {
+            const mine = md.pid === me.pid, two = (b.dataset.k || '').includes('incell');
+            const cls = 'hbc-cb' + (b.dataset.k || '') + ' hbc-modeal' + (mine ? ' me' : '') + (two ? ' hbc-two' : '');
+            const who = mine ? 'You' : md.name, html = two ? `<span class="hbc-cn">🩹 ${esc(who)}</span><i class="hbc-src2">${moLeftMin(md)}m</i>`
+                : `<span class="hbc-cn">🩹 ${esc(who)} · ${moLeftMin(md)}m</span>`;
+            if (b.className !== cls) b.className = cls;
+            if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; b.dataset.fit = ''; }
+            if (two && b.dataset.fit !== '1' && b.offsetWidth) fitName(b);
+            b.disabled = false; if (b.hasAttribute('title')) b.removeAttribute('title');
+            return;
+        }
         const c = callOf(tid, cm), can = callable(tid, domSt);
         let cls = 'hbc-cb' + (b.dataset.k || ''), txt = 'Call', dis = false, src = '';
         if (pending[tid]) { cls += ' hbc-pend'; txt = pending[tid] === 'cancel' || pendUndo[tid] ? 'Cancelling…' : 'Calling…'; }
@@ -9676,7 +9697,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             const mh = moListHtml();
             if (mh) { if (!ml || ml.nextElementSibling !== chipsWs) { if (ml) ml.remove(); ml = document.createElement('div'); ml.className = 'hbc-molist';
                     chipsWs.parentNode.insertBefore(ml, chipsWs);
-                    ml.addEventListener('click', e => { const b = e.target.closest('[data-moend]'); if (b) { e.preventDefault(); e.stopPropagation(); doMoEnd(); } }); tapify(ml); }
+                    ml.addEventListener('click', e => { const b = e.target.closest('[data-moend]'); if (b) { e.preventDefault(); e.stopPropagation(); doMoEnd(num(b.dataset.moend)); } }); tapify(ml); }
                 if (ml.dataset.h !== mh) { ml.dataset.h = mh; ml.innerHTML = mh; } }
             else if (ml) ml.remove();
             let card = P.querySelector('.hbc-suitecall');
@@ -9865,6 +9886,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
 
     const moAll = () => { const now = Date.now() + S.offset; return Object.entries(S.mo || {}).map(([p, d]) => Object.assign({ pid: num(p) }, d)).filter(d => num(d.until) > now); };
     const moMine = () => moAll().find(d => d.pid === me.pid) || null;
+    const moOn = tid => moAll().find(d => num(d.tid) === num(tid)) || null;
     const moLeftMin = d => Math.max(1, Math.ceil((num(d.until) - Date.now() - S.offset) / 60000));
     function termBadFor(tid) {
         if (!SU.termOn()) return null;
@@ -9891,14 +9913,17 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         // [HB Suite] Hub API (calling) — CallRoom "mo": set YOUR med-out deal (one per member, 30 min)
         const r = await ask({ t: 'mo', do: 'set', tid, tname, name: me.name });
         if (r.ok) toast(`🩹 Med-out deal with ${tname} for 30 min${r.replaced ? ` (replaces ${r.replaced})` : ''} - no termed warnings for you on them.`, 'ok', 6000);
-        else toast(r.why === 'nowar' ? 'No ranked war right now.' : r.why === 'offline' ? 'Not live - try again in a moment.' : 'Couldn\'t set that - try again.', 'err');
+        else toast(r.why === 'nowar' ? 'No ranked war right now.' : r.why === 'offline' ? 'Not live - try again in a moment.'
+            : r.why === 'mo' ? `${tname} already has a med-out deal with ${r.by}.` : r.why === 'taken' ? `${tname} is called by ${r.by}.` : 'Couldn\'t set that - try again.', 'err');
         drawAll();
     }
-    async function doMoEnd() {
-        const mine = moMine(); if (!mine) return;
-        // [HB Suite] Hub API (calling) — CallRoom "mo": end your med-out deal
-        const r = await ask({ t: 'mo', do: 'end' });
-        if (r.ok) toast(`🩹 Med-out deal with ${mine.tname} ended.`, 'inf'); else toast('Couldn\'t end it - try again.', 'err');
+    async function doMoEnd(pid) {
+        pid = num(pid); const other = !!(pid && pid !== me.pid);
+        const d = other ? moAll().find(x => x.pid === pid) : moMine(); if (!d) return;
+        // [HB Suite] Hub API (calling) — CallRoom "mo": end your med-out deal (or, leaders, a member's)
+        const r = await ask(other ? { t: 'mo', do: 'end', pid } : { t: 'mo', do: 'end' });
+        if (r.ok) toast(other ? `🩹 Ended ${d.name}'s med-out deal with ${d.tname}.` : `🩹 Med-out deal with ${d.tname} ended.`, 'inf');
+        else toast(r.why === 'leaders' ? 'Only leaders can end another member\'s deal.' : r.why === 'notyet' ? 'The Hub hasn\'t read the member list yet - try again in a moment.' : 'Couldn\'t end it - try again.', 'err');
         drawAll();
     }
     function moBtn(host, tid, tname, after) {
@@ -9919,13 +9944,13 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
     function moBarHtml() {
         if (!SU.termOn()) return '';
         const L = moAll(); if (!L.length) return '';
-        return `<div class="hbc-mobar">🩹 <b>Med-out deals</b> ${L.map(d => `<span>${esc(d.tname)} ↔ <b>${d.pid === me.pid ? 'you' : esc(d.name)}</b> · ${moLeftMin(d)}m${d.pid === me.pid ? ' <button type="button" data-moend>End</button>' : ''}</span>`).join('')}</div>`;
+        return `<div class="hbc-mobar">🩹 <b>Med-out deals</b> ${L.map(d => `<span>${esc(d.tname)} ↔ <b>${d.pid === me.pid ? 'you' : esc(d.name)}</b> · ${moLeftMin(d)}m${d.pid === me.pid || me.lead ? ` <button type="button" data-moend="${d.pid}">End</button>` : ''}</span>`).join('')}</div>`;
     }
     function moListHtml() {
         if (!SU.termOn()) return '';
         const L = moAll().sort((x, y) => (y.pid === me.pid) - (x.pid === me.pid) || num(x.until) - num(y.until));
         return `<div class="hbc-mh">🩹 Med-out deals<small>30 min · one per member</small></div>${L.length ? L.map(d => `<div class="hbc-mr"><span><b>${esc(d.tname)}</b> ↔ ${d.pid === me.pid ? '<b class="hbc-me2">you</b>' : `<b>${esc(d.name)}</b>`}</span>
-            <span class="hbc-mt" style="flex:0 0 auto">${moLeftMin(d)}m left</span>${d.pid === me.pid ? '<button type="button" data-moend>End</button>' : ''}</div>`).join('')
+            <span class="hbc-mt" style="flex:0 0 auto">${moLeftMin(d)}m left</span>${d.pid === me.pid || me.lead ? `<button type="button" data-moend="${d.pid}"${d.pid === me.pid ? '' : ' title="Leader: end this deal"'}>End</button>` : ''}</div>`).join('')
             : '<div class="hbc-mt">None. Tap 🩹 on a target to record your deal - your termed warnings for that enemy stop for 30 min.</div>'}`;
     }
     function toastBtns(html, btns, kind, ms) {
@@ -10011,6 +10036,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         .hbc-src{flex:0 0 auto;font:bold 8.5px/12px Arial,sans-serif;border-radius:3px;padding:0 3px;}
         .hbc-s-hb{background:#FFB454;color:#2a1a00;} .hbc-s-cat{background:#8fb0ff;color:#0d1a3a;}
         .hbc-cb.hbc-me{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-cb.hbc-them{background:#9a2a2a;border-color:#c44;color:#fff;}
+        .hbc-cb.hbc-modeal{background:#4a3270 !important;border-color:#b48cff !important;color:#fff !important;} .hbc-cb.hbc-modeal.me{background:#1f5a36 !important;border-color:#57d98a !important;}
         .hbc-cb.hbc-pend{border-style:dashed;color:#cfd8e6;background:#3a3f47;} .hbc-cb.hbc-no{background:transparent;border-color:#555;color:#777;font-weight:normal;cursor:default;}
         li.enemy.hbc-hide,.hbc-hide{display:none !important;}
         li.enemy.hbc-best{box-shadow:inset 3px 0 0 #FFB454;}
