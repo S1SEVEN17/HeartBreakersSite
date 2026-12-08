@@ -1354,6 +1354,7 @@
             @keyframes hbs-tpulse{0%,100%{box-shadow:0 0 0 2px #ff2d2d,0 0 22px 4px rgba(255,45,45,.55);}50%{box-shadow:0 0 0 2px #ff2d2d,0 0 6px 1px rgba(255,45,45,.25);}}
             #hbs-tatk{position:absolute;z-index:50;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:6px;pointer-events:none;container-type:inline-size;
                 background:rgba(60,0,0,.35);outline:3px solid #ff2d2d;outline-offset:-3px;font-family:Arial,sans-serif;}
+            #hbs-tatk.fixed{position:fixed !important;left:50% !important;top:auto !important;bottom:18vh;transform:translateX(-50%);width:min(360px,92vw) !important;height:auto !important;padding:0 !important;z-index:2147480000;background:none;outline:0;}
             #hbs-tatk.pill{background:none;outline:0;align-items:flex-start;padding:6px !important;}
             #hbs-tatk .hbs-tcard{pointer-events:auto;position:relative;width:100%;max-width:360px;box-sizing:border-box;background:rgba(55,7,7,.97);border:3px solid #ff2d2d;border-radius:12px;
                 padding:12px 12px 10px;text-align:center;animation:hbs-tpulse 1.6s infinite;}
@@ -3288,10 +3289,11 @@
         let zone = document.getElementById('hbs-tatk');
         const c = termAtkCase();
         if (!c || termAtkClosed === `${c.pid}:${c.kind}`) { if (zone) zone.remove(); return; }
-        const boxes = document.querySelectorAll('[class*="player___"]'), host = boxes[boxes.length - 1];
-        const win = host && host.querySelector('[class*="playerWindow___"]');
-        if (!host || !win) { if (zone) zone.remove(); return; }
-        if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+        const boxes = document.querySelectorAll('[class*="player___"]');
+        let host = boxes[boxes.length - 1], win = host && host.querySelector('[class*="playerWindow___"]');
+        const fixed = !host || !win || win.offsetWidth < 140 || win.offsetHeight < 120;
+        if (fixed) { host = document.body; win = null; }
+        else if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
         if (!zone || zone.parentNode !== host) {
             if (zone) zone.remove();
             zone = document.createElement('div'); zone.id = 'hbs-tatk'; host.appendChild(zone);
@@ -3307,16 +3309,19 @@
                 zone.dataset.sig = ''; termAtkDraw();
             });
         }
-        const hr = host.getBoundingClientRect(), wr = win.getBoundingClientRect();
-        Object.assign(zone.style, { left: (wr.left - hr.left) + 'px', top: (wr.top - hr.top) + 'px', width: wr.width + 'px', height: wr.height + 'px' });
+        zone.classList.toggle('fixed', fixed);
+        let wr = { height: 0 };
+        if (fixed) { ['left', 'top', 'width', 'height'].forEach(k => zone.style.removeProperty(k)); }
+        else { const hr = host.getBoundingClientRect(); wr = win.getBoundingClientRect();
+            Object.assign(zone.style, { left: (wr.left - hr.left) + 'px', top: (wr.top - hr.top) + 'px', width: wr.width + 'px', height: wr.height + 'px' }); }
         const o = c.o, left = c.kind === 'stop' ? 0 : termMedLeft(o, c.pid), side = o.win ? 'Termed win' : 'Termed loss';
         let html;
         if (left > 0) {
-            zone.className = 'pill';
+            zone.className = 'pill' + (fixed ? ' fixed' : '');
             html = `<div class="hbs-tpill"><span>🩹 Your med-out deal with <b>${esc(c.name)}</b> · ${Math.max(1, Math.ceil(left / 60000))}m left</span><button type="button" data-tak="show">End</button></div>`;
         } else {
-            zone.className = '';
-            zone.style.paddingTop = Math.round(wr.height * 0.5) + 'px';
+            zone.className = fixed ? 'fixed' : '';
+            zone.style.paddingTop = fixed ? '' : Math.round(wr.height * 0.5) + 'px';
             const idleMin = int(o.T.idleMin || 20);
             const msg = c.kind === 'stop' ? `<b>We've reached our score.</b> ${o.decay ? `The war ends ${o.over ? '~' : ''}${esc(tLoc(o.ends))}.` : 'They finish the war.'}`
                 : c.kind === 'idle' ? (c.mins != null ? `<b>${esc(c.name)} has been idle ${c.mins} min.</b> Idle counts as offline after ${idleMin} min - ${Math.max(1, num(idleMin) - c.mins)} more minute${num(idleMin) - c.mins === 1 ? '' : 's'}.`
