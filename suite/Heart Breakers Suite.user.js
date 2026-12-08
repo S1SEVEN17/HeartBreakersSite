@@ -8559,6 +8559,34 @@
     const FACTION_ID = 51384;
     const LOG = '[HB Calls]';
 
+    function tapify(el) {
+        if (!el || el._hbTap) return el; el._hbTap = 1;
+        let down = null;
+        el.addEventListener('pointerdown', ev => {
+            if (ev.pointerType === 'mouse' || ev.button > 0) { down = null; return; }
+            down = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: Date.now(), tg: ev.target };
+            const up = e => {
+                if (!down || e.pointerId !== down.id) return;
+                document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', cancel, true);
+                const d = down; down = null;
+                if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12 || Date.now() - d.t > 900) return;
+                let tg = document.elementFromPoint(e.clientX, e.clientY);
+                if (!tg || !el.contains(tg)) tg = d.tg && d.tg.isConnected && el.contains(d.tg) ? d.tg : null;
+                if (!tg) return;
+                const b = tg.closest('button, a, [data-a], [data-b], [data-i]') || tg;
+                if (b.disabled || !el.contains(b)) return;
+                el._hbSkip = Date.now() + 2000;
+                try { b.click(); } catch (x) {   }
+            };
+            const cancel = e => { if (down && e.pointerId === down.id) { down = null; document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', cancel, true); } };
+            document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', cancel, true);
+        }, { passive: true });
+        el.addEventListener('click', ev => {
+            if (ev.isTrusted && el._hbSkip && Date.now() < el._hbSkip) { el._hbSkip = 0; ev.preventDefault(); ev.stopImmediatePropagation(); }
+        }, true);
+        return el;
+    }
+
     const store = {
         get(k, d) { try { if (typeof GM_getValue === 'function') { const v = GM_getValue('hbc_' + k); return v === undefined ? d : v; } } catch (e) {   }
             try { const v = localStorage.getItem('hbc_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -9128,7 +9156,7 @@
                 b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-cb'; col.appendChild(b);
                 const atk = li.querySelector(':scope > [class*="attack"]'); if (atk) li.insertBefore(col, atk); else { const cl = li.querySelector(':scope > .clear'); li.insertBefore(col, cl || null); }
                 li.classList.add('hbc-row');
-                b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
+                b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); tapify(b); }
             paintBtn(b, r.tid, r.st, cm);
             { const old = col.querySelector('.hbc-mo'); if (old) old.remove(); }
             rallyBtn(col, r.tid, r.name, b, li);
@@ -9141,7 +9169,7 @@
             let bi = atk && atk.querySelector(':scope > .hbc-incell');
             if (cbtn && !bi) { bi = document.createElement('button'); bi.type = 'button'; bi.dataset.k = ' hbc-incell'; bi.className = 'hbc-cb hbc-incell';
                 atk.insertBefore(bi, cbtn);
-                bi.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); }
+                bi.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); tapify(bi); }
             if (bi) paintBtn(bi, r.tid, r.st, cm);
             if (bi) rallyBtn(atk, r.tid, r.name, bi, li);
         });
@@ -9172,7 +9200,7 @@
             let bar = list && list.previousElementSibling && list.previousElementSibling.classList.contains('hbc-bar') ? list.previousElementSibling : null;
             if (bl && list && !bar) { bar = document.createElement('div'); bar.className = 'hbc-bar';
                 list.parentNode.insertBefore(bar, list);
-                bar.addEventListener('click', e => { const b = e.target.closest('[data-bonus]'); if (b) doBonus(b.dataset.bonus); }); }
+                bar.addEventListener('click', e => { const b = e.target.closest('[data-bonus]'); if (b) doBonus(b.dataset.bonus); }); tapify(bar); }
             if (bar) { if (!bl) bar.remove(); else if (bar.dataset.h !== bl) { bar.dataset.h = bl; bar.innerHTML = bl; } }
         }
         try { fitWarList(rows, list, head, compact); } catch (e) {   }
@@ -9197,7 +9225,7 @@
         if (!host) return;
         let b = host.querySelector(':scope > .hbc-ra');
         if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-ra';
-            b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doRally(num(b.dataset.tid), b.dataset.tn || '', b.closest('li')); });
+            b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doRally(num(b.dataset.tid), b.dataset.tn || '', b.closest('li')); }); tapify(b);
             if (after && after.parentNode === host) host.insertBefore(b, after.nextSibling); else host.appendChild(b); }
         b.dataset.tid = tid; b.dataset.tn = tname;
         const h = S.calls[tid], mine = !!(h && num(h.pid) === me.pid), joined = !!(h && h.j && h.j[me.pid]);
@@ -9366,14 +9394,14 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             const mh = moListHtml();
             if (mh) { if (!ml || ml.nextElementSibling !== chipsWs) { if (ml) ml.remove(); ml = document.createElement('div'); ml.className = 'hbc-molist';
                     chipsWs.parentNode.insertBefore(ml, chipsWs);
-                    ml.addEventListener('click', e => { const b = e.target.closest('[data-moend]'); if (b) { e.preventDefault(); e.stopPropagation(); doMoEnd(); } }); }
+                    ml.addEventListener('click', e => { const b = e.target.closest('[data-moend]'); if (b) { e.preventDefault(); e.stopPropagation(); doMoEnd(); } }); tapify(ml); }
                 if (ml.dataset.h !== mh) { ml.dataset.h = mh; ml.innerHTML = mh; } }
             else if (ml) ml.remove();
             let card = P.querySelector('.hbc-suitecall');
             const at = P.querySelector('.hbc-molist') || chipsWs;
             if (!card || card.nextElementSibling !== at) { if (card) card.remove(); card = document.createElement('div'); card.className = 'hbc-suitecall';
                 at.parentNode.insertBefore(card, at);
-                card.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation();
+                tapify(card); card.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation();
                     if (b.dataset.sc != null) doCancel(); else if (b.dataset.sl) doJoin(num(b.dataset.sl), b.dataset.sn || ''); else if (b.dataset.cc) catCancelOwn(num(b.dataset.cc), b.dataset.sn || ''); else if (b.dataset.bonus) doBonus(b.dataset.bonus); }); }
             const html = suiteCallHtml();
             if (card.dataset.h !== html) { card.dataset.h = html; card.innerHTML = html; }
@@ -9387,7 +9415,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             if (!b) {
                 b = document.createElement(n.matches('a') ? 'span' : 'button'); if (b.tagName === 'BUTTON') b.type = 'button';
                 const nmEl = n.querySelector('.n a, .a .n, b');
-                b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doCall(tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), ''); });
+                b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doCall(tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), ''); }); tapify(b);
                 if (n.matches('a, .hbs-wgrid div[data-tid]')) n.appendChild(b);
                 else { const atk = n.querySelector('a.hbs-btn[href*="user2ID="], .hbs-nallow') || a; atk.parentNode.insertBefore(b, atk); }
             }
@@ -9428,7 +9456,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
     function toast(text, kind, ms) {
         if (!toastBox) { toastBox = document.createElement('div'); toastBox.id = 'hbc-toasts'; document.body.appendChild(toastBox); }
         const t = document.createElement('div'); t.className = 'hbc-toast hbc-' + (kind || 'inf'); t.textContent = text;
-        toastBox.appendChild(t); setTimeout(() => t.remove(), ms || 4500);
+        toastBox.appendChild(tapify(t)); setTimeout(() => t.remove(), ms || 4500);
         while (toastBox.children.length > 4) toastBox.firstChild.remove();
     }
     function toastAct(html, label, fn, kind, ms, label2, fn2) {
@@ -9437,7 +9465,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         t.innerHTML = `<span>${html}</span><span class="hbc-tb"><button type="button" data-a>${esc(label)}</button>${label2 ? `<button type="button" class="g" data-b>${esc(label2)}</button>` : ''}</span>`;
         t.querySelector('[data-a]').addEventListener('click', () => { t.remove(); fn(); });
         if (label2) t.querySelector('[data-b]').addEventListener('click', () => { t.remove(); fn2(); });
-        toastBox.appendChild(t); setTimeout(() => t.remove(), ms || 9000);
+        toastBox.appendChild(tapify(t)); setTimeout(() => t.remove(), ms || 9000);
         while (toastBox.children.length > 4) toastBox.firstChild.remove();
         return t;
     }
@@ -9454,7 +9482,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             strip.style.top = clamp(e.clientY - d.dy, 0, window.innerHeight - strip.offsetHeight) + 'px'; });
         const end = e => { if (!d || e.pointerId !== d.id) return; d = null; store.set('stripY', parseInt(strip.style.top, 10) || 0); };
         strip.addEventListener('pointerup', end); strip.addEventListener('pointercancel', end);
-        strip.addEventListener('click', e => {
+        tapify(strip); strip.addEventListener('click', e => {
             const b = e.target.closest('button'); if (!b) return;
             if (b.dataset.sc != null) doCancel();
             else if (b.dataset.sl) doJoin(num(b.dataset.sl), b.dataset.sn || '');
@@ -9511,7 +9539,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         const host = document.querySelector('.content-wrapper') || document.getElementById('mainContainer') || document.body;
         let pin = document.getElementById('hbc-pin');
         if (!pin) { pin = document.createElement('div'); pin.id = 'hbc-pin';
-            pin.addEventListener('click', e => { const b = e.target.closest('button, a[data-back]'); if (!b) return;
+            tapify(pin); pin.addEventListener('click', e => { const b = e.target.closest('button, a[data-back]'); if (!b) return;
                 if (b.dataset.back != null) { e.preventDefault(); if (history.length > 1) history.back(); else location.href = 'https://www.torn.com/factions.php?step=your#/war/rank'; }
                 else if (b.dataset.aj) doJoin(num(b.dataset.aj), b.dataset.an || '');
                 else if (b.dataset.help) doHelp(num(b.dataset.help), b.dataset.an || '');
@@ -9596,7 +9624,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         if (!SU.termOn()) { if (b) b.remove(); return; }
         if (!host) return;
         if (!b) { b = document.createElement(host.matches && host.matches('a') ? 'span' : 'button'); if (b.tagName === 'BUTTON') b.type = 'button'; b.className = 'hbc-mo';
-            b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doMo(num(b.dataset.tid), b.dataset.tn || ''); });
+            b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doMo(num(b.dataset.tid), b.dataset.tn || ''); }); tapify(b);
             if (after && after.parentNode === host) host.insertBefore(b, after.nextSibling); else host.appendChild(b); }
         b.dataset.tid = tid; b.dataset.tn = tname;
         const L = moAll().filter(d => num(d.tid) === num(tid)), mine = L.find(d => d.pid === me.pid);
@@ -9623,7 +9651,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         const t = document.createElement('div'); t.className = 'hbc-toast hbc-act hbc-' + (kind || 'inf');
         t.innerHTML = `<span>${html}</span><span class="hbc-tb n3">${btns.map((b, i) => `<button type="button" class="${b[2] || ''}" data-i="${i}">${esc(b[0])}</button>`).join('')}</span>`;
         t.querySelectorAll('[data-i]').forEach(x => x.addEventListener('click', () => { t.remove(); btns[num(x.dataset.i)][1](); }));
-        toastBox.appendChild(t); setTimeout(() => t.remove(), ms || 30000);
+        toastBox.appendChild(tapify(t)); setTimeout(() => t.remove(), ms || 30000);
         while (toastBox.children.length > 4) toastBox.firstChild.remove();
         return t;
     }
