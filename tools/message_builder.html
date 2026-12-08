@@ -646,6 +646,9 @@ $("hTitle").oninput = () => { D.head.title = $("hTitle").value; later(); };
 
 // templates + drafts
 $("tpl").innerHTML = Object.keys(TEMPLATES).map(n => `<option>${n}</option>`).join("");
+// (HB Suite 0.3.38) the War tab's "Pre-War Notice" link opens this page with #Pre-War Notice: that template is picked
+// (nothing is replaced until "Use template" is pressed)
+try { const want = decodeURIComponent(location.hash.slice(1)); if (want && TEMPLATES[want]) $("tpl").value = want; } catch (e) { /* plain open */ }
 $("useTpl").onclick = async () => {
   const n = $("tpl").value;
   if (!confirm("Replace the current message with this template?")) return;

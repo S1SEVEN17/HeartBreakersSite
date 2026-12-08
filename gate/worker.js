@@ -928,6 +928,8 @@ async function sxRoute(env, ctx, req) {
   if (op === "refresh") return sxJson(await hubRefresh(env, ctx, who, b || {}));
   // 🔎 ENEMY SCOUT (HB Suite 0.3.16) - see scoutView (members; no Torn call here)
   if (op === "scout") return sxJson(await scoutView(env));
+  // ⚖ TERMED WAR MODE (HB Suite 0.3.38) - see termedDo (members read; leaders set)
+  if (op === "termed") return sxJson(await termedDo(env, ctx, who, b || {}));
   // 🚨 HIGH PRIORITY TARGETS (HB Suite 0.3.20) - see warPrio (members read; leaders write notes)
   if (op === "war_prio") return sxJson(await warPrio(env, who, b || {}));
   // ⚔ WAR ENEMY FEED (HB Suite 0.2.71) - see warFeedSx
@@ -3224,7 +3226,7 @@ async function warFeedSx(env, who, b) {
     const L = b.members;
     if (!Array.isArray(L) || !L.length || L.length > 150 || !L.every(m => m && Number(m.pid) > 0)) return {ok: true, dropped: true};
     const members = L.map(m => ({pid: Number(m.pid), name: String(m.name || "").slice(0, 40), level: Math.max(0, Math.min(100, Number(m.level) || 0)),
-      state: String(m.state || "").slice(0, 20), until: Number(m.until) || 0, la: String(m.la || "").slice(0, 12)}));
+      state: String(m.state || "").slice(0, 20), until: Number(m.until) || 0, la: String(m.la || "").slice(0, 12), lt: Number(m.lt) || 0}));
     await save(now, {fid, members, claim: 0});
     return {ok: true, at: now};
   }
@@ -3242,7 +3244,7 @@ async function warFeedSx(env, who, b) {
       const list = Array.isArray(r.members) ? r.members : Object.entries(r.members || {}).map(([id, m]) => Object.assign({id}, m));
       const members = list.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => ({pid: Number(m.id), name: String(m.name || "").slice(0, 40),
         level: Math.max(0, Math.min(100, Number(m.level) || 0)), state: String((m.status || {}).state || "").slice(0, 20),
-        until: Number((m.status || {}).until) || 0, la: String((m.last_action || {}).status || "").slice(0, 12)}));
+        until: Number((m.status || {}).until) || 0, la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0}));
       if (members.length) {
         await env.OC_DB.prepare("INSERT INTO oc_snap (env, ds, as_of, data, by) VALUES ('hub', 'war:feed', ?, ?, 'hub') " +
           "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data, by = excluded.by").bind(now, JSON.stringify({fid, members, claim: 0})).run();
@@ -3677,6 +3679,8 @@ async function ocFeedPull(env) {
     try { warWins = await warWinUpdate(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("war-win", e); }   // ⚔
     try { await rwTemplatesRefresh(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("rw-templates", e); }   // 📜
     try { await scoutUpdate(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("scout", e); }                  // 🔎
+    try { await warTgtUpdate(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("war-tgt", e); }              // 🎯 original required lead
+    try { await ourRankUpdate(env, now, ops); } catch (e) { fail("our-rank", e); }                                     // 🏅 our tier (every 6 h)
     if (d.members) {
       const out = {};
       (Array.isArray(d.members) ? d.members : Object.values(d.members)).forEach(m => { if (m && m.id) out[String(m.id)] = String(m.name || ""); });
@@ -4579,7 +4583,27 @@ async function ocMine(env, pid) {
   for (const c of crimes) { if (!c || (c.status !== "Recruiting" && c.status !== "Planning")) continue;
     const p = payOf(c); if (!p) continue;
     crime_pay[String(c.id)] = {s: c.status === "Recruiting" ? "r" : "p", jn: p.pay_day || null, n: p.normal || null}; }
-  return {ok: true, as_of: snap ? Number(snap.as_of) : null, current, assignment, disabled: Array.isArray(cfg.disabled) ? cfg.disabled : [], crime_pay};
+  // YOUR TOP PICKS (Dec 8 2026, HB Suite 0.3.38, user: "it should show your top 3 crimes, your assigned crime being
+  // the best one"): not in a crime -> the planner's best open crimes for you (plan:stats notify_top - recruiting, a seat
+  // you qualify for, ranked by join-now pay per day), re-checked against the live crimes (seat still open), each with
+  // its success if you take that seat (succOf - tornprobability or role-weighted, like the rest). The Suite puts your
+  // assignment first and fills to 3.
+  let picks = null;
+  if (!current) try {
+    const NT = (P.notify_top || {})[String(pid)], lab = sl => (sl.position_info && sl.position_info.label) || sl.position || "";
+    picks = [];
+    for (const x of (NT && NT.crimes) || []) {
+      const c = crimes.find(y => String(y.id) === String(x.crime_id)); if (!c || c.status !== "Recruiting") continue;
+      const role = (x.roles || []).find(rr => (c.slots || []).some(sl => !sl.user && lab(sl) === rr.position)); if (!role) continue;
+      let put = false;
+      const roles = slotRoles(c).map(r => (!put && r.pid == null && r.position === role.position) ? (put = true, {position: r.position, pid, rate: role.rate}) : r);
+      const sc = succOf(c.name, roles, null);
+      picks.push({crime: c.name, crime_id: c.id, position: role.position, rate: role.rate, pay_day: x.pay_day || null, success: sc.success ?? null,
+                  filled: (c.slots || []).filter(sl => sl.user).length, seats: (c.slots || []).length, difficulty: c.difficulty ?? null});
+      if (picks.length >= 3) break;
+    }
+  } catch (e) { picks = null; }
+  return {ok: true, as_of: snap ? Number(snap.as_of) : null, current, assignment, picks, disabled: Array.isArray(cfg.disabled) ? cfg.disabled : [], crime_pay};
 }
 async function ocSpawnAlerts(env) {
   const cfg = await ocConfig(env, "prod"), plan = cfg.plan || {};
@@ -5208,8 +5232,10 @@ async function ocAutoPlan(env, crimes, now, run = {}) {
     const lab = sl => (sl.position_info && sl.position_info.label) || sl.position || "";
     const openC = (crimes || []).filter(c => c && c.status === "Recruiting" && catalog[c.name] && !off.has(c.name) && (c.slots || []).some(sl => !sl.user));
     const top = {};
+    // (Dec 8 2026, HB Suite 0.3.38 OC tab: "it should show your top 3 crimes, your assigned crime being the best one")
+    // worked out for EVERY free member now, Suite users too - ocNotifyTop still lists only members without the script
     if (Object.keys(seen).length) for (const [pid, mv] of Object.entries(members || {})) {
-      if (seen[String(pid)] || busyP.has(Number(pid))) continue;
+      if (busyP.has(Number(pid))) continue;
       let known = false; const L = [];
       for (const c of openC) {
         const roles = [];
@@ -5682,6 +5708,81 @@ async function liveMemo(key, fn) {
 async function hubNow(env) {
   return Response.json(await liveMemo("now", () => hubNowData(env)), {headers: {"Cache-Control": "no-store"}});
 }
+// =====================================================================
+// ⚔ WAR TAB EXTRAS (HB Suite 0.3.38, Dec 8 2026 - the War tab rebuild + Termed war mode). One read for all three
+// (oc_snap env 'hub', kept 20 s per Worker instance; the termed op clears it): 
+//   'ourrank'  {rank: {name, division, position, level, wins}} - our ranked-war tier, faction/basic every 6 h (1 call)
+//   'war:tgt'  {wid, orig} - the war's ORIGINAL required lead: Torn's target, kept while the war is under 24 h old
+//              (it starts dropping 1% of the original an hour after that - the Suite's termed / pace maths need it)
+//   'termed'   {id, on, wid, outcome, agreed, end, endAt, offOnly, idleMin, noTravel, noHosp, custom, strip, by, at}
+// =====================================================================
+let WAR_EXTRA = {at: 0, v: null};
+async function warExtra(env) {
+  if (WAR_EXTRA.v && Date.now() - WAR_EXTRA.at < 20e3) return WAR_EXTRA.v;
+  const out = {};
+  try {
+    const r = await env.OC_DB.prepare("SELECT ds, data FROM oc_snap WHERE env = 'hub' AND ds IN ('ourrank', 'war:tgt', 'termed')").all();
+    (r.results || []).forEach(x => { try { out[x.ds] = JSON.parse(x.data); } catch (e) { /* skipped */ } });
+  } catch (e) { /* none */ }
+  WAR_EXTRA = {at: Date.now(), v: out};
+  return out;
+}
+let OUR_RANK_AT = 0;
+async function ourRankUpdate(env, now, ops) {
+  if (now - OUR_RANK_AT < 6 * 3600e3) return;
+  const cur = await ocSnapGet(env, "hub", "ourrank").catch(() => null);
+  if (cur && now - Number(cur.as_of) < 6 * 3600e3) { OUR_RANK_AT = Number(cur.as_of); return; }
+  OUR_RANK_AT = now;
+  // API: Heart Breakers Hub - War tab: our faction's ranked-war tier / position (1 call every 6 h)
+  const d = await ocTorn(env, "faction/basic");
+  const R = (d && d.basic && d.basic.rank) || (d && d.rank) || null;
+  if (!R) return;
+  const rank = {name: String(R.name || ""), division: Number(R.division) || 0, position: Number(R.position) || 0, level: Number(R.level) || 0, wins: Number(R.wins) || 0};
+  ops.push(ocSnapPut(env, "hub", "ourrank", now, JSON.stringify({rank}), "hub"));
+}
+async function warTgtUpdate(env, ranked, now, ops) {
+  if (Array.isArray(ranked)) ranked = ranked[0];
+  if (!ranked) return;
+  const wid = Number(ranked.war_id || ranked.id) || 0, start = Number(ranked.start) || 0, tgt = Number(ranked.target) || 0, nowS = Math.floor(now / 1000);
+  if (!wid || !tgt || !start || nowS >= start + 24 * 3600) return;       // only while the target can't have dropped yet
+  const X = await warExtra(env), T = X["war:tgt"];
+  if (T && Number(T.wid) === wid && Number(T.orig) === tgt) return;
+  ops.push(ocSnapPut(env, "hub", "war:tgt", now, JSON.stringify({wid, orig: tgt}), "hub"));
+  WAR_EXTRA.at = 0;
+}
+// ⚖ TERMED WAR MODE (HB Suite 0.3.38, Dec 8 2026, user: "leaders should be able to enable or disable 'Termed War'
+// mode" ... "Termed wars need the option to be termed wins, or termed losses." ... "Winning teams score needs to be based
+// on the losing team score as well." ... "Members can hide it, but must be hidden every time a termed war is set.").
+// op "termed": {do:"get"} -> {ok, termed, wid}; {do:"set", t:{...}} leaders -> saved for the CURRENT ranked war.
+// A new id (= the strip shows again for everyone) when it's turned on, or the war changes; edits keep the id.
+// Saving pushes a "termed" note so every open Suite re-reads op live "now" at once. Nothing is enforced here -
+// the Suite only warns. No Torn call.
+const TERMED_ENDS = ["mon06", "mon12", "mon18", "tue00", "tue06"];
+async function termedDo(env, ctx, who, b) {
+  if (!env.OC_DB) return {ok: false, error: "not set up"};
+  const snap = await ocSnapGet(env, "hub", "now").catch(() => null);
+  let w = snap && snap.data && snap.data.wars && snap.data.wars.ranked; if (Array.isArray(w)) w = w[0];
+  const nowS = Math.floor(Date.now() / 1000), wid = w && !(w.end && w.end <= nowS) ? Number(w.war_id || w.id) || 0 : 0;
+  const X = await warExtra(env), cur = X.termed || null;
+  if (b.do !== "set") return {ok: true, wid, termed: cur && wid && Number(cur.wid) === wid ? cur : null};
+  if (!who.leader) return {ok: false, error: "Leaders only."};
+  if (!wid) return {ok: false, error: "There's no ranked war to set terms for."};
+  const t = b.t && typeof b.t === "object" ? b.t : {}, now = Date.now();
+  const clean = v => String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  const on = !!t.on, same = cur && Number(cur.wid) === wid;
+  const T = {
+    id: same && cur.on && on ? cur.id : now,          // turned on / a new war -> a new id (the strip shows again)
+    on, wid, outcome: t.outcome === "loss" ? "loss" : "win",
+    agreed: Math.max(0, Math.min(1e6, Math.round(Number(t.agreed) || 0))),
+    end: t.end === "finish" ? "finish" : "decay", endAt: TERMED_ENDS.includes(t.endAt) ? t.endAt : "mon12",
+    offOnly: t.offOnly !== false, idleMin: Math.max(1, Math.min(240, Math.round(Number(t.idleMin) || 20))),
+    noTravel: !!t.noTravel, noHosp: !!t.noHosp, custom: clean(t.custom), strip: t.strip !== false,
+    by: `${String(who.name || "").slice(0, 40)} [${Number(who.id)}]`, at: now};
+  await ocSnapPut(env, "hub", "termed", now, JSON.stringify(T), "hub").run();
+  WAR_EXTRA.at = 0; delete LIVE_MEMO.now;
+  busNote(env, ctx, "termed", now);
+  return {ok: true, wid, termed: T};
+}
 async function hubNowData(env) {
   const snap = await ocSnapGet(env, "hub", "now").catch(() => null);
   const d = (snap && snap.data) || {}, t = Date.now() / 1e3, FID = String(env.FACTION_ID || "51384");
@@ -5697,7 +5798,13 @@ async function hubNowData(env) {
            opponent_id: Number(them.id) || 0, target: Number(w.target) || 0,
            // 📜 (Suite 0.3.15) the war's mode + special rules, with Torn's descriptions
            template: await rwTemplateFor(env, w.template).catch(() => null)};
+    // ⚔ (Suite 0.3.38) the war's id + original required lead + the leaders' termed settings for THIS war
+    const X = await warExtra(env).catch(() => ({})), wid = Number(w.war_id || w.id) || 0, TG = X["war:tgt"], TM = X.termed;
+    war.id = wid;
+    war.target_orig = TG && Number(TG.wid) === wid ? Number(TG.orig) || 0 : 0;
+    if (TM && TM.on && Number(TM.wid) === wid) war.termed = TM;
   }
+  const ours = await warExtra(env).then(X => X.ourrank && X.ourrank.rank || null).catch(() => null);
   const sAt = snap ? Number(snap.as_of) / 1e3 : 0, c = d.chain || null;
   const secs = (v, base) => !v ? 0 : (+v > 1e9 ? +v : base + +v);
   let chain = c ? {current: +c.current || 0, max: +c.max || 0, as_of: sAt,
@@ -5713,7 +5820,7 @@ async function hubNowData(env) {
       }
     }
   } catch (e) {}
-  return {ok: true, as_of: sAt || null, war, chain};
+  return {ok: true, as_of: sAt || null, war, chain, ours};
 }
 // WAR TARGETS (Nov 12 2026, members' war-targets.html): the current / next ranked war's ENEMY members as Torn has them
 // now - {ok, as_of (ms), enemy_id, members: {id: {status, desc, until, travel, action, ago}}}. The enemy comes from the

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.37
+// @version      0.3.38
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -24,6 +24,22 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.38 (Dec 8 2026) - Tab redesigns (layout A) + ⚖ Termed war mode.
+ *          HOME: the Chains list shows only chains you hit in; battle / work stats sharing is Off / Leaders / Faction.
+ *          CHAIN: one chain card (timer, count / bonus, Live / Idle, your spot, energy / cooldowns, I'm hitting, Target /
+ *          Away / Dump / Leave, ⛶ Compact Chain Watch) + chips Queue (top 3 cards, then one-line rows) / Retals /
+ *          Schedule / Bonus / Alerts. OC: your crime card with every seat, or your top 3 crimes (assignment first);
+ *          member chips Loans / Completed, leader chips Notify / Delayed / Paused / Sharing CPR (Deployed removed).
+ *          WAR: no war = our tier, W / L, streak + the last war (your hits / place, respect, payout, faction paid, top
+ *          3); matched = a big countdown with the local start time + enemy members / online, tier, record, est stats;
+ *          active = score, lead, target bar and "~Xh at this pace"; a one-line rules row. ENEMY SCOUT: Threats (summary
+ *          + them-vs-us tiles), Biggest threats (High / Medium / Low, FFScouter difficulty for you, the reasons), Their
+ *          wars, When they're on (quiet hours grey). ⚖ TERMED WAR (leaders set it on the War tab): termed win / loss,
+ *          agreed losing score (30 / 35 / 40% buttons), decay to Mon 06:00 - Tue 06:00 TCT or finish it, terms
+ *          (offline only with an idle threshold, no travelling, no self-hospitalizing, custom). Members get the terms
+ *          card, a live stop score that follows the losing side's real score, a notice + new end time when the lead is
+ *          above the plan, targets greyed "Not allowed", a Stop attacking card, a blue strip on Torn pages (hideable
+ *          per termed war) and warnings on the attack / travel pages - nothing is ever blocked.
  *  v0.3.37 (Dec 7 2026) - 🏠 New Home (layout A): Latest tiles, a name plate with 8 fixed tiles (war hits, chain hits, OCs
  *          passed, gym rank, last war hits, last chain hits, OC earnings, gym this month) and your reliability grade, a
  *          fuller crime card (pass rate, pay per day at your joined rate, time left, crime success for the seats filled,
@@ -551,7 +567,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.37';
+    const VERSION = '0.3.38';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -607,6 +623,8 @@
         warRange: 'hbs_war_range',             // 🎯 Priority targets: your fair-fight range {lo, hi} (default 2 - 2.5) (0.2.64)
         warFF: 'hbs_war_ff',                   // FFScouter fair fight per enemy member for the current war {fid, at, m: {pid: {ff, est}}}
         warMine: 'hbs_war_mine',               // "Your war so far": {key: 'fid:start', hits, resp, last, ids: [...at last]} from your own attack log
+        warPace: 'hbs_war_pace',               // (0.3.38) {key: war id, s: [[time s, our, their]]} - the war's score samples for "~Xh at this pace"
+        termHide: 'hbs_term_hide',             // (0.3.38) the termed-war id whose strip this member hid (a new termed war shows it again)
         ffCache: 'hbs_ff_cache',               // FFScouter results, newest 300
         rtHide: 'hbs_rt_hide',                 // retal targets hidden for you only {attacker: expiry}
         rtSort: 'hbs_rt_sort',                 // retal sort: timer | ff
@@ -1644,6 +1662,56 @@
             #hbs-panel .hbs-hbar{display:flex;justify-content:space-between;width:100%;margin:10px 0 0;}
             #hbs-panel .hbs-hplate .hbs-tiles,#hbs-panel .hbs-hoc .hbs-tiles{grid-template-columns:repeat(4,minmax(0,1fr));}
             #hbs-panel [data-chips="hh"]{margin-top:10px;}
+            /* (0.3.38) Chain tab layout A: badge, your spot line, the 4 equal buttons, one-line queue rows from #4 */
+            #hbs-panel .hbs-cwbadge{font-size:11px;white-space:nowrap;} #hbs-panel .hbs-cwbadge.on{color:#7fd08a;border-color:#3d6b41;}
+            #hbs-panel .hbs-cwme{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;}
+            #hbs-panel .hbs-cwme .hbs-chip.on{color:var(--acc);border-color:var(--acc);} #hbs-panel .hbs-cwst{display:flex;gap:8px;flex-wrap:wrap;opacity:.9;}
+            #hbs-panel .hbs-cwst span{display:inline-flex;align-items:center;gap:2px;} #hbs-panel .hbs-cwst svg{width:12px;height:12px;}
+            #hbs-panel .hbs-cwhit{margin-top:7px;} #hbs-panel .hbs-cwhit .hbs-btn{flex:1;padding:9px;}
+            #hbs-panel .hbs-cwbtns{display:flex;gap:5px;margin-top:5px;} #hbs-panel .hbs-cwbtns .hbs-btn{flex:1;display:flex;flex-direction:column;align-items:center;padding:5px 2px;font-size:14px;margin:0;}
+            #hbs-panel .hbs-cwbtns small{font-size:11px;} #hbs-panel .hbs-cwbtns .hbs-cwlv{color:#ff8a80;}
+            #hbs-panel [data-chips="cwsub"]{margin-top:10px;flex-wrap:wrap;} #hbs-panel .hbs-cwqsum{margin:4px 0 5px;}
+            #hbs-panel .hbs-chg.hbs-chrows{display:block;margin-top:4px;} #hbs-panel .hbs-ch.hbs-chrow{background:none;border:0;border-bottom:1px solid #1f232a;border-radius:0;padding:5px 2px;box-shadow:none;}
+            #hbs-panel .hbs-ch.hbs-chrow.me{background:#2a2416;} #hbs-panel .hbs-chrow .ps{font-weight:bold;font-size:11px;opacity:.8;margin-right:2px;}
+            #hbs-panel .hbs-foldb.hbs-flat{padding:4px 0 0;border:0;background:none;}
+            /* (0.3.38) OC tab layout A */
+            #hbs-panel .hbs-ocpay{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:4px;} #hbs-panel .hbs-ocpay .hbs-sub{margin:0;text-align:left;}
+            #hbs-panel .hbs-ocpay b{font-size:20px;color:#7fd08a;} #hbs-panel .hbs-ocpay small{font-size:10.5px;opacity:.7;}
+            #hbs-panel .hbs-ocyou b{color:var(--acc);} #hbs-panel .hbs-ocopen{color:var(--acc);}
+            #hbs-panel .hbs-ocpick{background:#14161b;border:1px solid #2b3039;border-radius:10px;padding:8px;margin-top:6px;} #hbs-panel .hbs-ocpick.asg{border-color:#FFB45488;}
+            #hbs-panel .hbs-ocpick .hbs-chip.on{color:var(--acc);border-color:#FFB45466;}
+            #hbs-panel .hbs-ocpk{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:5px;font-size:11.5px;} #hbs-panel .hbs-ocpk b{font-size:inherit;}
+            #hbs-panel .hbs-ocpk span:last-child b{color:#7fd08a;font-size:15px;} #hbs-panel .hbs-ocpk small{font-size:10.5px;opacity:.7;}
+            /* (0.3.38) War tab layout A + ⚖ termed war + Enemy Scout threats */
+            #hbs-panel .hbs-wcd{font-size:30px;} #hbs-panel .hbs-wprog{height:7px;border-radius:4px;background:var(--well);margin:8px 0 3px;overflow:hidden;}
+            #hbs-panel .hbs-wprog i{display:block;height:100%;background:var(--acc);border-radius:4px;}
+            #hbs-panel .hbs-wpace{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--mut);flex-wrap:wrap;}
+            #hbs-panel .hbs-wrules{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 0;padding:6px 9px;border:1px solid var(--edge);border-radius:8px;background:var(--well);font-size:11.5px;cursor:pointer;text-align:left;}
+            #hbs-panel .hbs-wrules span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #hbs-panel .hbs-wrules i{font-style:normal;opacity:.6;}
+            #hbs-panel [data-chips="ws"]{margin-top:10px;}
+            #hbs-panel .hbs-sct4 .hbs-tiles{grid-template-columns:repeat(4,minmax(0,1fr));}
+            #hbs-panel .hbs-thr{padding:7px 0;border-top:1px solid var(--line);text-align:left;} #hbs-panel .hbs-thr:first-of-type{border-top:0;}
+            #hbs-panel .hbs-thr .a{display:flex;align-items:center;gap:6px;flex-wrap:wrap;} #hbs-panel .hbs-thr .a a{font-weight:bold;color:var(--txt);text-decoration:none;}
+            #hbs-panel .hbs-thr .a small{font-size:10.5px;color:var(--mut);}
+            #hbs-panel .hbs-thr .why{margin:3px 0 0;font-size:11px;color:#c5cad1;line-height:1.45;}
+            #hbs-panel .hbs-tlv{font:700 10px/1.6 var(--font);border-radius:9px;padding:0 7px;text-transform:uppercase;letter-spacing:.03em;}
+            #hbs-panel .hbs-tlv.h{background:rgba(255,90,90,.22);color:#ff6b6b;} #hbs-panel .hbs-tlv.m{background:rgba(255,180,84,.2);color:#FFB454;} #hbs-panel .hbs-tlv.l{background:rgba(152,161,171,.18);color:#aab2bb;}
+            #hbs-panel .hbs-term{border-color:#3d7bd1;background:linear-gradient(160deg,#14233a,#12161c);} #hbs-panel .hbs-term.stop{border-color:#e4382e;background:linear-gradient(160deg,#3a1616,#16181c);}
+            #hbs-panel .hbs-tbadge.w{background:#1d3b66;color:#cfe3ff;border-color:#3d7bd1;} #hbs-panel .hbs-tbadge.l{background:#4a2a12;color:#ffd7a8;border-color:#d9771f;}
+            #hbs-panel .hbs-tnow{display:flex;flex-direction:column;align-items:flex-start;gap:1px;margin:6px 0 2px;text-align:left;} #hbs-panel .hbs-tnow span{font-size:10.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;}
+            #hbs-panel .hbs-tnow b{font-size:14px;color:#fff;}
+            #hbs-panel .hbs-tnote{margin:6px 0 0;padding:5px 8px;border-radius:7px;background:rgba(61,123,209,.18);color:#cfe3ff;font-size:11.5px;text-align:left;}
+            #hbs-panel .hbs-tterms{display:flex;flex-direction:column;gap:3px;text-align:left;font-size:12px;} #hbs-panel .hbs-tterms small{color:var(--mut);}
+            #hbs-panel .hbs-tstop{border-color:#e4382e;background:linear-gradient(160deg,#3a1616,#16181c);}
+            #hbs-panel .hbs-tmrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;} #hbs-panel .hbs-tmrow .hbs-input{width:110px;}
+            #hbs-panel .hbs-tmidle{font-size:11.5px;} #hbs-panel .hbs-tmidle .hbs-input{width:64px;}
+            #hbs-panel .hbs-tmsel,#hbs-panel .hbs-tmcus{width:100%;box-sizing:border-box;margin-top:4px;}
+            #hbs-panel [data-chips="tmo"],#hbs-panel [data-chips="tme"]{flex-wrap:wrap;} #hbs-panel [data-chips="tmo"] small,#hbs-panel [data-chips="tme"] small{opacity:.65;}
+            #hbs-panel .hbs-nallow{opacity:.55;cursor:not-allowed;font-size:11px;}
+            #hbs-panel .hbs-wgrid div.nallow{display:block;text-align:left;padding:5px 7px;border-radius:7px;background:var(--well);border:1px dashed var(--edge);min-width:0;opacity:.5;}
+            #hbs-panel .hbs-wgrid div.nallow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #hbs-panel .hbs-wgrid div.nallow span{font-size:10.5px;}
+            #hbs-panel .hbs-ocpanel{margin-top:4px;} #hbs-panel [data-chips="ocsub"],#hbs-panel [data-chips="ocsubl"]{margin-top:10px;flex-wrap:wrap;}
+            #hbs-panel .hbs-shr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:11.5px;} #hbs-panel .hbs-shr .hbs-chips{margin:0;}
             /* (0.3.33) Home: Wars / Chains / OCs "5 of N" + Show more */
             #hbs-panel .hbs-homemore{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 2px;font-size:11px;color:var(--mut);}
             #hbs-panel .hbs-sccmp{display:grid;grid-template-columns:minmax(84px,1fr) 1fr 1fr;gap:6px;align-items:center;padding:4px 0;font-size:11px;text-align:left;border-top:1px solid var(--edge);}
@@ -1661,7 +1729,7 @@
             #hbs-panel .hbs-scdet{margin:8px 0 4px;border:1px solid var(--acc);border-radius:9px;padding:7px 8px;background:rgba(255,180,84,.05);}
             #hbs-panel .hbs-scbars{display:flex;align-items:flex-end;gap:2px;height:56px;margin-top:6px;}
             #hbs-panel .hbs-scbars i{flex:1;background:var(--acc);border-radius:2px 2px 0 0;opacity:.85;min-width:0;}
-            #hbs-panel .hbs-scbars i.lo{background:#3ecf6e;opacity:1;} #hbs-panel .hbs-scbars i.na{background:var(--edge);opacity:.6;}
+            #hbs-panel .hbs-scbars i.lo{background:#5a616c;opacity:.9;} #hbs-panel .hbs-scbars i.na{background:var(--edge);opacity:.6;}
             #hbs-panel .hbs-scax{display:flex;justify-content:space-between;font-size:10px;opacity:.55;margin-top:2px;}
             #hbs-panel .hbs-scband{display:grid;grid-template-columns:78px 1fr 1fr;gap:6px;align-items:center;padding:3px 0;font-size:11px;text-align:left;}
             #hbs-panel .hbs-scband > span{opacity:.7;white-space:nowrap;}
@@ -1856,6 +1924,9 @@
             #hbs-annstrip .l{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:11px;white-space:nowrap;cursor:pointer;background:none;border:0;color:inherit;padding:4px;}
             #hbs-annstrip button.x{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;font-size:14px;cursor:pointer;padding:4px 8px;min-width:30px;min-height:30px;}
             #hbs-annstrip .s.y.hasx .r{right:40px;}
+            #hbs-annstrip .s.t{background:#10263f;color:#d6e9ff;border-bottom:1px solid #3d7bd1;} #hbs-annstrip .s.t .p{background:#2f6fd0;}
+            #hbs-annstrip .s.t.stop{background:#4a1616;color:#ffe0e0;border-bottom:1px solid #ff6b6b;} #hbs-annstrip .s.t.stop .p{background:#e4382e;}
+            #hbs-annstrip .s.t.warn{background:#3a2208;color:#ffd7a8;border-bottom:1px solid #e08a2e;} #hbs-annstrip .s.t.warn .p{background:#d9771f;}
             /* (0.3.36, user: "Alerts should show who they were issued by on the alert.") the sender, inline after the text */
             #hbs-annstrip .by{opacity:.75;font-size:11px;white-space:nowrap;margin-left:6px;}
             @media (max-width:600px){ #hbs-annstrip .s{padding:6px 40px;} #hbs-annstrip .s .p{display:block;width:max-content;margin:0 auto 3px;} #hbs-annstrip .by{display:block;margin:2px 0 0;} }
@@ -2279,20 +2350,25 @@
         const hs = bodyEl.querySelector('[data-hstats]'); if (hs) hs.addEventListener('click', () => { homeStats = !homeStats; render(true); });
         const pg = bodyEl.querySelector('[data-paygo]'); if (pg) pg.addEventListener('click', () => { tab = 'payouts'; store.set(K.tab, tab); render(); bodyEl.scrollTop = 0; });
         bodyEl.querySelectorAll('[data-htog]').forEach(b => b.addEventListener('click', async () => {
-            const k = b.dataset.htog, msg = bodyEl.querySelector('[data-htogmsg]'); b.disabled = true;
+            const msg = bodyEl.querySelector('[data-htogmsg]'); b.disabled = true;
+            try { await shareOcToggle(); render(true); }             // the same switch as the OC tab's Share CPR card
+            catch (e) { b.disabled = false; if (msg) msg.textContent = e.message; }
+        }));
+        // (0.3.38) battle / work stats: Off / Leaders / Faction
+        bodyEl.querySelectorAll('[data-hshare]').forEach(b => b.addEventListener('click', async () => {
+            const k = b.dataset.hshare, to = b.dataset.v, msg = bodyEl.querySelector('[data-htogmsg]');
+            if (b.classList.contains('hbs-on')) return;
+            bodyEl.querySelectorAll(`[data-hshare="${k}"]`).forEach(x => { x.disabled = true; });
             try {
-                if (k === 'oc') await shareOcToggle();                 // the same switch as the OC tab's Share CPR card
-                else {
-                    // [HB Suite] Hub API — op "share_get" then "share_set": battle / work stats on (faction) or off, keep the rest
-                    const g = await hub('share_get'), st = Object.assign({ bs: 'off', ws: 'off', ready: false, oc: false, cw: false }, g.settings || {});
-                    const v = { bs: st.bs, ws: st.ws, ready: false, oc: !!st.oc, cw: false };
-                    v[k] = st[k] === 'off' ? 'faction' : 'off';
-                    const r = await hub('share_set', v); store.set(K.share, r.settings || v);
-                    if (v[k] !== 'off') { store.set(K.shareDay, ''); shareTick(true); }   // read + send today's stats now
-                    mineCache = null;                                  // your stats card re-reads op "mine"
-                }
+                // [HB Suite] Hub API — op "share_get" then "share_set": battle / work stats off / leaders / faction, keep the rest
+                const g = await hub('share_get'), st = Object.assign({ bs: 'off', ws: 'off', ready: false, oc: false, cw: false }, g.settings || {});
+                const v = { bs: st.bs, ws: st.ws, ready: false, oc: !!st.oc, cw: false };
+                v[k] = to;
+                const r = await hub('share_set', v); store.set(K.share, r.settings || v);
+                if (to !== 'off') { store.set(K.shareDay, ''); shareTick(true); }   // read + send today's stats now
+                mineCache = null;                                      // your stats card re-reads op "mine"
                 render(true);
-            } catch (e) { b.disabled = false; if (msg) msg.textContent = e.message; }
+            } catch (e) { bodyEl.querySelectorAll(`[data-hshare="${k}"]`).forEach(x => { x.disabled = false; }); if (msg) msg.textContent = e.message; }
         }));
         // (0.3.33) Wars / Chains / OCs "Show more" -> 📜 History on that list (the Me tab and Home's Full profile button are gone)
         bodyEl.querySelectorAll('[data-histgo]').forEach(x => x.addEventListener('click', () => {
@@ -2399,9 +2475,9 @@
             let L = '';
             if (homeHist === 'wars') { const A = ((W && W.wars) || []).map(w => { const x = (w.m || []).find(r => r[0] === me.id); return x ? [w, x] : null; }).filter(Boolean).sort((p, q) => num(q[0].end) - num(p[0].end));
                 L = A.slice(0, 5).map(([w, x]) => row('vs ' + esc(w.opponent || '?') + dim(fmtD(w.end)), int(x[1]) + ' hits', x[1] < MIN_HITS ? 'hbs-bad' : 'hbs-good')).join('') + more(A.length, 'wars', 'wars'); }
-            else if (homeHist === 'chains') { const A = ((C && C.chains) || []).slice().sort((p, q) => num(q.end) - num(p.end));
-                const Y = A.filter(c => (c.m || []).some(r => r[0] === me.id));
-                L = A.slice(0, 5).map(c => { const x = (c.m || []).find(r => r[0] === me.id); return row(int(c.length) + '-hit chain' + dim(fmtD(c.end)), x ? 'yours ' + int(x[1]) : 'not in it', x ? 'hbs-good' : ''); }).join('') + more(Y.length > 5 ? A.length : 0, 'chains', 'chains'); }
+            // (0.3.38, user: "Yes, only chains you were part of.") - chains you hit in, newest first
+            else if (homeHist === 'chains') { const A = ((C && C.chains) || []).filter(c => (c.m || []).some(r => r[0] === me.id)).sort((p, q) => num(q.end) - num(p.end));
+                L = A.slice(0, 5).map(c => { const x = c.m.find(r => r[0] === me.id); return row(int(c.length) + '-hit chain' + dim(fmtD(c.end)), 'yours ' + int(x[1]), 'hbs-good'); }).join('') + more(A.length, 'chains', 'chains'); }
             else if (homeHist === 'ocs') { const A = ((O && O.crimes) || []).filter(c => (c.m || []).includes(me.id)).slice().reverse();
                 L = A.slice(0, 5).map(c => { const ok = String(c.status).toLowerCase() === 'successful'; return row(esc(c.name || '?') + dim(fmtD(c.t)), ok ? (c.share ? shortMoney(c.share) : 'Successful') : esc(c.status || 'Failure'), ok ? 'hbs-good' : 'hbs-bad'); }).join('') + more(A.length, 'ocs', 'crimes'); }
             else { const A = ((PO && PO.payouts) || []).map(p => { const x = (p.m || []).find(r => r[0] === me.id); return x && x[1] ? [p, x] : null; }).filter(Boolean).reverse();
@@ -2415,7 +2491,9 @@
             const op = (MINE && MINE.optin) || (SH && SH.members && SH.members[me.id]) || null;
             out += `<button type="button" class="hbs-btn hbs-ghost hbs-hbar" data-hstats><span>💪 Battle and work stats</span><span>${homeStats ? '▾' : '▸'}</span></button>`;
             if (homeStats) {
-                const tog = (k, v) => `<button type="button" class="hbs-tog${v !== 'off' ? ' on' : ''}" data-htog="${k}"><span>Share with the faction${v === 'leaders' ? '<small>now: leaders only</small>' : ''}</span><i></i></button>`;
+                // (0.3.38, user: "There should be a Share with Leaders, or Share with faction option.") - Off / Leaders / Faction
+                const tog = (k, v) => `<div class="hbs-shr"><span>Share</span><div class="hbs-chips">${[['off', 'Off'], ['leaders', 'Leaders'], ['faction', 'Faction']]
+                    .map(([x, l]) => `<button type="button" data-hshare="${k}" data-v="${x}" class="${v === x ? 'hbs-on' : ''}">${l}</button>`).join('')}</div></div>`;
                 const bs = op && op.bs && op.bs.s && op.bs.s.length ? op.bs.s[op.bs.s.length - 1] : null, ws = op && op.ws && op.ws.s && op.ws.s.length ? op.ws.s[op.ws.s.length - 1] : null;
                 out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">💪 Battle stats</span>${bs ? `<span class="hbs-chip">${big(bs[1] + bs[2] + bs[3] + bs[4])} total</span>` : ''}</div>`
                     + (bs ? tiles([[big(bs[1]), 'Str'], [big(bs[2]), 'Def'], [big(bs[3]), 'Spd'], [big(bs[4]), 'Dex']]) : '<div class="hbs-hint" style="text-align:left">Turn sharing on to track your battle stats here (read once a day).</div>')
@@ -2882,7 +2960,7 @@
                 // list is over 30 s old and no other Suite is already reading it - at most twice a minute, War tab open)
                 const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`);
                 wt.mem = Object.entries((d && d.members) || {}).map(([pid, m]) => ({ pid: num(pid), name: m.name || '#' + pid, level: num(m.level),
-                    state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || '') }));
+                    state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp) }));
                 // [HB Suite] Hub API — op "war_feed" put: that list, for every other Suite (names, levels, status - no key)
                 if (r && r.read && wt.mem.length) hub('war_feed', { do: 'put', fid, members: wt.mem }).catch(() => {});
             }
@@ -2984,7 +3062,7 @@
         const H = new Set((P.hitters || []).map(Number)), CH = new Set((P.chainers || []).map(Number)), HIT = P.hitting || {}, NOTES = P.notes || {};
         const ests = all.map(x => estNum(x.est)).filter(v => v > 0).sort((a, b) => b - a);
         const cut = ests.length >= 5 ? ests[Math.max(0, Math.ceil(ests.length * 0.2) - 1)] : Infinity;      // top 20% by estimate
-        const lead = !!(me && me.leader), atk = pid => `https://www.torn.com/page.php?sid=attack&user2ID=${pid}`;
+        const lead = !!(me && me.leader), atk = pid => `https://www.torn.com/page.php?sid=attack&user2ID=${pid}`, TO = termNow();
         const rows = all.map(x => { const tags = []; let sc = 0;
             if (HIT[x.pid]) { tags.push('<span class="fire">🔥 Hitting us</span>'); sc += 3; }
             if (H.has(x.pid)) { tags.push('<span>⚔ Hitter</span>'); sc += 3; }
@@ -2998,7 +3076,7 @@
         const list = ok.concat(off), show = prAll ? list : list.slice(0, 5);
         const row = x => { const s = warStat(x), note = NOTES[x.pid], ed = lead && prEdit === x.pid;
             return `<div class="hbs-prow${x.state === 'Okay' ? '' : ' off'}"><div class="a"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" class="n" title="Torn profile">${esc(x.name)}</a><span class="hbs-psc" title="Threat score">${x.sc}</span>
-                ${lead ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-prnote="${x.pid}" title="Note for every member">✎</button>` : ''}<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a></div>
+                ${lead ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-prnote="${x.pid}" title="Note for every member">✎</button>` : ''}${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>
                 ${x.tags.length ? `<div class="hbs-ptags">${x.tags.join('')}</div>` : ''}
                 <div class="hbs-pmeta"><span class="hbs-wst ${s[0]}">${s[1]}</span>${ffTag(x.ff)}${x.ff != null ? `<span>FF ${x.ff.toFixed(2)}</span>` : ''}${x.est ? `<span>est ${esc(x.est)}</span>` : ''}${x.la && !/^online$/i.test(x.la) ? `<span>${esc(x.la.toLowerCase())}</span>` : ''}</div>
                 ${ed ? `<input type="text" class="hbs-input hbs-pin" data-prin maxlength="80" placeholder="Short note for every member" value="${esc(prDraft)}">
@@ -3025,48 +3103,296 @@
         const off = inR.filter(x => x.state !== 'Okay').sort((a, b) => (a.until || 9e12) - (b.until || 9e12) || b.ff - a.ff);
         const slots = compact ? WT_SLOTS_C : WT_SLOTS, show = ok.slice(0, slots).concat(off.slice(0, Math.max(0, slots - ok.length)));
         const atk = pid => `https://www.torn.com/page.php?sid=attack&user2ID=${pid}`;   // (0.2.97) loader.php was phased out
+        const TO = termNow();                                     // ⚖ (0.3.38) termed war: online / idle-too-short = "Not allowed"
         let list;
         if (!Object.keys(FM).length && wt.ffBusy) list = '<div class="hbs-hint">Asking FFScouter…</div>';
         else if (!show.length) list = `<div class="hbs-hint">Nobody in ${rng} right now. Widen your range to see more targets.</div>`;
         else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);   // (0.3.20) difficulty tag + a left edge in its colour
+            if (!termAllowed(x, TO)) return `<div class="off nallow"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>Not allowed</i></span>${ffTag(x.ff, true)}</div>`;
             return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" href="${atk(x.pid)}"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>${s[1]}</i></span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
         else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
-            <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span><a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a></div>`; }).join('');
+            <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
         return `${warPrioHtml(all)}<div class="hbs-card">${head}${list}
+            ${TO && TO.T.offOnly ? `<div class="hbs-hint">⚖ Termed war: offline targets only (idle ${int(TO.T.idleMin || 20)}+ min counts) - the rest show "Not allowed".</div>` : ''}
             <div class="hbs-hint">Higher FF = more respect per hit. ${inR.length} in range · <b>${ok.length}</b> hittable now${ok.length > slots ? ` (top ${slots} shown)` : ''}${noFF ? ` · ${noFF} without FF data` : ''}${wt.memAt ? ` · checked ${ago(Math.floor(wt.memAt / 1000))}` : ''}</div>
             ${wt.ffErr ? `<div class="hbs-msg">${esc(wt.ffErr)}</div>` : ''}${wt.err ? `<div class="hbs-msg">${esc(wt.err)}</div>` : ''}</div>`;
     }
+    // =====================================================================
+    // ⚖ TERMED WAR MODE (0.3.38, Dec 8 2026). User: 'leaders should be able to enable or disable "Termed War" mode.
+    // Termed wars are negotiated wars where the outcome is planned.' -> "Idle targets who's last action is more than 20
+    // minutes should be considered offline. Let leaders adjust this number" · "Alerts not needed" · "Remove Term watch" ·
+    // "Warnings are enough" · "Members can hide it, but must be hidden every time a termed war is set." · "Losing team
+    // scores X amount, winning team scores X amount and decays the war, or finishes the war by reaching max score ...
+    // Usually 30-40% of 'Required Lead.'" · "Termed wars need the option to be termed wins, or termed losses." · "Decay is
+    // -1% of the original required lead ... after 24h, on the hour" · end-time dropdown Mon 06:00 / 12:00 / 18:00, Tue
+    // 00:00 / 06:00 TCT with the local time · "Winning teams score needs to be based on the losing team score as well ...
+    // The agreed upon amount is likely not the exact final scores" · '"We overshot" isnt a bad thing. Just give a notice
+    // and show the new expected end time.' · "Strip, remove the calculation. Only show what we need, and how much we
+    // need to get there, or to stop hitting and the new end timer."
+    // DATA: op live "now" war.termed (the leaders' settings for THIS war) + the war's scores / start / target and
+    // war.target_orig (the original required lead, kept by the Hub) - no Torn call. Nothing is ever blocked: the
+    // targets are greyed "Not allowed", and the attack / travel pages show a warning strip.
+    // MATHS: lead needed at time T = orig x (1 - 1% x max(0, full hours since the start - 24)); the war ends at the first
+    // full hour the winner's lead is at least that. Decay plan: the winning side's stop score = the LOSING side's real
+    // score + the lead needed at the chosen end time (so it follows them over or under the agreed score).
+    // =====================================================================
+    const TERM_ENDS = [['mon06', 1, 6], ['mon12', 1, 12], ['mon18', 1, 18], ['tue00', 2, 0], ['tue06', 2, 6]];
+    const termTct = k => { const e = TERM_ENDS.find(x => x[0] === k) || TERM_ENDS[1]; return `${e[1] === 1 ? 'Mon' : 'Tue'} ${String(e[2]).padStart(2, '0')}:00 TCT`; };
+    const tLoc = t => t ? new Date(t * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
+    // the first chosen weekday + hour (TCT = UTC) after the war's start
+    function termEndAt(k, start) {
+        const e = TERM_ENDS.find(x => x[0] === k) || TERM_ENDS[1], base = num(start) || Math.floor(Date.now() / 1000), d = new Date(base * 1000);
+        let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), e[2]) / 1000;
+        for (let i = 0; i < 9 && (new Date(t * 1000).getUTCDay() !== e[1] || t <= base); i++) t += 86400;
+        return t;
+    }
+    // the war's ORIGINAL required lead: the Hub's copy, else worked back from Torn's current target
+    function warOrig(W) {
+        const o = num(W && W.target_orig); if (o > 0) return o;
+        const t = num(W && W.target), st = num(W && W.start); if (!t || !st) return t;
+        const h = Math.floor((Date.now() / 1000 - st) / 3600);
+        return h <= 24 ? t : Math.round(t / Math.max(0.01, 1 - 0.01 * (h - 24)));
+    }
+    const leadNeed = (orig, start, T) => Math.max(0, Math.ceil(orig * (1 - 0.01 * Math.max(0, Math.floor((T - start) / 3600) - 24))));
+    // the first full war hour (from `from`) at which this lead ends the war; null = not within ~8 days
+    function leadEnds(orig, start, lead, from) {
+        if (!(orig > 0) || !start) return null;
+        let T = start + Math.max(1, Math.ceil((Math.max(from, start) - start) / 3600)) * 3600;
+        for (let i = 0; i < 200; i++, T += 3600) if (lead >= leadNeed(orig, start, T)) return T;
+        return null;
+    }
+    // everything the termed views need, from one war answer
+    function termState(W) {
+        const T = W && W.termed; if (!T || !T.on) return null;
+        const nowS = Date.now() / 1000, st = num(W.start), orig = warOrig(W), our = num(W.our), their = num(W.their);
+        const win = T.outcome !== 'loss', loser = win ? their : our, lead = (win ? our : their) - loser, agreed = num(T.agreed);
+        const endAt = termEndAt(T.endAt, st), needEnd = orig ? leadNeed(orig, st, endAt) : 0, needNow = orig && st ? leadNeed(orig, st, nowS) : 0;
+        const o = { T, win, our, their, lead, orig, st, endAt, needEnd, needNow, agreed, decay: T.end !== 'finish', started: !!st && st <= nowS,
+            reached: agreed > 0 && loser >= agreed };
+        if (o.decay) {
+            o.stopW = loser + needEnd;                 // the WINNING side's stop score (follows the losing side's real score)
+            o.stop = win ? o.stopW : agreed;           // OUR stop score
+            o.over = lead > needEnd && needEnd > 0;    // above the plan: not bad - it just ends sooner
+            o.ends = o.over ? (leadEnds(orig, st, lead, nowS) || endAt) : endAt;
+            o.halt = win ? our >= o.stopW && o.reached : o.reached;
+        } else {
+            o.stop = win ? null : agreed;
+            o.halt = !win && o.reached;
+            o.finishLeft = Math.max(0, needNow - lead);   // win + finish: what's left to reach the required lead now
+        }
+        o.toGo = o.stop != null ? Math.max(0, o.stop - our) : null;
+        return o;
+    }
+    // the strip / "Right now" line: what we need and how much to go, or stop hitting + the (new) end time
+    function termLine(o) {
+        if (!o.started) return `Terms set · the war starts ${tLoc(o.st)}`;
+        if (o.decay) {
+            if (o.halt) return `Stop hitting · ends ${o.over ? '~' : ''}${tLoc(o.ends)}`;
+            if (o.win && !o.reached) return o.toGo > 0 ? `Hit to ${int(o.stop)} · ${int(o.toGo)} to go` : `Hold · they're scoring to ${int(o.agreed)} (${int(o.agreed - o.their)} to go)`;
+            return `Hit to ${int(o.stop)} · ${int(o.toGo)} to go`;
+        }
+        if (o.win) return o.reached ? `Finish it · ${int(o.finishLeft)} to go` : `They score to ${int(o.agreed)} · ${int(Math.max(0, o.agreed - o.their))} to go - then we finish it`;
+        return o.halt ? 'Stop hitting · they finish the war' : `Hit to ${int(o.agreed)} · ${int(o.toGo)} to go`;
+    }
+    // may this enemy be attacked under the terms? (offline, or idle for idleMin+ minutes; idle with no time = not allowed)
+    function termAllowed(x, o) {
+        if (!o || !o.T.offOnly) return true;
+        const la = String(x.la || '').toLowerCase();
+        if (la === 'offline') return true;
+        if (la === 'idle') return num(x.lt) > 0 && Date.now() / 1000 - num(x.lt) >= Math.max(1, num(o.T.idleMin) || 20) * 60;
+        return false;
+    }
+    const termNow = () => { const W = warNow(); return W ? termState(W) : null; };
+    // ---- the members' card (+ leaders see the same) ----
+    function termCardHtml(o) {
+        const T = o.T, terms = [];
+        if (T.offOnly) terms.push(`🟢 Offline targets only <small>(idle ${int(T.idleMin || 20)}+ min counts as offline)</small>`);
+        if (T.noTravel) terms.push('✈ No travelling');
+        if (T.noHosp) terms.push('🏥 No self-hospitalizing');
+        if (T.custom) terms.push('📝 ' + esc(T.custom));
+        const side = o.win ? 'their' : 'our';
+        const tl = o.decay
+            ? tiles([[`${int(o.win ? o.their : o.our)}`, o.win ? 'Their score' : 'Our score', `agreed ${int(o.agreed)}`],
+                     [int(o.win ? o.stop : o.stopW), o.win ? 'Our stop score' : 'Their stop score', `${side} score + ${int(o.needEnd)}`],
+                     [tLoc(o.ends), o.over ? 'Ends (new)' : 'Ends', termTct(T.endAt)]])
+            : tiles([[`${int(o.win ? o.their : o.our)}`, o.win ? 'Their score' : 'Our score', `agreed ${int(o.agreed)}`],
+                     [int(o.needNow), 'Lead needed now', `lead ${o.lead >= 0 ? '+' : '−'}${int(Math.abs(o.lead))}`],
+                     [o.win ? 'We finish' : 'They finish', 'How it ends', 'max score']]);
+        const plan = o.decay ? `${o.win ? 'They' : 'We'} score about ${int(o.agreed)}, then ${o.win ? 'we' : 'they'} take the lead needed at ${termTct(T.endAt)} (${tLoc(o.endAt)} your time) and let it decay.`
+            : `${o.win ? 'They' : 'We'} score about ${int(o.agreed)}, then ${o.win ? 'we finish' : 'they finish'} the war at max score.`;
+        return `<div class="hbs-card hbs-term${o.halt ? ' stop' : ''}"><div class="hbs-r1"><span class="hbs-name">⚖ Termed war</span><span class="hbs-chip hbs-tbadge ${o.win ? 'w' : 'l'}">${o.win ? 'Termed win' : 'Termed loss'}</span></div>
+            <div class="hbs-tnow"><span>Right now</span><b>${esc(termLine(o))}</b></div>
+            ${o.decay && o.over && o.started ? `<div class="hbs-tnote">ℹ ${o.win ? 'Our' : 'Their'} lead is ${int(o.lead - o.needEnd)} above the plan - the war now ends ~${tLoc(o.ends)} (was ${tLoc(o.endAt)}).</div>` : ''}
+            ${tl}<div class="hbs-hint" style="text-align:left">${plan} The agreed score is a guide - the stop score follows ${o.win ? 'their' : 'our'} real score.</div>
+            ${terms.length ? `<div class="hbs-sec2">Terms</div><div class="hbs-tterms">${terms.map(t => `<div>${t}</div>`).join('')}</div>` : ''}
+            <div class="hbs-hint">Set by ${esc(String(T.by || '').replace(/\s*\[\d+\]$/, '') || 'leadership')}${T.at ? ' · ' + ago(Math.floor(T.at / 1000)) : ''} · warnings only - nothing is blocked.</div></div>`;
+    }
+    // ---- the leaders' settings card ----
+    let termDraft = null, termDraftId = null, termMsg = '';
+    function termSetHtml(W) {
+        const cur = W.termed || null, key = `${num(W.id) || num(W.start)}:${cur ? cur.at : 0}`;
+        if (!termDraft || termDraftId !== key) {
+            termDraftId = key;
+            termDraft = Object.assign({ on: false, outcome: 'win', agreed: 0, end: 'decay', endAt: 'mon12', offOnly: true, idleMin: 20, noTravel: true, noHosp: true, custom: '', strip: true }, cur || {});
+        }
+        const D = termDraft, orig = warOrig(W), st = num(W.start);
+        const pct = orig && D.agreed ? Math.round(100 * D.agreed / orig) : null;
+        const tog = (k, label, sub) => `<button type="button" class="hbs-tog${D[k] ? ' on' : ''}" data-tmt="${k}"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><i></i></button>`;
+        let body = tog('on', '⚖ Termed war mode', 'a negotiated result - members see the terms, a strip and warnings');
+        if (D.on) {
+            body += `<div class="hbs-sec2">Outcome</div>` + chips('tmo', [['win', 'Termed win <small>(they stop)</small>'], ['loss', 'Termed loss <small>(we stop)</small>']], D.outcome)
+                + `<div class="hbs-sec2">Agreed losing score</div>
+                <div class="hbs-tmrow"><input type="number" class="hbs-input" data-tmi="agreed" min="0" step="1" value="${num(D.agreed) || ''}" placeholder="e.g. 3600">
+                    ${[30, 35, 40].map(p => `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-tmpct="${p}"${orig ? '' : ' disabled'}>${p}%</button>`).join('')}</div>
+                <div class="hbs-hint" style="text-align:left" data-tmpctl>${orig ? `${pct != null ? `<b>${pct}%</b> of the required lead` : 'Required lead'} (${int(orig)})` : 'The required lead shows once Torn sets the target.'}</div>
+                <div class="hbs-sec2">How it ends</div>` + chips('tme', [['decay', 'Let it decay'], ['finish', 'Finish it <small>(max score)</small>']], D.end)
+                + (D.end === 'decay' ? `<div class="hbs-sec2">End time</div><select class="hbs-input hbs-tmsel" data-tmi="endAt">${TERM_ENDS.map(([k]) => { const t = termEndAt(k, st);
+                    return `<option value="${k}"${D.endAt === k ? ' selected' : ''}>${termTct(k)} · ${tLoc(t)} your time${orig ? ' · lead ' + int(leadNeed(orig, st, t)) : ''}</option>`; }).join('')}</select>` : '')
+                + `<div class="hbs-sec2">Terms</div>`
+                + tog('offOnly', '🟢 Offline targets only', 'online / idle targets show "Not allowed"')
+                + (D.offOnly ? `<div class="hbs-tmrow hbs-tmidle"><span>Idle counts as offline after</span><input type="number" class="hbs-input" data-tmi="idleMin" min="1" max="240" step="1" value="${num(D.idleMin) || 20}"><span>min</span></div>` : '')
+                + tog('noTravel', '✈ No travelling', 'a warning on the travel page')
+                + tog('noHosp', '🏥 No self-hospitalizing')
+                + `<input type="text" class="hbs-input hbs-tmcus" data-tmi="custom" maxlength="120" placeholder="Custom term (optional)" value="${esc(D.custom || '')}">`
+                + tog('strip', '📣 Strip on Torn pages', 'members can hide it - a new termed war shows it again');
+        }
+        body += `<div class="hbs-actions"><button type="button" class="hbs-btn" data-tmsave>${D.on ? 'Save terms' : cur ? 'Save (turn off)' : 'Save'}</button></div>${termMsg ? `<div class="hbs-msg">${esc(termMsg)}</div>` : ''}`;
+        return cFold('termset', '⚖', 'Termed war · leaders', `<small>${cur ? (cur.outcome === 'loss' ? 'termed loss' : 'termed win') : 'off'}</small>`, body, false, !!cur);
+    }
+    function termBind() {
+        bindChips('tmo', v => { if (termDraft) termDraft.outcome = v; });
+        bindChips('tme', v => { if (termDraft) termDraft.end = v; });
+        bodyEl.querySelectorAll('[data-tmt]').forEach(b => b.addEventListener('click', () => { if (!termDraft) return; termDraft[b.dataset.tmt] = !termDraft[b.dataset.tmt]; render(true); }));
+        bodyEl.querySelectorAll('[data-tmi]').forEach(inp => {
+            const k = inp.dataset.tmi, set = () => { if (!termDraft) return; termDraft[k] = k === 'custom' || k === 'endAt' ? inp.value : Math.max(0, Math.round(Number(inp.value) || 0));
+                if (k === 'agreed') { const W = warNow(), o = W ? warOrig(W) : 0, l = bodyEl.querySelector('[data-tmpctl]');
+                    if (l && o) l.innerHTML = `${termDraft.agreed ? `<b>${Math.round(100 * termDraft.agreed / o)}%</b> of the required lead` : 'Required lead'} (${int(o)})`; } };
+            inp.addEventListener('input', set); inp.addEventListener('change', () => { set(); if (k === 'endAt') render(true); });
+        });
+        bodyEl.querySelectorAll('[data-tmpct]').forEach(b => b.addEventListener('click', () => { const W = warNow(), o = W ? warOrig(W) : 0; if (!o || !termDraft) return;
+            termDraft.agreed = Math.round(o * Number(b.dataset.tmpct) / 100); render(true); }));
+        const sv = bodyEl.querySelector('[data-tmsave]');
+        if (sv) sv.addEventListener('click', async () => {
+            if (!termDraft) return;
+            if (termDraft.on && !(num(termDraft.agreed) > 0)) { termMsg = 'Set the agreed losing score first.'; render(true); return; }
+            sv.disabled = true; termMsg = 'Saving…';
+            try {
+                // [HB Suite] Hub API — op "termed" set: the leaders' termed-war settings for this war (no key, no Torn call)
+                const r = await hub('termed', { do: 'set', t: termDraft });
+                if (!r || !r.ok) throw new Error((r && r.error) || 'Not saved.');
+                if (nowData && nowData.war) { if (r.termed && r.termed.on) nowData.war.termed = r.termed; else delete nowData.war.termed; }
+                termDraft = null; termMsg = 'Saved ✓ - every member sees it now.'; annSave();
+            } catch (e) { termMsg = e.message || 'Not saved.'; }
+            render(true);
+        });
+    }
+    // =====================================================================
+    // ⏱ WAR PACE (0.3.38, user: "Pacing is fine, include estimated."): the war's score samples on this device (one a
+    // minute while the War tab is open) -> the lead's rate over the last 10-60 min -> the first full hour the lead would
+    // reach the (decaying) required lead. Shown as "~Xh at this pace". No call.
+    // =====================================================================
+    function warPace(W) {
+        const nowS = Math.floor(Date.now() / 1000), key = String(num(W.id) || num(W.start));
+        let P = store.get(K.warPace, null) || {}; if (P.key !== key) P = { key, s: [] };
+        const last = P.s[P.s.length - 1];
+        if (!last || nowS - last[0] >= 60) { P.s.push([nowS, num(W.our), num(W.their)]); P.s = P.s.slice(-90); store.set(K.warPace, P); }
+        const lead = num(W.our) - num(W.their), old = P.s.find(x => nowS - x[0] <= 3600 && nowS - x[0] >= 600);
+        if (!old) return { wait: true };
+        const rate = (lead - (old[1] - old[2])) / (nowS - old[0]), orig = warOrig(W), st = num(W.start);
+        if (!(orig > 0) || !st) return { wait: true };
+        let T = st + Math.max(1, Math.ceil((nowS - st) / 3600)) * 3600;
+        for (let i = 0; i < 200; i++, T += 3600) if (lead + rate * (T - nowS) >= leadNeed(orig, st, T)) return { T, h: Math.max(0, (T - nowS) / 3600) };
+        return { none: true };
+    }
+    let warRulesOpen = false;
+    // the war's mode + special rules as one line (tap = Torn's descriptions)
+    function warRulesRow(W) {
+        const TP = W.template && Array.isArray(W.template.info) ? W.template.info : [];
+        if (!TP.length) return '';
+        return `<div class="hbs-wrules" data-wrules><span>📜 <b>Rules</b> ${TP.map(r => esc(r.name)).join(' · ')}</span><i>${warRulesOpen ? '▴' : '▾'}</i></div>`
+            + (warRulesOpen ? `<div class="hbs-card">${TP.map(r => `<div class="hbs-li" style="display:block"><b>${esc(r.name)}</b>${r.kind === 'mode' ? ' <span class="hbs-chip">mode</span>' : ''}
+                <div class="hbs-hint" style="margin:2px 0 0;text-align:left">${r.description ? esc(r.description) : 'No description from Torn.'}</div></div>`).join('')}</div>` : '');
+    }
+    // =====================================================================
+    // ⚔ NO WAR (0.3.38, user: "What kind of information could we share here while there is no active war?" -> mockups,
+    // then "Remove Members and Leaders chips."): our status (tier, W / L, streak, leaders: Pre-War Notice) + the last war
+    // (your hits and place, your respect, your payout, the faction's payout, the top 3). DATA: the site's db/wars.json +
+    // db/payouts.json and op live "now" `ours` (the Hub reads our tier every 6 h) - no Torn call.
+    // =====================================================================
+    async function warNoneHtml() {
+        const [WS, PO, N] = await Promise.all([readOpt('m', 'db/wars.json').catch(() => null), readOpt('m', 'db/payouts.json').catch(() => null), names()]);
+        const wars = ((WS && WS.wars) || []).slice().sort((a, b) => num(a.end) - num(b.end)), lw = wars[wars.length - 1];
+        const won = wars.filter(w => w.won === true).length, lost = wars.filter(w => w.won === false).length;
+        let st = 0; for (let i = wars.length - 1; i >= 0 && wars[i].won === lw.won && wars[i].won != null; i--) st++;
+        const R = nowData && nowData.ours, RN = ['', 'I', 'II', 'III', 'IV', 'V'];
+        const tier = R && R.name ? (/\b(I|II|III|IV|V)$/.test(R.name) || !R.division ? R.name : `${R.name} ${RN[R.division] || R.division}`) : lw && lw.rank ? lw.rank : '-';
+        let out = `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ No war right now</span><span class="hbs-chip">${esc(tier)}</span></div>`
+            + tiles([[esc(tier), 'Our tier', R && R.position ? `#${int(R.position)} in the division` : ''], [`${won}–${lost}`, 'W / L', `${wars.length} war${wars.length === 1 ? '' : 's'}`],
+                     [lw && st ? `${lw.won ? 'W' : 'L'}${st}` : '-', 'Streak', lw ? (lw.won ? 'wins in a row' : 'losses in a row') : '']])
+            + `<div class="hbs-hint">When a ranked war is matched, the countdown and the enemy show here.</div>`
+            + (me.leader ? `<div class="hbs-actions"><a class="hbs-btn hbs-ghost" href="${HUB_BASE}/l/builder.html#Pre-War%20Notice" target="_blank" rel="noopener">📣 Pre-War Notice ↗</a></div>` : '') + '</div>';
+        if (lw) {
+            const M = (lw.m || []).slice().sort((a, b) => num(b[1]) - num(a[1])), x = M.find(r => num(r[0]) === me.id);
+            const place = x ? M.filter(r => num(r[1]) > num(x[1])).length + 1 : null;
+            const pay = ((PO && PO.payouts) || []).find(p => String(p.war) === String(lw.id)), myPay = pay ? (pay.m || []).find(r => num(r[0]) === me.id) : null;
+            out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Last war · vs ${esc(lw.opponent || '?')}</span><span class="hbs-chip ${lw.won ? 'hbs-good' : 'hbs-bad'}">${lw.won ? 'Won' : lw.won === false ? 'Lost' : 'Ended'}${lw.termed ? ' · termed' : ''}</span></div>
+                <div class="hbs-sub">${lw.our != null ? `${int(lw.our)} – ${int(lw.their)} · ` : ''}${fmtD(lw.end)}${lw.rank ? ' · ' + esc(lw.rank) : ''}</div>`
+                + tiles([[x ? int(x[1]) : '-', 'Your hits', place ? `#${place} of ${M.length}` : 'no hits'], [x ? num(x[2]).toFixed(1) : '-', 'Your respect'],
+                         [myPay && num(myPay[1]) ? shortMoney(myPay[1]) : '-', 'Your payout', pay ? (myPay && num(myPay[1]) ? '<span class="hbs-good">paid</span>' : 'not in this payout') : lw.termed ? 'termed war' : '<span class="hbs-bad">not paid yet</span>'],
+                         [pay ? shortMoney(pay.paid) : '-', 'Faction paid', pay ? `${(pay.m || []).filter(r => num(r[1])).length} members` : '']])
+                + (M.length ? `<div class="hbs-sec2">Top hitters</div>` + M.slice(0, 3).map((r, i) => `<div class="hbs-li"><span>${i + 1}. ${num(r[0]) === me.id ? '<b>' : ''}${esc(nameOf(N, num(r[0])))}${num(r[0]) === me.id ? '</b>' : ''}</span><span>${int(r[1])} hits · ${num(r[2]).toFixed(1)}</span></div>`).join('') : '')
+                + '</div>';
+        }
+        return out;
+    }
+    // =====================================================================
+    // ⚔ WAR TAB (0.3.38 layout A, user: "Add a countdown till war start, with enemy details once a war is matched up.
+    // Mock up active/non-active war pages." -> approved):
+    //   MATCHED  big countdown + the start in your local time · enemy: members / online, tier, last-10 record, est stats
+    //            · one-line rules row · chips 🔎 Enemy Scout (first) / 🎯 Targets
+    //   ACTIVE   score, lead, target, progress bar, "~Xh at this pace" · your war tiles · rules row · chips 🎯 Targets
+    //            (first) / 🔎 Enemy Scout
+    //   + ⚖ termed war: the members' card (+ leaders' settings), targets filtered by the terms, a Stop card once reached
+    // =====================================================================
     async function warTabHtml() {
         if (!nowData) { try { await refreshNow(true); } catch (e) { /* */ } }
-        const W = nowData && nowData.war, compact = CMP();
-        if (!W) return `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">⚔ No war right now</span></div>
-            <div class="hbs-hint">When a ranked war is matched, the opponent, the score and your priority targets show here. Past wars and your war summary are in 📜 History (☰ Menu).</div></div>`;
+        const W = nowData && nowData.war;
+        if (!W) return await warNoneHtml();
         warLoad();                                                 // background; redraws when the enemy list arrives
-        const on = W.kind === 'ongoing', lead = num(W.our) - num(W.their);
-        // ---- header ----
-        const when = on ? (num(W.start) ? `started ${ago(num(W.start))}` : 'ongoing') : `starts in <b><span data-until="${num(W.start)}" data-zero="now">-</span></b>`;
-        const hBody = on ? `<div class="hbs-wscore">${int(W.our)} – ${int(W.their)}<small>Lead <b class="${lead >= 0 ? 'up' : 'dn'}">${lead >= 0 ? '+' : '−'}${int(Math.abs(lead))}</b>${num(W.target) ? ` · target ${int(W.target)}` : ''} · ${when}</small></div>`
-            : `<div class="hbs-wscore"><span data-until="${num(W.start)}" data-zero="now">-</span><small>until the war starts${num(W.start) ? ' · ' + ocWhen(num(W.start)) : ''}</small></div>`;
-        let out = compact ? cFold('warhead', '⚔', `vs ${esc(W.opponent || '?')}`, on ? `<b class="hbs-foldn">${lead >= 0 ? '+' : '−'}${int(Math.abs(lead))}</b><small>${int(W.our)} – ${int(W.their)}</small>` : `<small>starts in <span data-until="${num(W.start)}" data-zero="now">-</span></small>`, hBody, false)
-            : `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span><span class="hbs-chip">${on ? 'Ongoing' : 'Upcoming'}</span></div>${hBody}</div>`;
-        // ---- 📜 this war's rules (0.3.15, user picked "show the war's rules" from Torn's new war API) ----
-        // the mode + special rules Torn set for this week's ranked war, with Torn's own descriptions (from the Hub - no call here)
-        const TP = W.template && Array.isArray(W.template.info) ? W.template.info : [];
-        if (TP.length) out += cFold('warrules', '📜', 'War rules', `<small>${TP.map(r => esc(r.name)).join(' · ')}</small>`,
-            TP.map(r => `<div class="hbs-li" style="display:block"><b>${esc(r.name)}</b>${r.kind === 'mode' ? ' <span class="hbs-chip">mode</span>' : ''}
-                <div class="hbs-hint" style="margin:2px 0 0;text-align:left">${r.description ? esc(r.description) : 'No description from Torn.'}</div></div>`).join(''), false, !compact);
-        // ---- your war so far (ongoing only) ----
-        if (on) { const M = store.get(K.warMine, null) || {}, mine = M.key === num(W.opponent_id) + ':' + num(W.start) ? M : null;
-            out += cFold('warmine', '🗡', 'Your war so far', mine ? `<small>${int(mine.hits)} hit${mine.hits === 1 ? '' : 's'} · ${num(mine.resp).toFixed(1)} respect</small>` : '<small>reading…</small>',
-                (mine ? tiles([[int(mine.hits), 'Your hits', mine.hits >= MIN_HITS ? `<span class="hbs-good">min ${MIN_HITS} met</span>` : `<span class="hbs-bad">${MIN_HITS - mine.hits} more to reach ${MIN_HITS}</span>`],
-                                [num(mine.resp).toFixed(1), 'Your respect'], [mine.hits ? (num(mine.resp) / mine.hits).toFixed(2) : '-', 'Respect / hit']])
-                       : `<div class="hbs-hint">${wt.mineErr ? esc(wt.mineErr) : 'Reading your attack log…'}</div>`)
-                + '<div class="hbs-hint">Counted from your own attack log on this device (attacks on the enemy faction with respect gained) - the official figures are in the war report.</div>', false, !compact); }
-        // ---- 🔎 sub-tabs (0.3.16): Targets | Enemy Scout - Scout opens first before the war, Targets once it's on ----
+        const on = W.kind === 'ongoing', lead = num(W.our) - num(W.their), st = num(W.start), TO = termState(W);
+        const tb = TO ? `<span class="hbs-chip hbs-tbadge ${TO.win ? 'w' : 'l'}">${TO.win ? 'Termed win' : 'Termed loss'}</span>` : `<span class="hbs-chip">${on ? 'Live' : 'Matched'}</span>`;
+        let out = '';
+        if (!on) {
+            scoutLoad();
+            const D = sc.d && !sc.d.none ? sc.d : null, R = (D && D.record) || [], wins = R.filter(r => r.win).length;
+            const C = store.get(K.warFF, null) || {}, FM = num(C.fid) === wt.fid ? C.m || {} : {};
+            const est = wt.mem ? wt.mem.reduce((a, x) => a + estNum((FM[x.pid] || {}).est), 0) : 0;
+            const onl = wt.mem ? wt.mem.filter(x => /^online$/i.test(x.la || '')).length : null;
+            out += `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
+                <div class="hbs-wscore hbs-wcd"><span data-until="${st}" data-zero="now">-</span><small>until the war starts${st ? ' · ' + esc(ocWhen(st)) + ' your time' : ''}</small></div>`
+                + tiles([[wt.mem ? int(wt.mem.length) : '…', 'Members', onl != null ? `${onl} online` : ''], [R[0] && R[0].rank ? esc(R[0].rank.after) : '-', 'Tier'],
+                         [R.length ? `${wins}–${R.length - wins}` : '-', 'War record', R.length ? `last ${R.length}` : ''], [est ? shortNum(est) : '-', 'Est. stats', est ? 'FFScouter total' : '']]) + '</div>';
+        } else {
+            const tgt = num(W.target), pct = tgt ? Math.max(0, Math.min(100, Math.round(100 * Math.max(0, lead) / tgt))) : 0, P = warPace(W);
+            const pace = P.wait ? 'Pace shows after 10 minutes of scores' : P.none ? 'Not closing at this pace' : `~${P.h < 1 ? '<1' : Math.round(P.h)}h at this pace · ends ~${esc(tLoc(P.T))}`;
+            out += `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
+                <div class="hbs-wscore">${int(W.our)} – ${int(W.their)}<small>Lead <b class="${lead >= 0 ? 'up' : 'dn'}">${lead >= 0 ? '+' : '−'}${int(Math.abs(lead))}</b>${tgt ? ` · target ${int(tgt)}` : ''}${st ? ` · started ${ago(st)}` : ''}</small></div>
+                ${tgt ? `<div class="hbs-wprog"><i style="width:${pct}%"></i></div><div class="hbs-wpace"><span>${pct}% of the target</span><span>${pace}</span></div>` : ''}</div>`;
+        }
+        if (TO) out += termCardHtml(TO);
+        if (me.leader) out += termSetHtml(W);
+        if (on) { const M = store.get(K.warMine, null) || {}, mine = M.key === num(W.opponent_id) + ':' + st ? M : null;
+            out += mine ? tiles([[int(mine.hits), 'Your hits', mine.hits >= MIN_HITS ? `<span class="hbs-good">min ${MIN_HITS} met</span>` : `<span class="hbs-bad">${MIN_HITS - mine.hits} more to reach ${MIN_HITS}</span>`],
+                                 [num(mine.resp).toFixed(1), 'Your respect'], [mine.hits ? (num(mine.resp) / mine.hits).toFixed(2) : '-', 'Respect / hit']])
+                : `<div class="hbs-hint">${wt.mineErr ? esc(wt.mineErr) : 'Reading your attack log…'}</div>`; }
+        out += warRulesRow(W);
         const sub = warSub || (on ? 'targets' : 'scout');
-        out += chips('ws', [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']], sub);
-        out += sub === 'scout' ? await scoutHtml(W) : warTargetsHtml(compact);
+        out += chips('ws', on ? [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']] : [['scout', '🔎 Enemy Scout'], ['targets', '🎯 Targets']], sub);
+        if (sub === 'scout') out += await scoutHtml(W);
+        else if (TO && TO.started && TO.halt) out += `<div class="hbs-card hbs-tstop"><div class="hbs-r1"><span class="hbs-name">✋ Stop attacking</span><span class="hbs-chip">${TO.win ? 'Termed win' : 'Termed loss'}</span></div>
+            <div style="text-align:left;line-height:1.45">We've reached our ${TO.win ? 'stop' : 'agreed'} score (${int(TO.our)}). ${TO.decay ? `The war ends ${TO.over ? '~' : ''}${esc(tLoc(TO.ends))} your time.` : 'They finish the war.'}</div></div>`;
+        else out += warTargetsHtml(CMP());
         return out;
     }
     // =====================================================================
@@ -3186,9 +3512,50 @@
         if (D.none) return `<div class="hbs-card"><div class="hbs-hint">The Hub is putting together the scout report for this war - check back in a few minutes.</div></div>`;
         const hh = h => String(h).padStart(2, '0') + ':00';
         let out = '';
-        // summary
-        if (D.summary) out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">🔎 Summary</span><span class="hbs-chip">vs ${esc(D.name || W.opponent || '?')}</span></div>
-            <div style="text-align:left;line-height:1.45">${esc(D.summary)}</div></div>`;
+        // ⚠ THREATS (0.3.38, user: "Enemy Scout chip needs more detail as to why enemies are listed there, and why they're a
+        // threat"): the Hub's summary + 4 tiles (them vs us), then BIGGEST THREATS - everyone who carries their wars or
+        // chains, ranked: threat points = % of their war hits (last 3 wars) + % of their war-chain hits + 2 per bonus hit
+        // + 5 when FFScouter puts them in the top 20% of their roster. High 12+ · Medium 5+ · Low. Each row: the level,
+        // the FFScouter difficulty FOR YOU, est stats and the reasons. 5 + Show more. Members who left are dropped.
+        {
+            const R0 = D.record || [], H = D.hitters || {}, U = D.us, C = D.chains || {}, ph = C.pace || {}, po = C.ours || {}, wins = R0.filter(r => r.win).length;
+            const vs = (u, sfx) => u != null ? `us ${int(u)}${sfx || ''}` : '';
+            out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">⚠ Threats</span><span class="hbs-chip">vs ${esc(D.name || W.opponent || '?')}</span></div>
+                ${D.summary ? `<div style="text-align:left;line-height:1.45">${esc(D.summary)}</div>` : ''}
+                <div class="hbs-sct4">${tiles([[R0.length ? `${wins}–${R0.length - wins}` : '-', 'Last ' + (R0.length || 10), 'W–L'],
+                    [H.active != null ? int(H.active) : '-', 'Active hitters', vs(U && U.active)],
+                    [H.top5 != null ? int(H.top5) + '%' : '-', 'Hits by top 5', vs(U && U.top5, '%')],
+                    [ph.perHour != null ? int(ph.perHour) + '/h' : '-', 'Chain pace', vs(po.perHour, '/h')]])}</div>
+                <div class="hbs-hint">Active = 10+ hits a war · top 5 = how much rests on 5 players (lower is deeper) · chain pace = hits an hour while chaining in wars.</div></div>`;
+            const tot = (H.top || []).reduce((x, m) => x + num(m.hits), 0), T = {};
+            const add = (id, name) => { id = num(id); return T[id] = T[id] || { id, name: String(name || '#' + id), hits: 0, share: 0, cpct: 0, bonus: 0 }; };
+            (H.top || []).forEach(m => { const t = add(m.id, m.name); t.hits = num(m.hits); t.share = tot ? 100 * num(m.hits) / tot : 0; });
+            (C.who || []).forEach(m => { add(m.id, m.name).cpct = num(m.pct); });
+            (C.bonus || []).forEach(m => { add(m.id, m.name).bonus = num(m.n); });
+            const FC = store.get(K.warFF, null) || {}, FM = num(FC.fid) === wt.fid ? FC.m || {} : {};
+            const ests = (wt.mem || []).map(x => estNum((FM[x.pid] || {}).est)).filter(v => v > 0).sort((p, q) => q - p);
+            const cut = ests.length >= 5 ? ests[Math.max(0, Math.ceil(ests.length * 0.2) - 1)] : Infinity;
+            const inFac = wt.mem ? new Set(wt.mem.map(x => num(x.pid))) : null;
+            const L = Object.values(T).filter(t => t.id && (!inFac || inFac.has(t.id))).map(t => {
+                const f = FM[t.id] || {}, e = estNum(f.est), strong = e > 0 && e >= cut;
+                t.ff = f.ff; t.est = f.est || ''; t.strong = strong;
+                t.pts = t.share + t.cpct + 2 * t.bonus + (strong ? 5 : 0);
+                t.lv = t.pts >= 12 ? ['h', 'High'] : t.pts >= 5 ? ['m', 'Medium'] : ['l', 'Low'];
+                return t; }).filter(t => t.pts > 0).sort((p, q) => q.pts - p.pts);
+            if (L.length) {
+                const row = t => { const why = [];
+                    if (t.hits) why.push(`⚔ ${int(t.hits)} war hits · ${Math.round(t.share)}% of theirs (last ${H.wars || 3} wars)`);
+                    if (t.cpct) why.push(`⛓ ${int(t.cpct)}% of their war-chain hits`);
+                    if (t.bonus) why.push(`🎯 ${int(t.bonus)} bonus hit${t.bonus === 1 ? '' : 's'} in war chains`);
+                    if (t.strong) why.push(`💪 est ${esc(t.est)} - top 20% of their roster`);
+                    return `<div class="hbs-thr"><div class="a"><span class="hbs-tlv ${t.lv[0]}">${t.lv[1]}</span><a href="https://www.torn.com/profiles.php?XID=${t.id}" title="Torn profile">${esc(t.name)}</a>
+                        ${t.ff != null ? `${ffTag(t.ff, true)}<small>for you</small>` : ''}${t.est && !t.strong ? `<small>est ${esc(t.est)}</small>` : ''}</div>
+                        <div class="why">${why.map(w => `<div>${w}</div>`).join('')}</div></div>`; };
+                out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Biggest threats</span><span class="hbs-chip">${L.filter(t => t.lv[0] === 'h').length} high · ${L.length} listed</span></div>
+                    ${scList('thr', L, 5, row)}
+                    <div class="hbs-hint" style="text-align:left">Ranked by their share of war hits + war-chain hits, bonus hits and stat estimate.${Object.keys(FM).length ? '' : ' Add your FFScouter key in ⚙ Settings for the difficulty for you.'}</div></div>`;
+            }
+        }
         // last 10 wars (0.3.17, user: "Use a summary of their last 10 wars." + "Clicking wars could give individual war
         // details" -> A: tap a W/L box, that war's details open under the row; tap it again to close)
         const R = D.record || [];
@@ -3207,51 +3574,22 @@
                     ${tiles([[sel.attacks != null ? int(sel.attacks) : '-', 'Their hits'], [sel.active != null ? int(sel.active) : '-', '10+ hitters'], [sel.respect != null ? int(sel.respect) : '-', 'Respect won']])}
                     ${(sel.top || []).length ? `<div class="hbs-hint" style="text-align:left;margin:4px 0 2px">Their hitters that war</div>` + scList('war' + sel.id, sel.top, 3, (x, i) => `<div class="hbs-li hbs-scrow"><span>${i + 1}. ${scName(x.id, x.name)}</span><span>${int(x.hits)} hits · ${int(x.score)}</span></div>`) : ''}
                     <div class="hbs-hint">Tap the box again to close.</div></div>`; }
-            out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Last ${R.length} wars</span><span class="hbs-chip">${w}W · ${R.length - w}L</span></div>
+            out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Their wars</span><span class="hbs-chip">last ${R.length} · ${w}W · ${R.length - w}L</span></div>
                 <div class="hbs-scwl">${R.map((r, i) => `<button type="button" data-scw="${i}" class="${r.win ? 'w' : 'l'}${scSel === i ? ' on' : ''}" title="vs ${esc(r.vs)}: ${int(r.us)}–${int(r.them)}">${r.win ? 'W' : 'L'}</button>`).join('')}</div>
                 <div class="hbs-hint" style="margin-top:2px">Newest → oldest · tap a box for that war</div>${det}
                 ${tiles([[int(avgS), 'Avg score'], [(margin >= 0 ? '+' : '−') + int(Math.abs(margin)), 'Avg margin'], [int(ff), 'Forfeits']])}
                 <div class="hbs-hint">${oldest && oldest.rank && newest && newest.rank ? `${esc(oldest.rank.before)} → ${esc(newest.rank.after)} over these ${R.length}` : ''}${best ? ` · best win ${int(best.us)}–${int(best.them)}` : ''}${worst ? ` · worst loss ${int(worst.us)}–${int(worst.them)}` : ''}</div></div>`; }
-        // who carries them
-        const H = D.hitters || {};
-        if ((H.top || []).length) { const U = D.us;
-            // 🆚 them vs us (0.3.21, user picked "1-3"): average per war over each side's last 3 wars; for "hits by top 5" lower = better
-            const rows3 = [['Active (10+ hits)', H.active, U && U.active, false, ''], ['Hit at all', H.anyHit, U && U.anyHit, false, ''], ['Hits by top 5', H.top5, U && U.top5, true, '%']];
-            let lead = 0, known = 0;
-            const cmp = rows3.map(([lab, t, u, lowWins, sfx]) => { const both = t != null && u != null, mx = Math.max(1, num(t), num(u));
-                if (both) { known++; if (lowWins ? u < t : u > t) lead++; }
-                return `<div class="hbs-sccmp"><span>${lab}</span><div class="t"><i style="width:${Math.round(100 * num(t) / mx)}%"></i><b>${t != null ? int(t) + sfx : '-'}</b></div>
-                    <div class="u"><i style="width:${Math.round(100 * num(u) / mx)}%"></i><b>${u != null ? int(u) + sfx : '-'}</b></div></div>`; }).join('');
-            out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Who carries them</span><span class="hbs-chip">${Math.min(H.top.length, scMore.hit || 5)} of ${H.top.length} · last ${H.wars || 3} wars</span></div>
-            ${scList('hit', H.top, 5, (x, i) => `<div class="hbs-li hbs-scrow"><span>${i + 1}. ${scName(x.id, x.name)}</span><b>${int(x.hits)} hits · ${int(x.score)}</b></div>`)}
-            <div class="hbs-sec2">Them vs us · average per war</div>
-            <div class="hbs-sccmp hbs-sccmph"><span></span><span>Them</span><span>Us</span></div>${cmp}
-            <div class="hbs-hint" style="text-align:left">${U ? `${known ? `<span class="${lead * 2 >= known ? 'hbs-good' : 'hbs-bad'}">${lead * 2 >= known ? '▲' : '▼'} We lead ${lead} of ${known}</span> · ` : ''}Ours: our last ${U.wars} war${U.wars === 1 ? '' : 's'}. For hits by top 5, lower is better (less reliance on a few players).` : 'Our side shows once the Hub has read our last wars.'}</div></div>`; }
-        // chain habits IN WARS (0.3.19, user picked "1-4" then "Remove section 1 and 3."): chain pace (them vs us, hits
-        // per hour while chaining in wars) + who chains for them (share of chain hits, bonus hits) - from the Hub
-        const C = D.chains;
-        if (C) { const ph = C.pace || {}, po = C.ours || {}, mx = Math.max(1, num(ph.perHour), num(po.perHour));
-            const dur = s0 => { s0 = num(s0); const h = Math.floor(s0 / 3600), m = Math.round(s0 % 3600 / 60); return (h ? h + 'h ' : '') + m + 'm'; };
-            out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Chain habits in wars</span><span class="hbs-chip">their last ${R.length || 10} wars</span></div>
-                ${C.warChains ? `<div class="hbs-sec2">Chain pace in wars</div>
-                    <div class="hbs-scpace"><span>Them</span><div><i class="t" style="width:${Math.round(100 * num(ph.perHour) / mx)}%"></i></div><b>${ph.perHour != null ? int(ph.perHour) + '/h' : '-'}</b></div>
-                    <div class="hbs-scpace"><span>Us</span><div><i class="u" style="width:${Math.round(100 * num(po.perHour) / mx)}%"></i></div><b>${po.perHour != null ? int(po.perHour) + '/h' : '-'}</b></div>
-                    <div class="hbs-hint">${ph.fastest ? `Their fastest war chain: ${int(ph.fastest.hits)} hits in ${dur(ph.fastest.secs)}. ` : ''}${int(C.warChains)} war chain${C.warChains === 1 ? '' : 's'}, biggest ${int(C.biggest)}.${po.perHour == null ? ' Our pace shows once we have war chains on record.' : ''}</div>
-                    ${(C.who || []).length ? `<div class="hbs-sec2">Who chains for them</div>${scList('chain', C.who, 5, (x, i) => `<div class="hbs-li hbs-scrow"><span>${i + 1}. ${scName(x.id, x.name)}</span><span>${x.pct}% of chain hits</span></div>`)}
-                        ${(C.bonus || []).length ? `<div class="hbs-sec2">Bonus hits taken by</div>${scList('bonus', C.bonus, 5, (x, i) => `<div class="hbs-li hbs-scrow"><span>${i + 1}. ${scName(x.id, x.name)}</span><span>${int(x.n)} bonus hit${x.n === 1 ? '' : 's'}</span></div>`)}` : ''}
-                        <div class="hbs-hint" style="text-align:left">From their ${C.reports} biggest war chain${C.reports === 1 ? '' : 's'}.</div>` : ''}`
-                : '<div class="hbs-hint">They didn\'t chain in any of these wars.</div>'}</div>`; }
         // online by hour (0.3.17, user picked "C": scale lines every 10 members + tap a bar for its exact count)
         const A = D.act || {}, av = A.avg || [], top = Math.max(10, Math.ceil(Math.max(0, ...av.filter(v => v != null)) / 10) * 10);
         const quiet = h => A.quiet && ((A.quiet[0] <= A.quiet[1]) ? (h >= A.quiet[0] && h < A.quiet[1]) : (h >= A.quiet[0] || h < A.quiet[1]));
         const lines = []; for (let y = 0; y <= top; y += 10) lines.push(y);
         const tipH = scHr != null && av[scHr] != null ? scHr : null;
-        out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">Online by hour (TCT)</span><span class="hbs-chip">${A.total ? 'of ' + int(A.total) + ' members' : int(A.samples || 0) + ' samples'}</span></div>
+        out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">When they're on <small style="opacity:.6;font-weight:normal">TCT</small></span><span class="hbs-chip">${A.total ? 'of ' + int(A.total) + ' members' : int(A.samples || 0) + ' samples'}</span></div>
             ${A.samples ? `<div class="hbs-scchart">${lines.map(y => `<div class="g" style="bottom:${100 * y / top}%"></div><span class="y" style="bottom:${100 * y / top}%">${y}</span>`).join('')}
                 <div class="hbs-scbars">${av.map((v, h) => `<i data-schr="${h}" class="${v == null ? 'na' : quiet(h) ? 'lo' : ''}${tipH === h ? ' sel' : ''}" style="height:${v == null ? 3 : Math.max(2, Math.round(100 * v / top))}%"></i>`).join('')}</div>
                 ${tipH != null ? `<div class="hbs-sctip" style="left:${Math.min(70, Math.max(0, tipH / 24 * 100 - 8))}%">${hh(tipH)} · ${av[tipH]} online</div>` : ''}</div>
                 <div class="hbs-scax"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
-                <div class="hbs-hint">Lines every 10 members · tap a bar for its count. ${A.quiet ? `Green = their quietest stretch (${hh(A.quiet[0])}–${hh(A.quiet[1])}). ` : 'Quiet hours show once half the day is sampled. '}${A.peak ? `Peak ${hh(A.peak.h)} TCT (~${A.peak.n} online).` : ''} ${int(A.samples)} sample${A.samples === 1 ? '' : 's'} so far.</div>`
+                <div class="hbs-hint">Lines every 10 members · tap a bar for its count. ${A.quiet ? `Grey = their quietest stretch (${hh(A.quiet[0])}–${hh(A.quiet[1])} TCT). ` : 'Quiet hours show once half the day is sampled. '}${A.peak ? `Peak ${hh(A.peak.h)} TCT (~${A.peak.n} online).` : ''} ${int(A.samples)} sample${A.samples === 1 ? '' : 's'} so far.</div>`
                 : '<div class="hbs-hint">The Hub checks who\'s online every 30 minutes until the war starts - the chart fills in as it goes.</div>'}</div>`;
         // roster strength (site: db/war_targets.json)
         const T = await readOpt('m', 'db/war_targets.json').catch(() => null);
@@ -3269,6 +3607,8 @@
     }
     function warTabBind() {
         bindChips('ws', v => { warSub = v; });
+        const wr = bodyEl.querySelector('[data-wrules]'); if (wr) wr.addEventListener('click', () => { warRulesOpen = !warRulesOpen; render(true); });
+        termBind();                                               // ⚖ (0.3.38) the leaders' termed-war settings
         // (0.3.20) 🚨 High priority: show all / top 5; leaders' note editor (the draft survives a redraw)
         const prAllBtn = bodyEl.querySelector('[data-prall]'); if (prAllBtn) prAllBtn.addEventListener('click', () => { prAll = !prAll; render(true); });
         bodyEl.querySelectorAll('[data-prnote]').forEach(b => b.addEventListener('click', () => { const pid = Number(b.dataset.prnote);
@@ -3758,17 +4098,19 @@
     function annStripDraw() {
         let box = document.getElementById('hbs-annstrip');
         const L = me ? annShown().filter(a => a.type === 'urgent' || uiOpt('annstrip') !== false) : [];
-        if (!L.length) { if (box) box.remove(); return; }
+        const TS = termStripHtml();                              // ⚖ (0.3.38) the termed-war strip + attack / travel warnings
+        if (!L.length && !TS) { if (box) box.remove(); return; }
         const host = annStripHost(); if (!host) return;
         if (!box) { box = el('div'); box.id = 'hbs-annstrip';
             box.addEventListener('click', e => { const x = e.target.closest('[data-asx]'); if (x) { annDismiss(x.dataset.asx); return; }
+                const tx = e.target.closest('[data-tsx]'); if (tx) { store.set(K.termHide, tx.dataset.tsx); box.dataset.sig = ''; annStripDraw(); return; }
                 if (e.target.closest('[data-asmore]')) { annStripMore = !annStripMore; box.dataset.sig = ''; annStripDraw(); } }); }
         if (host.after && box.previousElementSibling !== host.after) host.after.after(box);
         else if (host.before && box.nextElementSibling !== host.before) host.before.before(box);
         const U = L.filter(a => a.type === 'urgent'), Y = L.filter(a => a.type !== 'urgent'), Ys = annStripMore ? Y : Y.slice(0, 1);
         const by = a => esc(String(a.by || '').replace(/\s*\[\d+\]$/, ''));
         const left = a => { if (!a.until) return ''; const h = (a.until - Date.now()) / 3600e3; return h >= 1 ? Math.round(h) + ' h' : Math.max(1, Math.round(h * 60)) + ' min'; };
-        const html = U.map(a => `<div class="s u"><span class="p">🚨 URGENT</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}${a.until ? ' · ' + left(a) + ' left' : ''}</span></div>`).join('')
+        const html = TS + U.map(a => `<div class="s u"><span class="p">🚨 URGENT</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}${a.until ? ' · ' + left(a) + ' left' : ''}</span></div>`).join('')
             + Ys.map((a, i) => `<div class="s y hasx">${i === 0 && Y.length > 1 ? `<button type="button" class="l" data-asmore>${annStripMore ? '▴ less' : `+${Y.length - 1} more ▾`}</button>` : ''}<span class="p">📢 HEART BREAKERS</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}</span><button type="button" class="x" data-asx="${esc(a.id)}" title="Dismiss">✕</button></div>`).join('');
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
     }
@@ -3790,7 +4132,50 @@
         try { nowData = await live('now'); annSave(); } catch (e) { return; }   // [HB Suite] Hub API — op live "now" (announcement changed - push note)
         drawChips();
     }
-    const annSave = () => { if (nowData) store.set(K.annCache, { at: Date.now(), list: Array.isArray(nowData.announces) ? nowData.announces : nowData.announce ? [nowData.announce] : [] }); };
+    const annSave = () => { if (nowData) { const w = nowData.war;
+        store.set(K.annCache, { at: Date.now(), list: Array.isArray(nowData.announces) ? nowData.announces : nowData.announce ? [nowData.announce] : [],
+            // (0.3.38) the war, slimmed, for the ⚖ termed strip / warnings on a fresh page
+            war: w ? { id: w.id, kind: w.kind, start: w.start, our: w.our, their: w.their, target: w.target, target_orig: w.target_orig, opponent_id: w.opponent_id, termed: w.termed || null } : null }); } };
+    // =====================================================================
+    // ⚖ TERMED WAR ON TORN'S PAGES (0.3.38): the first row of the strip - blue "⚖ TERMED WIN / LOSS" + what we need and
+    // how much to go, or "Stop hitting · ends <time>" (red). ✕ hides it until the next termed war (a new id). Plus
+    // WARNINGS that never block anything and can't be hidden: the travel page (no travelling agreed) and the attack page
+    // (the target is online / idle under the leaders' minutes, or we've reached our score). The attack page reads the
+    // enemy list from the Hub's shared op "war_feed" get (at most every 30 s, this tab visible) - no Torn call.
+    // =====================================================================
+    const termWarAny = () => (nowData && nowData.war) || (store.get(K.annCache, null) || {}).war || null;
+    const termAtk = { fid: 0, at: 0, m: null, busy: false };
+    function termAtkLoad(fid) {
+        if (termAtk.busy || (termAtk.fid === fid && Date.now() - termAtk.at < 30000) || document.visibilityState !== 'visible') return;
+        if (wt.mem && wt.fid === fid && Date.now() - wt.memAt < 60000) { termAtk.fid = fid; termAtk.at = Date.now(); termAtk.m = wt.mem; return; }
+        termAtk.busy = true; termAtk.at = Date.now();
+        // [HB Suite] Hub API — op "war_feed" get (attack-page termed warning): the enemy list other Suites already read (no Torn call)
+        hub('war_feed', { do: 'get', fid }).then(r => { if (r && Array.isArray(r.members)) { termAtk.fid = fid; termAtk.m = r.members; } })
+            .catch(() => {}).then(() => { termAtk.busy = false; });
+    }
+    function termWarn(o, W) {
+        const path = location.pathname, q = new URLSearchParams(location.search);
+        if (o.T.noTravel && (/travelagency\.php/.test(path) || q.get('sid') === 'travel')) return 'No travelling - agreed in the terms.';
+        if (!((q.get('sid') === 'attack' && /page\.php/.test(path)) || /loader\.php/.test(path)) || !o.started) return '';
+        const pid = num(q.get('user2ID')), fid = num(W.opponent_id); if (!pid || !fid) return '';
+        termAtkLoad(fid);
+        const x = termAtk.fid === fid && termAtk.m ? termAtk.m.find(m => num(m.pid) === pid) : null;
+        if (!x) return '';
+        if (o.halt) return `We've reached our score - stop attacking${o.decay ? ` (the war ends ${o.over ? '~' : ''}${esc(tLoc(o.ends))})` : ''}.`;
+        if (termAllowed(x, o)) return '';
+        const la = String(x.la || '').toLowerCase(), mins = num(x.lt) ? Math.floor((Date.now() / 1000 - num(x.lt)) / 60) : null;
+        return `${esc(x.name || 'This player')} is ${la === 'idle' ? `idle${mins != null ? ' ' + mins + ' min' : ''}` : esc(la || 'online')} - the terms allow offline targets only (idle ${int(o.T.idleMin || 20)}+ min counts).`;
+    }
+    function termStripHtml() {
+        if (!me) return '';
+        const W = termWarAny(), o = W ? termState(W) : null; if (!o) return '';
+        let h = '';
+        if (o.T.strip !== false && String(store.get(K.termHide, '')) !== String(o.T.id))
+            h += `<div class="s t${o.started && o.halt ? ' stop' : ''} hasx"><span class="p">⚖ ${o.win ? 'TERMED WIN' : 'TERMED LOSS'}</span>${esc(termLine(o))}<button type="button" class="x" data-tsx="${esc(String(o.T.id))}" title="Hide until the next termed war">✕</button></div>`;
+        const w = termWarn(o, W);
+        if (w) h += `<div class="s t warn"><span class="p">⚠ TERMED WAR</span>${w}</div>`;
+        return h;
+    }
     setInterval(() => { try { annStripDraw(); } catch (e) { /* */ } annPoll().catch(() => {}); }, 2000);
     // ---------------------------------------------------------------------
     // 🧰 ARMORY (0.2.78) — see build_patch_0278.py. armS = the last op live "armory" answer {at, rows: [{key, name, label,
@@ -4331,6 +4716,8 @@
         // immediate if possible.") 📢 a leader sent / deleted an announcement: re-read op live "now" within ~1-3 s (a small
         // spread so every Suite doesn't ask in the same instant) - the panel tile and the Torn-page strips update at once
         if (ch.includes('ann')) setTimeout(() => { annRefresh().catch(() => {}); }, 500 + Math.random() * 2500);
+        // ⚖ (0.3.38) a leader saved the termed-war settings: the same quick re-read, then the War tab redraws
+        if (ch.includes('termed') && !ch.includes('ann')) setTimeout(() => { annRefresh().then(() => { if (tab === 'wars' && !collapsed && !cwBusy()) render(true); }).catch(() => {}); }, 500 + Math.random() * 2500);
     }
     // ---- messages from the Hub ----
     function cwIn(m) {
@@ -4556,7 +4943,11 @@
     // =====================================================================
     const CMP = () => !!uiOpt('compact');
     const cfOpen = k => !!(store.get(K.cfold, {}) || {})[k];
+    // (0.3.38) FLAT FOLDS: inside a chip panel (Chain / OC / War layout A) a section shows open, without its fold bar
+    let foldFlat = false;
+    const flat = fn => { foldFlat = true; try { return fn(); } finally { foldFlat = false; } };
     function cFold(key, icon, title, meta, body, alert, defOpen) {   // defOpen (0.2.64): open until the member closes it
+        if (foldFlat) return `<div class="hbs-foldb hbs-flat">${body}</div>`;
         const M = store.get(K.cfold, {}) || {}, o = key in M ? !!M[key] : !!defOpen;
         return cwFold(`data-cfold="${key}"${defOpen ? ' data-cfdef="1"' : ''}`, icon, title, meta, o, alert) + (o ? `<div class="hbs-foldb">${body}</div>` : '');
     }
@@ -4573,64 +4964,85 @@
     // ⛓ Chain tab, compact: timer row (+ ⛶ Compact View icon) · cover strip (tap for detail) · one button row
     // (I'm hitting + 🎯 Target, ⏸ Away, 💩 Dump, Leave - icon with a tiny label under it; Leave is text only) · slim alert tiles · queue · folds (Retals, Schedule, Bonus
     // hitter, Alerts & settings, Your chain summary). X = what chainHtml already worked out.
+    // =====================================================================
+    // ⛓ CHAIN TAB, LAYOUT A (0.3.38, user picked after mockups in Chrome: "Chain, show an example of the updated UI" ->
+    // "1. Top 3 Cards, the rest are one line rows. Cards show more info thats necessary. 2. Queue Chip. 3. Keep as is.")
+    //   chain card   timer · chain count / bonus · Live / Idle badge · (up / bonus lines) · your spot + energy and
+    //                cooldowns · I'm hitting · Target / Away / Dump / Leave · ⛶ Compact Chain Watch
+    //   chips        👥 Queue (coverage line + summary + top 3 cards + one-line rows) · ↩ Retals · 🗓 Schedule ·
+    //                ★ Bonus · ⚙ Alerts (alert times + settings) - one at a time, sections open (flat folds)
+    // =====================================================================
+    let cwSub = 'queue';
     async function chainCompactHtml(X) {
         const { S, c, cfg, turn, bonus, rw, q, st, nm, live, hubAge } = X, lead = !!(S.me || {}).is_leader;
         let out = hubAge > 75000 ? `<div class="hbs-banner hbs-warnb">⚠ No update from the Hub for <b>${dur(hubAge / 1000)}</b> - may be out of date. Asking again…</div>` : '';
         const go = live && bonus.next ? Math.max(0, num(bonus.next) - c.current) : 0, pc = num(bonus.pace_per_min);
         const conn = cw.ws && cw.ws.readyState === 1 ? ['', 'Live'] : cw.syncT ? [' poll', 'Polling'] : [' off', 'Offline'];
-        const sub = !live ? (S.cooldown && S.cooldown.until ? `next chain in <b data-exp="${cwLocal(S.cooldown.until)}">-</b>` : 'no active chain')
+        const sub = !live ? (S.cooldown && S.cooldown.until ? `next chain in <b data-exp="${cwLocal(S.cooldown.until)}">-</b>` : `min chain ${int(cfg.minChain || 0)}`)
             : cwVerifyAt && cwLeft() <= 0 ? 'timer ran out - checking…'
             : bonus.next ? `🎯 bonus ${int(bonus.next)} · <b>${int(go)}</b> to go${pc > 0 ? ` · ~${dur(go / pc * 60)}` : ''}` : 'left on the timer';
-        out += `<div class="hbs-card hbs-hero"><div class="hbs-cmtop">
+        out += `<div class="hbs-card hbs-hero hbs-gold"><div class="hbs-cmtop">
             <div class="hbs-cmt${live ? '' : ' dead'}">${live ? `<span data-cwexp data-exp="${cwLocal(c.expires_at)}" data-zero="00:00">-</span>` : '00:00'}</div>
             <div class="hbs-cmi"><b>⛓ ${live ? int(c.current) + ' / ' + int(c.max) : 'No live chain'}</b><small>${sub}</small></div>
-            <span class="hbs-cmdot${conn[0]}" title="${conn[1]}">●</span></div>
+            <span class="hbs-chip hbs-cwbadge${live ? ' on' : ''}" title="${conn[1]}"><span class="hbs-cmdot${conn[0]}">●</span> ${live ? 'Live' : 'Idle'}</span></div>
             ${cw.err ? `<div class="hbs-hint">${esc(cw.err)}</div>` : ''}`;
         if (live && turn.up) out += `<div class="hbs-cmup">Up: ${nm(turn.up)}${num(turn.up) === me.id ? ' <b class="hbs-good">(you)</b>' : ''}${turn.backup ? ` · Backup: ${nm(turn.backup)}${num(turn.backup) === me.id ? ' <b class="hbs-good">(you)</b>' : ''}` : ''}</div>`;
         if (live && bonus.next && c.current >= num(bonus.warn_from))
             out += `<div class="hbs-banner">🎯 Bonus hit <b>${int(bonus.next)}</b> in ${int(bonus.next - c.current)}${bonus.name ? ` · taken by <b>${esc(bonus.name)}</b>` : ''}
                 ${bonus.pid && c.current === bonus.next - 1 && num(bonus.pid) !== me.id ? '<br><b>Hold - the bonus is theirs</b>' : ''}</div>`;
-        else if (bonus.pid) out += `<div class="hbs-bonusline">★ Bonus <b>${bonus.next ? int(bonus.next) : ''}</b> → <b>${esc(bonus.name || '#' + bonus.pid)}</b>
-            ${lead ? ' <button type="button" class="hbs-btn hbs-ghost hbs-mini" data-cwbonusclr>Clear</button>' : ''}</div>`;
-        // queue cover as ONE line (user: "'Queue can't cover chain' window could be rendered smaller"); tap = the detail
-        if (rw) {
-            const mins = rw.hours != null ? Math.max(0, Math.round(+rw.hours * 60)) : null;
-            const canNow = q.filter(x => x.can_hit !== false && !x.away && !x.inactive && (!x.presence || x.presence === 'active') && (() => { const e = cwEnergy(x); return e && e.cur >= 25; })()).length;
-            const lvl = mins == null ? 'ok' : mins < 15 ? 'low' : mins < 30 ? 'warn' : 'ok';
-            const span = mins == null ? '' : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h${mins % 60 ? ' ' + (mins % 60) + ' min' : ''}`;
-            const head = mins == null ? 'Covered - regen keeps pace' : mins === 0 ? "Can't cover" : `Covered ~${span}`, o = cfOpen('cwcov');
-            out += `<div class="hbs-cover ${lvl} hbs-cmcov${o ? ' open' : ''}" data-cfold="cwcov" role="button"><b>${lvl === 'low' ? '⚠' : lvl === 'warn' ? '⏳' : '✓'} ${head}</b>
-                <span>· ${int(rw.banked_hits)} hit${num(rw.banked_hits) === 1 ? '' : 's'} · ${canNow}/${q.length} can hit</span><em>${o ? '▾' : '▸'}</em></div>`
-                + (o ? `<div class="hbs-cover ${lvl} hbs-cmcovd"><div class="d">${mins ? `Holds the chain at the slowest safe pace until ~${tzClock(Math.floor(cwNow() / 1000) + mins * 60)} ${tzTagH()}. ` : mins === 0 ? 'No hits ready in the queue right now. ' : ''}
-                    ${int(rw.banked_hits)} hits ready · ${canNow} of ${q.length} can hit now${bonus.next ? ` · <span class="${rw.bonus_reachable ? 'y' : 'n'}">bonus ${int(bonus.next)} ${rw.bonus_reachable ? 'in reach ✓' : 'out of reach ✗'}</span>` : ''}</div></div>` : '');
-        }
-        out += cw.queued ? `<div class="hbs-actions hbs-cmact">${hitBtn('chain')}
-                <button type="button" class="hbs-btn hbs-ghost hbs-cmic" data-cw="target" title="Find target - open a weak target's attack page (level 1-3, inactive 60+ days)">🎯<small>Target</small></button>
-                <button type="button" class="hbs-btn hbs-ghost hbs-cmic" data-cw="away" title="${(q.find(x => num(x.pid) === me.id) || {}).away ? "I'm back" : 'Away - skip me for now'}">${(q.find(x => num(x.pid) === me.id) || {}).away ? '↩<small>Back</small>' : '⏸<small>Away</small>'}</button>${dmBtnHtml().replace('💩</button>', '💩<small>Dump</small></button>')}
-                <button type="button" class="hbs-btn hbs-ghost hbs-cmic" data-cw="leave" title="Leave the queue"><small class="only">Leave</small></button></div>`
+        // your spot: position + your energy / cooldowns (the same readings the queue shows)
+        const myIx = q.findIndex(x => num(x.pid) === me.id), mineQ = myIx >= 0 ? q[myIx] : null;
+        if (cw.queued && mineQ) out += `<div class="hbs-cwme"><span class="hbs-chip on">You're #${myIx + 1}</span><span class="hbs-cwst">${cwStatsHtml(mineQ)}</span></div>`;
+        out += cw.queued ? `<div class="hbs-actions hbs-cmact hbs-cwhit">${hitBtn('chain')}</div>
+                <div class="hbs-cwbtns"><button type="button" class="hbs-btn hbs-ghost" data-cw="target" title="Find target - open a weak target's attack page (level 1-3, inactive 60+ days)">🎯<small>Target</small></button>
+                <button type="button" class="hbs-btn hbs-ghost" data-cw="away" title="${(mineQ || {}).away ? "I'm back" : 'Away - skip me for now'}">${(mineQ || {}).away ? '↩<small>Back</small>' : '⏸<small>Away</small>'}</button>
+                ${dmBtnHtml().replace('💩</button>', '💩<small>Dump</small></button>')}
+                <button type="button" class="hbs-btn hbs-ghost hbs-cwlv" data-cw="leave" title="Leave the queue">⎋<small>Leave</small></button></div>`
             : `<div class="hbs-actions hbs-cmact"><button type="button" class="hbs-btn" data-cw="join">Join the queue</button></div>`;
-        out += cvChainHtml() + '</div>';   // (0.3.33) ⛶ Compact Chain Watch: in the queue card, under the queue buttons (was the header's ⛶)
-        { const mineQ = q.find(x => num(x.pid) === me.id);
-          if (mineQ && !mineQ.stats && (cw.statsErr || !cwStatsCached(600000)))
+        out += cvChainHtml() + '</div>';   // ⛶ Compact Chain Watch at the foot of the chain card
+        if (mineQ && !mineQ.stats && (cw.statsErr || !cwStatsCached(600000)))
             out += `<div class="hbs-banner hbs-warnb">⚠ <b>Your energy and cooldowns aren't reaching the queue.</b>
                 ${cw.statsErr ? `Torn said: <i>${esc(cw.statsErr)}</i>. ` : ''}Needs a <b>Limited Access</b> key or higher, and Torn open in a visible tab.
-                <div class="hbs-actions"><button type="button" class="hbs-btn hbs-mini" data-cw="statsretry">↻ Try again</button></div></div>`; }
+                <div class="hbs-actions"><button type="button" class="hbs-btn hbs-mini" data-cw="statsretry">↻ Try again</button></div></div>`;
+        out += dmLineHtml();
+        // ---- chips ----
         const qOk = q.filter(x => !x.away && !x.inactive && (!x.presence || x.presence === 'active'));
         const capHits = qOk.reduce((a, x) => { const e = cwEnergy(x); return a + (e ? Math.floor(e.cur / 25) : 0); }, 0);
-        out += dmLineHtml() + `<div class="hbs-cmal">${cwAlTilesHtml(cfg)}</div>`;
-        out += `<div class="hbs-sec hbs-cmq"><span>Queue · ${q.length}</span>${q.length ? `<span class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits · ${qOk.length} online` : '⚠ no watchers online'}</span>` : ''}</div>`
-            + (q.length ? cwQueueHtml(q, st, turn, bonus) : '<div class="hbs-hint">Nobody queued.</div>');
-        out += retalsHtml() + schedHtml();
-        // ★ Bonus hitter (leaders): the Assign select lives in a fold
-        if (lead && (S.me || {}).members) out += cFold('cwbonus', '★', 'Bonus hitter', bonus.pid ? `<span class="hbs-foldme">${esc(bonus.name || '#' + bonus.pid)}</span>` : '<small>not assigned</small>',
-            `<div class="hbs-actions"><select class="hbs-input" data-cwbonus><option value="">🎯 Assign bonus…</option><option value="clear">Clear</option>
-                ${S.me.members.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })).map(m => `<option value="${m.pid}">${esc(m.name)}</option>`).join('')}</select></div>`, false);
-        // ⚙ Alerts & settings: Configure alerts, Test, leaders' Chain settings
-        const cfgUrl = lead && cfg.edit_url ? String(cfg.edit_url) : '';
-        out += cFold('cwset', '⚙', 'Alerts & settings', `<small>${[cfg.topAlertSeconds, cfg.restAlertSeconds, cfg.thirdAlertSeconds].filter(x => num(x) > 0).map(mSec).join(' / ')} · min ${int(cfg.minChain)}</small>`,
-            `<div class="hbs-actions"><button type="button" class="hbs-btn${alOpen ? '' : ' hbs-ghost'}" data-alopen>⚙ Configure alerts</button>${alOpen ? '' : '<button type="button" class="hbs-btn hbs-ghost" data-cw="test">🔔 Test my alerts</button><button type="button" class="hbs-btn hbs-ghost" data-nttest title="Only on this device - nothing is sent">🧪 Test notifications</button>'}
-                ${lead ? `<button type="button" class="hbs-btn${cwCfg.open ? '' : ' hbs-ghost'}" data-cwcfgopen>🛠 Chain settings ${cwCfg.open ? '▾' : '▸'}</button>` : ''}</div>` + cwCfgHtml(cfg, cfgUrl) + alertsCfgHtml(), false);
-        // (0.2.75) "Your chain summary" lives on the History tab only
+        const { visible: rtV } = cw.queued ? rtVisible() : { visible: [] };
+        const SUB = [['queue', `👥 Queue · ${q.length}`], ['retals', `↩ Retals${rtV.length ? ' · ' + rtV.length : ''}`], ['sched', '🗓 Schedule'], ['bonus', '★ Bonus'], ['alerts', '⚙ Alerts']];
+        if (!SUB.some(x => x[0] === cwSub)) cwSub = 'queue';
+        out += chips('cwsub', SUB, cwSub);
+        if (cwSub === 'queue') {
+            // coverage line (moved here from the chain card, user: "2. Queue Chip."); tap = the detail
+            if (rw) {
+                const mins = rw.hours != null ? Math.max(0, Math.round(+rw.hours * 60)) : null;
+                const canNow = q.filter(x => x.can_hit !== false && !x.away && !x.inactive && (!x.presence || x.presence === 'active') && (() => { const e = cwEnergy(x); return e && e.cur >= 25; })()).length;
+                const lvl = mins == null ? 'ok' : mins < 15 ? 'low' : mins < 30 ? 'warn' : 'ok';
+                const span = mins == null ? '' : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h${mins % 60 ? ' ' + (mins % 60) + ' min' : ''}`;
+                const head = mins == null ? 'Covered - regen keeps pace' : mins === 0 ? "Can't cover" : `Covered ~${span}`, o = cfOpen('cwcov');
+                out += `<div class="hbs-cover ${lvl} hbs-cmcov${o ? ' open' : ''}" data-cfold="cwcov" role="button"><b>${lvl === 'low' ? '⚠' : lvl === 'warn' ? '⏳' : '✓'} ${head}</b>
+                    <span>· ${int(rw.banked_hits)} hit${num(rw.banked_hits) === 1 ? '' : 's'} · ${canNow}/${q.length} can hit</span><em>${o ? '▾' : '▸'}</em></div>`
+                    + (o ? `<div class="hbs-cover ${lvl} hbs-cmcovd"><div class="d">${mins ? `Holds the chain at the slowest safe pace until ~${tzClock(Math.floor(cwNow() / 1000) + mins * 60)} ${tzTagH()}. ` : mins === 0 ? 'No hits ready in the queue right now. ' : ''}
+                        ${int(rw.banked_hits)} hits ready · ${canNow} of ${q.length} can hit now${bonus.next ? ` · <span class="${rw.bonus_reachable ? 'y' : 'n'}">bonus ${int(bonus.next)} ${rw.bonus_reachable ? 'in reach ✓' : 'out of reach ✗'}</span>` : ''}</div></div>` : '');
+            }
+            out += `<div class="hbs-homemore hbs-cwqsum"><span>${q.length} in queue · ${qOk.length} online</span>${q.length ? `<span class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits ready` : '⚠ no watchers online'}</span>` : ''}</div>`
+                + (q.length ? cwQueueHtml(q, st, turn, bonus) : '<div class="hbs-hint">Nobody queued.</div>');
+        } else if (cwSub === 'retals') out += flat(() => retalsHtml());
+        else if (cwSub === 'sched') out += flat(() => schedHtml());
+        else if (cwSub === 'bonus') {
+            out += `<div class="hbs-li"><span>★ Bonus hitter</span><b>${bonus.pid ? esc(bonus.name || '#' + bonus.pid) : 'not assigned'}</b></div>`
+                + (bonus.next ? `<div class="hbs-li"><span>Next bonus</span><b>hit ${int(bonus.next)}${live ? ` · in ${int(go)}` : ''}</b></div>` : '');
+            if (lead && (S.me || {}).members) out += `<div class="hbs-actions"><select class="hbs-input" data-cwbonus><option value="">🎯 Assign bonus…</option><option value="clear">Clear</option>
+                ${S.me.members.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })).map(m => `<option value="${m.pid}">${esc(m.name)}</option>`).join('')}</select>
+                ${bonus.pid ? '<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-cwbonusclr>Clear</button>' : ''}</div>`;
+            else out += '<div class="hbs-hint">Leaders assign the bonus hitter.</div>';
+        } else {
+            // ⚙ Alerts: your alert times + min chain as tiles, then the same settings as before (unchanged)
+            const cfgUrl = lead && cfg.edit_url ? String(cfg.edit_url) : '';
+            out += `<div class="hbs-cmal">${cwAlTilesHtml(cfg)}</div>`
+                + `<div class="hbs-actions"><button type="button" class="hbs-btn${alOpen ? '' : ' hbs-ghost'}" data-alopen>⚙ Configure alerts</button>${alOpen ? '' : '<button type="button" class="hbs-btn hbs-ghost" data-cw="test">🔔 Test my alerts</button><button type="button" class="hbs-btn hbs-ghost" data-nttest title="Only on this device - nothing is sent">🧪 Test notifications</button>'}
+                ${lead ? `<button type="button" class="hbs-btn${cwCfg.open ? '' : ' hbs-ghost'}" data-cwcfgopen>🛠 Chain settings ${cwCfg.open ? '▾' : '▸'}</button>` : ''}</div>` + cwCfgHtml(cfg, cfgUrl) + alertsCfgHtml();
+        }
         out += `<div class="hbs-hint" style="margin-top:8px">📜 Your chain summary is on the <b>History</b> tab (☰ Menu).</div>`;
         return out;
     }
@@ -4651,7 +5063,7 @@
     }
     // ✅ RECENTLY COMPLETED (0.2.68) - see build note above. Tags: Paid (green) · No payout (failed, or nothing to share) ·
     // Awaiting payout (unpaid, not late / not staff) · Not paid <how long> (red - late, staff only).
-    async function ocRecentHtml() {
+    async function ocRecentHtml(noFold) {   // noFold (0.3.38): the ✅ Completed chip shows the card, not a fold
         let R = null;
         // [HB Suite] Hub API — op live "recent" (OC tab: the last completed crimes and their payout state; no Torn call)
         try { R = await live('recent'); } catch (e) { return ''; }
@@ -4662,7 +5074,7 @@
         const list = rows.map(r => `<div class="hbs-li"><span style="min-width:0"><a href="${OC_LINK(r.id)}"><b>${esc(r.name || '?')}</b></a>
             <small style="display:block;opacity:.7;font-size:10.5px">${r.ok ? 'Success' : 'Failed'} · ${ago(r.at)}${r.money ? ' · ' + shortMoney(r.money) : ''}${r.items ? ` · ${r.items} item${r.items === 1 ? '' : 's'}` : ''}</small></span>${tag(r)}</div>`).join('');
         const head = late ? `<span class="hbs-chip" style="background:#5f2f2f;color:#ffbcbc">${late} unpaid</span>` : '';
-        if (CMP()) return cFold('ocrecent', '✅', 'Recently completed', late ? `<b class="hbs-foldn">${late}</b><small>unpaid</small>` : `<small>${rows.length} crime${rows.length === 1 ? '' : 's'}${unpaid ? ` · ${unpaid} awaiting payout` : ' · all paid'}</small>`, list, late > 0);
+        if (CMP() && !noFold) return cFold('ocrecent', '✅', 'Recently completed', late ? `<b class="hbs-foldn">${late}</b><small>unpaid</small>` : `<small>${rows.length} crime${rows.length === 1 ? '' : 's'}${unpaid ? ` · ${unpaid} awaiting payout` : ' · all paid'}</small>`, list, late > 0);
         return `<div class="hbs-card${late ? ' hbs-red' : ''}"><div class="hbs-r1"><span class="hbs-name">✅ Recently completed</span>${head}</div>
             ${late ? `<div class="hbs-hint">${late} crime${late === 1 ? " hasn't" : "s haven't"} been paid out after more than an hour.</div>` : ''}${list}</div>`;
     }
@@ -4688,7 +5100,8 @@
         // connection dropped) the tab says so instead of showing an old "No live chain" as fact - and asks again now.
         const hubAge = cw.lastMsg ? Date.now() - cw.lastMsg : 0;
         if (hubAge > 75000) cwSyncSoon();
-        if (CMP()) return await chainCompactHtml({ S, c, cfg, turn, bonus, rw, q, st, nm, live, hubAge });   // (0.2.62) compact-mode layout
+        // (0.3.38) LAYOUT A for every member (the user picked it over the long page): chain card + chips - see chainCompactHtml
+        return await chainCompactHtml({ S, c, cfg, turn, bonus, rw, q, st, nm, live, hubAge });
         // (0.2.55, user: "Compact View goes to the top of the chain page.") ⛶ Compact View button + options first (0.2.42: it sat at the bottom)
         // (0.3.33) the ⛶ Compact Chain Watch button moved from the top of the page into the queue card (below)
         let out = (hubAge > 75000 ? `<div class="hbs-banner hbs-warnb">⚠ No update from the Hub for <b>${dur(hubAge / 1000)}</b> - what's below may be out of date. Asking again…</div>` : '')
@@ -4914,11 +5327,12 @@
             const cls = `${up ? ' up' : ''}${mine ? ' me' : ''}${cant || pres === 'off' ? ' dim' : ''}`, tip = x.hits ? ` title="${int(x.hits)} hit${num(x.hits) === 1 ? '' : 's'} landed this chain"` : '';
             return pod
                 ? `<div class="hbs-pt${cls}"${tip}><div class="hd"><span class="ps">#${i + 1}</span>${tag}</div><b><span class="hbs-dot ${pres}"></span>${esc(x.name)}</b>${enTxt}<div class="ic">${cwIcons(x)}</div></div>`
-                : `<div class="hbs-ch${cls}"${tip}><div class="t"><span class="hbs-dot ${pres}"></span><span class="n">${esc(x.name)}</span>${tag}${cant ? '' : enTxt}</div><div class="ic">${cwIcons(x)}</div></div>`;
+                // (0.3.38, user: "Top 3 Cards, the rest are one line rows.") #4 on: one line - position, dot, name, tag, energy
+                : `<div class="hbs-ch hbs-chrow${cls}"${tip}><div class="t"><span class="ps">#${i + 1}</span><span class="hbs-dot ${pres}"></span><span class="n">${esc(x.name)}</span>${tag}${cant ? '' : enTxt}</div></div>`;
         };
         return (myIx >= 3 ? `<div class="hbs-qyou">You're #${myIx + 1}</div>` : '')
             + `<div class="hbs-pod">${q.slice(0, 3).map((x, i) => tile(x, i, true)).join('')}</div>`
-            + (q.length > 3 ? `<div class="hbs-qsub">Also queued · ${q.length - 3}</div><div class="hbs-chg">${q.slice(3).map((x, i) => tile(x, i + 3, false)).join('')}</div>` : '');
+            + (q.length > 3 ? `<div class="hbs-chg hbs-chrows">${q.slice(3).map((x, i) => tile(x, i + 3, false)).join('')}</div>` : '');
     }
     // every second: rotate the tags (every 3 s) and re-time the cooldowns (every 15 s); a timer that ran out redraws the tab
     let cwRotN = 0, cwQT = 0;
@@ -4992,6 +5406,7 @@
     }
     function chainBind() {
         cwAlTilesTick(); dmBind();
+        bindChips('cwsub', v => { cwSub = v; });                                          // (0.3.38) Queue / Retals / Schedule / Bonus / Alerts
         try { cwQueueTick(true); } catch (e) { /* */ }                                   // (0.2.60) show the tag whose turn it is
         bodyEl.querySelectorAll('[data-cwhits]').forEach(e => e.addEventListener('click', () => { store.set(K.cwHits, !store.get(K.cwHits, false)); render(true); }));   // (0.2.60) energy <-> hits
         bodyEl.querySelectorAll('[data-cw]').forEach(b => b.addEventListener('click', () => cwAction(b.dataset.cw, b)));
@@ -5076,53 +5491,78 @@
             <div class="t"><b>${esc(x.position)}${x.weight != null ? ` <small class="hbs-wt" title="This role's share of the crime's success (tornprobability role weights)">${x.weight}% weight</small>` : ''}</b><span>${x.pid ? `<a href="https://www.torn.com/profiles.php?XID=${x.pid}">${esc(x.name || String(x.pid))}</a>${x.you ? ' <b class="hbs-good">you</b>' : ''}` : '<i>open seat</i>'}</span></div>
             ${x.pid ? `<div class="b"><i><em style="width:${Math.min(100, Math.round(num(x.progress)))}%"></em></i><small>planning ${Math.round(num(x.progress))}%</small>${x.rate != null ? `<small><b>${x.rate}%</b> CPR</small>` : ''}</div>` : ''}</div>`).join('');
     }
+    // =====================================================================
+    // 🕵 OC TAB, LAYOUT A (0.3.38, user picked after mockups in Chrome: "Move on to OC tab." -> "1. This is fine.
+    // 2. Yes, it should show your top 3 crimes, your assigned crime being the best one. 3. Yes. Also add Sharing CPR to
+    // Leaders chips. Remove Deployed.")
+    //   crime card   in a crime: name · role · status · level, your pass rate + joined, pay / day, Filled / Planning /
+    //                Crime success / Earliest tiles, every seat as a row, Open the crime, Share my pass rates switch
+    //                not in one: your top 3 crimes to join - your assignment first (op live "myoc" assignment + picks)
+    //   chips        🧰 Loans (loan staff) · ✅ Completed          leaders: 📣 Notify · ⏰ Delayed · ⏸ Paused · 📡 Sharing CPR -
+    //                the leaders' row opens on the first one with something in it
+    // =====================================================================
+    let ocSub = 'loans', ocSubL = null;
     async function ocHtml() {
         const [MY, O] = await Promise.all([loadMyOc(true), readOpt('m', 'db/crimes.json')]);
-        const cur = MY && MY.current, as = MY && MY.assignment;
+        const cur = MY && MY.current, as = MY && MY.assignment, sh = store.get(K.share, {}) || {};
+        const share = `<button type="button" class="hbs-tog${sh.oc ? ' on' : ''}" data-occpr><span>📊 Share my pass rates<small>with leaders - for Team Builder and assignments</small></span><i></i></button><div class="hbs-msg" data-occprmsg></div>`;
+        const dim = x => ` <span style="opacity:.55">· ${x}</span>`;
         let out = '';
-        if (cur && CMP()) out += ocCmHero(cur);   // (0.2.62) compact-mode card
-        else if (cur) out += `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">${esc(cur.crime)}</span><span class="hbs-chip">${esc(cur.status)}</span></div>
-            ${payHero(cur.pay, 0, false, true)}
-            ${rsTiles([[esc(cur.position), 'Your role'], [cur.rate != null ? cur.rate + '%' : '-', 'Your CPR'], [cur.difficulty != null ? esc(String(cur.difficulty)) : '-', 'Difficulty'],
-                  [`${cur.filled}/${cur.seats}`, 'Filled'], [Math.round(cur.progress) + '%', 'Your planning'], [cur.success != null ? Math.round(cur.success) + '%' : '-', cur.success_kind === 'weighted' ? 'Team success · weighted' : 'Team success']])}
-            ${cur.ready_at ? `<div class="hbs-ocready">⏱ ${num(cur.filled) < num(cur.seats) ? 'Earliest Ready Time:' : 'Ready in'} <b><span data-until="${ocEarliest(cur)}">-</span></b><small>${ocWhen(ocEarliest(cur))}</small></div>` : ''}
-            ${''/* (0.2.54, user: 'Remove the "Expires" comment.') the recruiting crime's expiry line is gone */}
-            ${slotsHtml(cur)}
-            <div class="hbs-actions"><a class="hbs-btn hbs-ghost" href="${OC_LINK(cur.crime_id)}">Open the crime</a></div></div>`;
-        if (as && !as.joined && !(cur && String(cur.crime_id) === String(as.crime_id)))
-            out += `<div class="hbs-card hbs-alert"><div class="hbs-r1"><span class="hbs-name">📌 Assigned: ${esc(as.crime)}</span>${as.rate != null ? `<span class="hbs-chip">${Math.round(as.rate)}% CPR</span>` : ''}</div>
-                ${as.changed ? `<div class="hbs-hint">↻ Your assignment changed${as.changed.from ? ` from <b>${esc(as.changed.from)}</b>` : ''} - this is the one to join now.</div>` : ''}
-                ${payHero(as.pay, as.ready_at)}
-                <div class="hbs-sub">Role <b>${esc(as.position)}</b>${as.weight != null ? ` <small class="hbs-wt">${as.weight}% weight</small>` : ''}${as.difficulty != null ? ` · difficulty ${esc(String(as.difficulty))}` : ''}${as.succ != null ? ` · team success ${Math.round(as.succ)}%` : ''}</div>
-                ${as.leave ? `<div class="hbs-banner">↪ Leave <b>${esc(as.leave.crime)}</b> (${esc(as.leave.position)}) first - your planning there hasn't started and this seat pays more.</div>` : ''}
-                ${as.kind !== 'live' ? '<div class="hbs-hint">Waiting for this crime to be spawned.</div>' : ''}
-                ${as.detail ? (CMP() ? cFold('ocasg', '💺', 'Seats', `<small>${as.detail.slots.filter(x => x.pid).length}/${as.detail.slots.length} filled</small>`, slotsHtml(as.detail).replace(/^<div class="hbs-sec">[^<]*<\/div>/, ''), false) : slotsHtml(as.detail)) : ''}
-                ${as.kind === 'live' && as.crime_id ? `<div class="hbs-actions"><a class="hbs-btn" href="${OC_LINK(as.crime_id)}">${as.pay && as.pay.join_now ? '⚡ Join now' : 'Go to the crime'}</a></div>` : ''}</div>`;
-        if (!cur && !(as && !as.joined)) out += `<div class="hbs-card"><div class="hbs-sub">You're not in a crime and nothing is assigned right now. The Hub re-plans every few minutes.</div></div>`;
-        // 🕵 Share CPR - the same switch as ⚙ → Share from this script → OC pass rates (one Hub setting, op share_set)
-        const sh = store.get(K.share, {}) || {};
-        out += CMP() ? cFold('occpr', '🕵️', 'Share CPR', sh.oc ? '<span class="hbs-foldme">On</span>' : '<small>Off</small>',
-                `<div class="hbs-actions"><button type="button" class="hbs-btn${sh.oc ? '' : ' hbs-ghost'}" data-occpr>${sh.oc ? '✓ On - tap to turn off' : 'Off - tap to turn on'}</button></div>
-                <div class="hbs-hint">Your checkpoint pass rate per role, read on this device, so leaders and the planner can put you in the roles you pass best. Same setting as ⚙ sharing.</div>
-                <div class="hbs-msg" data-occprmsg></div>`, false)
-            : `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">🕵️ Share CPR (OC pass rates)</span>
-            <button type="button" class="hbs-btn${sh.oc ? '' : ' hbs-ghost'}" data-occpr>${sh.oc ? '✓ On' : 'Off'}</button></div>
-            <div class="hbs-hint">Your checkpoint pass rate per role, read on this device when the Hub finds a new crime, so leaders and the planner can put you in the roles you pass best. Same setting as ⚙ sharing.</div>
-            <div class="hbs-msg" data-occprmsg></div></div>`;
-        const mine = ((O && O.crimes) || []).filter(c => (c.m || []).includes(me.id));
-        const okN = mine.filter(c => String(c.status).toLowerCase() === 'successful').length, earned = mine.reduce((a, c) => a + num(c.share), 0);
-        // (0.2.9, user: "Loans above Your OC Summary") the leaders' block is built here; its 🧰 Loans card goes in now,
-        // the rest (Notify / delayed / paused) stays at the bottom
-        const leadHtml = (me.leader || me.loans) ? await ocLeadersHtml() : '';   // (0.2.62) loan staff get the 🧰 Loans card only
-        if (me.leader || me.loans) out += ocLoansOut;
-        out += await ocRecentHtml();   // (0.2.68) ✅ Recently completed
-        // (0.2.75) "Your OC summary" + "Latest crimes" live on the History tab only
+        if (cur) {
+            const p = cur.pay || {}, open = num(cur.filled) < num(cur.seats);
+            const seat = x => `<div class="hbs-li${x.you ? ' hbs-ocyou' : ''}"><span>${x.you ? '<b>' : ''}${esc(x.position)}${x.you ? '</b>' : ''}${dim(x.pid ? `<a href="#" data-prof="${num(x.pid)}">${esc(x.name || '#' + x.pid)}</a>` : '<span class="hbs-ocopen">open seat</span>')}</span>
+                <b>${x.pid ? `${x.progress != null ? Math.round(x.progress) + '%' : '-'} · ${x.rate != null ? x.rate + '%' : '-'}` : '—'}</b></div>`;
+            out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">🕵 ${esc(cur.crime)} <span style="opacity:.55;font-weight:normal">· ${esc(cur.position)}</span></span>
+                <span class="hbs-chip">${esc(cur.status)}${cur.difficulty != null ? ' · Lvl ' + esc(String(cur.difficulty)) : ''}</span></div>
+                <div class="hbs-ocpay"><span class="hbs-sub">${cur.rate != null ? cur.rate + '% your pass rate' : ''}${cur.joined_at ? ' · joined ' + ocWhen(cur.joined_at) : ''}</span>
+                ${p.pay_day ? `<span><b>${shortMoney(p.pay_day)}</b><small> / day${p.yours ? ' · joined' : ''}</small></span>` : ''}</div>`
+                + tiles([[`${cur.filled}/${cur.seats}`, 'Filled'], [Math.round(num(cur.progress)) + '%', 'Planning'],
+                    [cur.success != null ? Math.round(cur.success) + '%' : '-', 'Crime success', open ? 'seats filled' : 'all seats'],
+                    [cur.ready_at ? `<span data-until="${ocEarliest(cur)}">-</span>` : '-', open ? 'Earliest' : 'Ready in']])
+                + ((cur.slots || []).length ? `<div class="hbs-sec2">Seats · planning · pass rate</div>${cur.slots.map(seat).join('')}` : '')
+                + `<div class="hbs-actions"><a class="hbs-btn" href="${OC_LINK(cur.crime_id)}" style="flex:1;text-align:center">Open the crime</a></div>${share}</div>`;
+        } else {
+            // your top 3: the assignment first ("your assigned crime being the best one"), then the Hub's picks
+            const P = [];
+            if (as && !as.joined) P.push({ crime: as.crime, crime_id: as.kind === 'live' ? as.crime_id : null, position: as.position, rate: as.rate, pay: as.pay && as.pay.pay_day,
+                success: as.succ, assigned: true, leave: as.leave, spawn: as.kind !== 'live', changed: as.changed, join_now: !!(as.pay && as.pay.join_now) });
+            (MY && MY.picks || []).forEach(x => { if (P.length < 3 && !P.some(y => y.crime_id && String(y.crime_id) === String(x.crime_id)))
+                P.push({ crime: x.crime, crime_id: x.crime_id, position: x.position, rate: x.rate, pay: x.pay_day, success: x.success, filled: x.filled, seats: x.seats }); });
+            out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">🕵 Not in a crime</span>${P.length ? `<span class="hbs-chip">${P.length} pick${P.length === 1 ? '' : 's'}</span>` : ''}</div>`
+                + (P.length ? `<div class="hbs-sub" style="text-align:left">Your best crimes to join now${as && !as.joined ? ' - your assignment first' : ''}.</div>`
+                    + P.map((x, i) => `<div class="hbs-ocpick${x.assigned ? ' asg' : ''}"><div class="hbs-r1"><span><b>${i + 1}. ${esc(x.crime)}</b>${dim(esc(x.position || ''))}</span>${x.assigned ? '<span class="hbs-chip on">📌 Assigned</span>' : ''}</div>
+                        ${x.changed ? `<div class="hbs-hint" style="text-align:left">↻ Your assignment changed${x.changed.from ? ` from <b>${esc(x.changed.from)}</b>` : ''}.</div>` : ''}
+                        <div class="hbs-ocpk"><span>your rate <b>${x.rate != null ? Math.round(x.rate) + '%' : '-'}</b> · success <b>${x.success != null ? Math.round(x.success) + '%' : '-'}</b>${x.seats ? dim(`${x.filled}/${x.seats} filled`) : ''}</span>
+                            ${x.pay ? `<span><b>${shortMoney(x.pay)}</b><small> /day</small></span>` : ''}</div>
+                        ${x.leave ? `<div class="hbs-banner">↪ Leave <b>${esc(x.leave.crime)}</b> first - your planning there hasn't started.</div>` : ''}
+                        ${x.spawn ? '<div class="hbs-hint" style="text-align:left">Waiting for this crime to be spawned.</div>'
+                            : x.crime_id ? `<div class="hbs-actions"><a class="hbs-btn${x.assigned ? '' : ' hbs-ghost'}" href="${OC_LINK(x.crime_id)}" style="flex:1;text-align:center">${x.join_now ? '⚡ Join now' : 'Join'}</a></div>` : ''}</div>`).join('')
+                    : `<div class="hbs-sub">You're not in a crime and nothing is open for you right now. The Hub re-plans every few minutes.</div>`)
+                + share + '</div>';
+        }
+        // ---- member chips: 🧰 Loans (loan staff) · ✅ Completed ----
+        const staff = !!(me.leader || me.loans);
+        const leadHtml = staff ? await ocLeadersHtml() : '';                // fills ocParts (+ the Hub read for the leaders' lists)
+        const recent = await ocRecentHtml(true);
+        const S1 = (staff ? [['loans', `🧰 Loans${ocParts.n.loans ? ' · ' + ocParts.n.loans : ''}`]] : []).concat([['done', '✅ Completed']]);
+        if (!S1.some(x => x[0] === ocSub)) ocSub = S1[0][0];
+        out += chips('ocsub', S1, ocSub) + `<div class="hbs-ocpanel">${ocSub === 'loans' ? (ocParts.loans || '') : (recent || '<div class="hbs-hint">No completed crimes yet.</div>')}</div>`;
+        // ---- leaders' chips: 📣 Notify · ⏰ Delayed · ⏸ Paused · 📡 Sharing CPR ----
+        if (me.leader && leadHtml) {
+            const NN = ocParts.n, nos = ocDep.d && ocDep.d.sharing ? ocDep.d.sharing.filter(x => !x.sharing).length : null;
+            const S2 = [['notify', `📣 Notify · ${int(NN.notify || 0)}`], ['delayed', `⏰ Delayed · ${int(NN.delayed || 0)}`], ['paused', `⏸ Paused · ${int(NN.paused || 0)}`],
+                ['cpr', `📡 Sharing CPR${nos != null ? ' · ' + nos : ''}`]];
+            // opens on the first one that needs you (user: "3. Yes.") until a leader picks one
+            if (!ocSubL || !S2.some(x => x[0] === ocSubL)) ocSubL = (S2.find(([k]) => k === 'cpr' ? nos > 0 : num(NN[k]) > 0) || S2[0])[0];
+            const pane = ocSubL === 'cpr' ? flat(() => { ocDeployedHtml(); return ocSharingHtml(); }) : (ocParts[ocSubL] || '');
+            out += `<div class="hbs-sec">Leaders</div>` + chips('ocsubl', S2, ocSubL) + `<div class="hbs-ocpanel">${pane}</div>`;
+        }
         out += `<div class="hbs-hint" style="margin-top:8px">📜 Your OC summary and latest crimes are on the <b>History</b> tab (☰ Menu).</div>`;
-        if (me.leader) out += leadHtml;
         return out;
     }
     function ocBind() {
         if (me.leader || me.loans) ocLeadersBind();
+        bindChips('ocsub', v => { ocSub = v; }); bindChips('ocsubl', v => { ocSubL = v; });   // (0.3.38) the two chip rows
         const b = bodyEl.querySelector('[data-occpr]'); if (!b) return;
         b.addEventListener('click', async () => {
             const m = bodyEl.querySelector('[data-occprmsg]'); b.disabled = true; if (m) m.textContent = 'Saving…';
@@ -5554,9 +5994,9 @@
     // FOLD BAR (0.2.19, user: "The Chain Watching Schedule dropdown needs a better visual indication and formatting.
     // Retals needs to be a dropdown and collapsible."): one full-width tappable bar - icon + title, a short live summary
     // on the right (count / next timer / your shift), and a chevron that turns when open. Used by ↩ Retals + 🗓 Schedule.
-    const cwFold = (attr, icon, title, meta, open, alert) => `<button type="button" class="hbs-fold${open ? ' open' : ''}${alert ? ' alert' : ''}" ${attr} aria-expanded="${open}">
+    const cwFold = (attr, icon, title, meta, open, alert) => foldFlat ? '' : `<button type="button" class="hbs-fold${open ? ' open' : ''}${alert ? ' alert' : ''}" ${attr} aria-expanded="${open}">
         <span class="ic">${icon}</span><span class="tt">${title}</span><span class="mt">${meta || ''}</span><span class="cv">▸</span></button>`;
-    const rtOpen = () => !!store.get(K.rtOpen, false);           // ↩ Retals: closed by default, remembered per device
+    const rtOpen = () => foldFlat || !!store.get(K.rtOpen, false);           // ↩ Retals: closed by default, remembered per device
     function retalsHtml() {
         if (!cw.queued) return cwFold('data-rtfold', '↩', 'Retals', '<small>join the queue to see</small>', rtOpen(), false)
             + (rtOpen() ? `<div class="hbs-foldb"><div class="hbs-hint">Join the queue to see retaliation targets (as in Chain Watch).</div></div>` : '');
@@ -5714,7 +6154,8 @@
         let out = cwFold('data-sch="toggle"', '🗓', 'Chain watching schedule',
             S ? `${my1 ? `<span class="hbs-foldme">${roleLabel(my1.role)} ${dayOf(my1.start).replace(/^Today \d+$/, 'today')} ${tzClock(my1.start)}</span>` : '<small>you: none booked</small>'} <b class="hbs-foldn">${nB}</b>` : '<small>loading…</small>',
             sch.open, false);
-        out += '<div class="hbs-foldb' + (sch.open ? '' : ' shut') + '">';
+        const schO = foldFlat || sch.open;   // (0.3.38) open inside the Schedule chip
+        out += '<div class="hbs-foldb' + (schO ? '' : ' shut') + '">';
         // ⚡ claim (always visible)
         if (S) {
             const nx = atLimit() ? null : nextClaim();
@@ -5722,7 +6163,7 @@
                 ${nx ? `<button type="button" class="hbs-btn" data-sch="claim" data-t="${nx.t}" data-role="${nx.role}">⚡ Claim ${nx.t === curSlot() ? 'now' : 'next · ' + dayOf(nx.t).replace(/^Today \d+$/, 'today') + ' ' + tzClock(nx.t)} · ${roleLabel(nx.role)}</button>`
                     : atLimit() ? `<span class="hbs-hint">You have ${maxShifts()} shifts booked.</span>` : `<span class="hbs-hint">Every slot is filled for the next 48 hours.</span>`}</div>`;
         } else out += `<div class="hbs-hint">Loading the schedule from the Hub…</div>`;
-        if (!sch.open || !S) return out + '</div>';
+        if (!schO || !S) return out + '</div>';
         // my shifts with Cancel + energy check
         if (mine.length) out += mine.map(m => { const ok = m.est_hits == null || num(m.est_hits) >= num(m.need_hits);
             return `<div class="hbs-li"><span><b>${roleLabel(m.role)}</b> · ${dayOf(m.start)} ${span(m.start, minutesOf(m))}${m.est_hits == null ? '' : ok ? ' · ✓ energy' : ` · ⚠ ${m.est_hits}/${m.need_hits} hits`}</span>
@@ -7292,7 +7733,7 @@
                 // when the Hub's shared list is over 30 s old and no other Suite is reading it)
                 const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`);
                 wt.mem = Object.entries((d && d.members) || {}).map(([pid, m]) => ({ pid: num(pid), name: m.name || '#' + pid, level: num(m.level),
-                    state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || '') }));
+                    state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp) }));
                 // [HB Suite] Hub API — op "war_feed" put: that list, for every other Suite (names, levels, status - no key)
                 if (r && r.read && wt.mem.length) hub('war_feed', { do: 'put', fid, members: wt.mem }).catch(() => {});
             }
@@ -7873,21 +8314,24 @@
         notifyList = NT; notifyTplS = S.notify_tpl || null;
         const todo = ntfTodo(NT).length;
         const lastAt = c => c && c.at ? ` · last contact ${new Date(c.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '';
-        out += cmCard('ocntf', '📣', 'Notify (no Suite)', `<b class="hbs-foldn">${todo}</b><small>to do</small>`, todo > 0, `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">📣 Notify (no Suite)</span><span class="hbs-chip">${todo} to do</span></div>`
+        ocParts.n.notify = todo;
+        out += cmCardP('notify', 'ocntf', '📣', 'Notify (no Suite)', `<b class="hbs-foldn">${todo}</b><small>to do</small>`, todo > 0, `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">📣 Notify (no Suite)</span><span class="hbs-chip">${todo} to do</span></div>`
             + (NT.length ? `<div class="hbs-hint">Members without the Suite who aren't in a crime: their top 3 open crimes and the roles they qualify for (nobody is reserved - first to join gets the seat). ✉️ opens the mail with the subject and message filled in; 💬 opens their profile - tap Chat and the message is typed in. You press Send. ✓ just logs it. Every leader sees the contact.</div>`
                 + ntfListHtml(NT, x => pl(x.pid, x.name), 0)     // (0.2.81) grouped, one-line rows
                 + '<div class="hbs-hint" data-ntfmsg></div>'
             : '<div class="hbs-hint">✅ Nobody to notify.</div>') + '</div>');
         // ⏰ DELAYED - ready crimes held up by a member
         const D = S.delays || [];
-        out += cmCard('ocdel', '⏰', 'Delayed crimes', `<b class="hbs-foldn">${D.length}</b>`, D.length > 0, `<div class="hbs-card ${D.length ? 'hbs-red' : ''}"><div class="hbs-r1"><span class="hbs-name">⏰ Delayed crimes</span><span class="hbs-chip">${D.length}</span></div>`
+        ocParts.n.delayed = D.length;
+        out += cmCardP('delayed', 'ocdel', '⏰', 'Delayed crimes', `<b class="hbs-foldn">${D.length}</b>`, D.length > 0, `<div class="hbs-card ${D.length ? 'hbs-red' : ''}"><div class="hbs-r1"><span class="hbs-name">⏰ Delayed crimes</span><span class="hbs-chip">${D.length}</span></div>`
             + (D.length ? D.map(d => `<div class="hbs-li"><span><a href="${OC_LINK(d.crime_id)}"><b>${esc(d.crime)}</b></a> #${esc(d.crime_id)}
                     ${(d.members || []).map(m => `<br>${pl(m.pid, m.name)} · ${esc(m.position)} - <b class="hbs-bad">${esc(m.reason)}</b>`).join('')}</span>
                     <span>${d.since ? `late ${dur((Date.now() - num(d.since)) / 1000)}` : ''}</span></div>`).join('')
                 : '<div class="hbs-hint">✅ No ready crime is held up.</div>') + '</div>');
         // ⏸ PAUSED - everyone finished planning, a seat is still open
         const P = S.paused || [];
-        out += cmCard('ocpau', '⏸️', 'Paused planning', `<b class="hbs-foldn">${P.length}</b>`, false, `<div class="hbs-card ${P.length ? 'hbs-alert' : ''}"><div class="hbs-r1"><span class="hbs-name">⏸️ Paused planning</span><span class="hbs-chip">${P.length}</span></div>`
+        ocParts.n.paused = P.length;
+        out += cmCardP('paused', 'ocpau', '⏸️', 'Paused planning', `<b class="hbs-foldn">${P.length}</b>`, false, `<div class="hbs-card ${P.length ? 'hbs-alert' : ''}"><div class="hbs-r1"><span class="hbs-name">⏸️ Paused planning</span><span class="hbs-chip">${P.length}</span></div>`
             + (P.length ? P.map(c => `<div class="hbs-li"><span><a href="${OC_LINK(c.crime_id)}"><b>${esc(c.crime)}</b></a> #${esc(c.crime_id)} · ${c.filled}/${c.seats} filled
                     <br><span style="opacity:.75">open: ${esc((c.open || []).join(', ') || '?')}${c.expired_at ? ` · expires ${new Date(c.expired_at * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</span></span></div>`).join('')
                 : '<div class="hbs-hint">✅ No crime is waiting on an empty seat.</div>') + '</div>');
@@ -7949,10 +8393,14 @@
                 <div class="hbs-fiadd"><input type="text" maxlength="60" list="hbs-fisug" placeholder="Add an item, e.g. Large Suitcase" data-facignew><button type="button" class="hbs-btn hbs-ghost" data-facigadd>Add</button>
                 <datalist id="hbs-fisug">${sug.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
                 <div class="hbs-hint">Every member's Suite hides these, on every device.${last.at ? ` Last change: ${esc(String(last.by || '').replace(/\s*\[\d+\]$/, ''))} · ${ago(Math.floor(num(last.at) / 1000))}` : ''}</div></details>`; }
-        ocLoansOut = cmCard('ocloan', '🧰', 'Loans', `<b class="hbs-foldn">${missing.length}</b><small>to loan${C.unused ? ' · ' + unused.length + ' unused' : ''}</small>`, missing.length > 0, out + '</div>') + await ocDeployedHtml() + ocSharingHtml();   // (0.2.23) 🚀 Deployed crimes + 📡 Sharing folds under 🧰 Loans
+        ocParts.n.loans = missing.length;
+        ocLoansOut = cmCardP('loans', 'ocloan', '🧰', 'Loans', `<b class="hbs-foldn">${missing.length}</b><small>to loan${C.unused ? ' · ' + unused.length + ' unused' : ''}</small>`, missing.length > 0, out + '</div>');   // (0.3.38) 🚀 Deployed removed; 📡 Sharing CPR is a leaders' chip   // (0.2.23) 🚀 Deployed crimes + 📡 Sharing folds under 🧰 Loans
         return before;
     }
     let ocLoansOut = '';
+    // (0.3.38) the OC tab's chip panels: each leaders' / loans card as plain card HTML (not folded) + its count
+    const ocParts = { n: {} };
+    function cmCardP(part, key, icon, title, meta, alert, html) { ocParts[part] = html; return cmCard(key, icon, title, meta, alert, html); }
     // 💬 NOTIFY CHAT FILL (0.2.23, user: "'Notify' for OCs should also create the message for you, like the Recruitment
     // tab does"): 💬 opens the member's profile; when you open the chat with them there, the new chat box gets the
     // message typed in for you (it's still copied as a fallback). You press Enter / Send - nothing is sent for you.
@@ -7980,7 +8428,7 @@
     // while it's open, at most once a minute.
     const ocDep = { at: 0, d: null, err: '' };
     const ocDepOpen = () => !!store.get(K.ocDepOpen, false);
-    const ocShareOpen = () => !!store.get(K.ocShareOpen, false);
+    const ocShareOpen = () => foldFlat || !!store.get(K.ocShareOpen, false);   // (0.3.38) open inside the Sharing CPR chip
     // 📡 SHARING (0.2.23, user: "Create a 'Sharing' dropdown also for members who are sharing their CPR rates. Only
     // visible by leadership."): every current member - sharing their checkpoint pass rates with the Hub (and when they
     // last did) or not. From the same Hub read as 🚀 Deployed crimes; closed by default, remembered per device.
