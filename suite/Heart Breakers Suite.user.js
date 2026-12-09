@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.7
+// @version      0.3.41.8
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.7';
+    const VERSION = '0.3.41.8';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9235,8 +9235,25 @@
         }
         return !!CAT.need && w < CAT.need;
     }
-    const WAR_ROWS = 'ul[class*="members-list"] > li.enemy';
-    function warRows(extra) { if (/war\/chain/.test(location.hash)) return []; return [...document.querySelectorAll(extra ? WAR_ROWS + extra : WAR_ROWS)]; }
+    const WAR_ROWS = 'ul[class*="members-list"] > li.hbc-en';
+    function ulSide(ul) {
+        const c = ul.__hbcSide; if (c && Date.now() - c.at < 10000 && c.n === ul.children.length) return c.v;
+        let en = 0, ou = 0;
+        [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
+            if (S.ours && S.ours[m[1]]) ou++; else if (S.en && S.en[m[1]]) en++; });
+        let v = ou > en ? 'ours' : en > ou ? 'en' : '';
+        if (!v) v = ul.querySelector(':scope > li.enemy') ? 'en' : 'ours';
+        ul.__hbcSide = { at: Date.now(), n: ul.children.length, v }; return v;
+    }
+    function warRows(extra) {
+        if (/war\/chain/.test(location.hash)) return [];
+        document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { const en = ulSide(ul) === 'en';
+            [...ul.children].forEach(li => { if (li.tagName !== 'LI') return;
+                if (li.classList.contains('hbc-en') !== en) li.classList.toggle('hbc-en', en);
+                if (!en && li.classList.contains('hbc-row')) { li.querySelectorAll('.hbc-col, .hbc-incell, .hbc-ra').forEach(x => x.remove());
+                    li.classList.remove('hbc-row', 'hbc-cat', 'hbc-best', 'hbc-mine', 'hbc-hide', 'hbf-hide'); li.removeAttribute('data-hbo'); } }); });
+        return [...document.querySelectorAll(extra ? WAR_ROWS + extra : WAR_ROWS)];
+    }
     function catRow(tid) { return warRows().find(li => { const r = rowInfo(li); return r && r.tid === tid; }) || null; }
     function catRaw() {
         if (CAT.on && Date.now() - CAT.at < 15000) return CAT.local;
@@ -9261,7 +9278,7 @@
         let s0 = catRead(b0);
         if (s0.mine) { catMirAdd(tid); toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
         if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
-        const old = warRows(' .call-button.my-call').find(x => { const r = rowInfo(x.closest('li.enemy')); return r && r.tid !== tid; });
+        const old = warRows(' .call-button.my-call').find(x => { const r = rowInfo(x.closest('li.hbc-en')); return r && r.tid !== tid; });
         if (old) old.click();                                                    // [HB Suite] CAT (calling) — uncall your old CAT call
         if (old || s0.locked) {
             const t1 = Date.now();
@@ -9564,7 +9581,7 @@
         if (WF.sort !== 'torn') keyed.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
         keyed.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
         if (keyed.length > wfOrdN) { wfOrdN = keyed.length + 20; const o = document.getElementById('hbf-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbf-ord' }));
-            let t = ''; for (let n = 1; n <= wfOrdN; n++) t += `ul[class*="members-list"] > li.enemy[data-hbo="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+            let t = ''; for (let n = 1; n <= wfOrdN; n++) t += `ul[class*="members-list"] > li.hbc-en[data-hbo="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
         wfColsInline(rows, head);
         wfPanel(rows, shown, termOn);
         dupOff(rows);
@@ -9613,7 +9630,7 @@
         if (st && st.dataset.sig === sig) return;
         if (!st) { st = document.createElement('style'); st.id = 'hbf-css'; document.head.appendChild(st); }
         st.dataset.sig = sig;
-        const L = `body.hbf-on ul[class*="members-list"] > li.enemy`;
+        const L = `body.hbf-on ul[class*="members-list"] > li.hbc-en`;
         st.textContent = `
 body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-container.tt-filter, body.hbf-on [class*="_ff-filter-box"]{display:none !important;}
 ${L}.hbf-hide${FX}{display:none !important;}
@@ -9724,18 +9741,18 @@ ${WF.show === 'stats' || WF.show === 'none' ? `${L} .ti-ff${FX}{display:none !im
         const sig = JSON.stringify([W, la, cols]);
         if (sig !== fitSig) {
             fitSig = sig;
-            const R = (k, css) => `ul.hbc-compact > li.enemy > [class^="${k}"]${FX}, ul.hbc-compact > li.enemy > [class*=" ${k}"]${FX}{${css}}`;
+            const R = (k, css) => `ul.hbc-compact > li.hbc-en > [class^="${k}"]${FX}, ul.hbc-compact > li.hbc-en > [class*=" ${k}"]${FX}{${css}}`;
             const fix = w => `flex:0 0 ${w}px !important;width:${w}px !important;min-width:0 !important;max-width:${w}px !important;overflow:hidden !important;white-space:nowrap;text-overflow:ellipsis;box-sizing:border-box !important;margin-left:0 !important;`;
             let css = Object.entries(W).map(([k, w]) => R(k, fix(w) + (k === 'attack' ? `display:flex !important;align-items:center !important;justify-content:flex-start !important;gap:4px !important;padding:0 3px !important;overflow:visible !important;${la ? 'margin-right:40px !important;' : ''}` : ''))).join('\n');
-            css += `\nul.hbc-compact > li.enemy > [class*="member"]${FX}{flex:1 1 0 !important;width:0 !important;min-width:0 !important;max-width:none !important;}
-ul.hbc-compact > li.enemy .rally-button${FX}{display:none !important;}   /* CAT's own - our 🤝 presses it for you */
-ul.hbc-compact > li.enemy > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0 46px !important;width:46px !important;max-width:46px !important;height:22px;}
-ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
+            css += `\nul.hbc-compact > li.hbc-en > [class*="member"]${FX}{flex:1 1 0 !important;width:0 !important;min-width:0 !important;max-width:none !important;}
+ul.hbc-compact > li.hbc-en .rally-button${FX}{display:none !important;}   /* CAT's own - our 🤝 presses it for you */
+ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0 46px !important;width:46px !important;max-width:46px !important;height:22px;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
   display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0;border-radius:3px;background:#1d2a3a;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;position:relative !important;padding:0 !important;}
-ul.hbc-compact > li.enemy > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}  /* (0.3.41) centred over the whole button - Torn's hidden "Attack" text no longer shifts it */
-ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
+ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}  /* (0.3.41) centred over the whole button - Torn's hidden "Attack" text no longer shifts it */
+ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
   display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444;border-radius:3px;background:transparent;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
-ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
 .hbc-row.hbc-compact${FX}{display:flex !important;flex-wrap:nowrap !important;align-items:center !important;padding-right:0 !important;}
 .hbc-row.hbc-compact > *:not([class*="member"]):not(.hbc-hl)${FX}{display:none !important;}
 .hbc-row.hbc-compact > .hbc-hl${FX}{display:flex !important;}`;
@@ -10175,12 +10192,12 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         .hbc-row.hbc-cat > [class*="attack"]{flex:0 0 var(--hbc-atk,96px) !important;width:var(--hbc-atk,96px) !important;overflow:hidden !important;}
         /* (0.2.1) Option A: on a list too narrow for both (or with One Call column on), HB's Call takes CAT's CALL slot */
         .hbc-cb.hbc-incell{display:none !important;}
-        ul.hbc-compact > li.enemy .hbc-cb.hbc-incell{display:inline-flex !important;flex:0 0 52px;width:52px;max-width:52px;height:22px;margin:0;}
-        ul.hbc-compact > li.enemy .hbc-cb.hbc-incell.hbc-two{flex-direction:column;justify-content:center;gap:0;height:28px;padding:0 2px;line-height:1.1;}
+        ul.hbc-compact > li.hbc-en .hbc-cb.hbc-incell{display:inline-flex !important;flex:0 0 52px;width:52px;max-width:52px;height:22px;margin:0;}
+        ul.hbc-compact > li.hbc-en .hbc-cb.hbc-incell.hbc-two{flex-direction:column;justify-content:center;gap:0;height:28px;padding:0 2px;line-height:1.1;}
         .hbc-cb.hbc-two .hbc-cn{display:block;width:100%;text-align:center;white-space:nowrap;font-size:9px;}
         .hbc-cb.hbc-two .hbc-src2{font-style:normal;font-size:7.5px;font-weight:bold;opacity:.85;}
-        ul.hbc-compact > li.enemy > .hbc-col, .hbc-row.hbc-compact > .hbc-col{display:none !important;}
-        .desc-wrap ul.hbc-compact > li.enemy .call-button, ul.hbc-compact > li.enemy .call-button{display:none !important;}
+        ul.hbc-compact > li.hbc-en > .hbc-col, .hbc-row.hbc-compact > .hbc-col{display:none !important;}
+        .desc-wrap ul.hbc-compact > li.hbc-en .call-button, ul.hbc-compact > li.hbc-en .call-button{display:none !important;}
         .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear):not([style*="flex: 0 0"]):not(.cat-la-col):not(.cat-la-header){flex:0 0 100% !important;}
         .hbc-col .hbc-cb{width:100%;max-width:100%;padding:0 3px;font-size:10px;}
         .hbc-cb{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
@@ -10192,8 +10209,8 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         .hbc-cb.hbc-me{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-cb.hbc-them{background:#9a2a2a;border-color:#c44;color:#fff;}
         .hbc-cb.hbc-modeal{background:#4a3270 !important;border-color:#b48cff !important;color:#fff !important;} .hbc-cb.hbc-modeal.me{background:#1f5a36 !important;border-color:#57d98a !important;}
         .hbc-cb.hbc-pend{border-style:dashed;color:#cfd8e6;background:#3a3f47;} .hbc-cb.hbc-no{background:transparent;border-color:#555;color:#777;font-weight:normal;cursor:default;}
-        li.enemy.hbc-hide,.hbc-hide{display:none !important;}
-        li.enemy.hbc-best{box-shadow:inset 3px 0 0 #FFB454;}
+        li.hbc-en.hbc-hide,.hbc-hide{display:none !important;}
+        li.hbc-en.hbc-best{box-shadow:inset 3px 0 0 #FFB454;}
         .hbc-bar{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:4px 8px;font:11px Arial,sans-serif;color:#bbb;background:#262626;border-bottom:1px solid #3a3a3a;}
         .hbc-bar label{display:flex;align-items:center;gap:4px;cursor:pointer;}
         #hbs-panel .hbs-wgrid a .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
@@ -10209,10 +10226,10 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         .hbc-cb.hbc-joined{box-shadow:0 0 0 2px #57d98a;} .hbc-cb.hbc-idle{opacity:.55;} .hbc-cb.hbc-gold{box-shadow:0 0 0 2px #FFD54A;}
         .hbc-cb.hbc-joined.hbc-gold{box-shadow:0 0 0 2px #FFD54A,0 0 0 4px #57d98a;}
         /* (0.3.0) online dot from Torn's own marker, in the status cell */
-        li.enemy.hbc-la-online > [class*="status"]::before, li.enemy.hbc-la-idle > [class*="status"]::before, li.enemy.hbc-la-offline > [class*="status"]::before{
+        li.hbc-en.hbc-la-online > [class*="status"]::before, li.hbc-en.hbc-la-idle > [class*="status"]::before, li.hbc-en.hbc-la-offline > [class*="status"]::before{
             content:'';display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:3px;vertical-align:middle;}
-        li.enemy.hbc-la-online > [class*="status"]::before{background:#57d98a;} li.enemy.hbc-la-idle > [class*="status"]::before{background:#e8c547;}
-        li.enemy.hbc-la-offline > [class*="status"]::before{background:#666;}
+        li.hbc-en.hbc-la-online > [class*="status"]::before{background:#57d98a;} li.hbc-en.hbc-la-idle > [class*="status"]::before{background:#e8c547;}
+        li.hbc-en.hbc-la-offline > [class*="status"]::before{background:#666;}
         .hbc-cnt{display:inline-flex;align-items:center;gap:3px;} .hbc-d{display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:4px;}
         .hbc-d.on{background:#57d98a;} .hbc-d.idle{background:#e8c547;} .hbc-d.off{background:#666;}
         .hbc-dim{color:#98a1ab;font-weight:normal;} .hbc-hos{color:#ff8a8a;}
@@ -10267,7 +10284,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         .hbc-mo.on{filter:none;opacity:1;background:#3a2a5a;border-color:#b48cff;color:#fff;} .hbc-mo.mine{filter:none;opacity:1;background:#2f7d32;border-color:#4caf50;color:#fff;}
         .hbc-mo.arm{border-style:dashed;border-color:#FFB454;}
         .hbc-col .hbc-mo{min-width:20px;} .hbc-row > .hbc-col:has(.hbc-mo){flex-basis:92px !important;width:92px !important;}
-        .hbc-row > [class*="attack"] > .hbc-mo{display:none !important;} ul.hbc-compact > li.enemy > [class*="attack"] > .hbc-mo{display:inline-flex !important;}
+        .hbc-row > [class*="attack"] > .hbc-mo{display:none !important;} ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-mo{display:inline-flex !important;}
         /* (0.3.41 test) the Suite's tile spans are display:block - keep 🩹 a small square next to Call */
         #hbs-panel .hbs-wgrid a .hbc-mo,#hbs-panel .hbs-wgrid div[data-tid] .hbc-mo{display:inline-flex !important;width:auto !important;min-width:24px;height:22px;margin:3px 0 0 3px;vertical-align:top;font-size:12px;}
         #hbs-panel .hbs-wgrid div[data-tid] .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
