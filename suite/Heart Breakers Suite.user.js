@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.21
+// @version      0.3.41.22
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.21';
+    const VERSION = '0.3.41.22';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9738,11 +9738,14 @@
         else if (k === 'la') { const a = { online: 0, idle: 1, offline: 2 }[r.on]; const m = wfLA(li); v = (a == null ? 3 : a) * 1e6 + (m == null ? 9e5 : m); }
         return v == null ? null : v * d;
     }
+    let hsLast = { k: '', at: 0 };
     function wfHeadSort(k) {
         k = String(k || '');
         const base = /points|^\s*sc(ore)?\b/i.test(k) ? 'sc' : /status/i.test(k) ? 'stat' : /level|^\s*lvl\b/i.test(k) ? 'lv' : /^la$|cat-la|lact|l\.act|last/i.test(k) ? 'la'
             : /^\s*ff\b|ff-|ffscout/i.test(k) ? 'ff' : /ti-|est|bs\b|bsp|ts-|^\s*ts\b|ips|stat/i.test(k) ? 'st' : /member/i.test(k) ? 'torn' : '';
         if (!base) return false;
+        if (hsLast.k === base && Date.now() - hsLast.at < 800) return true;
+        hsLast = { k: base, at: Date.now() };
         if (base === 'torn' || base === 'stat' || base === 'la') WF.sort = base;
         else WF.sort = WF.sort === base + '_d' ? base + '_a' : base + '_d';
         wfSave(); wfSig = ''; drawAll(); return true;
@@ -9762,10 +9765,11 @@
         if (!document.body.classList.contains('hbf-on')) document.body.classList.add('hbf-on');
         wfCss();
         if (head && !head.__hbfH) { head.__hbfH = true;
-            head.addEventListener('click', ev => { if (ev.target.closest('.hbc-hl')) return;
+            head.addEventListener('click', ev => { if (ev.target.closest('.hbc-hl, .hbc-ffh, .hbc-lach, .hbc-colh')) return;
                 const c = [...head.children].find(x => x.contains(ev.target)); if (!c) return;
                 const k = wfKeyOfCell(c); if (!k) return;
                 ev.preventDefault(); ev.stopImmediatePropagation(); wfHeadSort(k); }, true); }
+        if (head) [...head.children].forEach(c => { if (!c._hbTap && !c.classList.contains('hbc-hl') && wfKeyOfCell(c)) tapify(c); });
         let shown = 0; const keyed = [];
         rows.forEach((li, i) => {
             const r = rowInfo(li); if (!r) return;
@@ -9896,7 +9900,8 @@ ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${F
                 else if (t.dataset.wfs) WF[t.dataset.wfs] = t.value; else return;
                 wfSave(); wfSig = ''; drawAll(); });
             tapify(P); }
-        if (P.parentNode !== host || P.nextSibling !== wrap) host.insertBefore(P, wrap);
+        const lcw = document.getElementById('hbc-lcw'), before = lcw && lcw.parentNode === host ? lcw : wrap;
+        if (P.parentNode !== host || P.nextSibling !== before) host.insertBefore(P, before);
         const r0 = rows.find(li => li.offsetWidth) || rows[0];
         const cols = WF_COLS.filter(c => WF.cols[c[0]] === 0 || [...r0.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > '))].some(x => x.offsetWidth > 0));
         const ffs = wfFFS();

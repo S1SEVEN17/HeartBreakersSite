@@ -12140,11 +12140,17 @@
         return v == null ? null : v * d;
     }
     // header tap -> the Suite's sort (twice = the other direction); true = handled
+    // (0.3.41, user: "Sorting by EST/FF is not working on clicks.") a tap could arrive twice (the press-on-lift, then the
+    // browser's own click) - FF / stats flip direction on each, so they flipped straight back. The same sort asked again
+    // within 0.8 s is the same tap; a second tap after that flips the direction as before.
+    let hsLast = { k: '', at: 0 };
     function wfHeadSort(k) {
         k = String(k || '');
         const base = /points|^\s*sc(ore)?\b/i.test(k) ? 'sc' : /status/i.test(k) ? 'stat' : /level|^\s*lvl\b/i.test(k) ? 'lv' : /^la$|cat-la|lact|l\.act|last/i.test(k) ? 'la'
             : /^\s*ff\b|ff-|ffscout/i.test(k) ? 'ff' : /ti-|est|bs\b|bsp|ts-|^\s*ts\b|ips|stat/i.test(k) ? 'st' : /member/i.test(k) ? 'torn' : '';
         if (!base) return false;
+        if (hsLast.k === base && Date.now() - hsLast.at < 800) return true;
+        hsLast = { k: base, at: Date.now() };
         if (base === 'torn' || base === 'stat' || base === 'la') WF.sort = base;
         else WF.sort = WF.sort === base + '_d' ? base + '_a' : base + '_d';
         wfSave(); wfSig = ''; drawAll(); return true;
@@ -12165,10 +12171,13 @@
         wfCss();
         // header taps on Torn's / the other scripts' own cells sort with the Suite (captured before their handlers)
         if (head && !head.__hbfH) { head.__hbfH = true;
-            head.addEventListener('click', ev => { if (ev.target.closest('.hbc-hl')) return;
+            head.addEventListener('click', ev => { if (ev.target.closest('.hbc-hl, .hbc-ffh, .hbc-lach, .hbc-colh')) return;   // (0.3.41) ours sort by themselves
                 const c = [...head.children].find(x => x.contains(ev.target)); if (!c) return;
                 const k = wfKeyOfCell(c); if (!k) return;
                 ev.preventDefault(); ev.stopImmediatePropagation(); wfHeadSort(k); }, true); }
+        // (0.3.41, user: "add sorting by clicking the headers again") Torn's / CAT's / FFScouter's header cells press on
+        // the finger's lift too (PDA), like every other Suite button - the header listener above turns it into the sort
+        if (head) [...head.children].forEach(c => { if (!c._hbTap && !c.classList.contains('hbc-hl') && wfKeyOfCell(c)) tapify(c); });
         // filter + sort
         let shown = 0; const keyed = [];
         rows.forEach((li, i) => {
@@ -12322,7 +12331,12 @@ ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${F
                 else if (t.dataset.wfs) WF[t.dataset.wfs] = t.value; else return;
                 wfSave(); wfSig = ''; drawAll(); });
             tapify(P); }
-        if (P.parentNode !== host || P.nextSibling !== wrap) host.insertBefore(P, wrap);
+        // (0.3.41, user: "Clicking dropdowns for filters, they disappear almost instantly.") the Filters panel and the
+        // leaders' Active calls (#hbc-lcw) both wanted to sit right above the war list, so every pass (twice a second)
+        // they swapped places - and moving the panel closes an open dropdown. Now the order is fixed: Filters, Active
+        // calls, the war list; the panel only moves when it's really out of place.
+        const lcw = document.getElementById('hbc-lcw'), before = lcw && lcw.parentNode === host ? lcw : wrap;
+        if (P.parentNode !== host || P.nextSibling !== before) host.insertBefore(P, before);
         // the columns on this page (hidden by the Suite still listed so they can come back)
         const r0 = rows.find(li => li.offsetWidth) || rows[0];
         const cols = WF_COLS.filter(c => WF.cols[c[0]] === 0 || [...r0.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > '))].some(x => x.offsetWidth > 0));
