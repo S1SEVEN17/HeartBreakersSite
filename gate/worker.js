@@ -3404,10 +3404,11 @@ async function armoryPull(env, now, ops, crimes, minAge) {
   const SEL = ["medical", "drugs", "boosters", "utilities"].concat(extra).join(",");
   // API: Heart Breakers Hub - armory stock + loaned utilities (faction medical + drugs + boosters + utilities [+ the
   // categories of added items], ONE call every Hub run (3 minutes) or on request; sooner when an item seat was vacated)
-  let d = null;
-  if (now - ARMORY_V2_BAD > 6 * 3600e3) { try { d = await ocTorn(env, "faction?selections=" + SEL); if (!d.medical && !d.drugs && !d.boosters) throw new Error("no armory in the answer"); }
-                                          catch (e) { ARMORY_V2_BAD = now; d = null; } }
-  if (!d) d = await tornV1(env, "faction/?selections=" + SEL);
+  // (Dec 9 2026, user: "Some of these calls are replicated." - Torn's API log showed this read twice in the same second
+  // every run) Torn's v2 faction endpoint has no medical / drugs / boosters / utilities lists, so the v2 try failed every
+  // time and the v1 read followed it; the "v2 doesn't work" memory (ARMORY_V2_BAD) lived in the Worker instance and was
+  // lost on every restart. Now straight to v1: ONE call per read.
+  const d = await tornV1(env, "faction/?selections=" + SEL);
   { const mem = await currentMembers(env).catch(() => null), rows = loanRowsOf(d, mem && mem.size >= 5 ? mem : null);
     if (rows) { putLoans({rows, at: now, seats, kick: false}); delete LIVE_MEMO["loans:util"];
       await busNote(env, null, "loans", ocHash(JSON.stringify(rows.map(x => [x.pid, x.iid]).sort()))); }   // 📡 HUB PUSH (only when the list changed)

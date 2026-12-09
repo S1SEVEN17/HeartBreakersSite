@@ -1223,7 +1223,13 @@ export class ChainRoom {
   /* ---- member list: names, leader rights, online status of queued members (1 call) ---- */
   async readMembers(now) {
     this.mem.membersAt = now;
-    const d = await this.tornGet("faction/members");
+    // (Dec 9 2026, user: "Some of these calls are replicated.") the calling room reads our member list every 30 s during a
+    // war and shares it (oc_snap hub 'members:30s', callroom.js shareSnap) - used when it's under 28 s old; otherwise
+    // our own read as before
+    let d = null;
+    try { const row = this.env.OC_DB ? await this.env.OC_DB.prepare("SELECT as_of, data FROM oc_snap WHERE env = 'hub' AND ds = 'members:30s'").first() : null;
+      if (row && now - Number(row.as_of) < 28000) { const L = JSON.parse(row.data); if (Array.isArray(L) && L.length >= 5) d = { members: L }; } } catch (e) { d = null; }
+    if (!d) d = await this.tornGet("faction/members");
     if (!d || !Array.isArray(d.members)) return;
     const members = {}, status = {};
     d.members.forEach((mm) => {
