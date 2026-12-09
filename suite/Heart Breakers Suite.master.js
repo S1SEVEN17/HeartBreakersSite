@@ -46,6 +46,16 @@
  *          War tab target tiles: Call · 🤝 Rally · 🩹 Med-out · ⚔ Attack, called tint (green yours / red teammate / purple
  *          med-out deal), stats estimate, last action and ★ Best. Med-out deals show on the Call button and hold the enemy;
  *          leaders can end any deal.
+ *          (Dec 9 2026) ⚙ SETTINGS redesigned: sub-tabs Account · Display · Calls · Sharing, switches + pill choices; Backup
+ *          & sync removed; CAT's options hidden (kept as saved). Leaders set the caller timers (Away / In hospital / Answer
+ *          time) for everyone. Calls: hospital keeps the call (asked after a while), offline / idle = one "Away" time;
+ *          leaders' Active calls list on the war page + War tab. WAR LIST, both lists: the Suite's own FF / Est column
+ *          (your FFScouter key, else the Hub's FFScouter estimates) replaces CAT's EST/IPS and FFScouter's cells; Last
+ *          action without CAT; CAT's loadout icon, cooldown icons and divider gone (lists 50 / 50 on desktop); filters +
+ *          sort apply to our list too; header taps sort reliably; desktop: drag the Members edge to widen names (Score,
+ *          then LAct step aside). Nothing is drawn on other factions' wars; everything works with the panel minimized.
+ *          Termed / announcement strips: one block the width of Torn's content column, most urgent first. ⇄ Compare
+ *          activity on the termed card and War tab → Enemy Scout. The update banner's Update now installs on every device.
  *  v0.3.40 (Dec 8 2026) - ⚖ Termed war attack page: a big red "⛔ DO NOT ATTACK" card on the enemy's side of the fight
  *          (not over their weapons) when they're online or idle under the leaders' minutes - from the moment the termed
  *          war is set, before the start too; "✋ STOP ATTACKING" once our score is reached. ✕ / Close (this page), and
