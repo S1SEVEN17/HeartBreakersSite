@@ -4468,8 +4468,10 @@
                 skip = Date.now() + 1500; toggle(); });
             box.addEventListener('click', ev => { const b = ev.target.closest('[data-twmin]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
                 if (Date.now() < skip) { skip = 0; return; } toggle(); }); }
-        // first thing in Torn's war info box (where CAT's bar goes)
-        if (box.parentNode !== host || host.firstChild !== box) host.insertBefore(box, host.firstChild);
+        // (0.3.41, user: "The Header needs to be under the 'The Blue Ducks vs Heart Breakers' line.") right after Torn's
+        // "X vs Y" title in the war info box (at the end of the box when there's no title)
+        const ttl = host.querySelector(':scope > [class*="descTitle___"]');
+        if (ttl ? ttl.nextSibling !== box : host.lastChild !== box) host.insertBefore(box, ttl ? ttl.nextSibling : null);
         document.body.classList.add('hbs-tw-on');
         const html = termWarCardHtml(o, W);
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
@@ -4485,7 +4487,8 @@
             const host = twAnchor(); if (!host) return;
             if (!twSeen.on && Date.now() - twSeen.at < 2000) return;   // no termed war a moment ago: leave it to the 2 s timer
             const box = document.getElementById('hbs-twcard');
-            if (!box || host.firstChild !== box || !document.body.classList.contains('hbs-tw-on')) { try { termWarCardDraw(); } catch (e) { /* never breaks Torn's page */ } } };
+            const ttl = host.querySelector(':scope > [class*="descTitle___"]');
+            if (!box || (ttl ? ttl.nextSibling !== box : host.lastChild !== box) || !document.body.classList.contains('hbs-tw-on')) { try { termWarCardDraw(); } catch (e) { /* never breaks Torn's page */ } } };
         new MutationObserver(() => { if (!q) { q = true; requestAnimationFrame(check); } }).observe(document.documentElement, { childList: true, subtree: true });
         check();
     })();

@@ -3449,7 +3449,8 @@
                 skip = Date.now() + 1500; toggle(); });
             box.addEventListener('click', ev => { const b = ev.target.closest('[data-twmin]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
                 if (Date.now() < skip) { skip = 0; return; } toggle(); }); }
-        if (box.parentNode !== host || host.firstChild !== box) host.insertBefore(box, host.firstChild);
+        const ttl = host.querySelector(':scope > [class*="descTitle___"]');
+        if (ttl ? ttl.nextSibling !== box : host.lastChild !== box) host.insertBefore(box, ttl ? ttl.nextSibling : null);
         document.body.classList.add('hbs-tw-on');
         const html = termWarCardHtml(o, W);
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
@@ -3461,7 +3462,8 @@
             const host = twAnchor(); if (!host) return;
             if (!twSeen.on && Date.now() - twSeen.at < 2000) return;
             const box = document.getElementById('hbs-twcard');
-            if (!box || host.firstChild !== box || !document.body.classList.contains('hbs-tw-on')) { try { termWarCardDraw(); } catch (e) {   } } };
+            const ttl = host.querySelector(':scope > [class*="descTitle___"]');
+            if (!box || (ttl ? ttl.nextSibling !== box : host.lastChild !== box) || !document.body.classList.contains('hbs-tw-on')) { try { termWarCardDraw(); } catch (e) {   } } };
         new MutationObserver(() => { if (!q) { q = true; requestAnimationFrame(check); } }).observe(document.documentElement, { childList: true, subtree: true });
         check();
     })();
