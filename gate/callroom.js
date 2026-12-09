@@ -327,6 +327,7 @@ export class CallRoom {
       if (wid !== S.wid) {                               // a new war (or the war ended): start clean
         S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.mo = {}; S.seq++;
         S.stx = { en: {}, ours: {} }; S.sseq = (S.sseq || 0) + 1;                           // (Suite 0.3.48) a new war: a clean status table
+        S.speed = {};                                    // (Suite 0.3.48, user: "No memory between wars. Every war should reset Business class markers.")
         await this.save(); this.broadcastState();
       } else { S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; }
       S.end = wid ? Number(w.end) || 0 : 0;                // (Suite 0.3.41) known end -> calls clear the moment it passes
@@ -521,8 +522,9 @@ export class CallRoom {
   stKey(r) { return [r.state, r.until || 0, r.desc || "", r.dep || 0, r.pt || "", r.sp || "", r.la || "", r.la === "Online" ? 0 : (r.lt || 0)].join("|"); }
   // (Suite 0.3.48) BUSINESS CLASS, learnt: when an airliner flight lands (Traveling -> anything else) with a known flight
   // start and place, its real length is compared with that country's standard time: a third or less of it = business
-  // class (Torn's business ticket), around the standard time = standard. Kept per player (S.speed, across wars, both
-  // lists); private jet / airstrip flights leave it as it is (their own times are used).
+  // class (Torn's business ticket), around the standard time = standard. Kept per player (S.speed, both lists) for THIS
+  // war only - a new war starts with none (user: "No memory between wars. Every war should reset Business class
+  // markers."); private jet / airstrip flights leave it as it is (their own times are used).
   stLearn(side, id, prev, now) {
     if (!prev || !prev.dep || !isAirliner(prev.pt)) return;
     const f = travelOf(prev.desc), fr = flightRow(f.place); if (!fr) return;
