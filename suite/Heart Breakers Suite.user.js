@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.40
+// @version      0.3.41.41
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.40';
+    const VERSION = '0.3.41.41';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9590,7 +9590,8 @@
         if (!/factions\.php/.test(location.href)) return;
         { const fw = document.querySelector('.faction-war');
             if (fw) { const T = [...fw.querySelectorAll(':scope > .tab-menu-cont')];
-                const two = T.length === 2 && T.every(t => t.offsetWidth > 0 && getComputedStyle(t).display !== 'none') && fw.offsetWidth >= 600;
+                const two = !!(window.matchMedia && window.matchMedia('(min-width: 785px)').matches) && T.length === 2
+                    && T.every(t => t.offsetWidth > 0 && getComputedStyle(t).display !== 'none');
                 if (fw.classList.contains('hbc-two') !== two) fw.classList.toggle('hbc-two', two); } }
         rowPass++;
         const rows = warRows();
@@ -10574,8 +10575,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         /* (0.3.41, user: "Can we remove CATs divider? Not needed.") CAT's split handle between the two war lists is hidden and
            its split value (--cat-war-split on <html>, which moves width from one list to the other) is held at 0 - the
            lists keep Torn's own widths, whatever was dragged before */
-        .cat-war-split-handle, .cat-war-split-grip{display:none !important;}
-        html.cat-war-split{--cat-war-split:0px !important;}
+        @media (min-width:785px){ .cat-war-split-handle, .cat-war-split-grip{display:none !important;} html.cat-war-split{--cat-war-split:0px !important;} }
         /* (0.3.41, user: "CAT keeps resizing our teams panel because of the icons with drug cooldowns etc.") the two war
            lists are floated side by side and each was only as wide as its content - CAT's energy / cooldown icons on our
            list grew it and squeezed the enemy's. Now each list is always half of the war box.
@@ -10583,7 +10583,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            later date.") CAT's energy / drug / cooldown icons column (.cd-column) is hidden on every war list */
         /* (0.3.41, user on PDA: "Only one side at a time displays on PDA") ONLY when both lists really sit side by side
            (.hbc-two, set by warListTick) - on phones Torn shows one list at a time, full width, and halving it broke the view */
-        .faction-war.hbc-two > .tab-menu-cont:not(#hbcx0):not(#hbcx1){width:calc(50% - 2px) !important;min-width:0 !important;max-width:none !important;box-sizing:border-box !important;}
+        /* (0.3.41, still broken on PDA) + only on screens 785 px and wider - the breakpoint where Torn (and CAT's split) show
+           both lists side by side; below it Torn's own one-list view is untouched */
+        @media (min-width:785px){ .faction-war.hbc-two > .tab-menu-cont:not(#hbcx0):not(#hbcx1){width:calc(50% - 2px) !important;min-width:0 !important;max-width:none !important;box-sizing:border-box !important;} }
         /* (0.3.41, user: "IPS still pops up constantly") CAT re-sets ITS cells' inline display / width / flex (all !important)
            every second or so, and the Suite hid them again on its next pass - so they flashed. Now the other scripts' cells
            are taken OUT OF THE LAYOUT and made invisible with properties CAT never sets inline (position / visibility /
