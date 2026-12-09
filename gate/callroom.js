@@ -561,7 +561,10 @@ export class CallRoom {
     }
     const started = S.start && S.start <= Math.floor(now / 1000);
     // (0.1.1) every 30 s while any tester is connected or a call is open (taps never wait for Torn any more)
-    const every = live || hasCalls || started ? READ_EVERY_MS : IDLE_READ_EVERY_MS;
+    // (Dec 9 2026, user: "Some of these calls are replicated.") before the war starts, a connected Suite alone no longer
+    // means 30 s reads - every 2 min until the war starts, unless someone has a call or a live med-out deal
+    const moLive = Object.values(S.mo || {}).some(d => d && d.until > now);
+    const every = hasCalls || started || moLive ? READ_EVERY_MS : IDLE_READ_EVERY_MS;
     if (now - Math.min(S.enAt || 0, S.oursAt || 0) >= every - 2000) {
       this.pending = [];
       await this.readEnemy(now);
@@ -583,9 +586,22 @@ export class CallRoom {
       const d = await r.json(); return d && !d.error ? d : null;
     } catch (e) { return null; }
   }
+  // (Dec 9 2026, user: "Some of these calls are replicated.") SHARED READINGS: what this room reads every 30 s is written
+  // to D1 for the rest of the Hub - the enemy list as the shared war feed (oc_snap hub 'war:feed', the same shape
+  // warFeedSx serves to every Suite: Last action, FF / Est, War tab - so the Hub doesn't read it again), and our member
+  // list as 'members:30s' (Chain Watch uses it instead of its own read while it's fresh). Never blocks the room.
+  async shareSnap(ds, data, now) {
+    if (!this.env.OC_DB) return;
+    try { await this.env.OC_DB.prepare("INSERT INTO oc_snap (env, ds, as_of, data, by) VALUES ('hub', ?, ?, ?, 'calls') " +
+      "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data, by = excluded.by").bind(ds, now, JSON.stringify(data)).run(); } catch (e) { /* the next read */ }
+  }
   async readEnemy(now) {
     const S = this.s, d = await this.tornGet(`faction/${S.fid}/members`); if (!d) return;
     const M = Array.isArray(d.members) ? d.members : Object.values(d.members || {});
+    { const feed = M.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => ({ pid: Number(m.id), name: String(m.name || "").slice(0, 40),
+        level: Math.max(0, Math.min(100, Number(m.level) || 0)), state: String((m.status || {}).state || "").slice(0, 20), until: Number((m.status || {}).until) || 0,
+        la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0 }));
+      if (feed.length) await this.shareSnap("war:feed", { fid: Number(S.fid), members: feed, claim: 0 }, now); }
     this.pending = this.pending || [];
     M.forEach(m => {
       const id = Number(m.id) || 0; if (!id) return;
@@ -601,6 +617,7 @@ export class CallRoom {
   async readOurs(now) {
     const S = this.s, d = await this.tornGet("faction/members"); if (!d) return;
     const M = Array.isArray(d.members) ? d.members : Object.values(d.members || {});
+    if (M.length >= 5) await this.shareSnap("members:30s", M, now);       // (Dec 9 2026) for Chain Watch - see shareSnap
     const o = {};
     M.forEach(m => { const id = Number(m.id) || 0; if (!id) return;
       const st = String((m.status || {}).state || "Okay"), la = m.last_action || {};
