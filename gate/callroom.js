@@ -75,6 +75,12 @@ const MAX_LOG = 40;
 const CAT_STALE_MS = 120e3;                 // (0.2.0) CAT calls nobody has reported for this long are dropped
 const IDLE_ASK_MS = 10 * 60e3;              // (0.3.0) caller's last action this long ago -> "still on it?"
 const IDLE_ANSWER_MS = 60e3;                // (0.3.0) no answer within this -> call released
+// (Suite 0.3.41, user: "These timers should be adjustable by leadership in the suite and hub.") the three caller timers
+// above are now the DEFAULTS; leaders set them in the Suite (⚙ Settings -> 📞 Calls) or the Hub (calls.html), saved in
+// D1 oc_config 'calls' {offMin, idleMin, answerSec} (with who / when). The room reads it at most once a minute, and at
+// once when a leader saves (POST /config from the worker). Every script gets them in its state (cfg).
+export const CALLS_DEFAULT_CONFIG = { offMin: OFFLINE_RELEASE_MS / 60e3, idleMin: IDLE_ASK_MS / 60e3, answerSec: IDLE_ANSWER_MS / 1e3 };
+export async function callsConfigPushed(env) { try { return (await (await stub(env).fetch("https://do/config", { method: "POST" })).json()).ok === true; } catch (e) { return false; } }
 // (Dec 4 2026, user: "Allow multiple connections instead of replacing them for the calling script.") A member may keep
 // several live connections (two browsers, PDA + PC, several tabs). Only past this many is their OLDEST one closed
 // (code 4000 "replaced", which HB Calls already treats as "connected in another tab" and doesn't retry), so a leaked
@@ -157,6 +163,20 @@ export class CallRoom {
     this.s = Object.assign({ seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, enAt: 0, ours: {}, oursAt: 0, log: [], cat: {}, catAt: 0, mo: {} }, this.s);
     return this.s;
   }
+  // (Suite 0.3.41) the leaders' caller timers (D1 oc_config 'calls'), kept a minute
+  async cfgLoad(force) {
+    const now = Date.now();
+    if (!force && this.cfgV && now - this.cfgAt < 60e3) return this.cfgV;
+    this.cfgAt = now;
+    let v = {}, by = "", ts = 0;
+    try { const row = await this.env.OC_DB.prepare("SELECT v, by, ts FROM oc_config WHERE env = 'prod' AND k = 'calls'").first();
+      if (row) { v = JSON.parse(row.v) || {}; by = row.by || ""; ts = Number(row.ts) || 0; } } catch (e) { /* defaults */ }
+    this.cfgV = Object.assign({}, CALLS_DEFAULT_CONFIG, v, { set_by: by, set_at: ts });
+    return this.cfgV;
+  }
+  cfgMs() { const c = this.cfgV || CALLS_DEFAULT_CONFIG;
+    return { off: Math.max(1, Number(c.offMin) || 5) * 60e3, ask: Math.max(2, Number(c.idleMin) || 10) * 60e3, ans: Math.max(15, Number(c.answerSec) || 60) * 1e3 }; }
+  cfgOut() { const c = this.cfgV || CALLS_DEFAULT_CONFIG; return { offMin: c.offMin, idleMin: c.idleMin, answerSec: c.answerSec, by: c.set_by || "", at: c.set_at || 0 }; }
   // (0.1.1, user picked "#3") allowUnconfirmed: replies / pushes go out without waiting for the write to be confirmed
   async save() { await this.state.storage.put("s", this.s, { allowUnconfirmed: true }); }
 
@@ -179,6 +199,10 @@ export class CallRoom {
       try { pair[1].serializeAttachment({ at: Date.now() }); } catch (e) { /* */ }
       await this.ensureAlarm();
       return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    if (url.pathname === "/config") {                     // (Suite 0.3.41) a leader saved the caller timers
+      await this.cfgLoad(true); this.s.seq++; await this.save(); this.broadcastState();
+      return Response.json({ ok: true });
     }
     if (url.pathname === "/chain") {
       // (0.3.0) the Chain Watch room's chain count + bonus holder (sent only when they change)
@@ -244,7 +268,8 @@ export class CallRoom {
   /* ---- war context from the Hub's own "Right now" reading (D1, no Torn call) -- */
   async warCtx() {
     const S = this.s, now = Date.now();
-    if (this.ctxAt && now - this.ctxAt < 20e3) return;
+    // (Suite 0.3.41, user: "New war: this should happen when a war ends.") past the war's end time: read again now
+    if (this.ctxAt && now - this.ctxAt < 20e3 && !(S.wid && S.end && S.end * 1000 <= now)) return;
     this.ctxAt = now;
     try {
       const row = await this.env.OC_DB.prepare("SELECT data FROM oc_snap WHERE env = 'hub' AND ds = 'now'").first();
@@ -261,6 +286,7 @@ export class CallRoom {
         S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.mo = {}; S.seq++;
         await this.save(); this.broadcastState();
       } else { S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; }
+      S.end = wid ? Number(w.end) || 0 : 0;                // (Suite 0.3.41) known end -> calls clear the moment it passes
     } catch (e) { /* keep the last context */ }
   }
 
@@ -268,7 +294,7 @@ export class CallRoom {
   async onMsg(pid, m) {
     if (!m || !pid) return null;
     const S = this.s, now = Date.now(), t = String(m.t || "");
-    if (t === "hello") { await this.warCtx(); return await this.snap(pid); }
+    if (t === "hello") { await this.warCtx(); await this.cfgLoad(); return await this.snap(pid); }
     if (t === "st") { await this.warCtx(); this.applyReports(pid, Array.isArray(m.list) ? m.list.slice(0, 120) : [], now); await this.commitIfChanged(); return null; }
     const res = (ok, extra) => Object.assign({ t: "res", rid: m.rid || null, ok, at: now }, extra || {});
     if (t === "call") {
@@ -476,7 +502,7 @@ export class CallRoom {
     ev.forEach(e => { S.log.unshift(e); });
     S.log = S.log.slice(0, MAX_LOG);
     await this.save();
-    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), ev });
+    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), cfg: this.cfgOut(), ev });
     for (const ws of this.state.getWebSockets()) { try { ws.send(msg); } catch (e) { /* closed */ } }
     // (0.2.4) answer every waiting long poll with the same update
     if (this.waiters && this.waiters.size) { const up = JSON.parse(msg); for (const w of this.waiters) { clearTimeout(w.t); w.res(up); } this.waiters.clear(); }
@@ -495,7 +521,7 @@ export class CallRoom {
     const ours = {}; Object.entries(S.ours).forEach(([id, o]) => { ours[id] = [o.st, o.loc]; });
     return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), en, ours,
              me: { pid, lead: me ? !!me.lead : null, name: me ? me.name : "" } /* lead null = the member list isn't read yet */, log: S.log.slice(0, 20),
-             testers: this.testerCount(), latest: CALLS_LATEST /* (Dec 4 2026) update prompt */ };
+             testers: this.testerCount(), latest: CALLS_LATEST /* (Dec 4 2026) update prompt */, cfg: this.cfgOut() };
   }
 
   // (Dec 4 2026) "N testers" = members connected, not connections (one member can now hold several)
@@ -521,7 +547,7 @@ export class CallRoom {
     if (!cur) await this.state.storage.setAlarm(Date.now() + 5000);
   }
   async alarm() {
-    await this.load(); await this.warCtx();
+    await this.load(); await this.warCtx(); await this.cfgLoad();
     const S = this.s, now = Date.now();
     const recentSync = Object.values(this.syncAt || {}).some(t => now - t < 30e3);
     const live = this.state.getWebSockets().length > 0 || recentSync, hasCalls = Object.keys(S.calls).length > 0;
@@ -583,22 +609,23 @@ export class CallRoom {
   }
   checkCallers(now) {
     const S = this.s; this.pending = this.pending || [];
-    const gone = o => !AVAIL.has(o.st) || (o.off && now - o.off * 1000 >= OFFLINE_RELEASE_MS);
+    const T = this.cfgMs();                                  // (Suite 0.3.41) the leaders' timers
+    const gone = o => !AVAIL.has(o.st) || (o.off && now - o.off * 1000 >= T.off);
     Object.keys(S.calls).forEach(k => {
       const c = S.calls[k], o = S.ours[c.pid]; if (!o) return;
       // (0.3.0) rally joiners who became unavailable drop off (same rules as a caller)
       Object.keys(c.j || {}).forEach(jp => { const oj = S.ours[jp]; if (oj && gone(oj)) { const nm = c.j[jp]; delete c.j[jp];
         this.pending.push({ k: "join", tid: Number(k), tname: c.tname, by: nm, byPid: Number(jp), on: false, auto: true, owner: c.name, ownerPid: c.pid, n: Object.keys(c.j).length, at: now }); } });
       if (!AVAIL.has(o.st)) this.pending.push(this.release(Number(k), "c_" + o.st.toLowerCase(), 0, now));
-      else if (o.off && now - o.off * 1000 >= OFFLINE_RELEASE_MS) this.pending.push(this.release(Number(k), "c_offline", 0, now));
+      else if (o.off && now - o.off * 1000 >= T.off) this.pending.push(this.release(Number(k), "c_offline", 0, now));
       else if (o.act) {
         // (0.3.0) IDLE: last action 10+ min ago -> ask the caller; no "keep" within 60 s -> released
-        const idleMs = now - o.act * 1000, kept = c.keep && now - c.keep < IDLE_ASK_MS;
-        if (idleMs >= IDLE_ASK_MS && !kept) {
+        const idleMs = now - o.act * 1000, kept = c.keep && now - c.keep < T.ask;
+        if (idleMs >= T.ask && !kept) {
           c.idle = Math.floor(idleMs / 60000);
           if (!c.ask) { c.ask = now; this.pending.push({ k: "ask", tid: Number(k), tname: c.tname, owner: c.name, ownerPid: c.pid, idle: c.idle, at: now }); }
-          else if (now - c.ask >= IDLE_ANSWER_MS) this.pending.push(this.release(Number(k), "c_idle", 0, now));
-        } else if (idleMs < IDLE_ASK_MS) { delete c.idle; delete c.ask; if (c.keep && !kept) delete c.keep; }
+          else if (now - c.ask >= T.ans) this.pending.push(this.release(Number(k), "c_idle", 0, now));
+        } else if (idleMs < T.ask) { delete c.idle; delete c.ask; if (c.keep && !kept) delete c.keep; }
       }
     });
   }

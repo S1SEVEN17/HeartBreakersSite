@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Calls - Heart Breakers</title>
+<!--
+  📞 CALLS SETTINGS (leaders' folder: calls.html, published by generate.py write_optin_pages - Suite 0.3.41, Dec 2026).
+  User: "These timers should be adjustable by leadership in the suite and hub." The caller timers of the Suite's war
+  calling: how long a caller may be offline before the call is released, how long idle before "still on it?", and how
+  long they have to answer. Saved through the gatekeeper (/l/calls/config -> D1 oc_config 'calls', with the leader's
+  name + time) and pushed at once to the CallRoom (every member's Suite gets them). Leaders can also change them in the
+  Suite (⚙ Settings -> 📞 Calls). No Torn call from this page.
+  Placeholders: __CONFIG__ ({gate}), __MENU__.
+-->
+<style>
+:root{--bg:#100a0b;--card:#170d0e;--edge:#5c1c1a;--gold:#e8be5a;--red:#e4382e;--sub:#9a9a9c;--green:#78c878}
+*{box-sizing:border-box}body{background:var(--bg);color:#ddd;font:15px system-ui,sans-serif;margin:0 auto;padding:14px;max-width:720px}
+h1{color:var(--red);font-size:26px;letter-spacing:2px;text-transform:uppercase;margin:4px 0 2px;text-align:center}
+.sub{color:var(--sub);text-align:center;font-size:13px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--edge);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.card h2{color:var(--gold);font-size:15px;margin:0 0 10px;text-transform:uppercase;letter-spacing:1px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #2a1416}
+.row:first-of-type{border-top:0}.row label{flex:1;min-width:0}.row small{display:block;color:var(--sub);font-size:12px}
+input[type=number]{width:96px;background:#1a1012;color:#fff;border:1px solid var(--edge);border-radius:7px;padding:9px;font:16px system-ui;text-align:right}
+button{background:var(--red);color:#fff;border:0;border-radius:8px;padding:11px 18px;font:600 15px system-ui;cursor:pointer;min-height:44px}
+button.alt{background:#1a1012;color:#ddd;border:1px solid var(--edge);font-weight:400}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:10px}
+.msg{min-height:20px;font-size:13px;text-align:right;margin-top:6px}.msg.ok{color:var(--green)}.msg.bad{color:var(--red)}
+.note{color:var(--sub);font-size:12px;margin-top:8px}
+</style></head><body>
+__MENU__
+<h1>Calls</h1>
+<div class="sub">When a war call is released because the caller stepped away - for every member's <a href="https://greasyfork.org/en/scripts/605562-heart-breakers-suite" target="_blank" rel="noopener noreferrer">Heart Breakers Suite</a>. Leaders can change these here or in the Suite (⚙ Settings → 📞 Calls).</div>
+
+<div class="card">
+  <h2>Caller timers</h2>
+  <div class="row"><label for="offMin">Offline<small>A caller offline this long loses the call (1-60 minutes)</small></label><input type="number" id="offMin" min="1" max="60" step="1"></div>
+  <div class="row"><label for="idleMin">Idle<small>A caller idle this long is asked "still on it?" (2-120 minutes)</small></label><input type="number" id="idleMin" min="2" max="120" step="1"></div>
+  <div class="row"><label for="answerSec">Answer time<small>No "Keep" within this long and the call is released (15-600 seconds)</small></label><input type="number" id="answerSec" min="15" max="600" step="5"></div>
+  <div class="acts"><button class="alt" id="def" type="button">Defaults</button><button id="save" type="button">Save</button></div>
+  <div class="msg" id="msg"></div>
+  <div class="note" id="who"></div>
+  <div class="note">Also released straight away: a caller in hospital, jail, federal jail, travelling or fallen; a target that's hit, travelling, federal or moved country. Calls clear when the war ends.</div>
+</div>
+
+<script>
+const CONF = __CONFIG__;
+let DEF = {offMin: 5, idleMin: 10, answerSec: 60};
+const $ = id => document.getElementById(id);
+const say = (t, ok) => { const m = $("msg"); m.textContent = t; m.className = "msg " + (ok ? "ok" : t ? "bad" : ""); };
+function fill(c) { ["offMin", "idleMin", "answerSec"].forEach(k => { $(k).value = c[k]; });
+  $("who").textContent = c.set_by ? `Last changed by ${c.set_by}${c.set_at ? " · " + new Date(c.set_at).toLocaleString() : ""}` : "Using the defaults."; }
+async function load() {
+  try { const r = await fetch("calls/config.json", {cache: "no-store", credentials: "same-origin"}); const j = await r.json();
+    if (!j.ok) return say(j.error || "Couldn't load the settings.");
+    if (j.defaults) DEF = j.defaults; fill(j.config); } catch (e) { say("Couldn't reach the Hub - try again."); }
+}
+$("def").onclick = () => { fill(Object.assign({}, DEF)); say("Defaults filled in - press Save to use them.", true); };
+$("save").onclick = async () => {
+  const body = {offMin: Number($("offMin").value), idleMin: Number($("idleMin").value), answerSec: Number($("answerSec").value)};
+  $("save").disabled = true; say("Saving…", true);
+  try { const r = await fetch("calls/config", {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (!j.ok) say(j.error || "Couldn't save.");
+    else { fill(j.config); say(j.pushed ? "Saved - every Suite has the new timers now." : "Saved - Suites get it within a minute.", true); }
+  } catch (e) { say("Couldn't reach the Hub - try again."); }
+  $("save").disabled = false;
+};
+load();
+</script>
+</body></html>
