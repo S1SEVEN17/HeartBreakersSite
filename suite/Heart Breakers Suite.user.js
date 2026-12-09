@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.56
+// @version      0.3.46.57
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.56';
+    const VERSION = '0.3.46.57';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2348,12 +2348,16 @@
             // [HB Suite] Torn API — War tab / war list Last action: the enemy faction's members + status (your key; only
             const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`);
             mem = Object.entries((d && d.members) || {}).map(([pid, m]) => ({ pid: num(pid), name: m.name || '#' + pid, level: num(m.level),
-                state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp) }));
+                state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp),
+                desc: String((m.status || {}).description || '').slice(0, 60) }));
             // [HB Suite] Hub API — op "war_feed" put: that list, for every other Suite (names, levels, status - no key)
             if (r && r.read && mem.length) hub('war_feed', { do: 'put', fid, members: mem }).catch(() => {});
         }
-        if (mem && mem.length) { const m = {}; mem.forEach(x => { m[num(x.pid)] = { lt: num(x.lt), la: String(x.la || '') }; });
+        if (mem && mem.length) { const m = {}; mem.forEach(x => { m[num(x.pid)] = { lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }; });
             laF.fid = fid; laF.m = m; laF.at = Date.now(); }
+        if (r && r.ours && Array.isArray(r.ours.members)) { const o = {}; r.ours.members.forEach(x => { o[num(x.pid)] = { state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }; }); laF.o = o; laF.oAt = num(r.ours.at) || Date.now(); }
         return mem;
     }
     const laF = { fid: 0, m: {}, at: 0, busy: false };
@@ -2369,6 +2373,7 @@
         laF.busy = false;
     }
     function laMap() { laFeed(); const W = warNow(); return W && num(W.opponent_id) === laF.fid ? laF.m : {}; }
+    function ourStMap() { laFeed(); return laF.o && Date.now() - num(laF.oAt) < 180e3 ? laF.o : {}; }
     const wfB = { at: 0, d: null, busy: false };
     async function warFfHub() {
         const W = warNow(); if (!W || wfB.busy || !me || !getKey() || document.visibilityState !== 'visible') return;
@@ -9552,7 +9557,8 @@
         const sc = li.querySelector('[class*="status"]');
         const nameA = li.querySelector('a[href*="profiles.php?XID="]');
         const nm = (nameA && (nameA.getAttribute('aria-label') || '').replace(/^View profile of /, '')) || (nameA && nameA.textContent.trim()) || ('#' + m[1]);
-        const tm = sc && /(\d{1,2}):(\d{2}):(\d{2})/.exec(sc.textContent || '');
+        let stx = ''; if (sc) sc.childNodes.forEach(n => { if (!(n.nodeType === 1 && n.classList.contains('hbc-st'))) stx += n.textContent || ''; });
+        const tm = sc && /(\d{1,2}):(\d{2}):(\d{2})/.exec(stx);
         const left = tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0;
         const onEl = li.querySelector('[aria-label$=" is online"], [aria-label$=" is idle"], [aria-label$=" is offline"]');
         const on = onEl ? (/ is (online|idle|offline)$/.exec(onEl.getAttribute('aria-label') || '') || [])[1] || '' : '';
@@ -9593,7 +9599,8 @@
         document.querySelectorAll('ul.hbc-compact, ul.hbc-fit, ul.hbc-ordl').forEach(u => u.classList.remove('hbc-compact', 'hbc-fit', 'hbc-ordl'));
         document.querySelectorAll('li.hbc-ou').forEach(li => { li.classList.remove('hbc-ou', 'hbf-hide'); li.removeAttribute('data-hbo'); });
         document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); ['hbc-namew', 'hbc-namew-ou'].forEach(id => { const nw = document.getElementById(id); if (nw) nw.textContent = ''; }); nameSig = { en: '', ou: '' };
-        document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh, .hbc-nm').forEach(x => x.remove());
+        document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh, .hbc-nm, .hbc-st').forEach(x => x.remove());
+        document.querySelectorAll('.hbc-stx').forEach(x => x.classList.remove('hbc-stx'));
         document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
         fitSig = ''; fitOn = false; wfSig = '';
     }
@@ -9625,6 +9632,59 @@
             let fs = 13; B.style.setProperty('font-size', fs + 'px', 'important');
             while (fs > 9 && B.scrollWidth > B.clientWidth + 0.5) { fs -= 0.5; B.style.setProperty('font-size', fs + 'px', 'important'); } }
     }
+    const STP = [[/mexic/i, 'Mexico', 'MEX', [26, 18, 13]], [/cayman/i, 'Cayman', 'CAY', [35, 25, 18]], [/canad/i, 'Canada', 'CAN', [41, 29, 20]],
+        [/hawai/i, 'Hawaii', 'HAW', [134, 94, 67]], [/united kingdom|\bUK\b|british/i, 'UK', 'UK', [159, 111, 80]], [/argentin/i, 'Argentina', 'ARG', [167, 117, 83]],
+        [/switzerland|swiss/i, 'Switzerland', 'SWI', [175, 123, 88]], [/japan/i, 'Japan', 'JPN', [225, 158, 113]], [/china|chinese/i, 'China', 'CHN', [242, 169, 121]],
+        [/\bUAE\b|emirat/i, 'UAE', 'UAE', [271, 190, 135]], [/south africa/i, 'South Africa', 'SAF', [297, 208, 149]]];
+    const stPlace = t => STP.find(p => p[0].test(t || '')) || null;
+    const stFlight = (p, pt) => p[3][/private/i.test(pt || '') ? 2 : /light/i.test(pt || '') ? 1 : 0] * 60;
+    const stPlane = pt => /private/i.test(pt || '') ? 'private jet' : /light/i.test(pt || '') ? 'airstrip plane' : 'airliner (standard times - business class lands sooner)';
+    function stInfo(r, X) {
+        const now = Date.now() / 1000, st = (r && r.st) || (X && X.state) || '', same = !!(X && X.state === st);
+        if (st === 'Okay') return { k: 'ok', l1: 'Okay', g: 0, v: 0, tip: 'Available now' };
+        if (st === 'Hospital' || st === 'Jail') {
+            const end = st === 'Hospital' && r && r.left > 0 ? now + r.left : same && X.until > now - 60 ? X.until : 0;
+            return { k: st === 'Hospital' ? 'hosp' : 'jail', l1: st, end, g: 1, v: end ? Math.max(0, end - now) : 9e6,
+                tip: end ? (st === 'Hospital' ? 'Out of hospital' : 'Out of jail') + ' when this reaches 0:00 (exact)' : st + ' - release time not known yet' };
+        }
+        if (st === 'Traveling') {
+            const d = same ? X.desc : '', home = /^Returning to Torn/i.test(d), p = stPlace(d), fl = p ? stFlight(p, X.pt) : 0;
+            const end = same && X.dep && fl ? X.dep + fl : 0;
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3,
+                back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,
+                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt) : ' - no ETA (the flight start wasn\'t seen)') };
+        }
+        if (st === 'Abroad') { const p = stPlace(same ? X.desc : '');
+            return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), l2: 'abroad', g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad' }; }
+        return { k: 'oth', l1: st || '–', g: 4, v: 0, tip: st };
+    }
+    const stClock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+        return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
+    const stHM = sec => { sec = Math.max(0, sec); const t = Math.ceil(sec / 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+    function stLine2(d) {
+        const T = d.querySelector('.t'), end = num(d.dataset.end), now = Date.now() / 1000, k = d.dataset.k;
+        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? '~' + stHM(end - now) : 'ETA ?') : k === 'abr' ? 'abroad' : '';
+        if (T.textContent !== t) T.textContent = t;
+        const e = k === 'trav' && end ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
+        const two = t ? '1' : ''; if (d.dataset.two !== two) d.dataset.two = two;
+    }
+    function statusCell(li, r, X) {
+        const SC = li.querySelector(':scope > [class*="status"]'); if (!SC) return;
+        const s = stInfo(r, X); li.__hbst = s;
+        if (!SC.classList.contains('hbc-stx')) SC.classList.add('hbc-stx');
+        let d = SC.querySelector(':scope > .hbc-st');
+        if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"></span><span class="l2"><span class="t"></span><span class="est">est</span></span>'; SC.appendChild(d); }
+        const cls = 'hbc-st ' + s.k; if (d.className !== cls) d.className = cls;
+        if (d.dataset.k !== s.k) d.dataset.k = s.k;
+        const end = s.end ? String(Math.round(s.end)) : ''; if (d.dataset.end !== end) d.dataset.end = end;
+        if (d.title !== s.tip) d.title = s.tip;
+        const L1 = d.firstChild, w = SC.clientWidth, k = s.l1 + '|' + w;
+        if (d.dataset.fit !== k) { d.dataset.fit = k; L1.textContent = s.l1;
+            if (s.l1s && L1.scrollWidth > L1.clientWidth + 0.5) L1.textContent = s.l1s; }
+        stLine2(d);
+    }
+    setInterval(() => { if (document.visibilityState !== 'visible') return;
+        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); }); }, 1000);
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
         { const fw = document.querySelector('.faction-war');
@@ -9667,6 +9727,7 @@
             laCell(li, r, LAM);
             ffCell(li, r, FMX);
             nameCell(li, r, FMX);
+            statusCell(li, r, LAM[r.tid]);
             { const ta = li.querySelector(':scope > [class*="attack"] > a[href*="sid=attack"]'); if (ta && ta.getAttribute('target') !== '_blank') { ta.setAttribute('target', '_blank'); ta.setAttribute('rel', 'noopener'); } }
             const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
@@ -9842,7 +9903,9 @@
         let v = null;
         if (k === 'ff') v = wfFF(li, r.tid, FM); else if (k === 'st') v = wfStats(li, r.tid, FM); else if (k === 'lv') v = wfLevel(li);
         else if (k === 'sc') v = wfNum((li.querySelector('[class*="points___"]') || {}).textContent);
-        else if (k === 'stat') { const st = r.st || 'Okay'; v = st === 'Okay' ? 0 : st === 'Hospital' ? 1 + (r.left || 99999) / 1e6 : 2; }
+        else if (k === 'stat') { const s0 = li.__hbst || stInfo(r, null), now = Date.now() / 1000;
+            const left = s0.g === 1 && s0.end ? Math.max(0, s0.end - now) + (s0.back || 0) : (s0.v || 0);
+            v = s0.g * 1e7 + Math.min(9.99e6, left); }
         else if (k === 'la') { const a = { online: 0, idle: 1, offline: 2 }[r.on]; const m = wfLA(li); v = (a == null ? 3 : a) * 1e6 + (m == null ? 9e5 : m); }
         return v == null ? null : v * d;
     }
@@ -9903,8 +9966,10 @@
             OLi.forEach(li => { const r = rowInfo(li); if (!r) return; const o = OM0[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
                 OF[r.tid] = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || humO(ev), src: 'a' }; });
             ours.forEach(u => { if (!u.classList.contains('hbc-ordl')) u.classList.add('hbc-ordl'); });
+            const OST = SU.ourStMap ? SU.ourStMap() : {};
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
+                statusCell(li, r, OST[r.tid]);
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
                 kO.push([li, WF.sort === 'torn' ? i : wfKey(li, r, OF, i), i]); }));
@@ -10683,6 +10748,19 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            the status cell lays the dot and the text side by side, the dot never shrinks */
         ul[class*="members-list"] > li.hbc-en > [class*="status"]:not(#hbcx0):not(#hbcx1){display:flex !important;align-items:center;white-space:nowrap;overflow:hidden;}
         li.hbc-en > [class*="status"]::before{flex:none;}
+        /* (0.3.47) the Suite's Status text (style A, both lists): Torn's / CAT's own status text in the cell is hidden */
+        ul[class*="members-list"] > li.hbc-en > .hbc-stx:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li.hbc-ou > .hbc-stx:not(#hbcx0):not(#hbcx1){display:flex !important;align-items:center !important;justify-content:center !important;font-size:0 !important;color:transparent !important;overflow:hidden !important;white-space:nowrap;}
+        li.hbc-en > .hbc-stx > :not(.hbc-st):not(#hbcx0):not(#hbcx1), li.hbc-ou > .hbc-stx > :not(.hbc-st):not(#hbcx0):not(#hbcx1){display:none !important;}
+        .hbc-st{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 1 auto;min-width:0;max-width:100%;line-height:1.15;font:bold 11px/1.15 Arial,sans-serif;text-transform:none;letter-spacing:0;text-align:center;}
+        .hbc-st .l1{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
+        .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
+        li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
+        li.hbc-en .hbc-st.hosp:not(#hbcx0), li.hbc-ou .hbc-st.hosp:not(#hbcx0){color:#ff6b6b !important;}
+        li.hbc-en .hbc-st.jail:not(#hbcx0), li.hbc-ou .hbc-st.jail:not(#hbcx0){color:#d9a35a !important;}
+        li.hbc-en .hbc-st.trav:not(#hbcx0), li.hbc-ou .hbc-st.trav:not(#hbcx0){color:#6fb7ff !important;}
+        li.hbc-en .hbc-st.abr:not(#hbcx0), li.hbc-ou .hbc-st.abr:not(#hbcx0){color:#b99cff !important;}
+        li.hbc-en .hbc-st.oth:not(#hbcx0), li.hbc-ou .hbc-st.oth:not(#hbcx0){color:#9aa0a8 !important;}
         .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
         /* (0.3.41, Chrome check) a row grew to its contents' width (min-width:auto) and ran 10 px past the list's edge,
            clipping LAct - rows are never wider than the list; the member column gives up the space */
@@ -10913,6 +10991,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     ffRange: () => warRange(), ffMap: () => ffMerged(),
                     laMap: () => laMap(),
+                    ourStMap: () => ourStMap(),
                     ourWarPage: () => warPageOurs(),
                     ourFfMap: ids => ourFfMap(ids) });
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
