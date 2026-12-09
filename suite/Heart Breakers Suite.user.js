@@ -1447,6 +1447,9 @@
             #hbs-panel .hbs-wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px;}
             #hbs-panel .hbs-wgrid a{display:block;text-decoration:none;text-align:left;padding:5px 7px;border-radius:7px;background:var(--well);border:1px solid var(--edge);min-width:0;}
             #hbs-panel .hbs-wgrid a b{display:block;font-size:12px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} #hbs-panel .hbs-wgrid a span{display:block;font-size:10.5px;color:#bbb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+            #hbs-panel .hbs-wgrid .hbs-tr,#hbs-panel .hbs-wgrid a .hbs-tr{display:flex;align-items:baseline;gap:6px;min-width:0;} #hbs-panel .hbs-wgrid .hbs-tr b{flex:1 1 auto;min-width:0;}
+            #hbs-panel .hbs-wgrid .hbs-tla{flex:0 0 auto;font:bold 10px Monaco,Menlo,monospace;font-style:normal;color:#9aa0a8;} #hbs-panel .hbs-wgrid .hbs-tla.on{color:#57d98a;} #hbs-panel .hbs-wgrid .hbs-tla.idle{color:#ffd454;}
+            #hbs-panel .hbs-wgrid .hbs-ts,#hbs-panel .hbs-wgrid a .hbs-ts{display:flex;gap:6px;min-width:0;} #hbs-panel .hbs-wgrid .hbs-test{margin-left:auto;flex:0 0 auto;font-style:normal;font-weight:bold;color:#d9e2ec;}
             #hbs-panel .hbs-wgrid a.ok{border-color:#2f5d33;} #hbs-panel .hbs-wgrid a.ok span i{font-style:normal;color:#7CFC9A;} #hbs-panel .hbs-wgrid a.off{opacity:.5;}
             #hbs-panel .hbs-cmpay{flex:0 0 auto;text-align:right;line-height:1.15;} #hbs-panel .hbs-cmpay b{display:block;font-size:17px;color:#7CFC9A;} #hbs-panel .hbs-cmpay small{font-size:9.5px;opacity:.75;text-transform:uppercase;}
             #hbs-panel .hbs-cm4 .hbs-rsg{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:5px;} #hbs-panel .hbs-cm4 .hbs-rsg b{font-size:12px;}
@@ -2398,8 +2401,12 @@
         if (!Object.keys(FM).length && wt.ffBusy) list = '<div class="hbs-hint">Asking FFScouter…</div>';
         else if (!show.length) list = `<div class="hbs-hint">Nobody in ${rng} right now. Widen your range to see more targets.</div>`;
         else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);
-            if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>Not allowed</i></span>${ffTag(x.ff, true)}</div>`;
-            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" href="${atk(x.pid)}"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>${s[1]}</i></span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
+            const la = String(x.la || '').toLowerCase(), lt = num(x.lt), lm = lt ? Math.max(0, Math.floor((Date.now() / 1000 - lt) / 60)) : null;
+            const laTxt = la === 'online' ? 'now' : lm == null ? '' : lm < 60 ? lm + 'm' : lm < 2880 ? Math.round(lm / 60) + 'h' : Math.round(lm / 1440) + 'd';
+            const top = `<span class="hbs-tr"><b>${esc(x.name)}</b>${laTxt ? `<em class="hbs-tla${la === 'online' ? ' on' : la === 'idle' ? ' idle' : ''}">${laTxt}</em>` : ''}</span>`;
+            const est = x.est ? `<em class="hbs-test">${esc(String(x.est))}</em>` : '';
+            if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>Not allowed</i>${est}</span>${ffTag(x.ff, true)}</div>`;
+            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" href="${atk(x.pid)}">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
         else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}" data-tid="${x.pid}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
             <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
@@ -9770,6 +9777,8 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             { const nmEl = n.querySelector('.n a, .a .n, b'); moBtn(b.parentNode, tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), b.parentNode.querySelector(':scope > .hbc-ra') || b); }
             n.classList.toggle('hbc-best', !!(best && best.tid === tid));
             const c = callOf(tid, cm); n.classList.toggle('hbc-hide', !!(set.hide && c && !c.mine && !c.joined));
+            if (n.matches('.hbs-wgrid a, .hbs-wgrid div[data-tid]')) { const md = moOn(tid);
+                n.classList.toggle('hbc-tmo', !!md); n.classList.toggle('hbc-tmine', !md && !!(c && c.mine)); n.classList.toggle('hbc-tthem', !md && !!(c && !c.mine)); }
         });
     }
 
@@ -10088,6 +10097,12 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         .hbc-bar label{display:flex;align-items:center;gap:4px;cursor:pointer;}
         #hbs-panel .hbs-wgrid a .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
         #hbs-panel .hbc-best{box-shadow:inset 3px 0 0 #FFB454;}
+        /* (0.3.41, user picked #7 ★ Best + #3 called tint) War tab tiles */
+        #hbs-panel .hbs-wgrid .hbc-best{position:relative;box-shadow:0 0 0 2px #FFB454 inset !important;overflow:visible !important;}
+        #hbs-panel .hbs-wgrid .hbc-best::after{content:'★ Best';position:absolute;top:-6px;right:-4px;background:#FFB454;color:#2a1c00;border-radius:8px;font:bold 9.5px/14px Arial,sans-serif;padding:0 5px;pointer-events:none;z-index:2;}
+        #hbs-panel .hbs-wgrid .hbc-tmine{background:linear-gradient(135deg,rgba(47,125,50,.35),var(--well) 70%) !important;border-color:#4caf50 !important;}
+        #hbs-panel .hbs-wgrid .hbc-tthem{background:linear-gradient(135deg,rgba(154,42,42,.35),var(--well) 70%) !important;border-color:#c44 !important;}
+        #hbs-panel .hbs-wgrid .hbc-tmo{background:linear-gradient(135deg,rgba(120,80,200,.35),var(--well) 70%) !important;border-color:#b48cff !important;}
         #hbs-panel .hbs-wrow .hbc-cb,#hbs-panel .hbs-prow .hbc-cb{flex:0 0 auto;margin-right:4px;height:24px;line-height:22px;}
         /* (0.3.0) rally / idle / bonus on the buttons */
         .hbc-cb.hbc-joined{box-shadow:0 0 0 2px #57d98a;} .hbc-cb.hbc-idle{opacity:.55;} .hbc-cb.hbc-gold{box-shadow:0 0 0 2px #FFD54A;}
