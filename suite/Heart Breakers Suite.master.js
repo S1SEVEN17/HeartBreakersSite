@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.48 (test) - ✉ mail fill on TornPDA: the message travels IN the compose link (?hbm=...), so the opened tab fills it
+ *          in without needing the opening tab's saved copy; the clipboard copy can't hold the tab up any more.
  *  v0.3.48 (test) - ✉ Notify / Recruit mail: subject + message are filled into Torn's compose page again (the message went
  *          into Torn's hidden source box before its editor was ready); both are re-checked for 4 s and refilled if cleared.
  *  v0.3.48 (test) - LIVE STATUSES through the Hub: the call room keeps one status table per list, filled by its 30 s reads AND
@@ -926,8 +928,8 @@
         // the chat text (ocChatFill) - saved BEFORE the tab opens; the copy stays as the fallback. You press Send.
         if (chat) store.set(K.chatFill, { pid: Number(x.pid), text: m.chat, at: Date.now() });
         else store.set(K.mailFill, { pid: Number(x.pid), subject: m.subject, html: m.mailHtml, text: m.mail, at: Date.now() });
-        const ok = chat ? await copyText(m.chat) : await copyRich(m.mailHtml, m.mail);   // mail: clickable links
-        const url = chat ? `https://www.torn.com/profiles.php?XID=${x.pid}` : `https://www.torn.com/messages.php#/p=compose&XID=${x.pid}`;
+        const ok = chat ? await copyText(m.chat) : await copyRichQuick(m.mailHtml, m.mail);   // mail: clickable links (0.3.48: never holds the tab up)
+        const url = chat ? `https://www.torn.com/profiles.php?XID=${x.pid}` : mailUrl(x.pid, m.subject, m.mailHtml, m.mail);   // (0.3.48) the message rides in the link
         say(ok ? (chat ? `On ${x.name}'s profile tap Chat - the message is typed in for you; press Enter to send. (Also copied.)` : `Opening the mail - subject and message are filled in for you; check it and press Send. (Also copied.)`)
                : `Couldn't copy on this device - the message: ${chat ? m.chat : m.mail}`);
         const w = window.open(url, '_blank'); if (!w) location.href = url;   // PDA / popup blocked: same tab
@@ -9200,12 +9202,12 @@
         const md = fill(T.mail || INVITE_DEFAULT.mail), subject = mdPlain(fill(T.subject || INVITE_DEFAULT.subject));
         const html = mdHtml(md), text = mdPlain(md);
         store.set(K.mailFill, { pid: Number(pid), subject, html, text, at: Date.now() });   // filled into Torn's compose page (rsMailFill) - never sent for you
-        await copyRich(html, text).catch(() => false);
+        await copyRichQuick(html, text);                                 // (0.3.48) never holds the tab up
         // [HB Suite] Hub API — op "cprnote": record that you notified this member (leaders; shown to every leader)
         hub('cprnote', { pid: Number(pid) }).then(r => { if (ocDep.d) { ocDep.d.cpr_notified = ocDep.d.cpr_notified || {}; ocDep.d.cpr_notified[String(pid)] = { ts: (r && r.ts) || Date.now(), by: (r && r.by) || (me && me.name) || '' }; }
             if (!collapsed && tab === 'oc') render(true); }, () => {});
         toast('Opening the mail - subject and message are filled in; check it and press Send. (Also copied.)', true);
-        const url = `https://www.torn.com/messages.php#/p=compose&XID=${Number(pid)}`;
+        const url = mailUrl(pid, subject, html, text);                  // (0.3.48) the message rides in the link
         const w = window.open(url, '_blank'); if (!w) location.href = url;   // PDA / popup blocked: same tab
     }
     const DEP_ST = { needs_spawn: ['needs spawning', 'hbs-red'], recruiting: ['recruiting', 'hbs-green'], spawned: ['spawned', ''] };
@@ -10146,7 +10148,8 @@
         // (0.2.12) the compose page fills itself in (subject + message) - see rsMailFill; the clipboard copy stays as the fallback
         store.set(K.mailFill, { pid: Number(c.id), subject, html, text, at: Date.now() });
         copyRich(html, text).then(ok => { rsSay(`Opening the mail to ${c.name || c.id} - subject and message are filled in for you; check it and press Send yourself.${ok ? ' (Also copied, in case the page needs a paste.)' : ''}`); });
-        const w = window.open(`https://www.torn.com/messages.php#/p=compose&XID=${c.id}`, '_blank'); if (!w) location.href = `https://www.torn.com/messages.php#/p=compose&XID=${c.id}`;
+        const mu = mailUrl(c.id, subject, html, text);                  // (0.3.48) the message rides in the link
+        const w = window.open(mu, '_blank'); if (!w) location.href = mu;
     }
 
     // ⚙ SHARED SETTINGS (0.2.17, user: "Share recruitment settings among leaders. Alert when changes are made."): the
@@ -10211,13 +10214,34 @@
     //   subject - input[name=subject] / any text input whose name, id or placeholder says "subject"
     //   message - a TinyMCE iframe body, a contenteditable editor, or a textarea in the form
     // If a field can't be found, the clipboard copy made on tap is still there to paste.
+    // (0.3.48, user: "This isn't working on PDA even after the update") the message rides IN the compose link
+    // (messages.php?hbm=<message>#/p=compose&XID=<pid>) - the tab / TornPDA view that opens it fills it in from there, so
+    // nothing depends on the opening tab's saved copy reaching the new one (TornPDA's tabs don't reliably share it).
+    // Torn keeps the ?hbm part (checked Dec 9 2026). Base64url of {s: subject, h: html, t: text}; the saved copy
+    // (K.mailFill) stays as a second way in. Not secret - it's the message itself.
+    function mailUrl(pid, subject, html, text) {
+        let q = '';
+        try { q = btoa(unescape(encodeURIComponent(JSON.stringify({ s: subject || '', h: html || '', t: text || '' })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { q = ''; }
+        return 'https://www.torn.com/messages.php' + (q ? '?hbm=' + q : '') + '#/p=compose&XID=' + Number(pid);
+    }
+    function mailFromUrl() {
+        const m = /[?&]hbm=([A-Za-z0-9_-]+)/.exec(location.search); if (!m) return null;
+        try { const b = m[1].replace(/-/g, '+').replace(/_/g, '/'); const o = JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4)))));
+            const x = /XID=(\d+)/.exec(location.hash); return x ? { pid: num(x[1]), subject: String(o.s || ''), html: String(o.h || ''), text: String(o.t || ''), at: Date.now(), url: 1 } : null; } catch (e) { return null; }
+    }
+    // a clipboard copy that never holds things up (some phones never answer)
+    const copyRichQuick = (h, t) => Promise.race([copyRich(h, t).catch(() => false), new Promise(r => setTimeout(() => r(false), 1200))]);
     function rsSetInput(el, v) {
         try { const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
               Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v); } catch (e) { el.value = v; }
         ['input', 'keyup', 'change'].forEach(t => { try { el.dispatchEvent(new Event(t, { bubbles: true })); } catch (e) { /* */ } });
     }
+    let mailUrlDone = '';
     function rsMailFill() {
-        const P = store.get(K.mailFill, null);
+        // (0.3.48) the message in this page's own link first (one fill per link), else the saved copy
+        const U = mailUrlDone === location.href ? null : mailFromUrl();
+        const P = U || store.get(K.mailFill, null);
+        if (U) mailUrlDone = location.href;
         if (!P || Date.now() - num(P.at) > 600000) return;
         if (!/messages\.php/.test(location.href) || !/compose/i.test(location.hash) || !new RegExp('XID=' + P.pid + '(\\D|$)').test(location.hash)) return;
         // (0.3.48, user: "The Notify buttons aren't pasting the Subject and Content of the messages in the mail.") Torn's

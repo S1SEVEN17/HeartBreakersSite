@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.61
+// @version      0.3.46.62
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.61';
+    const VERSION = '0.3.46.62';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -280,8 +280,8 @@
         const m = notifyMsgs(x), chat = b.dataset.ntf === 'chat';
         if (chat) store.set(K.chatFill, { pid: Number(x.pid), text: m.chat, at: Date.now() });
         else store.set(K.mailFill, { pid: Number(x.pid), subject: m.subject, html: m.mailHtml, text: m.mail, at: Date.now() });
-        const ok = chat ? await copyText(m.chat) : await copyRich(m.mailHtml, m.mail);
-        const url = chat ? `https://www.torn.com/profiles.php?XID=${x.pid}` : `https://www.torn.com/messages.php#/p=compose&XID=${x.pid}`;
+        const ok = chat ? await copyText(m.chat) : await copyRichQuick(m.mailHtml, m.mail);
+        const url = chat ? `https://www.torn.com/profiles.php?XID=${x.pid}` : mailUrl(x.pid, m.subject, m.mailHtml, m.mail);
         say(ok ? (chat ? `On ${x.name}'s profile tap Chat - the message is typed in for you; press Enter to send. (Also copied.)` : `Opening the mail - subject and message are filled in for you; check it and press Send. (Also copied.)`)
                : `Couldn't copy on this device - the message: ${chat ? m.chat : m.mail}`);
         const w = window.open(url, '_blank'); if (!w) location.href = url;
@@ -7254,12 +7254,12 @@
         const md = fill(T.mail || INVITE_DEFAULT.mail), subject = mdPlain(fill(T.subject || INVITE_DEFAULT.subject));
         const html = mdHtml(md), text = mdPlain(md);
         store.set(K.mailFill, { pid: Number(pid), subject, html, text, at: Date.now() });
-        await copyRich(html, text).catch(() => false);
+        await copyRichQuick(html, text);
         // [HB Suite] Hub API — op "cprnote": record that you notified this member (leaders; shown to every leader)
         hub('cprnote', { pid: Number(pid) }).then(r => { if (ocDep.d) { ocDep.d.cpr_notified = ocDep.d.cpr_notified || {}; ocDep.d.cpr_notified[String(pid)] = { ts: (r && r.ts) || Date.now(), by: (r && r.by) || (me && me.name) || '' }; }
             if (!collapsed && tab === 'oc') render(true); }, () => {});
         toast('Opening the mail - subject and message are filled in; check it and press Send. (Also copied.)', true);
-        const url = `https://www.torn.com/messages.php#/p=compose&XID=${Number(pid)}`;
+        const url = mailUrl(pid, subject, html, text);
         const w = window.open(url, '_blank'); if (!w) location.href = url;
     }
     const DEP_ST = { needs_spawn: ['needs spawning', 'hbs-red'], recruiting: ['recruiting', 'hbs-green'], spawned: ['spawned', ''] };
@@ -8031,7 +8031,8 @@
         rsHub({ do: 'contact', pid: Number(c.id), name: c.name || '' }).catch(() => {});
         store.set(K.mailFill, { pid: Number(c.id), subject, html, text, at: Date.now() });
         copyRich(html, text).then(ok => { rsSay(`Opening the mail to ${c.name || c.id} - subject and message are filled in for you; check it and press Send yourself.${ok ? ' (Also copied, in case the page needs a paste.)' : ''}`); });
-        const w = window.open(`https://www.torn.com/messages.php#/p=compose&XID=${c.id}`, '_blank'); if (!w) location.href = `https://www.torn.com/messages.php#/p=compose&XID=${c.id}`;
+        const mu = mailUrl(c.id, subject, html, text);
+        const w = window.open(mu, '_blank'); if (!w) location.href = mu;
     }
 
     const RS_SHARED_KEYS = [[K.rsCrit, 'crit'], [K.rsTpl, 'tpl'], [K.rsSubj, 'subj'], [K.rsHubAuto, 'hubAuto'], [K.rsHubPct, 'hubPct']];
@@ -8078,13 +8079,27 @@
         store.set(K.rsSetAt, num(r.updated)); store.set(K.rsSetAt0, 1); return true;
     }
 
+    function mailUrl(pid, subject, html, text) {
+        let q = '';
+        try { q = btoa(unescape(encodeURIComponent(JSON.stringify({ s: subject || '', h: html || '', t: text || '' })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { q = ''; }
+        return 'https://www.torn.com/messages.php' + (q ? '?hbm=' + q : '') + '#/p=compose&XID=' + Number(pid);
+    }
+    function mailFromUrl() {
+        const m = /[?&]hbm=([A-Za-z0-9_-]+)/.exec(location.search); if (!m) return null;
+        try { const b = m[1].replace(/-/g, '+').replace(/_/g, '/'); const o = JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4)))));
+            const x = /XID=(\d+)/.exec(location.hash); return x ? { pid: num(x[1]), subject: String(o.s || ''), html: String(o.h || ''), text: String(o.t || ''), at: Date.now(), url: 1 } : null; } catch (e) { return null; }
+    }
+    const copyRichQuick = (h, t) => Promise.race([copyRich(h, t).catch(() => false), new Promise(r => setTimeout(() => r(false), 1200))]);
     function rsSetInput(el, v) {
         try { const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
               Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v); } catch (e) { el.value = v; }
         ['input', 'keyup', 'change'].forEach(t => { try { el.dispatchEvent(new Event(t, { bubbles: true })); } catch (e) {   } });
     }
+    let mailUrlDone = '';
     function rsMailFill() {
-        const P = store.get(K.mailFill, null);
+        const U = mailUrlDone === location.href ? null : mailFromUrl();
+        const P = U || store.get(K.mailFill, null);
+        if (U) mailUrlDone = location.href;
         if (!P || Date.now() - num(P.at) > 600000) return;
         if (!/messages\.php/.test(location.href) || !/compose/i.test(location.hash) || !new RegExp('XID=' + P.pid + '(\\D|$)').test(location.hash)) return;
         let tries = 0, okAt = 0, refills = 0;
