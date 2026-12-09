@@ -141,6 +141,15 @@ export function travelOf(desc) {
   const m = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
   return { home, place: m ? m[1].trim().toLowerCase() : "" };
 }
+// (Suite 0.3.48, user: "#1 and #2. If a user uses business class, and returns to torn, any additional "Airliner" flights
+// would be suggested at business class timers. Use the matching times if they switch back to private jet or airstrip.")
+// One-way minutes per country: standard (airliner) / airstrip (light aircraft) / private jet / business class (an
+// airliner too - Torn's status can't tell it from standard, so it's LEARNT: see stLearn).
+const FLIGHT_MIN = { mexico: [26, 18, 13, 8], cayman: [35, 25, 18, 11], canada: [41, 29, 20, 12], hawaii: [134, 94, 67, 40],
+  "united kingdom": [159, 111, 80, 48], uk: [159, 111, 80, 48], argentina: [167, 117, 83, 50], switzerland: [175, 123, 88, 53],
+  japan: [225, 158, 113, 68], china: [242, 169, 121, 72], uae: [271, 190, 135, 81], "united arab emirates": [271, 190, 135, 81], "south africa": [297, 208, 149, 89] };
+const flightRow = place => { const p = String(place || "").toLowerCase(); const k = Object.keys(FLIGHT_MIN).find(x => p.includes(x)); return k ? FLIGHT_MIN[k] : null; };
+const isAirliner = pt => !pt || /airliner/i.test(pt);     // unknown plane (a report, before the Hub's read) counts as airliner
 const sameFlight = (a, b) => { const x = travelOf(a), y = travelOf(b); return x.home === y.home && (!x.place || !y.place || x.place === y.place); };
 export function travelDep(st, desc, prev, prevAt, now) {
   if (st !== "Traveling") return 0;
@@ -509,14 +518,39 @@ export class CallRoom {
    * message at a time, so two reports can never cross or overwrite each other; the first report of a change wins,
    * repeats are ignored, and a report must say what it changed FROM (a lagging page can't undo a newer change). Times
    * are this room's clock (a reporter's device clock never matters). */
-  stKey(r) { return [r.state, r.until || 0, r.desc || "", r.dep || 0, r.pt || "", r.la || "", r.la === "Online" ? 0 : (r.lt || 0)].join("|"); }
+  stKey(r) { return [r.state, r.until || 0, r.desc || "", r.dep || 0, r.pt || "", r.sp || "", r.la || "", r.la === "Online" ? 0 : (r.lt || 0)].join("|"); }
+  // (Suite 0.3.48) BUSINESS CLASS, learnt: when an airliner flight lands (Traveling -> anything else) with a known flight
+  // start and place, its real length is compared with that country's standard time: a third or less of it = business
+  // class (Torn's business ticket), around the standard time = standard. Kept per player (S.speed, across wars, both
+  // lists); private jet / airstrip flights leave it as it is (their own times are used).
+  stLearn(side, id, prev, now) {
+    if (!prev || !prev.dep || !isAirliner(prev.pt)) return;
+    const f = travelOf(prev.desc), fr = flightRow(f.place); if (!fr) return;
+    const took = now / 1000 - Number(prev.dep), std = fr[0] * 60;
+    if (took <= 0) return;
+    const S = this.s; S.speed = S.speed || {}; const k = side + ":" + id, r = took / std;
+    let biz = null;
+    if (r <= 0.45) biz = true; else if (r >= 0.8 && r <= 1.3) biz = false;
+    if (biz == null) return;
+    if (!S.speed[k] || S.speed[k].biz !== biz) this.spDirty = true;
+    S.speed[k] = { biz, at: now };
+    const keys = Object.keys(S.speed); if (keys.length > 600) keys.sort((a, b) => S.speed[a].at - S.speed[b].at).slice(0, keys.length - 600).forEach(x => delete S.speed[x]);
+  }
+  // the travel speed shown for a flight: "biz" for an airliner flight of a player learnt to fly business
+  stSp(side, id, row) {
+    if (row.state !== "Traveling" || !isAirliner(row.pt)) return "";
+    const sp = this.s.speed && this.s.speed[side + ":" + id]; return sp && sp.biz ? "biz" : "";
+  }
   stPut(side, id, row, out) {
     const S = this.s; S.stx = S.stx || { en: {}, ours: {} }; const T = S.stx[side] = S.stx[side] || {};
     const prev = T[id];
+    if (prev && prev.state === "Traveling" && row.state !== "Traveling") this.stLearn(side, id, prev, row.t || Date.now());   // landed
+    row.sp = this.stSp(side, id, row);
     if (prev && this.stKey(prev) === this.stKey(row)) return;
     T[id] = row; (out[side] = out[side] || {})[id] = row;
   }
   stSend(out) {
+    if (this.spDirty) { this.spDirty = false; this.save().catch(() => { /* the next save */ }); }   // (Suite 0.3.48) learnt speeds kept
     if (!out.en && !out.ours) return;
     const S = this.s; S.sseq = (S.sseq || 0) + 1;
     const msg = JSON.stringify({ t: "stx", sseq: S.sseq, now: Date.now(), fid: S.fid, en: out.en || {}, ours: out.ours || {} });
