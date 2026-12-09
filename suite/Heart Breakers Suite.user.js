@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.33
+// @version      0.3.41.34
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.33';
+    const VERSION = '0.3.41.34';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9830,7 +9830,7 @@
                 const o = OM[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
                 const f = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || hum(ev) };
                 const FMo = {}; FMo[r.tid] = f; ffCell(li, r, FMo);
-                li.querySelectorAll(':scope > .ti-column, :scope > .ffscouter-cell, :scope > .ff-column').forEach(x => wfHideInline(x, true)); });
+                li.querySelectorAll(':scope > .ti-column, :scope > .ffscouter-cell, :scope > .ff-column, :scope > .cd-column').forEach(x => wfHideInline(x, true)); });
             ours.forEach(u => { const h = u.previousElementSibling; if (!h || h.tagName === 'UL') return;
                 if (!h.classList.contains('hbc-ouh')) h.classList.add('hbc-ouh');
                 h.querySelectorAll(':scope > .bsp-header, :scope > .ffscouter-header, :scope > [class*="ti-header"], :scope > .ff-header').forEach(x => wfHideInline(x, true));
@@ -9843,7 +9843,16 @@
                         const c = [...h.children].find(x => x.contains(ev.target)); if (!c) return;
                         const k = wfKeyOfCell(c); if (!k) return;
                         ev.preventDefault(); ev.stopImmediatePropagation(); wfHeadSort(k); }, true); }
-                nameGrip(h, u, 'ou'); nameFit([...u.querySelectorAll(':scope > li.hbc-ou')].filter(li => !li.classList.contains('hbf-hide')), u, h, 'ou'); });
+                nameGrip(h, u, 'ou'); nameFit([...u.querySelectorAll(':scope > li.hbc-ou')].filter(li => !li.classList.contains('hbf-hide')), u, h, 'ou');
+                const r0 = [...u.querySelectorAll(':scope > li.hbc-ou')].find(li => li.offsetWidth && !li.classList.contains('hbf-hide'));
+                if (r0) [...h.children].forEach(hc => { if (!hc.offsetWidth) return;
+                    const k = colKey(hc), rk = k === 'cat-la-header' ? 'cat-la-col' : k;
+                    const rc = [...r0.children].find(c => colKey(c) === rk && c.offsetWidth); if (!rc) return;
+                    if (getComputedStyle(rc).position === 'absolute') return;
+                    const w = Math.round(rc.getBoundingClientRect().width) + 'px';
+                    if (hc.style.width !== w) { ['flex-basis', 'width', 'max-width', 'min-width'].forEach(p => hc.style.setProperty(p, w, 'important')); hc.style.setProperty('flex-grow', '0', 'important'); hc.style.setProperty('flex-shrink', '0', 'important'); hc.style.setProperty('box-sizing', 'border-box', 'important'); }
+                    const ml = getComputedStyle(rc).marginLeft;
+                    if (hc.style.marginLeft !== ml || hc.style.getPropertyPriority('margin-left') !== 'important') hc.style.setProperty('margin-left', ml, 'important'); }); });
         } catch (e) {   }
         wfColsInline(rows, head);
         wfPanel(rows, shown, termOn);
@@ -9861,14 +9870,19 @@
             // [HB Suite] CAT — its own "Sort the list automatically" switch (the Suite sorts the war list)
             let sw = document.getElementById('tab-setting-auto-sort');
             const catSorts = rows.some(li => li.style && li.style.order !== '');
-            if (!sw && catSorts && !dupCatTried) {
+            const CD = ['tab-setting-cd-energy', 'tab-setting-cd-drug', 'tab-setting-cd-med'];
+            const cdOn = () => CD.map(id => document.getElementById(id)).filter(x => x && x.checked);
+            const cdCells = !!document.querySelector('ul[class*="members-list"] > li > .cd-column');
+            if ((!sw || (cdCells && !document.getElementById(CD[0]))) && (catSorts || cdCells) && !dupCatTried) {
                 dupCatTried = true;
                 const tb = [...document.querySelectorAll('#custom-tabs-menu button')].find(x => /^settings$/i.test(x.textContent.trim()));
                 if (tb) { const wasOpen = tb.classList.contains('active'); if (!wasOpen) tb.click();
                     for (let i = 0; i < 20 && !(sw = document.getElementById('tab-setting-auto-sort')); i++) await new Promise(r => setTimeout(r, 100));
                     if (sw && sw.checked) { sw.click(); toast('🔕 CAT "Sort the list automatically" turned off - the Suite sorts the war list.', 'inf', 6000); sw = null; }
+                    { const on = cdOn(); if (on.length) { on.forEach(x => x.click()); toast('🔕 CAT\'s energy / drug / med cooldown icons turned off on the war list.', 'inf', 6000); } }
                     if (!wasOpen && tb.classList.contains('active')) tb.click(); }
             }
+            { const on = cdOn(); if (on.length) { on.forEach(x => x.click()); toast('🔕 CAT\'s energy / drug / med cooldown icons turned off on the war list.', 'inf', 6000); } }
             if (sw && sw.checked) { sw.click(); toast('🔕 CAT "Sort the list automatically" turned off - the Suite sorts the war list.', 'inf', 6000); }
         } catch (e) {   }
         dupBusy = false;
