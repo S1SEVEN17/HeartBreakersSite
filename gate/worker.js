@@ -947,6 +947,8 @@ async function sxRoute(env, ctx, req) {
   if (op === "war_prio") return sxJson(await warPrio(env, who, b || {}));
   // ⚔ WAR ENEMY FEED (HB Suite 0.2.71) - see warFeedSx
   if (op === "war_feed") return sxJson(await warFeedSx(env, who, b || {}));
+  // ⚔ WAR LIST FF / ESTIMATES (HB Suite 0.3.41) - see warFfView (members; no Torn or FFScouter call here)
+  if (op === "war_ff") return sxJson(await warFfView(env, who));
   // 🧰 ARMORY MINIMUMS (HB Suite 0.2.78): leaders set the stock level each tracked item should stay above.
   // {min: {key: n}} - only known keys, whole numbers 0..1,000,000; a key left out keeps its value
   // 🧰 LOANS FROM THE ARMOURY PAGE (HB Suite 0.2.79) - loan staff; see loansSeen
@@ -5867,6 +5869,30 @@ async function hubNowData(env) {
     }
   } catch (e) {}
   return {ok: true, as_of: sAt || null, war, chain, ours};
+}
+// ⚔ WAR LIST FF / ESTIMATES (HB Suite 0.3.41, Dec 9 2026, user: "A + B. The hub will always have an FFScouter key."
+// + "We can phase out the EST/IPS estimates from CAT and completely replace them with FFScouter reads."): the Suite's
+// war list shows FF + estimated stats on every enemy row. A = the member's own FFScouter key (on their device, exact);
+// B = this: what the site build already worked out in db/war_targets.json (generate.py write_war_targets - the Hub's
+// FFScouter key, every full / war run during a ranked war): the estimate of every enemy, and the FF each enemy gives
+// THIS member (from their shared battle stats, else FFScouter's estimate of them). Only the caller's own FF list is
+// sent. {ok, none} with no war; {ok, gen (s), enemy_id, src: "shared" | "ffs" | "none", est: {id: [human, number]},
+// ff: {id: FF (uncapped)}}. The file is read at most once a minute per worker.
+let WAR_FF_CACHE = null;
+async function warFfView(env, who) {
+  const now = Date.now();
+  if (!WAR_FF_CACHE || now - WAR_FF_CACHE.at > 60e3) {
+    const r = await env.ASSETS.fetch(new Request(`https://assets.local/${await physDir(env.MEMBER_DIR)}/db/war_targets.json`));
+    if (!r.ok) return {ok: false, error: "The war targets aren't built yet."};
+    WAR_FF_CACHE = {at: now, d: await r.json()};
+  }
+  const d = WAR_FF_CACHE.d || {};
+  if (!d.war || !d.war.enemy_id) return {ok: true, none: true};
+  const est = {};
+  for (const [id, e] of Object.entries(d.enemy || {})) if (e && (e.bs || e.b)) est[id] = [String(e.bs || "").slice(0, 12), Number(e.b) || 0];
+  const mine = (d.members || {})[String(Number(who.id))] || null, ff = {};
+  if (mine && Array.isArray(mine.t)) for (const t of mine.t) if (Array.isArray(t) && Number(t[0]) > 0) ff[Number(t[0])] = Number(t[1]);
+  return {ok: true, gen: Number(d.generated) || 0, enemy_id: Number(d.war.enemy_id) || 0, src: mine ? mine.s : "none", est, ff};
 }
 // WAR TARGETS (Nov 12 2026, members' war-targets.html): the current / next ranked war's ENEMY members as Torn has them
 // now - {ok, as_of (ms), enemy_id, members: {id: {status, desc, until, travel, action, ago}}}. The enemy comes from the

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.16
+// @version      0.3.41.17
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.16';
+    const VERSION = '0.3.41.17';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2363,11 +2363,36 @@
         const fid = num(W.opponent_id); if (!fid) return;
         if (laF.fid === fid && Date.now() - laF.at < 30000) return;
         laF.busy = true; laF.at = Date.now();
-        try { const mem = await warRosterRead(fid); if (mem && wt.fid === fid) { wt.mem = mem; wt.memAt = Date.now(); } }
+        try { const mem = await warRosterRead(fid);
+            if (mem && mem.length) { if (wt.fid !== fid) wt.fid = fid; wt.mem = mem; wt.memAt = Date.now(); warFF(); } }
         catch (e) {   }
         laF.busy = false;
     }
     function laMap() { laFeed(); const W = warNow(); return W && num(W.opponent_id) === laF.fid ? laF.m : {}; }
+    const wfB = { at: 0, d: null, busy: false };
+    async function warFfHub() {
+        const W = warNow(); if (!W || wfB.busy || !me || !getKey() || document.visibilityState !== 'visible') return;
+        if (!/factions\.php/.test(location.href) && !warVisible()) return;
+        if (Date.now() - wfB.at < (wfB.d ? 10 * 60e3 : 2 * 60e3)) return;
+        wfB.busy = true; wfB.at = Date.now();
+        // [HB Suite] Hub API — op "war_ff": the Hub's FFScouter estimates of the enemy + the FF each gives you (no Torn / FFScouter call)
+        try { const r = await hub('war_ff'); if (r && r.ok) wfB.d = r; } catch (e) {   }
+        wfB.busy = false;
+    }
+    let ffmSig = '', ffmV = {};
+    function ffMerged() {
+        warFfHub();
+        const W = warNow(), fid = W ? num(W.opponent_id) : 0;
+        const C = store.get(K.warFF, null) || {}, A = num(C.fid) === fid ? C.m || {} : {}, B = wfB.d && !wfB.d.none && num(wfB.d.enemy_id) === fid ? wfB.d : null;
+        const sig = `${fid}|${C.at || 0}|${Object.keys(A).length}|${B ? B.gen + ':' + wfB.at : 0}`;
+        if (sig === ffmSig) return ffmV;
+        const o = {};
+        if (B) { Object.keys(B.est || {}).forEach(id => { o[id] = { ff: null, est: (B.est[id] || [])[0] || '', src: 'b' }; });
+            Object.keys(B.ff || {}).forEach(id => { const v = Number(B.ff[id]); if (!isFinite(v)) return; o[id] = Object.assign(o[id] || { est: '' }, { ff: v, src: 'b' }); }); }
+        Object.keys(A).forEach(id => { const a = A[id] || {}; const x = o[id] || { ff: null, est: '' };
+            o[id] = { ff: a.ff != null ? Number(a.ff) : x.ff, est: a.est || x.est, src: a.ff != null ? 'a' : x.src || 'b' }; });
+        ffmSig = sig; ffmV = o; return o;
+    }
     async function warFF() {
         const key = ffKey(); if (!key || !wt.mem || !wt.mem.length || wt.ffBusy) return;
         const wst = num((warNow() || {}).start);
@@ -9356,7 +9381,7 @@
         document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { const en = ulSide(ul) === 'en';
             [...ul.children].forEach(li => { if (li.tagName !== 'LI') return;
                 if (li.classList.contains('hbc-en') !== en) li.classList.toggle('hbc-en', en);
-                if (!en && li.classList.contains('hbc-row')) { li.querySelectorAll('.hbc-col, .hbc-incell, .hbc-ra, .hbc-lac').forEach(x => x.remove());
+                if (!en && li.classList.contains('hbc-row')) { li.querySelectorAll('.hbc-col, .hbc-incell, .hbc-ra, .hbc-lac, .hbc-ffc').forEach(x => x.remove());
                     li.classList.remove('hbc-row', 'hbc-cat', 'hbc-best', 'hbc-mine', 'hbc-hide', 'hbf-hide'); li.removeAttribute('data-hbo'); } }); });
         return [...document.querySelectorAll(extra ? WAR_ROWS + extra : WAR_ROWS)];
     }
@@ -9466,6 +9491,19 @@
         if (c.dataset.m !== String(m == null ? '' : m)) c.dataset.m = m == null ? '' : String(m);
         if (c.dataset.on !== k) c.dataset.on = k;
     }
+    function ffCell(li, r, FM) {
+        let c = li.querySelector(':scope > .hbc-ffc');
+        if (li.querySelector(':scope > .ff-column, :scope > .ffscouter-cell')) { if (c) c.remove(); return; }
+        if (!c) { c = document.createElement('div'); c.className = 'hbc-ffc'; c.innerHTML = '<b class="f"></b><i class="e"></i>';
+            li.insertBefore(c, li.querySelector(':scope > [class*="status"]') || li.querySelector(':scope > .hbc-col') || li.querySelector(':scope > .clear')); }
+        const f = FM[r.tid] || {}, ff = f.ff != null && isFinite(f.ff) ? Number(f.ff) : null;
+        const ft = ff == null ? '–' : ff >= 10 ? '9.9+' : ff.toFixed(2), d = ff == null ? '' : ff < 2.5 ? 'e' : ff < 3.5 ? 'm' : ff < 4.5 ? 'd' : 'i';
+        const F = c.firstChild, E = c.lastChild, et = f.est || '–';
+        if (F.textContent !== ft) F.textContent = ft;
+        if (E.textContent !== et) E.textContent = et;
+        if (c.dataset.d !== d) c.dataset.d = d;
+        if (c.dataset.src !== (f.src || '')) c.dataset.src = f.src || '';
+    }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
         rowPass++;
@@ -9480,13 +9518,13 @@
             CAT.at = Date.now(); CAT.local = cLocal;
             if (!CAT.everSeen) { CAT.everSeen = true; store.set('catSeen', true); } }
         else if (!cFound) CAT.on = false;
-        const cm = catMap(), cnt = { online: 0, idle: 0, offline: 0 }, LAM = SU.laMap ? SU.laMap() : {};
+        const cm = catMap(), cnt = { online: 0, idle: 0, offline: 0 }, LAM = SU.laMap ? SU.laMap() : {}, FMX = SU.ffMap ? SU.ffMap() : {};
         rows.forEach(li => {
             const r = rowInfo(li); if (!r) return;
             if (visible() && r.st) { const prevU = DOMEN[r.tid] && DOMEN[r.tid].st === r.st ? DOMEN[r.tid].until : 0;
                 DOMEN[r.tid] = { st: r.st, until: r.left ? srvNow() + r.left : (r.st === 'Hospital' ? prevU : 0), on: r.on, name: r.name, est: r.est, at: Date.now(),
-                    ff: (DOMEN[r.tid] && Date.now() - DOMEN[r.tid].at < 60000 && DOMEN[r.tid].ff != null) ? DOMEN[r.tid].ff : wfFF(li, r.tid, {}),
-                    estTxt: ((li.querySelector('.ti-value') || {}).textContent || '').trim() }; }
+                    ff: wfFF(li, r.tid, FMX),
+                    estTxt: (FMX[r.tid] || {}).est || '' }; }
             if (r.on) { cnt[r.on]++; }
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
@@ -9501,6 +9539,7 @@
             { const old = col.querySelector('.hbc-mo'); if (old) old.remove(); }
             rallyBtn(col, r.tid, r.name, b, li);
             laCell(li, r, LAM);
+            ffCell(li, r, FMX);
             const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
@@ -9532,6 +9571,13 @@
         if (head && !head.querySelector(':scope > .hbc-col') && head.querySelector(':scope > [class*="attack"]')) {
             const hc = document.createElement('div'); hc.className = 'hbc-col hbc-colh'; hc.textContent = 'Call';
             head.insertBefore(hc, head.querySelector(':scope > [class*="attack"]')); head.classList.add('hbc-row');
+        }
+        if (head && head.classList.contains('hbc-row')) {
+            const ours = !!rows[0].querySelector(':scope > .hbc-ffc'); let fh = head.querySelector(':scope > .hbc-ffh');
+            if (ours && !fh) { fh = document.createElement('div'); fh.className = 'hbc-ffc hbc-ffh'; fh.innerHTML = '<b class="f">FF</b><i class="e">Est</i>'; fh.setAttribute('role', 'button'); tapify(fh);
+                fh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); fh.classList.add('hbc-hit'); setTimeout(() => fh.classList.remove('hbc-hit'), 250); wfHeadSort('ff'); });
+                head.insertBefore(fh, head.querySelector(':scope > [class*="status"]') || head.querySelector(':scope > .hbc-col') || null); }
+            if (!ours && fh) fh.remove();
         }
         if (head && head.classList.contains('hbc-row')) {
             const ours = !!rows[0].querySelector(':scope > .hbc-lac'); let lh = head.querySelector(':scope > .hbc-lach');
@@ -9620,17 +9666,15 @@
     const WF_ACT = [['online', 'Online'], ['idle', 'Idle'], ['offline', 'Offline']];
     const WF_ST = [['Okay', 'Okay'], ['Hospital', 'Hosp'], ['Traveling', 'Travel'], ['Abroad', 'Abroad'], ['Jail', 'Jail'], ['Federal', 'Fed']];
     const WF_COLS = [['level', 'Level', '[class*="level___"]', '[class*="level___"]'], ['points', 'Score', '[class*="points___"]', '[class*="points___"], .hbc-hl[data-k="points"]'],
-        ['status', 'Status', '[class*="status___"]', '[class*="status___"], .hbc-hl[data-k="status"]'], ['est', 'Est / IPS', '.ti-column', '.ti-column, [class*="ti-header"], .hbc-hl[data-k="ti-column"]'],
+        ['status', 'Status', '[class*="status___"]', '[class*="status___"], .hbc-hl[data-k="status"]'], ['est', 'FF / Est', '.hbc-ffc', '.hbc-ffh, .hbc-hl[data-k="hbc-ffc"]'],
         ['la', 'Last action', '.cat-la-col, .hbc-lac', '.cat-la-header, .hbc-hl[data-k="la"], .hbc-lach']];
     const wfNum = v => { const m = /([\d.]+)\s*([kmbt]?)/i.exec(String(v || '').replace(/,/g, '')); if (!m) return null;
         return Number(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9, t: 1e12 }[m[2].toLowerCase()] || 1); };
-    const wfFF = (li, tid, FM) => { const a = li.querySelector('.ti-ff'), m = a && /FF\s*([\d.]+)/i.exec(a.textContent);
-        if (m) return Number(m[1]);
+    const wfFF = (li, tid, FM) => { const f = FM[tid]; if (f && f.src === 'a' && f.ff != null) return Number(f.ff);
         const b = li.querySelector('.ff-column'), n = b && /fair fight\s*([\d.]+)/i.exec(b.textContent); if (n) return Number(n[1]);
-        const f = FM[tid]; return f && f.ff != null ? Number(f.ff) : null; };
-    const wfStats = (li, tid, FM) => { const e = num(li.getAttribute('data-est-value')); if (e > 0) return e;
-        const a = li.querySelector('.ti-value'); const v = a ? wfNum(a.textContent) : null; if (v) return v;
-        const f = FM[tid]; return f && f.est ? wfNum(f.est) : null; };
+        return f && f.ff != null ? Number(f.ff) : null; };
+    const wfStats = (li, tid, FM) => { const f = FM[tid]; const v = f && f.est ? wfNum(f.est) : null; if (v) return v;
+        const e = num(li.getAttribute('data-est-value')); return e > 0 ? e : null; };
     const wfLevel = li => { const a = li.querySelector('[class*="level___"]'); const m = a ? /(\d+)/.exec(a.textContent) : /Lvl\s*(\d+)/.exec((li.querySelector('[class*="member"]') || li).textContent); return m ? num(m[1]) : null; };
     const wfLA = li => { const o = li.querySelector(':scope > .hbc-lac'); if (o) return o.dataset.m === '' || o.dataset.m == null ? null : num(o.dataset.m);
         const a = li.querySelector('.cat-la-col'); if (!a) return null; const t = a.textContent.toLowerCase();
@@ -9741,8 +9785,8 @@
         WF_COLS.forEach(c => { const off = WF.cols[c[0]] === 0;
             rows.forEach(li => li.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])));
             if (head) head.querySelectorAll(':scope > ' + c[3].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])); });
-        const hideVal = WF.show === 'ff' || WF.show === 'none', hideFF = WF.show === 'stats' || WF.show === 'none';
-        rows.forEach(li => { li.querySelectorAll('.ti-value').forEach(x => cells.push([x, hideVal])); li.querySelectorAll('.ti-ff').forEach(x => cells.push([x, hideFF])); });
+        rows.forEach(li => li.querySelectorAll(':scope > .ti-column').forEach(x => cells.push([x, true])));
+        if (head) head.querySelectorAll(':scope > .ti-column, :scope > [class*="ti-header"]').forEach(x => cells.push([x, true]));
         cells.forEach(([x, off]) => {
             if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
                 else if (!x.style.display) x.style.setProperty('display', 'none', 'important'), x.dataset.hbfD = x.dataset.hbfD || ''; }
@@ -9763,8 +9807,10 @@ body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-conta
 ${L}.hbf-hide${FX}{display:none !important;}
 ${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
 ${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
-${WF.show === 'ff' || WF.show === 'none' ? `${L} .ti-value${FX}{display:none !important;}` : ''}
-${WF.show === 'stats' || WF.show === 'none' ? `${L} .ti-ff${FX}{display:none !important;}` : ''}
+${L} > .ti-column${FX}, body.hbf-on .hbc-row > .ti-column${FX}, body.hbf-on .hbc-row > [class*="ti-header"]${FX}{display:none !important;}
+${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}{display:none !important;}` : ''}
+${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}{display:none !important;}` : ''}
+${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}{display:none !important;}` : ''}
 #hbf-panel{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
 .hbf{background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:7px 9px;color:#e6e6e6;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
 .hbf .hd{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;} .hbf .nm{font-weight:bold;color:#fff;font-size:13px;}
@@ -9890,7 +9936,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const hm = hcells.find(c => /member/.test(colKey(c)));
         const extrasH = hcells.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); });
         const extrasR = cols.filter(k => !/^(points|status|attack)$/.test(k));
-        const lab = cols.map(k => ({ k, text: k === 'points' ? 'Sc' : k === 'status' ? 'Status' : k === 'attack' ? 'Attack' : '', idx: extrasR.indexOf(k) }));
+        const lab = cols.map(k => ({ k, text: k === 'points' ? 'Sc' : k === 'status' ? 'Status' : k === 'attack' ? 'Attack' : k === 'hbc-ffc' ? 'FF/Est' : '', idx: extrasR.indexOf(k) }));
         let L = [...head.querySelectorAll(':scope > .hbc-hl')];
         if (L.length !== lab.length || L.some((d, i) => d.dataset.k !== lab[i].k)) {
             L.forEach(d => d.remove());
@@ -10326,11 +10372,17 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         .hbc-cb.hbc-two .hbc-src2{font-style:normal;font-size:7.5px;font-weight:bold;opacity:.85;}
         ul.hbc-compact > li.hbc-en > .hbc-col, .hbc-row.hbc-compact > .hbc-col{display:none !important;}
         .desc-wrap ul.hbc-compact > li.hbc-en .call-button, ul.hbc-compact > li.hbc-en .call-button{display:none !important;}
-        .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear):not([style*="flex: 0 0"]):not(.cat-la-col):not(.cat-la-header):not(.hbc-lac){flex:0 0 100% !important;}
+        .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear):not([style*="flex: 0 0"]):not(.cat-la-col):not(.cat-la-header):not(.hbc-lac):not(.hbc-ffc){flex:0 0 100% !important;}
         /* (0.3.41) Last action without CAT - our own cell at the row's end */
         .hbc-row > .hbc-lac{flex:0 0 38px !important;width:38px !important;box-sizing:border-box;padding:0 2px;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;color:#8a929c;align-self:center;}
         .hbc-row > .hbc-lac[data-on="online"]{color:#5fd38a;font-weight:bold;} .hbc-row > .hbc-lac[data-on="idle"]{color:#e3a948;}
         .hbc-row > .hbc-lach{font-weight:bold;color:inherit;cursor:pointer;touch-action:manipulation;} .hbc-row > .hbc-lach.hbc-hit{opacity:.5;}
+        /* (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS) - two short lines */
+        .hbc-row > .hbc-ffc{flex:0 0 46px !important;width:46px !important;box-sizing:border-box;padding:0 2px;display:flex !important;flex-direction:column;justify-content:center;align-items:center;
+          line-height:1.15;font-size:10.5px;white-space:nowrap;overflow:hidden;align-self:center;}
+        .hbc-ffc .f{font-weight:bold;color:#9aa3ad;} .hbc-ffc .e{font-style:normal;font-size:9.5px;color:#8a929c;}
+        .hbc-ffc[data-d="e"] .f{color:#57d98a;} .hbc-ffc[data-d="m"] .f{color:#ffd454;} .hbc-ffc[data-d="d"] .f{color:#ff9646;} .hbc-ffc[data-d="i"] .f{color:#ff5a5a;}
+        .hbc-row > .hbc-ffh{cursor:pointer;touch-action:manipulation;} .hbc-row > .hbc-ffh .f, .hbc-row > .hbc-ffh .e{color:inherit;font-weight:bold;font-size:10.5px;} .hbc-row > .hbc-ffh.hbc-hit{opacity:.5;}
         .hbc-col .hbc-cb{width:100%;max-width:100%;padding:0 3px;font-size:10px;}
         .hbc-cb{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
             text-overflow:ellipsis;background:#444;border:1px solid #777;color:#eee;touch-action:manipulation;box-sizing:border-box;}
@@ -10510,7 +10562,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         setTimeout(() => {
             if (HBC || callsTestScript()) return;
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
-                    ffRange: () => warRange(), ffMap: () => { const C = store.get(K.warFF, null) || {}; return C.m || {}; },
+                    ffRange: () => warRange(), ffMap: () => ffMerged(),
                     laMap: () => laMap() });
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
