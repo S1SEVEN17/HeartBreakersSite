@@ -6766,8 +6766,10 @@
             const v = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Math.floor(Date.now() / 60000))).trim();
             if (!/^\d+(\.\d+){2,3}$/.test(v) || cmpVer(v, VERSION) <= 0) return;
             const U = store.get(K.upd, {}) || {};
-            if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === TEST_INSTALL) return;
-            Object.assign(U, { at: Date.now(), ver: v, url: TEST_INSTALL }); store.set(K.upd, U); drawUpdate();
+            // the install link names the version: GitHub keeps its copy of a file for up to 5 min, a new link skips that
+            const url = TEST_INSTALL + '?v=' + v;
+            if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === url) return;
+            Object.assign(U, { at: Date.now(), ver: v, url }); store.set(K.upd, U); drawUpdate();
         } catch (e) { /* next time */ }
     }
     if (isTestBuild()) { setTimeout(testUpdCheck, 10000); setInterval(testUpdCheck, 5 * 60e3); }
@@ -6777,7 +6779,8 @@
             try { const d = await live('scripts');                     // [HB Suite] Hub API — op live "scripts" (the Scripts directory)
                 const x = (d.scripts || []).find(s => /heart breakers suite/i.test(s.name || ''));
                 const U2 = store.get(K.upd, {}) || {}, v = x ? String(x.version || '') : '';
-                Object.assign(U2, { at: Date.now(), ver: U2.ver && (!v || cmpVer(v, U2.ver) < 0) ? U2.ver : v, url: (x && x.install_url) || U2.url || '' }); store.set(K.upd, U2);
+                // (0.3.41) a test build keeps its test install link (the published one would take a tester off the test channel)
+                Object.assign(U2, { at: Date.now(), ver: U2.ver && (!v || cmpVer(v, U2.ver) < 0) ? U2.ver : v, url: isTestBuild() ? (U2.url || TEST_INSTALL) : ((x && x.install_url) || U2.url || '') }); store.set(K.upd, U2);
             } catch (e) { /* next time */ }
         }
         drawUpdate();
