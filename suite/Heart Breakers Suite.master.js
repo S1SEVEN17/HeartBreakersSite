@@ -3066,7 +3066,13 @@
     const wt = { fid: 0, mem: null, memAt: 0, busy: false, err: '', ffBusy: false, ffErr: '', mineBusy: false, mineAt: 0, mineErr: '' };
     const warRange = () => { const r = store.get(K.warRange, null) || {}; let lo = Number(r.lo), hi = Number(r.hi);
         if (!(lo >= 1)) lo = 2; if (!(hi >= lo)) hi = Math.max(lo, 2.5); return { lo, hi }; };
-    const warNow = () => (nowData && nowData.war && num(nowData.war.opponent_id)) ? nowData.war : null;
+    // (0.3.41, user: "The suite should not need to be actively viewed to be functional. It should always function in
+    // the background. Minimizing it should just hide it from view, while it still actively works.") the war came only
+    // from nowData - read every 30 s while the panel is OPEN; minimized, a fresh Torn page keeps the saved copy for up
+    // to a minute (annPoll) and nowData stays empty. Now the saved copy of the war (K.annCache, written on every read,
+    // panel open or closed) stands in until the next read - so everything on Torn's pages that asks "which war is
+    // ours?" (termed card, war list columns, FF / Est, Last action) works the same with the panel minimized.
+    const warNow = () => { const w = (nowData && nowData.war) || (store.get(K.annCache, null) || {}).war || null; return w && num(w.opponent_id) ? w : null; };
     const warVisible = () => tab === 'wars' && !collapsed && !showSettings && document.visibilityState === 'visible';
     function warHttp(url) {   // FFScouter GET (PDA + desktop) -> text
         return new Promise((res, rej) => { try {
@@ -4337,7 +4343,7 @@
     const annSave = () => { if (nowData) { const w = nowData.war;
         store.set(K.annCache, { at: Date.now(), list: Array.isArray(nowData.announces) ? nowData.announces : nowData.announce ? [nowData.announce] : [],
             // (0.3.38) the war, slimmed, for the ⚖ termed strip / warnings on a fresh page
-            war: w ? { id: w.id, kind: w.kind, opponent: w.opponent, start: w.start, our: w.our, their: w.their, target: w.target, target_orig: w.target_orig, opponent_id: w.opponent_id, termed: w.termed || null } : null }); } };
+            war: w ? { id: w.id, kind: w.kind, opponent: w.opponent, start: w.start, end: w.end, our: w.our, their: w.their, target: w.target, target_orig: w.target_orig, opponent_id: w.opponent_id, termed: w.termed || null } : null }); } };
     // =====================================================================
     // ⚖ TERMED WAR ON TORN'S PAGES (0.3.38): the first row of the strip - blue "⚖ TERMED WIN / LOSS" + what we need and
     // how much to go, or "Stop hitting · ends <time>" (red). ✕ hides it until the next termed war (a new id). Plus
@@ -4567,8 +4573,7 @@
     // not loaded, or no title on the page) - the calls module then decides by whose members are on the lists.
     const warNorm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
     function warPageOurs() {
-        if (!nowData) return null;
-        const W = warNow(); if (!W) return false;                      // we have no war right now
+        const W = warNow(); if (!W) return nowData || store.get(K.annCache, null) ? false : null;   // no war of ours (null = nothing read yet)
         const host = twAnchor(), ttl = host && host.querySelector(':scope > [class*="descTitle___"]');
         const t = warNorm(ttl && ttl.textContent), opp = warNorm(W.opponent);
         if (!t || !opp || opp === '?') return null;

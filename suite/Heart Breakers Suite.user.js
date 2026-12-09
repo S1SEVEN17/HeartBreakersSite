@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.18
+// @version      0.3.41.19
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.18';
+    const VERSION = '0.3.41.19';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2318,7 +2318,7 @@
     const wt = { fid: 0, mem: null, memAt: 0, busy: false, err: '', ffBusy: false, ffErr: '', mineBusy: false, mineAt: 0, mineErr: '' };
     const warRange = () => { const r = store.get(K.warRange, null) || {}; let lo = Number(r.lo), hi = Number(r.hi);
         if (!(lo >= 1)) lo = 2; if (!(hi >= lo)) hi = Math.max(lo, 2.5); return { lo, hi }; };
-    const warNow = () => (nowData && nowData.war && num(nowData.war.opponent_id)) ? nowData.war : null;
+    const warNow = () => { const w = (nowData && nowData.war) || (store.get(K.annCache, null) || {}).war || null; return w && num(w.opponent_id) ? w : null; };
     const warVisible = () => tab === 'wars' && !collapsed && !showSettings && document.visibilityState === 'visible';
     function warHttp(url) {
         return new Promise((res, rej) => { try {
@@ -3356,7 +3356,7 @@
     }
     const annSave = () => { if (nowData) { const w = nowData.war;
         store.set(K.annCache, { at: Date.now(), list: Array.isArray(nowData.announces) ? nowData.announces : nowData.announce ? [nowData.announce] : [],
-            war: w ? { id: w.id, kind: w.kind, opponent: w.opponent, start: w.start, our: w.our, their: w.their, target: w.target, target_orig: w.target_orig, opponent_id: w.opponent_id, termed: w.termed || null } : null }); } };
+            war: w ? { id: w.id, kind: w.kind, opponent: w.opponent, start: w.start, end: w.end, our: w.our, their: w.their, target: w.target, target_orig: w.target_orig, opponent_id: w.opponent_id, termed: w.termed || null } : null }); } };
     const termWarAny = () => (nowData && nowData.war) || (store.get(K.annCache, null) || {}).war || null;
     const termAtk = { fid: 0, at: 0, m: null, busy: false };
     function termAtkLoad(fid) {
@@ -3516,8 +3516,7 @@
     let twSeen = { on: false, at: 0 };
     const warNorm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
     function warPageOurs() {
-        if (!nowData) return null;
-        const W = warNow(); if (!W) return false;
+        const W = warNow(); if (!W) return nowData || store.get(K.annCache, null) ? false : null;
         const host = twAnchor(), ttl = host && host.querySelector(':scope > [class*="descTitle___"]');
         const t = warNorm(ttl && ttl.textContent), opp = warNorm(W.opponent);
         if (!t || !opp || opp === '?') return null;
