@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.44
+// @version      0.3.45
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.45 (Dec 9 2026) - hotfix: sorting works without CAT - the Suite makes the war lists a flex column itself (CAT
+ *          used to; without it the sort order was ignored).
  *  v0.3.44 (Dec 9 2026) - hotfix: the Level column really starts hidden now (0.3.43's one-time switch never ran);
  *          the enemy faction icon in each enemy row's name cell is hidden. Enemy names are plain text (no honor bars), sized
  *          to fit, with "Lvl N" under them, coloured green online / yellow idle / grey offline; the online icon on the left
@@ -619,7 +621,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.44';
+    const VERSION = '0.3.45';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -11928,7 +11930,7 @@
         document.body.classList.remove('hbf-on');
         document.querySelectorAll('.hbc-hl, .hbc-colh, .hbc-lach, .hbc-ffh').forEach(x => x.remove());
         document.querySelectorAll('.hbc-row:not(li)').forEach(h => h.classList.remove('hbc-row', 'hbc-cat', 'hbc-compact', 'hbc-fit'));
-        document.querySelectorAll('ul.hbc-compact, ul.hbc-fit').forEach(u => u.classList.remove('hbc-compact', 'hbc-fit'));
+        document.querySelectorAll('ul.hbc-compact, ul.hbc-fit, ul.hbc-ordl').forEach(u => u.classList.remove('hbc-compact', 'hbc-fit', 'hbc-ordl'));
         document.querySelectorAll('li.hbc-ou').forEach(li => { li.classList.remove('hbc-ou', 'hbf-hide'); li.removeAttribute('data-hbo'); });   // (0.3.41) our list
         document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); ['hbc-namew', 'hbc-namew-ou'].forEach(id => { const nw = document.getElementById(id); if (nw) nw.textContent = ''; }); nameSig = { en: '', ou: '' };
         document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh, .hbc-nm').forEach(x => x.remove());   // (0.3.44) + the Suite's name bars document.querySelectorAll('.hbc-ouh').forEach(h => h.classList.remove('hbc-ouh'));
@@ -12357,6 +12359,9 @@
         });
         if (WF.sort !== 'torn') keyed.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
         keyed.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
+        // (0.3.44, user: "Sorting stopped working without CAT enabled.") the sort is CSS "order", which only works in a flex
+        // column - CAT turns the list into one (inline style), Torn's own list isn't - so the Suite's list class does it
+        { const eu = rows.length && rows[0].parentElement; if (eu && !eu.classList.contains('hbc-ordl')) eu.classList.add('hbc-ordl'); }
         if (Math.max(keyed.length, document.querySelectorAll('li.hbc-ou').length) > wfOrdN) { wfOrdN = keyed.length + 20; const o = document.getElementById('hbf-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbf-ord' }));
             let t = ''; for (let n = 1; n <= wfOrdN; n++) t += `ul[class*="members-list"] > li.hbc-en[data-hbo="${n}"]${FX}, ul[class*="members-list"] > li.hbc-ou[data-hbo="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }   // (0.3.41) + our list
         // (0.3.41, user: "Filters/Sorting applied to the enemy side should also apply to our team. No buttons for
@@ -12375,6 +12380,7 @@
             const OF = {};                                               // tid -> {ff, est, src}
             OLi.forEach(li => { const r = rowInfo(li); if (!r) return; const o = OM0[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
                 OF[r.tid] = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || humO(ev), src: 'a' }; });
+            ours.forEach(u => { if (!u.classList.contains('hbc-ordl')) u.classList.add('hbc-ordl'); });   // (0.3.44) sortable without CAT
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
@@ -12521,6 +12527,7 @@
 body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-container.tt-filter, body.hbf-on [class*="_ff-filter-box"]{display:none !important;}
 ${L}.hbf-hide${FX}, body.hbf-on ul[class*="members-list"] > li.hbc-ou.hbf-hide${FX}{display:none !important;}   /* (0.3.41) + our list */
 ${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
+body.hbf-on ul.hbc-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}   /* (0.3.44) the sort ("order") works without CAT */
 ${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
 ${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}, body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{${HB_GONE}}
 html.hbc-fitted .hbc-row.hbc-fit > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-fit > .hbc-lach${FX}{display:none !important;}
