@@ -28,6 +28,7 @@
  *  v0.3.48 (test) - ✈ business class: the Hub learns who flies it (an airliner flight that landed in a third of the standard
  *          time or less) and their later airliner flights - the flight home too - use business-class times, marked
  *          "biz" by the ETA; private jet / airstrip flights use their own times; landing at standard time clears it.
+ *          Markers last for the current war only - every new war starts with none.
  *  v0.3.48 (test) - ✉ mail fill on TornPDA: the message travels IN the compose link (?hbm=...), so the opened tab fills it
  *          in without needing the opening tab's saved copy; the clipboard copy can't hold the tab up any more.
  *  v0.3.48 (test) - ✉ Notify / Recruit mail: subject + message are filled into Torn's compose page again (the message went
