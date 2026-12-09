@@ -12671,7 +12671,13 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
     // the parts with their own tap handling (tapify / the termed card) are skipped.
     // =====================================================================================================================
     function suiteTaps() {
-        const ROOTS = '#hbs-panel, #hbs-launcher, #torn-dock, #torn-dock-settings, #hbs-compact, #hbs-annstrip, #hbs-toast, #hbs-full, #hbs-dmcover, #hbs-dmwarn, #hbs-tatk';
+        // (0.3.41, user: "Ensure all clickable fields that are manipulated by this script for PDA are using the same method")
+        // every element the Suite puts on a page counts: its panels / docks by id, plus anything carrying the Suite's own
+        // class or id prefixes (hbs- / hbc- / hbf- / torn-dock / data-hbs) - the OC page highlights, profile button, armory
+        // and crime-page buttons, the war list's header and button cells... Torn's own war rows (li / ul with our classes)
+        // are left to the browser; their buttons have their own press-on-lift (tapify).
+        const ROOTS = '#hbs-panel, #hbs-launcher, #torn-dock, #torn-dock-settings, #hbs-compact, #hbs-annstrip, #hbs-toast, #hbs-full, #hbs-dmcover, #hbs-dmwarn, #hbs-tatk, '
+            + '[id^="hbs-"], [id^="hbc-"], [id^="hbf-"], [id^="torn-dock"], [data-hbs], [class*="hbs-"]:not(li):not(ul), [class*="hbc-"]:not(li):not(ul)';
         let dn = null, last = null, skipUntil = 0, skipRoot = null;
         const own = el => { for (let x = el; x && x !== document.body; x = x.parentElement) if (x._hbTap || x.id === 'hbs-twcard') return true; return false; };
         document.addEventListener('pointerdown', e => {
