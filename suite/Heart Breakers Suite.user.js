@@ -9665,12 +9665,13 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         let L = [...head.querySelectorAll(':scope > .hbc-hl')];
         if (L.length !== lab.length || L.some((d, i) => d.dataset.k !== lab[i].k)) {
             L.forEach(d => d.remove());
-            L = lab.map(x => { const d = document.createElement('div'); d.className = 'hbc-hl'; d.dataset.k = x.k;
+            L = lab.map(x => { const d = document.createElement('div'); d.className = 'hbc-hl'; d.dataset.k = x.k; d.setAttribute('role', 'button'); tapify(d);
                 d.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation();
                     const hc = [...head.children].filter(c => !c.classList.contains('hbc-hl') && !/display:\s*none/.test(c.getAttribute('style') || ''));
                     let o = null;
                     if (x.k === 'points' || x.k === 'status' || x.k === 'attack') o = hc.find(c => colKey(c) === x.k);
                     else o = hc.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); })[x.idx] || null;
+                    d.classList.add('hbc-hit'); setTimeout(() => d.classList.remove('hbc-hit'), 250);
                     if (wfHeadSort(x.k) || wfHeadSort(d.textContent || '')) return;
                     if (o) o.click(); });
                 head.appendChild(d); return d; });
@@ -9690,7 +9691,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             const cur = parseFloat(d.style.marginLeft) || 0, diff = cell.getBoundingClientRect().left - d.getBoundingClientRect().left;
             if (Math.abs(diff) >= 0.5) d.style.setProperty('margin-left', Math.round(cur + diff) + 'px', 'important'); });
         let lh = head.querySelector(':scope > .hbc-lah');
-        if (la && !lh) { lh = document.createElement('div'); lh.className = 'hbc-hl hbc-lah'; lh.dataset.k = 'la'; lh.textContent = 'LAct';
+        if (la && !lh) { lh = document.createElement('div'); lh.className = 'hbc-hl hbc-lah'; lh.dataset.k = 'la'; lh.textContent = 'LAct'; lh.setAttribute('role', 'button'); tapify(lh);
             lh.addEventListener('click', ev => { ev.preventDefault(); if (wfHeadSort('la')) return; const o = head.querySelector(':scope > .cat-la-header'); if (o) o.click(); }); head.appendChild(lh); }
         if (!la && lh) lh.remove();
         if (la && lh) { const c = r0.querySelector(':scope > .cat-la-col'), hr = head.getBoundingClientRect(), cr = c.getBoundingClientRect();
@@ -10187,7 +10188,10 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         #hbs-panel .hbs-wgrid div[data-tid] .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
         #hbs-panel .hbs-wgrid a:has(.hbc-mo) .hbc-cb,#hbs-panel .hbs-wgrid div[data-tid]:has(.hbc-mo) .hbc-cb{display:inline-flex;max-width:calc(100% - 28px);}
         /* (0.3.41) fitted war list: our header labels (see fitWarList) */
-        .hbc-hl{flex:0 0 auto;align-items:center;justify-content:center;font:bold 10.5px Arial,sans-serif;color:#ddd;cursor:pointer;white-space:nowrap;overflow:hidden;box-sizing:border-box;}
+        .hbc-hl{flex:0 0 auto;align-items:center;justify-content:center;font:bold 10.5px Arial,sans-serif;color:#ddd;cursor:pointer;white-space:nowrap;overflow:hidden;box-sizing:border-box;
+            align-self:stretch;min-height:26px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;border-radius:4px;}   /* (0.3.41) the full header height is the tap area */
+        .hbc-hl:active,.hbc-hl.hbc-hit{background:rgba(255,180,84,.22);color:#fff;}
+        .hbc-hl.hbc-sorted{color:#FFB454;}
         .hbc-hl.hbc-lah{position:absolute;right:0;top:0;bottom:0;width:40px;}
         /* (0.3.41) 🤝 Rally - same square as ⚔, green while you're in a rally (Suite or CAT) */
         .hb-rx{display:inline-flex !important;align-items:center;justify-content:center;width:13px;height:13px;color:#e3242b !important;background:#fff;border-radius:3px;font:900 11px/1 Arial,sans-serif !important;vertical-align:-2px;margin:0 1px;flex:0 0 auto;text-decoration:none;pointer-events:none;}
