@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.42.43
+// @version      0.3.43.44
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.42.43';
+    const VERSION = '0.3.43.44';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9635,16 +9635,16 @@
             { const al = atk && atk.querySelector(':scope > a[href]'); if (al && !al._hbTap) tapify(al); }
             li.classList.toggle('hbc-cat', !!cbtn);
             let bi = atk && atk.querySelector(':scope > .hbc-incell');
-            if (cbtn && !bi) { bi = document.createElement('button'); bi.type = 'button'; bi.dataset.k = ' hbc-incell'; bi.className = 'hbc-cb hbc-incell';
+            if ((cbtn || !cFound) && !bi && atk) { bi = document.createElement('button'); bi.type = 'button'; bi.dataset.k = ' hbc-incell'; bi.className = 'hbc-cb hbc-incell';
                 atk.insertBefore(bi, cbtn);
                 bi.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); tapify(bi); }
             if (bi) paintBtn(bi, r.tid, r.st, cm);
             if (bi) rallyBtn(atk, r.tid, r.name, bi, li);
         });
         const ul0 = rows[0].closest('ul');
-        const compact = !!(cFound && ul0 && (set.catOne || catNarrow(ul0, [...rows].find(li => li.offsetWidth) || rows[0])));
+        const compact = !!(ul0 && (!cFound || set.catOne || catNarrow(ul0, [...rows].find(li => li.offsetWidth) || rows[0])));
         if (ul0) ul0.classList.toggle('hbc-compact', compact);
-        const fitOn = !!(cFound && ul0);
+        const fitOn = !!ul0;
         if (ul0) ul0.classList.toggle('hbc-fit', fitOn);
         if (ul0 && cFound && !ul0.__hbcRO && window.ResizeObserver) { let rT = 0; ul0.__hbcRO = new ResizeObserver(() => { clearTimeout(rT); rT = setTimeout(() => { try { warListTick(); } catch (e) {   } }, 150); }); ul0.__hbcRO.observe(ul0); }
         if (cFound) {
@@ -9678,7 +9678,7 @@
         if (head && head.classList.contains('hbc-row')) {
             head.classList.toggle('hbc-cat', cFound > 0);
             head.classList.toggle('hbc-compact', compact);
-            head.classList.toggle('hbc-fit', !!(cFound && list));
+            head.classList.toggle('hbc-fit', !!list);
         }
         {
             const bl = (() => { const I = bonusInfo(); return I && (I.inWarn || I.mine) ? bonusHtml(false) : ''; })();
@@ -9689,7 +9689,7 @@
             if (bar) { if (!bl) bar.remove(); else if (bar.dataset.h !== bl) { bar.dataset.h = bl; bar.innerHTML = bl; } }
         }
         try { wfTick(rows, head); } catch (e) { console.warn(LOG, e); }
-        try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!(cFound && list)); } catch (e) {   }
+        try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!list); } catch (e) {   }
         try { nameGrip(head, list, 'en'); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, 'en'); } catch (e) {   }
         if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
             const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};
@@ -9746,9 +9746,11 @@
     const HB_GONE = 'position:absolute !important;visibility:hidden !important;pointer-events:none !important;left:0 !important;top:0 !important;height:0 !important;overflow:hidden !important;clip-path:inset(50%) !important;';
     const colKey = el => { const c = String(el.className || '').split(/\s+/)[0] || ''; return c.replace(/___.*$/, ''); };
     const WF_DEF = () => ({ preset: 'all', act: { online: 1, idle: 1, offline: 1 }, st: { Okay: 1, Hospital: 1, Traveling: 1, Abroad: 1, Jail: 1, Federal: 1 },
-        ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'torn', show: 'both', cols: {}, min: false });
+        ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'torn', show: 'both', cols: { level: 0 }, min: false, lvDef: 1 });
     let WF = (() => { const d = WF_DEF(), v = store.get('wf', null) || {};
-        return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}), cols: Object.assign({}, v.cols || {}) }); })();
+        const o = Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}), cols: Object.assign({}, v.cols || {}) });
+        if (!o.lvDef) { o.cols.level = 0; o.lvDef = 1; try { store.set('wf', o); } catch (e) {   } }
+        return o; })();
     const wfSave = () => store.set('wf', WF);
     if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }
     const WF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Out of hosp <5m'], ['terms', '⚖ Allowed by terms'], ['all', '👥 All']];
@@ -10036,9 +10038,11 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
         en: { key: 'nameW', css: 'hbc-namew', L: 'ul[class*="members-list"] > li.hbc-en', H: '.hbc-row:not(li)', step: ['points', 'hbc-lac'] },
         ou: { key: 'nameWOurs', css: 'hbc-namew-ou', L: 'ul[class*="members-list"] > li.hbc-ou', H: '.hbc-ouh', step: ['points'] } };
     let nameStep = new Set(), nameColW = { en: {}, ou: {} }, nameSig = { en: '', ou: '' }, nameDrag = null;
+    const NAME_MIN = 90;
     function nameFit(rows, ul, head, side) {
         side = side || 'en'; const D = NAME_SIDE[side];
-        const want = isPDA() ? 0 : nameDrag && nameDrag.side === side ? nameDrag.w : num(store.get(D.key, 0));
+        const want0 = isPDA() ? 0 : nameDrag && nameDrag.side === side ? nameDrag.w : num(store.get(D.key, 0));
+        const auto = !want0 && side === 'en', want = want0 || (auto ? NAME_MIN : 0);
         let st = document.getElementById(D.css);
         if (!want || !ul || !rows.length) { if (st && st.textContent) st.textContent = ''; if (side === 'en' && nameStep.size) { nameStep = new Set(); wfSig = ''; } nameSig[side] = ''; return; }
         if (!st) { st = document.createElement('style'); st.id = D.css; document.head.appendChild(st); }
@@ -10051,13 +10055,14 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
             if (vis || was0.has(k)) { have.add(k); total += CW[k] || 0; } });
         let free = ul.clientWidth - total; const step = [];
         for (const k of D.step) { if (want <= free) break; if (have.has(k) && (side !== 'en' || WF.cols[k === 'hbc-lac' ? 'la' : k] !== 0)) { free += CW[k] || 0; step.push(k); } }
+        if (auto && !step.length && free >= NAME_MIN) { if (st.textContent) st.textContent = ''; if (nameStep.size) { nameStep = new Set(); wfSig = ''; } nameSig[side] = ''; return; }
         const w = Math.max(60, Math.min(want, free));
-        const sig = w + '|' + step.join(',');
+        const sig = (auto ? 'a' : w) + '|' + step.join(',');
         if (sig === nameSig[side]) return; nameSig[side] = sig;
         if (side === 'en') { const was = [...nameStep].join(','); nameStep = new Set(step); if (was !== step.join(',')) wfSig = ''; }
         const L = D.L, H = D.H;
-        st.textContent = `${L} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;min-width:0 !important;}
-${H} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;}
+        st.textContent = (auto ? '' : `${L} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;min-width:0 !important;}
+${H} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;}`) + `
 ${step.map(k => `${L} > [class^="${k}"]${FX}, ${L} > [class*=" ${k}"]${FX}, ${H} > [class^="${k}"]${FX}, ${H} > [class*=" ${k}"]${FX}, ${H} > .hbc-hl[data-k="${k}"]${FX}`).join(', ')}${step.length ? `{display:none !important;}` : ''}
 ${step.includes('hbc-lac') ? `${H} > .hbc-lach${FX}{display:none !important;}` : ''}`;
     }
