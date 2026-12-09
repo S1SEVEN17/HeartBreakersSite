@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41
+// @version      0.3.42
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.42 (Dec 9 2026) - hotfix: Torn's war list buttons are Call · ⚔ Attack · 🤝 Rally (⚔ and 🤝 swapped).
  *  v0.3.41 (Dec 8 2026) - 📞 CALLING BUILT IN: HB Calls (Test) merged into the Suite (the test script is retired - if it's
  *          still installed it runs instead, and ⚙ Settings says to remove it). Call buttons on Torn's war list and the
  *          War tab targets, your call card on the War tab, the my-call strip, rally, chain bonus claims, CAT two-way,
@@ -609,7 +610,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41';
+    const VERSION = '0.3.42';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -12666,7 +12667,11 @@ ${step.includes('hbc-lac') ? `${H} > .hbc-lach${FX}{display:none !important;}` :
             css += `\nul.hbc-fit > li.hbc-en > [class*="member"]${FX}{flex:1 1 0 !important;width:0 !important;min-width:0 !important;max-width:none !important;}
 ul.hbc-fit:not(.hbc-compact) > li.hbc-en > .hbc-col${FX}{flex:0 0 94px !important;width:94px !important;max-width:94px !important;}   /* (0.3.41) wide: HB's Call + 🤝 column */
 ul.hbc-compact > li.hbc-en .rally-button${FX}{display:none !important;}   /* CAT's own - our 🤝 presses it for you */
-ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0 46px !important;width:46px !important;max-width:46px !important;height:22px;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0 46px !important;width:46px !important;max-width:46px !important;height:22px;order:1 !important;}
+/* (0.3.42, user: "Swap these 2 buttons") Call · ⚔ · 🤝 - the attack button next to Call, Rally last */
+ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}, ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}{order:2 !important;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-ra${FX}{order:3 !important;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-mo${FX}{order:4 !important;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
   display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0;border-radius:3px;background:#1d2a3a;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;position:relative !important;padding:0 !important;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}  /* (0.3.41) centred over the whole button - Torn's hidden "Attack" text no longer shifts it */
