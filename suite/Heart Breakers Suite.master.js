@@ -12240,6 +12240,14 @@
     // cells an INLINE "display: inline-flex !important", which no stylesheet can beat - so a column the Suite hides gets
     // the same inline treatment (display none !important; the old value kept in data-hbf-d and put back when shown again).
     // Re-applied every pass, as CAT redraws its cells.
+    // (0.3.41, user: "There is a loadout icon with a tooltip that CAT displays, can we remove this also?" + the FFScouter
+    // estimate badge still showing on PDA) the enemy rows keep ONLY the columns the Suite uses - Torn's member / level /
+    // score / status / attack, the Suite's FF / Est, Call and LAct (CAT's own L.Act while CAT draws it). Every other
+    // column another script adds (FFScouter's estimate cell - drawn differently on PDA - CAT's EST/IPS, ...) is hidden
+    // whatever it's called, and CAT's loadout button in the name cell too. Same for the header.
+    const WF_KEEP_ROW = [':scope > [class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-col'];
+    const WF_KEEP_HEAD = ['[class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-header', '.hbc-hl'];
+    const wfKeep = (el, L) => L.some(q => { try { return el.matches(q.replace(':scope > ', '')); } catch (e) { return false; } });
     function wfColsInline(rows, head) {
         const cells = [];
         WF_COLS.forEach(c => { const off = WF.cols[c[0]] === 0;
@@ -12251,8 +12259,9 @@
         // the Suite's own FF / Est cell (FFScouter) replaces it. Show applies to our two lines (wfCss).
         // (0.3.41) + the FFScouter script's war-list estimate cell and header, and CAT's IPS header (.bsp-header): the
         // Suite's FF / Est column shows the same FFScouter numbers, once
-        rows.forEach(li => li.querySelectorAll(':scope > .ti-column, :scope > .ffscouter-cell').forEach(x => cells.push([x, true])));
-        if (head) head.querySelectorAll(':scope > .ti-column, :scope > [class*="ti-header"], :scope > .bsp-header, :scope > .ffscouter-header').forEach(x => cells.push([x, true]));
+        rows.forEach(li => { [...li.children].forEach(x => { if (!wfKeep(x, WF_KEEP_ROW)) cells.push([x, true]); });
+            li.querySelectorAll('.cat-loadout-btn').forEach(x => cells.push([x, true])); });                       // (0.3.41) CAT's loadout icon
+        if (head) [...head.children].forEach(x => { if (!wfKeep(x, WF_KEEP_HEAD)) cells.push([x, true]); });
         cells.forEach(([x, off]) => {
             if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
                 else if (!x.style.display) x.style.setProperty('display', 'none', 'important'), x.dataset.hbfD = x.dataset.hbfD || ''; }
@@ -12273,7 +12282,9 @@ body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-conta
 ${L}.hbf-hide${FX}{display:none !important;}
 ${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
 ${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
-${L} > .ti-column${FX}, ${L} > .ffscouter-cell${FX}, body.hbf-on .hbc-row > .ti-column${FX}, body.hbf-on .hbc-row > [class*="ti-header"]${FX}, body.hbf-on .hbc-row > .bsp-header${FX}, body.hbf-on .hbc-row > .ffscouter-header${FX}{display:none !important;}
+${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}{display:none !important;}
+body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{display:none !important;}
+html.hbc-fitted .hbc-row.hbc-compact > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-compact > .hbc-lach${FX}{display:none !important;}
 ${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}{display:none !important;}` : ''}
 ${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}{display:none !important;}` : ''}
 ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}{display:none !important;}` : ''}
