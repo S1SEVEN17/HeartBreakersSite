@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.5
+// @version      0.3.41.6
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.5';
+    const VERSION = '0.3.41.6';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9566,6 +9566,30 @@
             let t = ''; for (let n = 1; n <= wfOrdN; n++) t += `ul[class*="members-list"] > li.enemy[data-hbo="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
         wfColsInline(rows, head);
         wfPanel(rows, shown, termOn);
+        dupOff(rows);
+    }
+    let dupAt = 0, dupCatTried = false, dupBusy = false;
+    async function dupOff(rows) {
+        if (dupBusy || !visible() || Date.now() - dupAt < 10000) return;
+        dupAt = Date.now(); dupBusy = true;
+        try {
+            // [HB Suite] FFScouter — presses its own "Turn off filtering" (the Suite filters the war list)
+            const ff = document.querySelector('[class*="_ff-filter-box__header"] button[title="Turn off filtering"]');
+            if (ff) { ff.click(); toast('🔕 FFScouter filtering turned off - the Suite filters the war list.', 'inf', 6000); }
+            // [HB Suite] CAT — its own "Sort the list automatically" switch (the Suite sorts the war list)
+            let sw = document.getElementById('tab-setting-auto-sort');
+            const catSorts = rows.some(li => li.style && li.style.order !== '');
+            if (!sw && catSorts && !dupCatTried) {
+                dupCatTried = true;
+                const tb = [...document.querySelectorAll('#custom-tabs-menu button')].find(x => /^settings$/i.test(x.textContent.trim()));
+                if (tb) { const wasOpen = tb.classList.contains('active'); if (!wasOpen) tb.click();
+                    for (let i = 0; i < 20 && !(sw = document.getElementById('tab-setting-auto-sort')); i++) await new Promise(r => setTimeout(r, 100));
+                    if (sw && sw.checked) { sw.click(); toast('🔕 CAT "Sort the list automatically" turned off - the Suite sorts the war list.', 'inf', 6000); sw = null; }
+                    if (!wasOpen && tb.classList.contains('active')) tb.click(); }
+            }
+            if (sw && sw.checked) { sw.click(); toast('🔕 CAT "Sort the list automatically" turned off - the Suite sorts the war list.', 'inf', 6000); }
+        } catch (e) {   }
+        dupBusy = false;
     }
     function wfColsInline(rows, head) {
         const cells = [];
