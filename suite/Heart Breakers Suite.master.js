@@ -4493,7 +4493,7 @@
         // "X vs Y" title in the war info box (at the end of the box when there's no title)
         const ttl = host.querySelector(':scope > [class*="descTitle___"]');
         if (ttl ? ttl.nextSibling !== box : host.lastChild !== box) host.insertBefore(box, ttl ? ttl.nextSibling : null);
-        document.body.classList.add('hbs-tw-on');
+        if (!document.body.classList.contains('hbs-tw-on')) document.body.classList.add('hbs-tw-on');   // (0.3.41) no write when already set
         const html = termWarCardHtml(o, W);
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
     }
@@ -11607,7 +11607,9 @@
         if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-ra';
             b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doRally(num(b.dataset.tid), b.dataset.tn || '', b.closest('li')); }); tapify(b);
             if (after && after.parentNode === host) host.insertBefore(b, after.nextSibling); else host.appendChild(b); }
-        b.dataset.tid = tid; b.dataset.tn = tname;
+        // (0.3.41) attributes are written only when they change: every write (even the same value) wakes the other
+        // scripts' page watchers - CAT re-laid its columns thousands of times a minute, which PDA felt (slow taps / sorting)
+        if (b.dataset.tid !== String(tid)) b.dataset.tid = tid; if (b.dataset.tn !== String(tname)) b.dataset.tn = tname;
         const h = S.calls[tid], mine = !!(h && num(h.pid) === me.pid), joined = !!(h && h.j && h.j[me.pid]);
         const cb = catRally(li), on = joined || catRallyOn(cb), n = h ? Object.keys(h.j || {}).length : 0;
         const dis = mine || (!h && !cb);
@@ -11615,8 +11617,8 @@
         if (b.className !== cls) b.className = cls;
         const t = '🤝' + (n ? n : '');
         if (b.textContent !== t) b.textContent = t;
-        b.disabled = dis;
-        b.setAttribute('aria-label', on ? 'Leave the rally' : 'Rally');
+        if (b.disabled !== dis) b.disabled = dis;
+        const al = on ? 'Leave the rally' : 'Rally'; if (b.getAttribute('aria-label') !== al) b.setAttribute('aria-label', al);
     }
     async function doRally(tid, tname, li) {
         tid = num(tid); if (!tid) return;
@@ -11744,8 +11746,8 @@
     // header tap -> the Suite's sort (twice = the other direction); true = handled
     function wfHeadSort(k) {
         k = String(k || '');
-        const base = /points/.test(k) ? 'sc' : /status/.test(k) ? 'stat' : /level/.test(k) ? 'lv' : /^la$|cat-la|lact/i.test(k) ? 'la'
-            : /ff/.test(k) ? 'ff' : /ti-|est|bs|ts-|ips/.test(k) ? 'st' : /member/.test(k) ? 'torn' : '';
+        const base = /points|^\s*sc(ore)?\b/i.test(k) ? 'sc' : /status/i.test(k) ? 'stat' : /level|^\s*lvl\b/i.test(k) ? 'lv' : /^la$|cat-la|lact|l\.act|last/i.test(k) ? 'la'
+            : /^\s*ff\b|ff-|ffscout/i.test(k) ? 'ff' : /ti-|est|bs\b|bsp|ts-|^\s*ts\b|ips|stat/i.test(k) ? 'st' : /member/i.test(k) ? 'torn' : '';
         if (!base) return false;
         if (base === 'torn' || base === 'stat' || base === 'la') WF.sort = base;
         else WF.sort = WF.sort === base + '_d' ? base + '_a' : base + '_d';
@@ -11763,7 +11765,7 @@
         const FM = SU.ffMap ? SU.ffMap() : {};
         const termOn = !!SU.termOn();
         if (WF.preset === 'terms' && !termOn) wfPreset('all');
-        document.body.classList.add('hbf-on');
+        if (!document.body.classList.contains('hbf-on')) document.body.classList.add('hbf-on');   // (0.3.41) no write when already set
         wfCss();
         // header taps on Torn's / the other scripts' own cells sort with the Suite (captured before their handlers)
         if (head && !head.__hbfH) { head.__hbfH = true;
@@ -11891,7 +11893,7 @@ ${WF.show === 'stats' || WF.show === 'none' ? `${L} .ti-ff${FX}{display:none !im
         if (sig !== wfSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { wfSig = sig; P.innerHTML = wfHtml(shown, rows.length, termOn, cols, ffs); }
         const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
     }
-    let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null;
+    let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null, fitCols = '', fitAt = 0;
     function fitWarList(rows, ul, head, compact) {
         let st = document.getElementById('hbc-fit');
         if (!compact || !ul || !rows.length) { if (st) st.textContent = ''; if (fitOn) { fitOn = false; document.documentElement.classList.remove('hbc-fitted'); } return; }
@@ -11908,7 +11910,11 @@ ${WF.show === 'stats' || WF.show === 'none' ? `${L} .ti-ff${FX}{display:none !im
         const meas = cols.filter(k => k !== 'attack');
         const txtSig = meas.join('|') + '#' + vis.map(li => meas.map(k => { const c = [...li.children].find(x => colKey(x) === k); return c ? (c.textContent || '').length : 0; }).join(',')).join(';');
         let W = fitWidths;
-        if (txtSig !== fitTxt || !W) {
+        // (0.3.41) the text signature changed on almost every pass (hospital timers, other scripts' hidden text) - each
+        // re-measure rewrote every cell's style, which CAT reacts to. Same columns: re-measure at most every 30 s.
+        const colSig = meas.join('|');
+        if (!W || colSig !== fitCols || (txtSig !== fitTxt && Date.now() - fitAt > 30000)) {
+            fitCols = colSig; fitAt = Date.now();
             fitTxt = txtSig; W = {};
             const cells = [];
             vis.forEach(li => meas.forEach(k => { const c = [...li.children].find(x => colKey(x) === k); if (c) cells.push([k, c, c.style.cssText]); }));
@@ -11963,7 +11969,9 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
                     let o = null;
                     if (x.k === 'points' || x.k === 'status' || x.k === 'attack') o = hc.find(c => colKey(c) === x.k);
                     else o = hc.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); })[x.idx] || null;
-                    if (wfHeadSort(x.k)) return;                               // (0.3.41) the Suite's sort, not CAT's
+                    // (0.3.41) the Suite's sort, not CAT's - by the column's key, else by what the header says (CAT renames
+                    // its columns between versions: "sorting by FF/EST/IPS broke on PDA")
+                    if (wfHeadSort(x.k) || wfHeadSort(d.textContent || '')) return;
                     if (o) o.click(); });
                 head.appendChild(d); return d; });
         }
@@ -12041,7 +12049,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             : `<span class="hbc-cn">${esc(txt)}</span>${src && showTags() ? `<b class="hbc-src hbc-s-${src.toLowerCase()}">${src}${extra}</b>` : extra ? `<b class="hbc-src hbc-s-hb">${extra.trim()}</b>` : ''}`;
         if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; b.dataset.fit = ''; }
         if (two && b.dataset.fit !== '1' && b.offsetWidth) fitName(b);        // only once it's on screen (measurable)
-        b.disabled = dis;
+        if (b.disabled !== dis) b.disabled = dis;                     // (0.3.41) only on change (see rallyBtn)
         // (0.2.2, user: "Tooltips aren't disappearing, we don't need any tooltips honestly." - on PDA a title tooltip
         // stays on screen after a tap) no tooltips on the buttons
         if (b.hasAttribute('title')) b.removeAttribute('title');
