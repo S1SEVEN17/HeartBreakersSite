@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.42
+// @version      0.3.43
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.43 (Dec 9 2026) - hotfix: war list without CAT fitted like with it (Call · ⚔ · 🤝 in one cell, measured
+ *          columns); the Level column starts hidden (the level is under each name); enemy names never get narrower than
+ *          90 px - Score, then LAct step aside on their own ("· no room" on their Columns chips).
  *  v0.3.42 (Dec 9 2026) - hotfix: Torn's war list buttons are Call · ⚔ Attack · 🤝 Rally (⚔ and 🤝 swapped).
  *  v0.3.41 (Dec 8 2026) - 📞 CALLING BUILT IN: HB Calls (Test) merged into the Suite (the test script is retired - if it's
  *          still installed it runs instead, and ⚙ Settings says to remove it). Call buttons on Torn's war list and the
@@ -610,7 +613,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.42';
+    const VERSION = '0.3.43';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -11989,7 +11992,8 @@
             // (0.2.1, user picked "Option A") a second HB button that sits in CAT's CALL slot - shown only when the
             // list is too narrow for HB's own column (.hbc-compact on the list), with CAT's CALL hidden there
             let bi = atk && atk.querySelector(':scope > .hbc-incell');
-            if (cbtn && !bi) { bi = document.createElement('button'); bi.type = 'button'; bi.dataset.k = ' hbc-incell'; bi.className = 'hbc-cb hbc-incell';
+            // (0.3.43) without CAT the Suite's Call also goes in the Attack cell (Call · ⚔ · 🤝) - see `compact` below
+            if ((cbtn || !cFound) && !bi && atk) { bi = document.createElement('button'); bi.type = 'button'; bi.dataset.k = ' hbc-incell'; bi.className = 'hbc-cb hbc-incell';
                 atk.insertBefore(bi, cbtn);
                 bi.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); tapify(bi); }
             if (bi) paintBtn(bi, r.tid, r.st, cm);
@@ -11998,13 +12002,15 @@
         // (0.2.1) Option A: one list at a time - HB's own column when there's room, CAT's CALL slot when there isn't
         // (or always, with "One Call column" on)
         const ul0 = rows[0].closest('ul');
-        const compact = !!(cFound && ul0 && (set.catOne || catNarrow(ul0, [...rows].find(li => li.offsetWidth) || rows[0])));
+        // (0.3.43, user's member without CAT: names squeezed to nothing on a phone) without CAT the list is ALWAYS the compact
+        // one-cell layout (there's only one Call - no reason for its own column) and fitted below like CAT lists
+        const compact = !!(ul0 && (!cFound || set.catOne || catNarrow(ul0, [...rows].find(li => li.offsetWidth) || rows[0])));
         if (ul0) ul0.classList.toggle('hbc-compact', compact);
         // (0.3.41, user: "Resizing the middle divider ends up breaking the layout of the buttons/rows.") with CAT on the
         // page the Suite fits the columns at EVERY width (.hbc-fit) - before, only narrow lists were fitted, and widening
         // the list past CAT's split point handed the widths to CAT's own stylesheet (Members 90 px, Score 125, Status 159)
         // and left the narrow header labels behind. Narrow vs wide now only changes where HB's Call sits (Option A).
-        const fitOn = !!(cFound && ul0);
+        const fitOn = !!ul0;                                                // (0.3.43) fitted with or without CAT
         if (ul0) ul0.classList.toggle('hbc-fit', fitOn);
         // the list changes width without any DOM change (window resize, PDA rotation, CAT's split handle): re-check then
         if (ul0 && cFound && !ul0.__hbcRO && window.ResizeObserver) { let rT = 0; ul0.__hbcRO = new ResizeObserver(() => { clearTimeout(rT); rT = setTimeout(() => { try { warListTick(); } catch (e) { /* */ } }, 150); }); ul0.__hbcRO.observe(ul0); }
@@ -12044,7 +12050,7 @@
         if (head && head.classList.contains('hbc-row')) {                    // (0.2.1) header matches CAT's row layout
             head.classList.toggle('hbc-cat', cFound > 0);
             head.classList.toggle('hbc-compact', compact);
-            head.classList.toggle('hbc-fit', !!(cFound && list));        // (0.3.41) fitted at every width with CAT
+            head.classList.toggle('hbc-fit', !!list);                     // (0.3.41) fitted at every width (0.3.43: with or without CAT)
         }
         // (0.3.41, user: "All of the info in the screenshot can be removed. This is not needed.") the bar above the list
         // (live state, online counts, Hide called, ★ note, CAT linked) is gone - Hide called is in ⚙ Settings → 📞 Calls.
@@ -12058,7 +12064,7 @@
             if (bar) { if (!bl) bar.remove(); else if (bar.dataset.h !== bl) { bar.dataset.h = bl; bar.innerHTML = bl; } }
         }
         try { wfTick(rows, head); } catch (e) { console.warn(LOG, e); }      // (0.3.41) 🔎 the Suite's filters + sort
-        try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!(cFound && list)); } catch (e) { /* never breaks Torn's page */ }
+        try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!list); } catch (e) { /* never breaks Torn's page */ }
         try { nameGrip(head, list, 'en'); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, 'en'); } catch (e) { /* (0.3.41) ↔ name width */ }
         if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
             const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};      // [tid, status, hospital until]
@@ -12176,9 +12182,14 @@
     // Suite's own FFScouter numbers - no API calls.
     // =====================================================================================================================
     const WF_DEF = () => ({ preset: 'all', act: { online: 1, idle: 1, offline: 1 }, st: { Okay: 1, Hospital: 1, Traveling: 1, Abroad: 1, Jail: 1, Federal: 1 },
-        ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'torn', show: 'both', cols: {}, min: false });
+        ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'torn', show: 'both', cols: { level: 0 }, min: false, lvDef: 1 });
     let WF = (() => { const d = WF_DEF(), v = store.get('wf', null) || {};
-        return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}), cols: Object.assign({}, v.cols || {}) }); })();
+        const o = Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}), cols: Object.assign({}, v.cols || {}) });
+        // (0.3.43, user: 'This user has "Levels" showing also, which is breaking their UI and not showing the enemy names.')
+        // the Level column starts hidden - each member's level is already under their name ("Lvl 83"); it stays in the
+        // Columns chips. Done once per device (lvDef), so anyone who turns Level back on keeps it.
+        if (!o.lvDef) { o.cols.level = 0; o.lvDef = 1; try { store.set('wf', o); } catch (e) { /* */ } }
+        return o; })();
     const wfSave = () => store.set('wf', WF);
     if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }   // (0.3.41) Hittable now no longer limits FF (saved older choice)
     const WF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Out of hosp <5m'], ['terms', '⚖ Allowed by terms'], ['all', '👥 All']];
@@ -12552,11 +12563,15 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
         en: { key: 'nameW', css: 'hbc-namew', L: 'ul[class*="members-list"] > li.hbc-en', H: '.hbc-row:not(li)', step: ['points', 'hbc-lac'] },
         ou: { key: 'nameWOurs', css: 'hbc-namew-ou', L: 'ul[class*="members-list"] > li.hbc-ou', H: '.hbc-ouh', step: ['points'] } };   // (0.3.41) CAT's icons are gone
     let nameStep = new Set(), nameColW = { en: {}, ou: {} }, nameSig = { en: '', ou: '' }, nameDrag = null;
+    const NAME_MIN = 90;                                                 // (0.3.43) the narrowest the enemy names may get
     function nameFit(rows, ul, head, side) {
         side = side || 'en'; const D = NAME_SIDE[side];
         // (0.3.41, user: "Remove column resizing on PDA, too unstable.") on TornPDA the names keep their automatic width
         // (any width saved there is ignored) and no grip is drawn - desktop only
-        const want = isPDA() ? 0 : nameDrag && nameDrag.side === side ? nameDrag.w : num(store.get(D.key, 0));
+        const want0 = isPDA() ? 0 : nameDrag && nameDrag.side === side ? nameDrag.w : num(store.get(D.key, 0));
+        // (0.3.43, user's member: "not showing the enemy names") no width set = AUTO: the names keep at least NAME_MIN px -
+        // when the columns leave less, Score then LAct step aside (same as a dragged width) and the names take the rest
+        const auto = !want0 && side === 'en', want = want0 || (auto ? NAME_MIN : 0);
         let st = document.getElementById(D.css);
         if (!want || !ul || !rows.length) { if (st && st.textContent) st.textContent = ''; if (side === 'en' && nameStep.size) { nameStep = new Set(); wfSig = ''; } nameSig[side] = ''; return; }
         if (!st) { st = document.createElement('style'); st.id = D.css; document.head.appendChild(st); }
@@ -12570,13 +12585,14 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
             if (vis || was0.has(k)) { have.add(k); total += CW[k] || 0; } });
         let free = ul.clientWidth - total; const step = [];
         for (const k of D.step) { if (want <= free) break; if (have.has(k) && (side !== 'en' || WF.cols[k === 'hbc-lac' ? 'la' : k] !== 0)) { free += CW[k] || 0; step.push(k); } }
+        if (auto && !step.length && free >= NAME_MIN) { if (st.textContent) st.textContent = ''; if (nameStep.size) { nameStep = new Set(); wfSig = ''; } nameSig[side] = ''; return; }   // room enough: nothing to do
         const w = Math.max(60, Math.min(want, free));
-        const sig = w + '|' + step.join(',');
+        const sig = (auto ? 'a' : w) + '|' + step.join(',');
         if (sig === nameSig[side]) return; nameSig[side] = sig;
         if (side === 'en') { const was = [...nameStep].join(','); nameStep = new Set(step); if (was !== step.join(',')) wfSig = ''; }   // the Columns chips say "no room"
         const L = D.L, H = D.H;
-        st.textContent = `${L} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;min-width:0 !important;}
-${H} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;}
+        st.textContent = (auto ? '' : `${L} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;min-width:0 !important;}
+${H} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;}`) + `
 ${step.map(k => `${L} > [class^="${k}"]${FX}, ${L} > [class*=" ${k}"]${FX}, ${H} > [class^="${k}"]${FX}, ${H} > [class*=" ${k}"]${FX}, ${H} > .hbc-hl[data-k="${k}"]${FX}`).join(', ')}${step.length ? `{display:none !important;}` : ''}
 ${step.includes('hbc-lac') ? `${H} > .hbc-lach${FX}{display:none !important;}` : ''}`;
     }
