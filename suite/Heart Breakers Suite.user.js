@@ -148,6 +148,7 @@
     const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
     const pnum = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[$,\s]/g, '')); return Number.isFinite(n) ? n : 0; };
     const int = n => Math.round(num(n)).toLocaleString('en-US');
+    const RX = '<span class="hb-rx">✚</span>';
     const shortNum = n => { n = num(n); return n >= 1e12 ? +(n / 1e12).toFixed(1) + 't' : n >= 1e9 ? +(n / 1e9).toFixed(1) + 'b' : n >= 1e6 ? +(n / 1e6).toFixed(1) + 'm' : n >= 1e3 ? +(n / 1e3).toFixed(1) + 'k' : String(Math.round(n)); };
     const tzLocal = () => store.get(K.schTz, 'tct') === 'local';
     const tzTag = () => tzLocal() ? 'local' : 'TCT';
@@ -1364,6 +1365,7 @@
             #hbs-tatk .x{position:absolute;top:2px;right:4px;background:none;border:0;color:#ffd0d0;font-size:20px;line-height:1;padding:4px 6px;cursor:pointer;touch-action:manipulation;}
             #hbs-tatk .b{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:9px;}
             #hbs-tatk .b button{background:#2a0b0b;color:#ffe3e3;border:1px solid #ff6b6b;border-radius:7px;padding:7px 12px;min-height:34px;font:600 12px Arial,sans-serif;font-size:min(12px,4.4cqw);cursor:pointer;touch-action:manipulation;line-height:1.15;}
+            .hb-rx{display:inline-flex !important;align-items:center;justify-content:center;width:13px;height:13px;color:#e3242b !important;background:#fff;border-radius:3px;font:900 11px/1 Arial,sans-serif !important;vertical-align:-2px;margin:0 1px;flex:0 0 auto;text-decoration:none;pointer-events:none;}
             #hbs-tatk .b button small{display:block;font-weight:400;font-size:.85em;opacity:.85;}
             #hbs-tatk .hbs-tpill{pointer-events:auto;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;background:#2a1a08;border:1px solid #e08a2e;
                 color:#ffd7a8;border-radius:8px;padding:5px 9px;font:12px Arial,sans-serif;font-size:min(12px,4.2cqw);}
@@ -3341,7 +3343,7 @@
         let html;
         if (left > 0) {
             zone.className = 'pill' + (fixed ? ' fixed' : '');
-            html = `<div class="hbs-tpill"><span>🩹 Your med-out deal with <b>${esc(c.name)}</b> · ${Math.max(1, Math.ceil(left / 60000))}m left</span><button type="button" data-tak="show">End</button></div>`;
+            html = `<div class="hbs-tpill"><span>${RX} Your med-out deal with <b>${esc(c.name)}</b> · ${Math.max(1, Math.ceil(left / 60000))}m left</span><button type="button" data-tak="show">End</button></div>`;
         } else {
             zone.className = fixed ? 'fixed' : '';
             zone.style.paddingTop = fixed ? '' : Math.round(wr.height * 0.5) + 'px';
@@ -3353,8 +3355,8 @@
             const others = c.kind === 'stop' || !HBC ? [] : HBC.moAll().filter(d => num(d.tid) === num(c.pid) && d.pid !== me.id);
             html = `<div class="hbs-tcard"><button type="button" class="x" data-tak="close" title="Close">✕</button>
                 <div class="h">${c.kind === 'stop' ? '✋ STOP ATTACKING' : '⛔ DO NOT ATTACK'}</div><div class="m">${msg}</div>
-                ${others.length ? `<div class="m">🩹 Med-out deal: <b>${others.map(d => esc(d.name)).join(', ')}</b> - not you.</div>` : ''}
-                <div class="b">${c.kind === 'stop' ? '' : '<button type="button" class="mo" data-tak="med">🩹 Med-Out Deal?<small>(Hide for 30m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
+                ${others.length ? `<div class="m">${RX} Med-out deal: <b>${others.map(d => esc(d.name)).join(', ')}</b> - not you.</div>` : ''}
+                <div class="b">${c.kind === 'stop' ? '' : '<button type="button" class="mo" data-tak="med">' + RX + ' Med-Out Deal?<small>(Hide for 30m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
                 <div class="f">⚖ ${side}${o.started ? '' : ` · the war starts ${esc(tLoc(o.st))}`} · a warning only - Torn still lets you attack</div></div>`;
         }
         if (zone.dataset.sig !== html) { zone.dataset.sig = html; zone.innerHTML = html; }
@@ -3390,7 +3392,7 @@
             : [tile(int(o.needNow), 'Lead needed'), tile(o.win ? 'We finish' : 'They finish', 'Max score')]).join('');
         const L = HBC ? HBC.moAll().sort((x, y) => (y.pid === num(me && me.id)) - (x.pid === num(me && me.id)) || num(y.until) - num(x.until)) : [];
         const left = d => HBC && HBC.moLeftMin ? HBC.moLeftMin(d) : Math.max(1, Math.ceil((num(d.until) - Date.now()) / 60000));
-        const mo = `<div class="mo"><div class="h"><b>🩹 Med-out deals</b><small>${L.length ? L.length + ' active · ' : ''}30 min each</small></div>${L.length
+        const mo = `<div class="mo"><div class="h"><b>${RX} Med-out deals</b><small>${L.length ? L.length + ' active · ' : ''}30 min each</small></div>${L.length
             ? `<div class="grid">${L.map(d => { const m = left(d); return `<div class="r${d.pid === num(me && me.id) ? ' me' : ''}"><span class="us">${esc(d.name)}</span><span class="ar">↔</span><span class="en">${esc(d.tname)}</span><span class="t${m <= 5 ? ' low' : ''}">${m}m</span></div>`; }).join('')}</div>`
             : '<div class="none">None right now.</div>'}</div>`;
         return `<div class="hbs-tw${min ? ' min' : ''}${o.started && o.halt ? ' stop' : ''}"><div class="r1"><span class="nm"><b>⚖ Termed war</b> <span class="vs">vs ${en}</span></span>
@@ -3443,6 +3445,7 @@
             .hbs-tw .mo .r .us,.hbs-tw .mo .r .en{overflow:hidden;text-overflow:ellipsis;min-width:0;font-weight:bold;}
             .hbs-tw .mo .r .en{color:#ff9b9b;} .hbs-tw .mo .r .ar{color:#b48cff;} .hbs-tw .mo .r .t{color:#c9b6ff;font-size:10px;flex:0 0 auto;margin-left:2px;}
             .hbs-tw .mo .r.me{background:rgba(87,217,138,.12);outline:1px solid rgba(87,217,138,.35);} .hbs-tw .mo .r .t.low{color:#FFB454;}
+            .hb-rx{display:inline-flex !important;align-items:center;justify-content:center;width:13px;height:13px;color:#e3242b !important;background:#fff;border-radius:3px;font:900 11px/1 Arial,sans-serif !important;vertical-align:-2px;margin:0 1px;flex:0 0 auto;text-decoration:none;pointer-events:none;}
             .hbs-tw .mo .none{font-size:11px;color:#9a8cc4;text-align:center;}
             @container (max-width:560px){ .hbs-tw .mo .grid{grid-template-columns:repeat(2,minmax(0,1fr));} .hbs-tw .tl b{font-size:12px;} .hbs-tw .tl span{font-size:8px;} .hbs-tw .vs{display:none;} }
             @media (max-width:600px){ .hbs-tw .mo .grid{grid-template-columns:repeat(2,minmax(0,1fr));} }`;
@@ -8951,7 +8954,7 @@
             return;
         }
         if (e.k === 'mo') {
-            if (e.leader && num(e.ownerPid) === me.pid) toast(`🩹 Your med-out deal with ${e.tname} was ended by leader ${e.by}.`, 'inf', 8000);
+            if (e.leader && num(e.ownerPid) === me.pid) toast(`✚ Your med-out deal with ${e.tname} was ended by leader ${e.by}.`, 'inf', 8000);
             return; }
         if (e.k === 'call') { if (num(e.byPid) !== me.pid) addLog(`${e.by} ${e.q ? 'queued' : 'called'} ${e.tname}`, ms, 'Hub → you'); return; }
         if (e.k === 'join') {
@@ -9007,9 +9010,9 @@
         if (pending[tid]) return;
         const md = moOn(tid);
         if (md) {
-            if (md.pid === me.pid) return toastAct(`🩹 Your med-out deal with <b>${esc(md.tname)}</b> · ${moLeftMin(md)}m left.`, 'End deal', () => doMoEnd(), 'inf', 9000);
-            if (me.lead) return toastAct(`🩹 <b>${esc(md.name)}</b> has a med-out deal with <b>${esc(md.tname)}</b> · ${moLeftMin(md)}m left.`, 'End deal (leader)', () => doMoEnd(md.pid), 'inf', 9000);
-            return toast(`🩹 ${md.name} has a med-out deal with ${md.tname} · ${moLeftMin(md)}m left.`, 'inf');
+            if (md.pid === me.pid) return toastAct(`${RX} Your med-out deal with <b>${esc(md.tname)}</b> · ${moLeftMin(md)}m left.`, 'End deal', () => doMoEnd(), 'inf', 9000);
+            if (me.lead) return toastAct(`${RX} <b>${esc(md.name)}</b> has a med-out deal with <b>${esc(md.tname)}</b> · ${moLeftMin(md)}m left.`, 'End deal (leader)', () => doMoEnd(md.pid), 'inf', 9000);
+            return toast(`✚ ${md.name} has a med-out deal with ${md.tname} · ${moLeftMin(md)}m left.`, 'inf');
         }
         if (!live && !(await ensureLive(4000))) return toast('Reconnecting to the Hub - tap Call again in a moment.', 'err');
         const c = callOf(tid, catRaw());
@@ -9038,7 +9041,7 @@
             const MSG = { taken: `Couldn't call ${tname}: ${r.by} called them first.`, travel: `Can't call ${tname}: travelling.`,
                 loc: `Can't call ${tname}: they're ${r.tloc === 'Torn' ? 'in Torn' : 'in ' + r.tloc} and you're ${r.cloc === 'Torn' ? 'in Torn' : 'in ' + r.cloc}.`,
                 you: `You can't call while you're ${String(r.st || '').toLowerCase()}.`, cat: `Couldn't call ${tname}: called in CAT by ${r.by}.`, nowar: 'No ranked war right now.', gone: `Can't call ${tname}.`,
-                mo: `${tname} has a 🩹 med-out deal with ${r.by}.`,
+                mo: `${tname} has a ✚ med-out deal with ${r.by}.`,
                 offline: 'Not live - try again in a moment.', timeout: 'The Hub didn\'t answer - try again.' };
             if (r.why === 'have') { armed = { tid, until: Date.now() + 6000 }; toast(`You already have a call (${r.curName}). Tap Call on ${tname} again to switch.`, 'inf', 6000); }
             else toast(MSG[r.why] || 'Couldn\'t call - try again.', 'err');
@@ -9699,8 +9702,8 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         if (md) {
             const mine = md.pid === me.pid, two = (b.dataset.k || '').includes('incell');
             const cls = 'hbc-cb' + (b.dataset.k || '') + ' hbc-modeal' + (mine ? ' me' : '') + (two ? ' hbc-two' : '');
-            const who = mine ? 'You' : md.name, html = two ? `<span class="hbc-cn">🩹 ${esc(who)}</span><i class="hbc-src2">${moLeftMin(md)}m</i>`
-                : `<span class="hbc-cn">🩹 ${esc(who)} · ${moLeftMin(md)}m</span>`;
+            const who = mine ? 'You' : md.name, html = two ? `<span class="hbc-cn">${RX} ${esc(who)}</span><i class="hbc-src2">${moLeftMin(md)}m</i>`
+                : `<span class="hbc-cn">${RX} ${esc(who)} · ${moLeftMin(md)}m</span>`;
             if (b.className !== cls) b.className = cls;
             if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; b.dataset.fit = ''; }
             if (two && b.dataset.fit !== '1' && b.offsetWidth) fitName(b);
@@ -9719,7 +9722,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         if (c && c.idle) cls += ' hbc-idle';
         if (c && c.gold) cls += ' hbc-gold';
         const tt = c && c.src === 'HB' ? termTag(tid, c.pid) : '';
-        if (tt) cls += tt === '🩹' ? ' hbc-tmo' : ' hbc-tbad';
+        if (tt) cls += tt === RX ? ' hbc-tmo' : ' hbc-tbad';
         const extra = c ? `${c.gold ? '🏅' : ''}${c.n ? ' +' + c.n : ''}${c.idle ? ' ⏱' + c.idle + 'm' : ''}${tt ? ' ' + tt : ''}` : '';
         if (b.className !== cls) b.className = cls;
         const html = two ? `<span class="hbc-cn">${esc(txt)}</span><i class="hbc-src2">${src}${extra ? ' ·' + extra : ''}</i>`
@@ -9949,7 +9952,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
     function termTag(tid, callerPid) {
         if (!SU.termOn()) return '';
         const d = moAll().find(x => x.pid === num(callerPid));
-        if (d && num(d.tid) === num(tid)) return '🩹';
+        if (d && num(d.tid) === num(tid)) return RX;
         return SU.termBad(tid, (DOMEN[tid] && Date.now() - DOMEN[tid].at < 60000) ? DOMEN[tid].on : '') ? '⚖ online' : '';
     }
     let moArmed = { tid: 0, until: 0 };
@@ -9960,12 +9963,12 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         if (!live) return toast('Not live - try again in a moment.', 'err');
         if (mine && !(moArmed.tid === tid && Date.now() < moArmed.until)) {
             moArmed = { tid, until: Date.now() + 6000 }; drawAll();
-            return toast(`You already have a med-out deal (${mine.tname}). Tap 🩹 on ${tname} again to switch.`, 'inf', 6000);
+            return toast(`You already have a med-out deal (${mine.tname}). Tap ✚ on ${tname} again to switch.`, 'inf', 6000);
         }
         moArmed = { tid: 0, until: 0 };
         // [HB Suite] Hub API (calling) — CallRoom "mo": set YOUR med-out deal (one per member, 30 min)
         const r = await ask({ t: 'mo', do: 'set', tid, tname, name: me.name });
-        if (r.ok) toast(`🩹 Med-out deal with ${tname} for 30 min${r.replaced ? ` (replaces ${r.replaced})` : ''} - no termed warnings for you on them.`, 'ok', 6000);
+        if (r.ok) toast(`✚ Med-out deal with ${tname} for 30 min${r.replaced ? ` (replaces ${r.replaced})` : ''} - no termed warnings for you on them.`, 'ok', 6000);
         else toast(r.why === 'nowar' ? 'No ranked war right now.' : r.why === 'offline' ? 'Not live - try again in a moment.'
             : r.why === 'mo' ? `${tname} already has a med-out deal with ${r.by}.` : r.why === 'taken' ? `${tname} is called by ${r.by}.` : 'Couldn\'t set that - try again.', 'err');
         drawAll();
@@ -9975,7 +9978,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         const d = other ? moAll().find(x => x.pid === pid) : moMine(); if (!d) return;
         // [HB Suite] Hub API (calling) — CallRoom "mo": end your med-out deal (or, leaders, a member's)
         const r = await ask(other ? { t: 'mo', do: 'end', pid } : { t: 'mo', do: 'end' });
-        if (r.ok) toast(other ? `🩹 Ended ${d.name}'s med-out deal with ${d.tname}.` : `🩹 Med-out deal with ${d.tname} ended.`, 'inf');
+        if (r.ok) toast(other ? `✚ Ended ${d.name}'s med-out deal with ${d.tname}.` : `✚ Med-out deal with ${d.tname} ended.`, 'inf');
         else toast(r.why === 'leaders' ? 'Only leaders can end another member\'s deal.' : r.why === 'notyet' ? 'The Hub hasn\'t read the member list yet - try again in a moment.' : 'Couldn\'t end it - try again.', 'err');
         drawAll();
     }
@@ -9990,21 +9993,21 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         const L = moAll().filter(d => num(d.tid) === num(tid)), mine = L.find(d => d.pid === me.pid);
         const cls = 'hbc-mo' + (mine ? ' mine' : L.length ? ' on' : '') + (moArmed.tid === num(tid) && Date.now() < moArmed.until ? ' arm' : '');
         if (b.className !== cls) b.className = cls;
-        const t = '🩹' + (L.length > 1 || (L.length && !mine) ? (L.length > 1 ? L.length : '') : '');
-        if (b.textContent !== t) b.textContent = t;
+        const t = RX + (L.length > 1 || (L.length && !mine) ? (L.length > 1 ? L.length : '') : '');
+        if (b.dataset.h !== t) { b.dataset.h = t; b.innerHTML = t; }
         b.setAttribute('aria-label', mine ? 'End your med-out deal' : 'Med-out deal');
     }
     function moBarHtml() {
         if (!SU.termOn()) return '';
         const L = moAll(); if (!L.length) return '';
-        return `<div class="hbc-mobar">🩹 <b>Med-out deals</b> ${L.map(d => `<span>${esc(d.tname)} ↔ <b>${d.pid === me.pid ? 'you' : esc(d.name)}</b> · ${moLeftMin(d)}m${d.pid === me.pid || me.lead ? ` <button type="button" data-moend="${d.pid}">End</button>` : ''}</span>`).join('')}</div>`;
+        return `<div class="hbc-mobar">${RX} <b>Med-out deals</b> ${L.map(d => `<span>${esc(d.tname)} ↔ <b>${d.pid === me.pid ? 'you' : esc(d.name)}</b> · ${moLeftMin(d)}m${d.pid === me.pid || me.lead ? ` <button type="button" data-moend="${d.pid}">End</button>` : ''}</span>`).join('')}</div>`;
     }
     function moListHtml() {
         if (!SU.termOn()) return '';
         const L = moAll().sort((x, y) => (y.pid === me.pid) - (x.pid === me.pid) || num(x.until) - num(y.until));
-        return `<div class="hbc-mh">🩹 Med-out deals<small>30 min · one per member</small></div>${L.length ? L.map(d => `<div class="hbc-mr"><span><b>${esc(d.tname)}</b> ↔ ${d.pid === me.pid ? '<b class="hbc-me2">you</b>' : `<b>${esc(d.name)}</b>`}</span>
+        return `<div class="hbc-mh">${RX} Med-out deals<small>30 min · one per member</small></div>${L.length ? L.map(d => `<div class="hbc-mr"><span><b>${esc(d.tname)}</b> ↔ ${d.pid === me.pid ? '<b class="hbc-me2">you</b>' : `<b>${esc(d.name)}</b>`}</span>
             <span class="hbc-mt" style="flex:0 0 auto">${moLeftMin(d)}m left</span>${d.pid === me.pid || me.lead ? `<button type="button" data-moend="${d.pid}"${d.pid === me.pid ? '' : ' title="Leader: end this deal"'}>End</button>` : ''}</div>`).join('')
-            : '<div class="hbc-mt">None. Tap 🩹 on a target to record your deal - your termed warnings for that enemy stop for 30 min.</div>'}`;
+            : '<div class="hbc-mt">None. Tap ' + RX + ' on a target to record your deal - your termed warnings for that enemy stop for 30 min.</div>'}`;
     }
     function toastBtns(html, btns, kind, ms) {
         if (!toastBox) { toastBox = document.createElement('div'); toastBox.id = 'hbc-toasts'; document.body.appendChild(toastBox); }
@@ -10021,7 +10024,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         alertMe();
         toastBtns(`⚖ <b>${esc(tname)}</b> ${mid ? 'just came online - ' : ''}${why} - outside the termed agreement. Only attack them if they agreed to it or with a med-out deal.`, [
             ['Keep call', () => {   }],
-            ['🩹 Med-out deal', () => doMo(tid, tname), 'p'],
+            ['✚ Med-out deal', () => doMo(tid, tname), 'p'],
             [mid ? 'Release' : 'Cancel call', async () => { await doCancel(); offerAfterCancel(tid); }, 'r']], 'err', 45000);
     }
     function offerAfterCancel(was) {
@@ -10175,6 +10178,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         .hbc-hl{flex:0 0 auto;align-items:center;justify-content:center;font:bold 10.5px Arial,sans-serif;color:#ddd;cursor:pointer;white-space:nowrap;overflow:hidden;box-sizing:border-box;}
         .hbc-hl.hbc-lah{position:absolute;right:0;top:0;bottom:0;width:40px;}
         /* (0.3.41) 🤝 Rally - same square as ⚔, green while you're in a rally (Suite or CAT) */
+        .hb-rx{display:inline-flex !important;align-items:center;justify-content:center;width:13px;height:13px;color:#e3242b !important;background:#fff;border-radius:3px;font:900 11px/1 Arial,sans-serif !important;vertical-align:-2px;margin:0 1px;flex:0 0 auto;text-decoration:none;pointer-events:none;}
         #hbs-panel .hbc-tact{display:flex !important;align-items:center;gap:3px;margin-top:4px;}
         #hbs-panel .hbc-tact > .hbc-cb{flex:1 1 auto !important;max-width:none !important;margin:0 !important;min-width:0;}
         #hbs-panel .hbc-tact > .hbc-ra,#hbs-panel .hbc-tact > .hbc-mo{flex:0 0 26px !important;width:26px !important;min-width:26px !important;height:22px !important;margin:0 !important;}
