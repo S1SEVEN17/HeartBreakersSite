@@ -13097,6 +13097,12 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            lists keep Torn's own widths, whatever was dragged before */
         .cat-war-split-handle, .cat-war-split-grip{display:none !important;}
         html.cat-war-split{--cat-war-split:0px !important;}
+        /* (0.3.41, user: "CAT keeps resizing our teams panel because of the icons with drug cooldowns etc.") the two war
+           lists are floated side by side and each was only as wide as its content - CAT's energy / cooldown icons on our
+           list grew it and squeezed the enemy's. Now each list is always half of the war box, and CAT's icons column on our
+           list is capped at 60 px (cut, never wider), so nothing in a row can move the split */
+        .faction-war > .tab-menu-cont:not(#hbcx0):not(#hbcx1){width:calc(50% - 2px) !important;min-width:0 !important;max-width:none !important;box-sizing:border-box !important;}
+        ul[class*="members-list"] > li.hbc-ou > .cd-column:not(#hbcx0):not(#hbcx1){flex:0 1 60px !important;max-width:60px !important;overflow:hidden !important;}
         .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
         /* (0.3.41, Chrome check) a row grew to its contents' width (min-width:auto) and ran 10 px past the list's edge,
            clipping LAct - rows are never wider than the list; the member column gives up the space */
