@@ -6880,13 +6880,12 @@
         // (0.3.41, user: "These timers should be adjustable by leadership in the suite and hub.") when a call is released
         // because the caller stepped away - members see them, leaders change them (saved on the Hub for everyone; also on
         // the Hub's leaders' page calls.html)
-        const C = HBC.cfg() || { offMin: 5, idleMin: 10, answerSec: 60 }, lead = !!(me && me.leader);
+        const C = HBC.cfg() || { idleMin: 10, answerSec: 60 }, lead = !!(me && me.leader);
         const t = document.createElement('div'); t.className = 'hbs-calltimers';
         const fld = (k, label, sub, lo, hi, unit) => lead ? `<label class="hbs-tmrow" style="justify-content:space-between"><span>${label}<small style="display:block;opacity:.7">${sub}</small></span><span><input type="number" class="hbs-input" data-ct="${k}" min="${lo}" max="${hi}" step="1" value="${num(C[k])}" style="width:70px"> ${unit}</span></label>`
             : `<div class="hbs-hint" style="text-align:left">${label}: <b>${num(C[k])} ${unit}</b> <small>- ${sub}</small></div>`;
         t.innerHTML = `<div class="hbs-sec" style="margin-top:8px">⏱ When a caller steps away ${lead ? '<small>(leaders)</small>' : '<small>(set by leaders)</small>'}</div>
-            ${fld('offMin', 'Offline', 'the call is released after this long offline', 1, 60, 'min')}
-            ${fld('idleMin', 'Idle', 'asked "still on it?" after this long idle', 2, 120, 'min')}
+            ${fld('idleMin', 'Away', 'offline or idle this long: asked "still on it?"', 1, 120, 'min')}
             ${fld('answerSec', 'Answer time', 'released when there\'s no Keep within this', 15, 600, 'sec')}
             ${lead ? '<div class="hbs-actions"><button type="button" class="hbs-btn" data-ctsave>Save for everyone</button></div><div class="hbs-msg" data-ctmsg style="display:none"></div>' : ''}
             ${C.by ? `<div class="hbs-hint" style="text-align:left">Last changed by ${esc(String(C.by).replace(/\s*\[\d+\]$/, ''))}</div>` : ''}`;
@@ -11195,7 +11194,7 @@
         t_fallen: 'is no longer available', t_moved: 'moved country', hit: 'hit by a teammate (win)', win: 'hit (win)', cancel: 'cancelled', switch: 'switched target',
         leader: 'cleared by a leader', c_hospital: 'caller hospitalised', c_jail: 'caller jailed', c_federal: 'caller in federal jail',
         c_traveling: 'caller travelling', c_offline: 'caller offline 5+ min', c_fallen: 'caller unavailable',
-        c_idle: 'no answer to "still on it?" (idle 10+ min)' };
+        c_idle: 'no answer to "still on it?" (away)' };
     function onEvent(e) {
         if (!e) return;
         const ms = lat(e.at);
