@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.29
+// @version      0.3.41.30
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.29';
+    const VERSION = '0.3.41.30';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9529,6 +9529,8 @@
         document.querySelectorAll('.hbc-hl, .hbc-colh, .hbc-lach, .hbc-ffh').forEach(x => x.remove());
         document.querySelectorAll('.hbc-row:not(li)').forEach(h => h.classList.remove('hbc-row', 'hbc-cat', 'hbc-compact', 'hbc-fit'));
         document.querySelectorAll('ul.hbc-compact, ul.hbc-fit').forEach(u => u.classList.remove('hbc-compact', 'hbc-fit'));
+        document.querySelectorAll('li.hbc-ou').forEach(li => { li.classList.remove('hbc-ou', 'hbf-hide'); li.removeAttribute('data-hbo'); });
+        document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); const nw = document.getElementById('hbc-namew'); if (nw) nw.textContent = ''; nameSig = '';
         document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
         fitSig = ''; fitOn = false; wfSig = '';
     }
@@ -9631,6 +9633,7 @@
         }
         try { wfTick(rows, head); } catch (e) { console.warn(LOG, e); }
         try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!(cFound && list)); } catch (e) {   }
+        try { nameGrip(head, list); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head); } catch (e) {   }
         if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
             const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
@@ -9769,11 +9772,11 @@
         if (!document.body.classList.contains('hbf-on')) document.body.classList.add('hbf-on');
         wfCss();
         if (head && !head.__hbfH) { head.__hbfH = true;
-            head.addEventListener('click', ev => { if (ev.target.closest('.hbc-hl, .hbc-ffh, .hbc-lach, .hbc-colh')) return;
+            head.addEventListener('click', ev => { if (ev.target.closest('.hbc-hl, .hbc-ffh, .hbc-lach, .hbc-colh, .hbc-ngrip')) return;
                 const c = [...head.children].find(x => x.contains(ev.target)); if (!c) return;
                 const k = wfKeyOfCell(c); if (!k) return;
                 ev.preventDefault(); ev.stopImmediatePropagation(); wfHeadSort(k); }, true); }
-        if (head) [...head.children].forEach(c => { if (!c._hbTap && !c.classList.contains('hbc-hl') && wfKeyOfCell(c)) tapify(c); });
+        if (head) [...head.children].forEach(c => { if (!c._hbTap && !c.classList.contains('hbc-hl') && wfKeyOfCell(c) && wfKeyOfCell(c) !== 'member') tapify(c); });
         let shown = 0; const keyed = [];
         rows.forEach((li, i) => {
             const r = rowInfo(li); if (!r) return;
@@ -9785,8 +9788,20 @@
         });
         if (WF.sort !== 'torn') keyed.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
         keyed.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
-        if (keyed.length > wfOrdN) { wfOrdN = keyed.length + 20; const o = document.getElementById('hbf-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbf-ord' }));
-            let t = ''; for (let n = 1; n <= wfOrdN; n++) t += `ul[class*="members-list"] > li.hbc-en[data-hbo="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+        if (Math.max(keyed.length, document.querySelectorAll('li.hbc-ou').length) > wfOrdN) { wfOrdN = keyed.length + 20; const o = document.getElementById('hbf-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbf-ord' }));
+            let t = ''; for (let n = 1; n <= wfOrdN; n++) t += `ul[class*="members-list"] > li.hbc-en[data-hbo="${n}"]${FX}, ul[class*="members-list"] > li.hbc-ou[data-hbo="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+        try {
+            const ours = [...document.querySelectorAll('ul[class*="members-list"]')].filter(u => ulSide(u) === 'ours');
+            const kO = [];
+            ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
+                if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
+                const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
+                li.classList.toggle('hbf-hide', !ok);
+                const sk = WF.sort.replace(/_[ad]$/, '');
+                kO.push([li, WF.sort === 'torn' || sk === 'ff' || sk === 'st' ? i : wfKey(li, r, {}, i), i]); }));
+            if (WF.sort !== 'torn') kO.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
+            kO.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
+        } catch (e) {   }
         wfColsInline(rows, head);
         wfPanel(rows, shown, termOn);
         { const wrap = rows[0] && rows[0].closest('.faction-war'); leadCallsDraw('war', wrap); }
@@ -9843,7 +9858,7 @@
         const L = `body.hbf-on ul[class*="members-list"] > li.hbc-en`;
         st.textContent = `
 body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-container.tt-filter, body.hbf-on [class*="_ff-filter-box"]{display:none !important;}
-${L}.hbf-hide${FX}{display:none !important;}
+${L}.hbf-hide${FX}, body.hbf-on ul[class*="members-list"] > li.hbc-ou.hbf-hide${FX}{display:none !important;}   /* (0.3.41) + our list */
 ${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
 ${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
 ${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}{display:none !important;}
@@ -9888,7 +9903,7 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
               <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min')} – ${inp('sMax', 'Max')}</div></div>
               <div class="sec"><div class="t">Sort</div><select data-wfs="sort">${opt(WF_SORT, WF.sort)}</select></div>
               <div class="sec"><div class="t">Show</div><select data-wfs="show">${opt(WF_SHOW, WF.show)}</select></div>
-              ${cols.length ? `<div class="sec wide"><div class="t">Columns</div><div class="row">${cols.map(c => ch('col', c[0], c[1], WF.cols[c[0]] !== 0)).join('')}</div></div>` : ''}
+              ${cols.length ? `<div class="sec wide"><div class="t">Columns</div><div class="row">${cols.map(c => ch('col', c[0], c[1] + (WF.cols[c[0]] !== 0 && nameStep.has(c[0] === 'la' ? 'hbc-lac' : c[0]) ? ' · no room' : ''), WF.cols[c[0]] !== 0)).join('')}</div></div>` : ''}
             </div></div></div>`;
     }
     function wfPanel(rows, shown, termOn) {
@@ -9914,14 +9929,66 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
         const lcw = document.getElementById('hbc-lcw'), before = lcw && lcw.parentNode === host ? lcw : wrap;
         if (P.parentNode !== host || P.nextSibling !== before) host.insertBefore(P, before);
         const r0 = rows.find(li => li.offsetWidth) || rows[0];
-        const cols = WF_COLS.filter(c => WF.cols[c[0]] === 0 || [...r0.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > '))].some(x => x.offsetWidth > 0));
+        const cols = WF_COLS.filter(c => WF.cols[c[0]] === 0 || nameStep.has(c[0] === 'la' ? 'hbc-lac' : c[0]) || [...r0.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > '))].some(x => x.offsetWidth > 0));
         const ffs = wfFFS();
-        const sig = JSON.stringify([WF, rows.length, termOn, cols.map(c => c[0]), ffs]);
+        const sig = JSON.stringify([WF, rows.length, termOn, cols.map(c => c[0]), ffs, [...nameStep]]);
         const act = document.activeElement;
         if (sig !== wfSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { wfSig = sig; P.innerHTML = wfHtml(shown, rows.length, termOn, cols, ffs); }
         const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
     }
     let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null, fitCols = '', fitAt = 0;
+    const NAME_STEP = ['points', 'hbc-lac'];
+    let nameStep = new Set(), nameColW = {}, nameSig = '', nameDrag = null;
+    function nameFit(rows, ul, head) {
+        const want = nameDrag ? nameDrag.w : num(store.get('nameW', 0));
+        let st = document.getElementById('hbc-namew');
+        if (!want || !ul || !rows.length) { if (st && st.textContent) st.textContent = ''; if (nameStep.size) { nameStep = new Set(); wfSig = ''; } nameSig = ''; return; }
+        if (!st) { st = document.createElement('style'); st.id = 'hbc-namew'; document.head.appendChild(st); }
+        const r0 = rows.find(li => li.offsetWidth) || rows[0]; if (!r0 || !r0.offsetWidth) return;
+        let total = 0; const have = new Set();
+        [...r0.children].forEach(c => { const k = colKey(c); if (!k || /member/.test(k) || k === 'clear') return;
+            const vis = c.offsetWidth > 0 && getComputedStyle(c).position !== 'absolute';
+            if (vis) nameColW[k] = c.offsetWidth;
+            if (vis || nameStep.has(k)) { have.add(k); total += nameColW[k] || 0; } });
+        let free = ul.clientWidth - total; const step = [];
+        for (const k of NAME_STEP) { if (want <= free) break; if (have.has(k) && WF.cols[k === 'hbc-lac' ? 'la' : k] !== 0) { free += nameColW[k] || 0; step.push(k); } }
+        const w = Math.max(60, Math.min(want, free));
+        const sig = w + '|' + step.join(',');
+        if (sig === nameSig) return; nameSig = sig;
+        const was = [...nameStep].join(','); nameStep = new Set(step); if (was !== step.join(',')) wfSig = '';
+        const L = 'ul[class*="members-list"] > li.hbc-en';
+        st.textContent = `${L} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;min-width:0 !important;}
+.hbc-row:not(li) > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;}
+${step.map(k => `${L} > [class^="${k}"]${FX}, ${L} > [class*=" ${k}"]${FX}, .hbc-row:not(li) > [class^="${k}"]${FX}, .hbc-row:not(li) > [class*=" ${k}"]${FX}, .hbc-row:not(li) > .hbc-hl[data-k="${k}"]${FX}`).join(', ')}${step.length ? `{display:none !important;}` : ''}
+${step.includes('hbc-lac') ? `.hbc-row:not(li) > .hbc-lach${FX}{display:none !important;}` : ''}`;
+    }
+    function nameGrip(head, ul) {
+        const hm = head && [...head.children].find(c => /member/.test(colKey(c))); if (!hm) return;
+        if (hm.querySelector(':scope > .hbc-ngrip')) return;
+        if (getComputedStyle(hm).position === 'static') hm.style.position = 'relative';
+        const g = document.createElement('div'); g.className = 'hbc-ngrip'; g.setAttribute('role', 'separator'); g.title = 'Drag to widen the names · double-tap = automatic';
+        hm.appendChild(g);
+        let lastTap = 0;
+        g.addEventListener('pointerdown', ev => {
+            ev.preventDefault(); ev.stopPropagation();
+            const li = (ul.querySelector(':scope > li.hbc-en') || {}), m = li.querySelector && li.querySelector(':scope > [class*="member"]');
+            const w0 = m ? m.getBoundingClientRect().width : hm.getBoundingClientRect().width;
+            nameDrag = { x: ev.clientX, w: Math.round(w0), w0, id: ev.pointerId, moved: false };
+            try { g.setPointerCapture(ev.pointerId); } catch (e) {   }
+            g.classList.add('on');
+        });
+        g.addEventListener('pointermove', ev => { if (!nameDrag || ev.pointerId !== nameDrag.id) return;
+            const dx = ev.clientX - nameDrag.x; if (Math.abs(dx) > 3) nameDrag.moved = true;
+            nameDrag.w = Math.round(Math.max(60, Math.min(420, nameDrag.w0 + dx)));
+            try { nameFit(warRows(), ul, head); } catch (e) {   } });
+        const end = ev => { if (!nameDrag || ev.pointerId !== nameDrag.id) return;
+            const d = nameDrag; nameDrag = null; g.classList.remove('on');
+            if (d.moved) store.set('nameW', d.w);
+            else { const now = Date.now(); if (now - lastTap < 450) { store.set('nameW', 0); toast('Names back to automatic width.', 'inf'); } lastTap = now; }
+            nameSig = ''; drawAll(); };
+        g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+        g.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); }, true);
+    }
     function fitWarList(rows, ul, head, compact, fit) {
         let st = document.getElementById('hbc-fit');
         if (!fit || !ul || !rows.length) { if (st) st.textContent = ''; fitSig = '';
@@ -10404,6 +10471,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         /* (0.1.1) Torn's war list: own Call column. The row is a flex row; fixed widths for Level / Score / Status /
            Call / Attack, the member column shrinks; anything else other scripts add (TornTools' "Stats Estimate"
            line etc.) wraps onto its own full-width line below, as before. */
+        /* (0.3.41, user: "Can we remove CATs divider? Not needed.") CAT's split handle between the two war lists is hidden and
+           its split value (--cat-war-split on <html>, which moves width from one list to the other) is held at 0 - the
+           lists keep Torn's own widths, whatever was dragged before */
+        .cat-war-split-handle, .cat-war-split-grip{display:none !important;}
+        html.cat-war-split{--cat-war-split:0px !important;}
         .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
         /* (0.3.41, Chrome check) a row grew to its contents' width (min-width:auto) and ran 10 px past the list's edge,
            clipping LAct - rows are never wider than the list; the member column gives up the space */
@@ -10429,6 +10501,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         ul.hbc-compact > li.hbc-en > .hbc-col, .hbc-row.hbc-compact > .hbc-col{display:none !important;}
         .desc-wrap ul.hbc-compact > li.hbc-en .call-button, ul.hbc-compact > li.hbc-en .call-button{display:none !important;}
         .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear):not([style*="flex: 0 0"]):not(.cat-la-col):not(.cat-la-header):not(.hbc-lac):not(.hbc-ffc){flex:0 0 100% !important;}
+        /* (0.3.41) ↔ the Members header's drag grip (16 px to grab, a thin amber line to see) */
+        .hbc-ngrip{position:absolute;top:0;bottom:0;right:-8px;width:16px;cursor:col-resize;touch-action:none;z-index:6;}
+        .hbc-ngrip::after{content:"";position:absolute;top:20%;bottom:20%;left:7px;width:2px;border-radius:2px;background:#FFB454;opacity:.55;}
+        .hbc-ngrip:hover::after, .hbc-ngrip.on::after{opacity:1;top:5%;bottom:5%;}
         /* (0.3.41) Last action without CAT - our own cell at the row's end */
         .hbc-row > .hbc-lac{flex:0 0 38px !important;width:38px !important;box-sizing:border-box;padding:0 2px;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;color:#8a929c;align-self:center;}
         .hbc-row > .hbc-lac[data-on="online"]{color:#5fd38a;font-weight:bold;} .hbc-row > .hbc-lac[data-on="idle"]{color:#e3a948;}
