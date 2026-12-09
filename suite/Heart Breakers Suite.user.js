@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.39
+// @version      0.3.41.40
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.39';
+    const VERSION = '0.3.41.40';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9588,6 +9588,10 @@
     }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
+        { const fw = document.querySelector('.faction-war');
+            if (fw) { const T = [...fw.querySelectorAll(':scope > .tab-menu-cont')];
+                const two = T.length === 2 && T.every(t => t.offsetWidth > 0 && getComputedStyle(t).display !== 'none') && fw.offsetWidth >= 600;
+                if (fw.classList.contains('hbc-two') !== two) fw.classList.toggle('hbc-two', two); } }
         rowPass++;
         const rows = warRows();
         if (!rows.length) { warOff(); return; }
@@ -10577,7 +10581,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            list grew it and squeezed the enemy's. Now each list is always half of the war box.
            (0.3.41, user: "remove CATs icons for drug cooldown/etc. We have our own to replace it with if we want too at a
            later date.") CAT's energy / drug / cooldown icons column (.cd-column) is hidden on every war list */
-        .faction-war > .tab-menu-cont:not(#hbcx0):not(#hbcx1){width:calc(50% - 2px) !important;min-width:0 !important;max-width:none !important;box-sizing:border-box !important;}
+        /* (0.3.41, user on PDA: "Only one side at a time displays on PDA") ONLY when both lists really sit side by side
+           (.hbc-two, set by warListTick) - on phones Torn shows one list at a time, full width, and halving it broke the view */
+        .faction-war.hbc-two > .tab-menu-cont:not(#hbcx0):not(#hbcx1){width:calc(50% - 2px) !important;min-width:0 !important;max-width:none !important;box-sizing:border-box !important;}
         /* (0.3.41, user: "IPS still pops up constantly") CAT re-sets ITS cells' inline display / width / flex (all !important)
            every second or so, and the Suite hid them again on its next pass - so they flashed. Now the other scripts' cells
            are taken OUT OF THE LAYOUT and made invisible with properties CAT never sets inline (position / visibility /
