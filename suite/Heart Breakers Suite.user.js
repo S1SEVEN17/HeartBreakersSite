@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.10
+// @version      0.3.41.11
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.10';
+    const VERSION = '0.3.41.11';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -5388,12 +5388,13 @@
             ${ck('catOne', "One Call column", "the Suite's Call in CAT's slot - narrow lists (PDA) do this by themselves")}
             <div class="hbs-hint" style="text-align:left">The Suite never reads your CAT login - it only reads and presses CAT's buttons on the war list. ${HBC.live() ? '● Calling live' : '⚠ Calling not live - reconnecting'}</div>`;
         box.querySelectorAll('[data-hbc]').forEach(c => c.addEventListener('change', () => HBC.save(c.dataset.hbc, c.checked)));
-        const C = HBC.cfg() || { idleMin: 10, answerSec: 60 }, lead = !!(me && me.leader);
+        const C = Object.assign({ idleMin: 10, hospMin: 5, answerSec: 60 }, HBC.cfg() || {}), lead = !!(me && me.leader);
         const t = document.createElement('div'); t.className = 'hbs-calltimers';
         const fld = (k, label, sub, lo, hi, unit) => lead ? `<label class="hbs-tmrow" style="justify-content:space-between"><span>${label}<small style="display:block;opacity:.7">${sub}</small></span><span><input type="number" class="hbs-input" data-ct="${k}" min="${lo}" max="${hi}" step="1" value="${num(C[k])}" style="width:70px"> ${unit}</span></label>`
             : `<div class="hbs-hint" style="text-align:left">${label}: <b>${num(C[k])} ${unit}</b> <small>- ${sub}</small></div>`;
         t.innerHTML = `<div class="hbs-sec" style="margin-top:8px">⏱ When a caller steps away ${lead ? '<small>(leaders)</small>' : '<small>(set by leaders)</small>'}</div>
             ${fld('idleMin', 'Away', 'offline or idle this long: asked "still on it?"', 1, 120, 'min')}
+            ${fld('hospMin', 'In hospital', 'keeps the call; asked "still on it?" after this long', 1, 60, 'min')}
             ${fld('answerSec', 'Answer time', 'released when there\'s no Keep within this', 15, 600, 'sec')}
             ${lead ? '<div class="hbs-actions"><button type="button" class="hbs-btn" data-ctsave>Save for everyone</button></div><div class="hbs-msg" data-ctmsg style="display:none"></div>' : ''}
             ${C.by ? `<div class="hbs-hint" style="text-align:left">Last changed by ${esc(String(C.by).replace(/\s*\[\d+\]$/, ''))}</div>` : ''}`;
@@ -9015,7 +9016,7 @@
     const lat = at => Math.max(0, Math.round(Date.now() + S.offset - num(at)));
     const WHY = { t_hospital: 'went to hospital', t_jail: 'went to jail', t_federal: 'went to federal jail', t_traveling: 'started travelling',
         t_fallen: 'is no longer available', t_moved: 'moved country', hit: 'hit by a teammate (win)', win: 'hit (win)', cancel: 'cancelled', switch: 'switched target',
-        leader: 'cleared by a leader', c_hospital: 'caller hospitalised', c_jail: 'caller jailed', c_federal: 'caller in federal jail',
+        leader: 'cleared by a leader', c_hospital: 'no answer to "still on it?" (in hospital)', c_jail: 'caller jailed', c_federal: 'caller in federal jail',
         c_traveling: 'caller travelling', c_offline: 'caller offline 5+ min', c_fallen: 'caller unavailable',
         c_idle: 'no answer to "still on it?" (away)' };
     function onEvent(e) {
@@ -9064,7 +9065,7 @@
             const own = num(e.ownerPid) === me.pid;
             if (e.why === 'leader') toast(`${e.tname}'s call was cleared by leader ${e.by || ''}.`, 'inf');
             else if (own && e.why === 'win') {   }
-            else if (own && /^c_/.test(e.why)) toast(`Your call on ${e.tname} was released: ${e.why === 'c_offline' ? 'you were offline 5+ min' : e.why === 'c_idle' ? 'no answer to "still on it?"' : 'you\'re ' + (WHY[e.why] || '').replace('caller ', '')}.`, 'inf');
+            else if (own && /^c_/.test(e.why)) toast(`Your call on ${e.tname} was released: ${e.why === 'c_offline' ? 'you were offline 5+ min' : e.why === 'c_idle' ? 'no answer to "still on it?"' : e.why === 'c_hospital' ? 'no answer to "still on it?" while in hospital' : 'you\'re ' + (WHY[e.why] || '').replace('caller ', '')}.`, 'inf');
             else if (own && /^t_|^hit$/.test(e.why)) toast(`${e.tname} released: ${WHY[e.why]}.`, 'inf');
             if (own) closeAsk();
             if ((e.j || []).map(num).includes(me.pid) && !own) toast(`🤝 The rally on ${e.tname} ended: ${WHY[e.why] || e.why}.`, 'inf');
@@ -9202,9 +9203,10 @@
     let askEl = null, askT = 0;
     function askStill(e) {
         closeAsk(); alertMe();
-        let left = 60;
-        askEl = toastAct(`⏱ Still on <b>${esc(e.tname)}</b>? Your last action was ${e.idle} min ago. Released in <b data-left>${left}</b>s if you don't answer.`,
-            'Keep', () => { closeAsk(); ask({ t: 'keep' }).then(r => { if (r.ok) toast(`Kept ${e.tname}.`, 'ok'); }); }, 'q', 61000,     // [HB Suite] Hub API (calling) — CallRoom "keep"
+        let left = num(e.ans) || num(S.cfg && S.cfg.answerSec) || 60;
+        const why = e.hosp ? `You've been in hospital ${e.idle} min.` : `Your last action was ${e.idle} min ago.`;
+        askEl = toastAct(`⏱ Still on <b>${esc(e.tname)}</b>? ${why} Released in <b data-left>${left}</b>s if you don't answer.`,
+            'Keep', () => { closeAsk(); ask({ t: 'keep' }).then(r => { if (r.ok) toast(`Kept ${e.tname}.`, 'ok'); }); }, 'q', left * 1000 + 1000,     // [HB Suite] Hub API (calling) — CallRoom "keep"
             'Release', () => { closeAsk(); doCancel(); });
         askT = setInterval(() => { left--; const b = askEl && askEl.querySelector('[data-left]'); if (b) b.textContent = Math.max(0, left); if (left <= 0) closeAsk(); }, 1000);
     }

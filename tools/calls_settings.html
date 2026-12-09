@@ -35,19 +35,20 @@ __MENU__
 <div class="card">
   <h2>Caller timers</h2>
   <div class="row"><label for="idleMin">Away<small>A caller offline or idle this long is asked "still on it?" (1-120 minutes)</small></label><input type="number" id="idleMin" min="1" max="120" step="1"></div>
+  <div class="row"><label for="hospMin">In hospital<small>A caller in hospital keeps the call; after this long they're asked "still on it?" (1-60 minutes)</small></label><input type="number" id="hospMin" min="1" max="60" step="1"></div>
   <div class="row"><label for="answerSec">Answer time<small>No "Keep" within this long and the call is released (15-600 seconds)</small></label><input type="number" id="answerSec" min="15" max="600" step="5"></div>
   <div class="acts"><button class="alt" id="def" type="button">Defaults</button><button id="save" type="button">Save</button></div>
   <div class="msg" id="msg"></div>
   <div class="note" id="who"></div>
-  <div class="note">Also released straight away: a caller in hospital, jail, federal jail, travelling or fallen; a target that's hit, travelling, federal or moved country. Calls clear when the war ends.</div>
+  <div class="note">Also released straight away: a caller in jail, federal jail, travelling or fallen; a target that's hit, travelling, federal or moved country. Calls clear when the war ends.</div>
 </div>
 
 <script>
 const CONF = __CONFIG__;
-let DEF = {idleMin: 10, answerSec: 60};
+let DEF = {idleMin: 10, hospMin: 5, answerSec: 60};
 const $ = id => document.getElementById(id);
 const say = (t, ok) => { const m = $("msg"); m.textContent = t; m.className = "msg " + (ok ? "ok" : t ? "bad" : ""); };
-function fill(c) { ["idleMin", "answerSec"].forEach(k => { $(k).value = c[k]; });
+function fill(c) { ["idleMin", "hospMin", "answerSec"].forEach(k => { $(k).value = c[k]; });
   $("who").textContent = c.set_by ? `Last changed by ${c.set_by}${c.set_at ? " · " + new Date(c.set_at).toLocaleString() : ""}` : "Using the defaults."; }
 async function load() {
   try { const r = await fetch("calls/config.json", {cache: "no-store", credentials: "same-origin"}); const j = await r.json();
@@ -56,7 +57,7 @@ async function load() {
 }
 $("def").onclick = () => { fill(Object.assign({}, DEF)); say("Defaults filled in - press Save to use them.", true); };
 $("save").onclick = async () => {
-  const body = {idleMin: Number($("idleMin").value), answerSec: Number($("answerSec").value)};
+  const body = {idleMin: Number($("idleMin").value), hospMin: Number($("hospMin").value), answerSec: Number($("answerSec").value)};
   $("save").disabled = true; say("Saving…", true);
   try { const r = await fetch("calls/config", {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
     const j = await r.json();
