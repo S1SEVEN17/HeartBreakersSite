@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.43.44
+// @version      0.3.44.45
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.43.44';
+    const VERSION = '0.3.44.45';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9749,7 +9749,7 @@
         ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'torn', show: 'both', cols: { level: 0 }, min: false, lvDef: 1 });
     let WF = (() => { const d = WF_DEF(), v = store.get('wf', null) || {};
         const o = Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}), cols: Object.assign({}, v.cols || {}) });
-        if (!o.lvDef) { o.cols.level = 0; o.lvDef = 1; try { store.set('wf', o); } catch (e) {   } }
+        if (!v.lvDef) { o.cols.level = 0; o.lvDef = 1; try { store.set('wf', o); } catch (e) {   } }
         return o; })();
     const wfSave = () => store.set('wf', WF);
     if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }
