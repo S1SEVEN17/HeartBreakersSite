@@ -12543,7 +12543,9 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
     let nameStep = new Set(), nameColW = { en: {}, ou: {} }, nameSig = { en: '', ou: '' }, nameDrag = null;
     function nameFit(rows, ul, head, side) {
         side = side || 'en'; const D = NAME_SIDE[side];
-        const want = nameDrag && nameDrag.side === side ? nameDrag.w : num(store.get(D.key, 0));
+        // (0.3.41, user: "Remove column resizing on PDA, too unstable.") on TornPDA the names keep their automatic width
+        // (any width saved there is ignored) and no grip is drawn - desktop only
+        const want = isPDA() ? 0 : nameDrag && nameDrag.side === side ? nameDrag.w : num(store.get(D.key, 0));
         let st = document.getElementById(D.css);
         if (!want || !ul || !rows.length) { if (st && st.textContent) st.textContent = ''; if (side === 'en' && nameStep.size) { nameStep = new Set(); wfSig = ''; } nameSig[side] = ''; return; }
         if (!st) { st = document.createElement('style'); st.id = D.css; document.head.appendChild(st); }
@@ -12571,6 +12573,7 @@ ${step.includes('hbc-lac') ? `${H} > .hbc-lach${FX}{display:none !important;}` :
     function nameGrip(head, ul, side) {
         side = side || 'en'; const D = NAME_SIDE[side];
         const hm = head && [...head.children].find(c => /member/.test(colKey(c))); if (!hm) return;
+        if (isPDA()) { const og = hm.querySelector(':scope > .hbc-ngrip'); if (og) og.remove(); return; }   // (0.3.41) no resizing on PDA
         if (hm.querySelector(':scope > .hbc-ngrip')) return;
         if (getComputedStyle(hm).position === 'static') hm.style.position = 'relative';
         const g = document.createElement('div'); g.className = 'hbc-ngrip'; g.setAttribute('role', 'separator'); g.title = 'Drag to widen the names · double-tap = automatic';

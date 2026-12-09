@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.41
+// @version      0.3.41.42
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.41';
+    const VERSION = '0.3.41.42';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -10038,7 +10038,7 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
     let nameStep = new Set(), nameColW = { en: {}, ou: {} }, nameSig = { en: '', ou: '' }, nameDrag = null;
     function nameFit(rows, ul, head, side) {
         side = side || 'en'; const D = NAME_SIDE[side];
-        const want = nameDrag && nameDrag.side === side ? nameDrag.w : num(store.get(D.key, 0));
+        const want = isPDA() ? 0 : nameDrag && nameDrag.side === side ? nameDrag.w : num(store.get(D.key, 0));
         let st = document.getElementById(D.css);
         if (!want || !ul || !rows.length) { if (st && st.textContent) st.textContent = ''; if (side === 'en' && nameStep.size) { nameStep = new Set(); wfSig = ''; } nameSig[side] = ''; return; }
         if (!st) { st = document.createElement('style'); st.id = D.css; document.head.appendChild(st); }
@@ -10064,6 +10064,7 @@ ${step.includes('hbc-lac') ? `${H} > .hbc-lach${FX}{display:none !important;}` :
     function nameGrip(head, ul, side) {
         side = side || 'en'; const D = NAME_SIDE[side];
         const hm = head && [...head.children].find(c => /member/.test(colKey(c))); if (!hm) return;
+        if (isPDA()) { const og = hm.querySelector(':scope > .hbc-ngrip'); if (og) og.remove(); return; }
         if (hm.querySelector(':scope > .hbc-ngrip')) return;
         if (getComputedStyle(hm).position === 'static') hm.style.position = 'relative';
         const g = document.createElement('div'); g.className = 'hbc-ngrip'; g.setAttribute('role', 'separator'); g.title = 'Drag to widen the names · double-tap = automatic';
