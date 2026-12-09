@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.12
+// @version      0.3.41.13
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.12';
+    const VERSION = '0.3.41.13';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1099,7 +1099,8 @@
             #hbs-panel .hbs-ch.hbs-chrow.me{background:#2a2416;} #hbs-panel .hbs-chrow .ps{font-weight:bold;font-size:11px;opacity:.8;margin-right:2px;}
             #hbs-panel .hbs-foldb.hbs-flat{padding:4px 0 0;border:0;background:none;}
             /* (0.3.38) OC tab layout A */
-            #hbs-panel .hbs-ocpay{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:4px;} #hbs-panel .hbs-ocpay .hbs-sub{margin:0;text-align:left;}
+            #hbs-panel .hbs-ocpay{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 8px;margin-top:4px;white-space:normal;padding:0;border:0;border-radius:0;background:none;}   /* (0.3.41) the crime page's pill style (.hbs-ocpay, nowrap) leaked in: the line couldn't wrap and pushed the OC tab wider than the panel (PDA) */
+            #hbs-panel .hbs-ocpay .hbs-sub{margin:0;text-align:left;min-width:0;flex:1 1 180px;} #hbs-panel .hbs-ocpay > span:last-child{white-space:nowrap;}
             #hbs-panel .hbs-ocpay b{font-size:20px;color:#7fd08a;} #hbs-panel .hbs-ocpay small{font-size:10.5px;opacity:.7;}
             #hbs-panel .hbs-ocyou b{color:var(--acc);} #hbs-panel .hbs-ocopen{color:var(--acc);}
             #hbs-panel .hbs-ocpick{background:#14161b;border:1px solid #2b3039;border-radius:10px;padding:8px;margin-top:6px;} #hbs-panel .hbs-ocpick.asg{border-color:#FFB45488;}
