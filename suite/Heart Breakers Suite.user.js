@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.55
+// @version      0.3.46.56
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.55';
+    const VERSION = '0.3.46.56';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -5438,10 +5438,11 @@
     const TEST_RAW = 'https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/suite-test/suite/';
     const TEST_INSTALL = TEST_RAW + 'Heart%20Breakers%20Suite.user.js';
     const isTestBuild = () => /^\d+\.\d+\.\d+\.\d+$/.test(VERSION);
-    function rawGet(url) {
+    function rawGet(url, head) {
+        const H = head ? { Range: 'bytes=0-4095' } : undefined;
         return new Promise((resolve, reject) => {
-            if (typeof PDA_httpGet === 'function') { Promise.resolve(PDA_httpGet(url)).then(r => resolve((r && (r.responseText || r.response || r.body)) || '')).catch(reject); return; }
-            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url, timeout: 15000, onload: r => resolve(r.responseText || ''), onerror: reject, ontimeout: reject }); return; }
+            if (typeof PDA_httpGet === 'function') { Promise.resolve(H ? PDA_httpGet(url, H) : PDA_httpGet(url)).then(r => resolve((r && (r.responseText || r.response || r.body)) || '')).catch(reject); return; }
+            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url, headers: H, timeout: 15000, onload: r => resolve(r.responseText || ''), onerror: reject, ontimeout: reject }); return; }
             reject(new Error('no request'));
         });
     }
@@ -5454,11 +5455,13 @@
         try {
             // [HB Suite] GitHub (test channel) — suite-test/suite/test_version.txt: the newest test build's version
             const parts = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Date.now())).trim().split(/\s+/);
-            const v = parts[0] || '', sha = /^[0-9a-f]{7,40}$/.test(parts[1] || '') ? parts[1] : '';
+            const v = parts[0] || '';
             if (!/^\d+(\.\d+){2,3}$/.test(v) || cmpVer(v, VERSION) <= 0) return;
             const U = store.get(K.upd, {}) || {};
-            const url = sha ? `https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/${sha}/suite/Heart%20Breakers%20Suite.user.js` : TEST_INSTALL;
+            const url = TEST_INSTALL;
             if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === url) return;
+            const hd = String(await rawGet(TEST_INSTALL, true)), hv = (/@version\s+(\S+)/.exec(hd) || [])[1] || '';
+            if (!hv || cmpVer(hv, v) < 0) return;
             Object.assign(U, { at: Date.now(), ver: v, url }); store.set(K.upd, U); drawUpdate();
         } catch (e) { store.set(K.updT, 0);   }
         finally { testBusy = false; }
@@ -5492,6 +5495,7 @@
     function drawUpdate() {
         if (!updEl) return;
         const U = store.get(K.upd, {}) || {};
+        if (isTestBuild()) U.url = TEST_INSTALL;
         const newer = U.ver && cmpVer(U.ver, VERSION) > 0;
         const required = !!(U.req && cmpVer(VERSION, U.req) < 0), strong = newer && verBehind(VERSION, U.ver) >= 3;
         if (required || strong) {

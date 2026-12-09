@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.47 (test) - test builds' update banner links the test channel's address (suite-test/.../Heart Breakers Suite.user.js),
+ *          never a commit address, and shows only once that address serves the new version (GitHub caches it up to 5 min).
  *  v0.3.46 (Dec 9 2026) - the Suite's war-list overrides only apply on our own war: other factions' wars keep CAT's IPS / cooldown
  *          columns, FFScouter's and TornTools' cells, CAT's loadout icon, CAT's divider and Torn's own list widths; and the
  *          Suite no longer switches off CAT's auto-sort / cooldown icons or FFScouter's filtering (their own saved settings,
@@ -6988,10 +6990,12 @@
     const TEST_RAW = 'https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/suite-test/suite/';
     const TEST_INSTALL = TEST_RAW + 'Heart%20Breakers%20Suite.user.js';
     const isTestBuild = () => /^\d+\.\d+\.\d+\.\d+$/.test(VERSION);
-    function rawGet(url) {
+    // (0.3.47) head = only the first 4 KB (the script header) where the request allows a Range header
+    function rawGet(url, head) {
+        const H = head ? { Range: 'bytes=0-4095' } : undefined;
         return new Promise((resolve, reject) => {
-            if (typeof PDA_httpGet === 'function') { Promise.resolve(PDA_httpGet(url)).then(r => resolve((r && (r.responseText || r.response || r.body)) || '')).catch(reject); return; }
-            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url, timeout: 15000, onload: r => resolve(r.responseText || ''), onerror: reject, ontimeout: reject }); return; }
+            if (typeof PDA_httpGet === 'function') { Promise.resolve(H ? PDA_httpGet(url, H) : PDA_httpGet(url)).then(r => resolve((r && (r.responseText || r.response || r.body)) || '')).catch(reject); return; }
+            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url, headers: H, timeout: 15000, onload: r => resolve(r.responseText || ''), onerror: reject, ontimeout: reject }); return; }
             reject(new Error('no request'));
         });
     }
@@ -7011,11 +7015,18 @@
             // of the .js file, not a download.") the link must END in .user.js for Tampermonkey to offer the install - a
             // "?v=" after it made it plain text. The build's own commit gives a link that ends right and is never cached old.
             const parts = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Date.now())).trim().split(/\s+/);
-            const v = parts[0] || '', sha = /^[0-9a-f]{7,40}$/.test(parts[1] || '') ? parts[1] : '';
+            const v = parts[0] || '';
             if (!/^\d+(\.\d+){2,3}$/.test(v) || cmpVer(v, VERSION) <= 0) return;
             const U = store.get(K.upd, {}) || {};
-            const url = sha ? `https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/${sha}/suite/Heart%20Breakers%20Suite.user.js` : TEST_INSTALL;
+            // (0.3.47, user: "Banner update points to a different URL other than .../suite-test/suite/Heart%20Breakers%20Suite.user.js
+            // Fix this.") the banner always links the test channel's own address (TEST_INSTALL) - not the build's commit
+            // address any more. GitHub keeps that address cached for up to 5 min after a push, so the banner only shows once
+            // the address itself serves the new version (its @version line, first 4 KB); until then it's checked again
+            // next minute - a tester never taps Update now and gets the old build.
+            const url = TEST_INSTALL;
             if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === url) return;
+            const hd = String(await rawGet(TEST_INSTALL, true)), hv = (/@version\s+(\S+)/.exec(hd) || [])[1] || '';
+            if (!hv || cmpVer(hv, v) < 0) return;
             Object.assign(U, { at: Date.now(), ver: v, url }); store.set(K.upd, U); drawUpdate();
         } catch (e) { store.set(K.updT, 0); /* next time - not held back a minute by a failed read */ }
         finally { testBusy = false; }
@@ -7055,6 +7066,7 @@
     function drawUpdate() {
         if (!updEl) return;
         const U = store.get(K.upd, {}) || {};
+        if (isTestBuild()) U.url = TEST_INSTALL;                       // (0.3.47) a test build's banner: the test channel's address, always
         const newer = U.ver && cmpVer(U.ver, VERSION) > 0;
         // (0.2.39, user: "Add the Stronger banner for further out of date scripts. A 'required version' banner when any
         // major updates are pushed.") required = this Suite is older than the version leaders marked required;
