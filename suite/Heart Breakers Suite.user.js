@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.32
+// @version      0.3.41.33
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.32';
+    const VERSION = '0.3.41.33';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9987,7 +9987,7 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
     let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null, fitCols = '', fitAt = 0;
     const NAME_SIDE = {
         en: { key: 'nameW', css: 'hbc-namew', L: 'ul[class*="members-list"] > li.hbc-en', H: '.hbc-row:not(li)', step: ['points', 'hbc-lac'] },
-        ou: { key: 'nameWOurs', css: 'hbc-namew-ou', L: 'ul[class*="members-list"] > li.hbc-ou', H: '.hbc-ouh', step: ['points', 'cd-column'] } };
+        ou: { key: 'nameWOurs', css: 'hbc-namew-ou', L: 'ul[class*="members-list"] > li.hbc-ou', H: '.hbc-ouh', step: ['points'] } };
     let nameStep = new Set(), nameColW = { en: {}, ou: {} }, nameSig = { en: '', ou: '' }, nameDrag = null;
     function nameFit(rows, ul, head, side) {
         side = side || 'en'; const D = NAME_SIDE[side];
@@ -10532,10 +10532,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         html.cat-war-split{--cat-war-split:0px !important;}
         /* (0.3.41, user: "CAT keeps resizing our teams panel because of the icons with drug cooldowns etc.") the two war
            lists are floated side by side and each was only as wide as its content - CAT's energy / cooldown icons on our
-           list grew it and squeezed the enemy's. Now each list is always half of the war box, and CAT's icons column on our
-           list is capped at 60 px (cut, never wider), so nothing in a row can move the split */
+           list grew it and squeezed the enemy's. Now each list is always half of the war box.
+           (0.3.41, user: "remove CATs icons for drug cooldown/etc. We have our own to replace it with if we want too at a
+           later date.") CAT's energy / drug / cooldown icons column (.cd-column) is hidden on every war list */
         .faction-war > .tab-menu-cont:not(#hbcx0):not(#hbcx1){width:calc(50% - 2px) !important;min-width:0 !important;max-width:none !important;box-sizing:border-box !important;}
-        ul[class*="members-list"] > li.hbc-ou > .cd-column:not(#hbcx0):not(#hbcx1){flex:0 1 60px !important;max-width:60px !important;overflow:hidden !important;}
+        ul[class*="members-list"] > li > .cd-column:not(#hbcx0):not(#hbcx1), .faction-war [class*="cd-header"]:not(#hbcx0):not(#hbcx1){display:none !important;}
         .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
         /* (0.3.41, Chrome check) a row grew to its contents' width (min-width:auto) and ran 10 px past the list's edge,
            clipping LAct - rows are never wider than the list; the member column gives up the space */
