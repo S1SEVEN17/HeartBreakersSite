@@ -11497,6 +11497,9 @@
             // (0.2.1) CAT puts its CALL + rally buttons INSIDE Torn's Attack cell (.cat-has-call) and its L.Act column
             // floats at the row's right edge (.cat-la-col, absolute). Those rows get a wider Attack cell + room for L.Act.
             const atk = li.querySelector(':scope > [class*="attack"]'), cbtn = atk && atk.querySelector('.call-button');
+            // (0.3.41, user on PDA: "Clicking the attack buttons seems slow to respond.") Torn's ⚔ link goes to the attack
+            // page the moment the finger lifts (tapify) - not after the browser's own (late / sometimes lost) tap
+            { const al = atk && atk.querySelector(':scope > a[href]'); if (al && !al._hbTap) tapify(al); }
             li.classList.toggle('hbc-cat', !!cbtn);
             // (0.2.1, user picked "Option A") a second HB button that sits in CAT's CALL slot - shown only when the
             // list is too narrow for HB's own column (.hbc-compact on the list), with CAT's CALL hidden there

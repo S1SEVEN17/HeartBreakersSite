@@ -9301,6 +9301,7 @@
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
             li.classList.toggle('hbc-mine', !!(c && !other));
             const atk = li.querySelector(':scope > [class*="attack"]'), cbtn = atk && atk.querySelector('.call-button');
+            { const al = atk && atk.querySelector(':scope > a[href]'); if (al && !al._hbTap) tapify(al); }
             li.classList.toggle('hbc-cat', !!cbtn);
             let bi = atk && atk.querySelector(':scope > .hbc-incell');
             if (cbtn && !bi) { bi = document.createElement('button'); bi.type = 'button'; bi.dataset.k = ' hbc-incell'; bi.className = 'hbc-cb hbc-incell';
