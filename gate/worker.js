@@ -49,7 +49,7 @@ import {ocPlan} from "./oc_planner.js";   // shared OC team planner (also inline
 import {SUITE_LATEST} from "./suite_version.js";   // the published Suite version (OC Management Sharing tab: who is behind)
 import {cwRoute, cwStub, CW_DEFAULT_CONFIG, CW_ROLES, CW_MAX_HOURS, CW_MAX_SHIFTS, CW_AHEAD_S, cwShiftRows, cwStatsFor, cwShiftAdd, cwShiftDelete} from "./chainroom.js";   // Faction Chain Watch room (Durable Object)
 export {ChainRoom} from "./chainroom.js";   // the Durable Object class (wrangler.toml CHAINROOM binding)
-import {callRoute} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
+import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
 export {CallRoom} from "./callroom.js";     // the Durable Object class (wrangler.toml CALLROOM binding)
 
 const COOKIE = "hb_s";
@@ -409,6 +409,8 @@ export default {
     if (area === "l" && rest.startsWith("oc/")) return ocLeaderRoute(env, req, url, who, rest.slice(3));
     // leaders: Chain Watch settings (chainwatch.html) - D1 oc_config 'chainwatch', pushed to every connected script
     if (area === "l" && rest.startsWith("cw/")) return cwLeaderRoute(env, req, who, rest.slice(3));
+    // leaders: 📞 Calls settings (calls.html) - the caller timers, D1 oc_config 'calls', pushed to the CallRoom (Suite 0.3.41)
+    if (area === "l" && rest.startsWith("calls/")) return callsLeaderRoute(env, req, who, rest.slice(6));
     // leaders: 📢 Suite announcement page (suite-announce.html) - GET /l/ann/state.json, POST /l/ann/do {do: send|delete, ...}
     if (area === "l" && rest.startsWith("ann/")) {
       const H = {headers: {"Cache-Control": "no-store"}};
@@ -714,6 +716,17 @@ async function sxRoute(env, ctx, req) {
   // Hub page (cwLeaderRoute: D1 oc_config 'chainwatch', pushed to every connected script at once) - this just lets the
   // Suite read / save them. {do:"get"} -> {config, defaults}; {do:"put", data:{topAlertSeconds, restAlertSeconds,
   // thirdAlertSeconds, firstAlertPrimaryOnly, minChain, bonusWarnHits}} -> {ok, config, pushed} or {ok:false, error}.
+  // (Suite 0.3.41) 📞 calls timers for the Suite's leaders: {do:"get"} -> {config, defaults}; {do:"put", data:{offMin,
+  // idleMin, answerSec}} -> {ok, config, pushed}. Same route as the Hub page.
+  if (op === "callscfg") {
+    if (!who.leader) return leadersOnly();
+    const sub = b.do === "put" ? "config" : "config.json";
+    const r = new Request("https://hub/l/calls/" + sub, b.do === "put"
+      ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(b.data || {})} : {method: "GET"});
+    const res = await callsLeaderRoute(env, r, who, sub);
+    let j = {}; try { j = await res.json(); } catch (e) {}
+    return sxJson(j, res.status === 200 ? 200 : res.status);
+  }
   if (op === "cwcfg") {
     if (!who.leader) return leadersOnly();
     const sub = b.do === "put" ? "config" : "config.json";
@@ -5326,6 +5339,38 @@ async function cwLeaderRoute(env, req, who, sub) {
       "ON CONFLICT (env, k) DO UPDATE SET v = excluded.v, ts = excluded.ts, by = excluded.by").bind(JSON.stringify(v), ts, by).run();
     let pushed = false;
     try { if (room) pushed = (await (await room.fetch("https://do/config", {method: "POST"})).json()).ok === true; } catch (e) {}
+    return Response.json({ok: true, config: Object.assign({}, v, {set_by: by, set_at: ts}), pushed}, H);
+  }
+  return Response.json({ok: false, error: "not found"}, {status: 404});
+}
+
+// ======================================================================================================
+// 📞 CALLS - leaders' caller timers (Suite 0.3.41, user: "These timers should be adjustable by leadership in the suite
+// and hub."). GET /l/calls/config.json -> {config, defaults}; POST /l/calls/config {offMin, idleMin, answerSec}
+//   offMin    - a caller offline this many minutes loses the call (1-60, default 5)
+//   idleMin   - a caller idle this many minutes is asked "still on it?" (2-120, default 10)
+//   answerSec - no answer to "still on it?" within this many seconds -> call released (15-600, default 60)
+// Saved to D1 oc_config (env 'prod', k 'calls', by = the leader) and pushed to the CallRoom at once. No Torn call.
+// ======================================================================================================
+async function callsLeaderRoute(env, req, who, sub) {
+  const H = {headers: {"Cache-Control": "no-store"}};
+  if (!env.OC_DB) return Response.json({ok: false, error: "Hub storage isn't set up yet"}, {status: 503});
+  if (req.method === "GET" && sub === "config.json") {
+    const row = await env.OC_DB.prepare("SELECT v, by, ts FROM oc_config WHERE env = 'prod' AND k = 'calls'").first();
+    let v = {}; try { v = row ? JSON.parse(row.v) : {}; } catch (e) {}
+    return Response.json({ok: true, config: Object.assign({}, CALLS_DEFAULT_CONFIG, v, row ? {set_by: row.by || "", set_at: Number(row.ts) || 0} : {}), defaults: CALLS_DEFAULT_CONFIG}, H);
+  }
+  if (req.method === "POST" && sub === "config") {
+    let b; try { b = await req.json(); } catch (e) { return Response.json({ok: false, error: "bad request"}, {status: 400}); }
+    const n = (x, lo, hi) => { const v = Math.round(Number(x)); return Number.isFinite(v) && v >= lo && v <= hi ? v : null; };
+    const v = {offMin: n(b.offMin, 1, 60), idleMin: n(b.idleMin, 2, 120), answerSec: n(b.answerSec, 15, 600)};
+    if (v.offMin == null) return Response.json({ok: false, error: "offline time must be 1-60 minutes"}, {status: 400});
+    if (v.idleMin == null) return Response.json({ok: false, error: "idle time must be 2-120 minutes"}, {status: 400});
+    if (v.answerSec == null) return Response.json({ok: false, error: "answer time must be 15-600 seconds"}, {status: 400});
+    const by = `${who.name} [${who.id}]`, ts = Date.now();
+    await env.OC_DB.prepare("INSERT INTO oc_config (env, k, v, ts, by) VALUES ('prod', 'calls', ?, ?, ?) " +
+      "ON CONFLICT (env, k) DO UPDATE SET v = excluded.v, ts = excluded.ts, by = excluded.by").bind(JSON.stringify(v), ts, by).run();
+    const pushed = env.CALLROOM ? await callsConfigPushed(env) : false;
     return Response.json({ok: true, config: Object.assign({}, v, {set_by: by, set_at: ts}), pushed}, H);
   }
   return Response.json({ok: false, error: "not found"}, {status: 404});

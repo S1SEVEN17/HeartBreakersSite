@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.8
+// @version      0.3.41.9
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.8';
+    const VERSION = '0.3.41.9';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -5388,6 +5388,26 @@
             ${ck('catOne', "One Call column", "the Suite's Call in CAT's slot - narrow lists (PDA) do this by themselves")}
             <div class="hbs-hint" style="text-align:left">The Suite never reads your CAT login - it only reads and presses CAT's buttons on the war list. ${HBC.live() ? '● Calling live' : '⚠ Calling not live - reconnecting'}</div>`;
         box.querySelectorAll('[data-hbc]').forEach(c => c.addEventListener('change', () => HBC.save(c.dataset.hbc, c.checked)));
+        const C = HBC.cfg() || { offMin: 5, idleMin: 10, answerSec: 60 }, lead = !!(me && me.leader);
+        const t = document.createElement('div'); t.className = 'hbs-calltimers';
+        const fld = (k, label, sub, lo, hi, unit) => lead ? `<label class="hbs-tmrow" style="justify-content:space-between"><span>${label}<small style="display:block;opacity:.7">${sub}</small></span><span><input type="number" class="hbs-input" data-ct="${k}" min="${lo}" max="${hi}" step="1" value="${num(C[k])}" style="width:70px"> ${unit}</span></label>`
+            : `<div class="hbs-hint" style="text-align:left">${label}: <b>${num(C[k])} ${unit}</b> <small>- ${sub}</small></div>`;
+        t.innerHTML = `<div class="hbs-sec" style="margin-top:8px">⏱ When a caller steps away ${lead ? '<small>(leaders)</small>' : '<small>(set by leaders)</small>'}</div>
+            ${fld('offMin', 'Offline', 'the call is released after this long offline', 1, 60, 'min')}
+            ${fld('idleMin', 'Idle', 'asked "still on it?" after this long idle', 2, 120, 'min')}
+            ${fld('answerSec', 'Answer time', 'released when there\'s no Keep within this', 15, 600, 'sec')}
+            ${lead ? '<div class="hbs-actions"><button type="button" class="hbs-btn" data-ctsave>Save for everyone</button></div><div class="hbs-msg" data-ctmsg style="display:none"></div>' : ''}
+            ${C.by ? `<div class="hbs-hint" style="text-align:left">Last changed by ${esc(String(C.by).replace(/\s*\[\d+\]$/, ''))}</div>` : ''}`;
+        box.appendChild(t);
+        const sv = t.querySelector('[data-ctsave]');
+        if (sv) sv.addEventListener('click', async () => {
+            const data = {}; t.querySelectorAll('[data-ct]').forEach(i => { data[i.dataset.ct] = Number(i.value); });
+            const m = t.querySelector('[data-ctmsg]'); sv.disabled = true; m.style.display = ''; m.textContent = 'Saving…';
+            // [HB Suite] Hub API — op "callscfg" put (leaders): the caller timers for every member (pushed to the CallRoom)
+            try { const r = await hub('callscfg', { do: 'put', data }); m.textContent = r && r.ok ? (r.pushed ? 'Saved - every Suite has the new timers now.' : 'Saved - every Suite gets them within a minute.') : ((r && r.error) || 'Couldn\'t save.'); }
+            catch (e) { m.textContent = e.message || 'Couldn\'t save.'; }
+            sv.disabled = false;
+        });
     }
     function displayBox(box) {
         const U = Object.assign({}, UI_DEF, store.get(K.ui, {}) || {});
@@ -8829,7 +8849,7 @@
         return token;
     }
 
-    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, cat: {}, en: {}, ours: {}, testers: 0, offset: 0, chain: null, mo: {} };
+    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, cat: {}, en: {}, ours: {}, testers: 0, offset: 0, chain: null, mo: {}, cfg: null };
     const DOMEN = {};
     const srvNow = () => Math.floor((Date.now() + S.offset) / 1000);
     const logList = [];
@@ -8977,6 +8997,7 @@
                 Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, cat: m.cat || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers), mo: m.mo || {} });
                 if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
                 if (m.latest) { S.latest = String(m.latest); updCheck(); }
+                if (m.cfg) S.cfg = m.cfg;
                 if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }
             }
             setLive(true); return;
@@ -8984,7 +9005,7 @@
         if (m.t === 'up') {
             if (num(m.seq) <= S.seq) return;
             const gap = num(m.seq) > S.seq + 1 && S.seq;
-            S.seq = num(m.seq); S.calls = m.calls || {}; if (m.cat) S.cat = m.cat; if (m.mo) S.mo = m.mo;
+            S.seq = num(m.seq); S.calls = m.calls || {}; if (m.cat) S.cat = m.cat; if (m.mo) S.mo = m.mo; if (m.cfg) S.cfg = m.cfg;
             if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
             (m.ev || []).forEach(onEvent);
             if (gap) { helloT0 = Date.now(); send({ t: 'hello' }); }
@@ -9189,6 +9210,34 @@
         askT = setInterval(() => { left--; const b = askEl && askEl.querySelector('[data-left]'); if (b) b.textContent = Math.max(0, left); if (left <= 0) closeAsk(); }, 1000);
     }
     function closeAsk() { clearInterval(askT); if (askEl) { askEl.remove(); askEl = null; } }
+    let lcSel = 0;
+    function leadCallsHtml() {
+        if (!me.lead) return '';
+        const L = Object.entries(S.calls || {}).map(([k, c]) => Object.assign({ tid: num(k) }, c)).sort((a, b) => num(a.at) - num(b.at));
+        const min = !!store.get('lcMin', false);
+        const ago = c => { const m = Math.max(0, Math.floor((Date.now() + S.offset - num(c.at)) / 60000)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm'; };
+        if (lcSel && !L.some(c => c.tid === lcSel)) lcSel = 0;
+        const rows = L.map(c => `<div class="lc-r${c.tid === lcSel ? ' sel' : ''}" data-lc="${c.tid}" role="button"><span class="lc-w"><b>${esc(c.name || '?')}</b> → ${esc(c.tname || '#' + c.tid)}</span>
+            <span class="lc-t">${c.q ? '⏳ queued · ' : ''}${c.idle ? '⏱ idle ' + c.idle + 'm · ' : ''}${Object.keys(c.j || {}).length ? '🤝' + Object.keys(c.j).length + ' · ' : ''}${ago(c)}</span>
+            ${c.tid === lcSel ? `<button type="button" data-lcclr="${c.tid}">Clear call</button>` : ''}</div>`).join('');
+        return `<div class="hbc-lc${min ? ' min' : ''}"><div class="lc-h"><b>📋 Active calls</b><span class="lc-n">${L.length}</span><span class="lc-sp"></span><button type="button" class="lc-mn" data-lcmin>${min ? '▾ Show' : '▴ Hide'}</button></div>
+            ${min ? '' : (L.length ? `<div class="lc-l">${rows}</div><div class="lc-note">Tap a call, then Clear call. Leaders only.</div>` : '<div class="lc-note">No active calls.</div>')}</div>`;
+    }
+    function leadCallsBind(el) {
+        el.addEventListener('click', e => { const t = e.target;
+            const clr = t.closest('[data-lcclr]'); if (clr) { e.preventDefault(); e.stopPropagation(); const tid = num(clr.dataset.lcclr); lcSel = 0; doClear(tid); drawAll(); return; }
+            if (t.closest('[data-lcmin]')) { e.preventDefault(); store.set('lcMin', !store.get('lcMin', false)); drawAll(); return; }
+            const r = t.closest('[data-lc]'); if (r) { const tid = num(r.dataset.lc); lcSel = lcSel === tid ? 0 : tid; drawAll(); } });
+        tapify(el);
+    }
+    function leadCallsDraw(host, before) {
+        let el = document.getElementById(host === 'war' ? 'hbc-lcw' : 'hbc-lcs');
+        const html = leadCallsHtml();
+        if (!html || !before) { if (el) el.remove(); return; }
+        if (!el) { el = document.createElement('div'); el.id = host === 'war' ? 'hbc-lcw' : 'hbc-lcs'; leadCallsBind(el); }
+        if (el.parentNode !== before.parentNode || el.nextSibling !== before) before.parentNode.insertBefore(el, before);
+        if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+    }
     async function doClear(tid) {
         // [HB Suite] Hub API (calling) — CallRoom "clear": a leader releases someone's call
         const r = await ask({ t: 'clear', tid: num(tid) });
@@ -9584,6 +9633,7 @@
             let t = ''; for (let n = 1; n <= wfOrdN; n++) t += `ul[class*="members-list"] > li.hbc-en[data-hbo="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
         wfColsInline(rows, head);
         wfPanel(rows, shown, termOn);
+        { const wrap = rows[0] && rows[0].closest('.faction-war'); leadCallsDraw('war', wrap); }
         dupOff(rows);
     }
     let dupAt = 0, dupCatTried = false, dupBusy = false;
@@ -9876,6 +9926,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             const html = suiteCallHtml();
             if (card.dataset.h !== html) { card.dataset.h = html; card.innerHTML = html; }
             card.style.display = html ? '' : 'none';
+            leadCallsDraw('suite', card);
         }
         const best = bestTarget(), cm = catMap();
         P.querySelectorAll('.hbs-wrow, .hbs-prow, .hbs-wgrid a, .hbs-wgrid div[data-tid]').forEach(n => {
@@ -10297,6 +10348,18 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         .hbc-hl.hbc-lah{position:absolute;right:0;top:0;bottom:0;width:40px;}
         /* (0.3.41) 🤝 Rally - same square as ⚔, green while you're in a rally (Suite or CAT) */
         .hb-rx{display:inline-flex !important;align-items:center;justify-content:center;width:13px;height:13px;color:#e3242b !important;background:#fff;border-radius:3px;font:900 11px/1 Arial,sans-serif !important;vertical-align:-2px;margin:0 1px;flex:0 0 auto;text-decoration:none;pointer-events:none;}
+        /* (0.3.41) 📋 leaders' active calls */
+        .hbc-lc{margin:6px 0;background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:7px 9px;color:#e6e6e6;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
+        .hbc-lc .lc-h{display:flex;align-items:center;justify-content:center;gap:8px;} .hbc-lc .lc-h b{color:#fff;font-size:13px;} .hbc-lc .lc-sp{display:none;}
+        .hbc-lc .lc-n{background:#FFB454;color:#2a1c00;border-radius:8px;font:bold 10px/15px Arial,sans-serif;padding:0 6px;}
+        .hbc-lc .lc-mn{background:#FFB454;color:#2a1c00;border:0;border-radius:6px;font:bold 11px/18px Arial,sans-serif;padding:1px 8px;cursor:pointer;touch-action:manipulation;}
+        .hbc-lc .lc-l{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:6px;}
+        .hbc-lc .lc-r{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 8px;background:#16181b;border:1px solid #2c3036;border-radius:7px;padding:5px 7px;cursor:pointer;min-width:0;touch-action:manipulation;}
+        .hbc-lc .lc-r.sel{border-color:#ff6b6b;background:#2a1416;} .hbc-lc .lc-w{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;} .hbc-lc .lc-w b{color:#9be7ad;}
+        .hbc-lc .lc-t{font-size:10.5px;color:#9aa0a8;white-space:nowrap;}
+        .hbc-lc .lc-r button{flex:1 1 100%;margin-top:4px;background:#c0392b;color:#fff;border:0;border-radius:6px;font:bold 12px/24px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        .hbc-lc .lc-note{font-size:10.5px;color:#8a9099;margin-top:5px;}
+        @media (max-width:600px){ .hbc-lc .lc-l{grid-template-columns:minmax(0,1fr);} }
         #hbs-panel .hbc-tact{display:flex !important;align-items:center;gap:3px;margin-top:4px;}
         #hbs-panel .hbc-tact > .hbc-cb{flex:1 1 auto !important;max-width:none !important;margin:0 !important;min-width:0;}
         #hbs-panel .hbc-tact > .hbc-ra,#hbs-panel .hbc-tact > .hbc-mo{flex:0 0 26px !important;width:26px !important;min-width:26px !important;height:22px !important;margin:0 !important;}
@@ -10354,6 +10417,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
         moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
+        cfg: () => S.cfg, lead: () => !!me.lead,
         pageInfo: () => { const o = {}, t = Date.now(); Object.keys(DOMEN).forEach(k => { const d = DOMEN[k]; if (d && t - d.at < 90000) o[k] = d; }); return o; },
     };
     }
@@ -10372,7 +10436,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     }
     function suiteTaps() {
         const ROOTS = '#hbs-panel, #hbs-launcher, #torn-dock, #torn-dock-settings, #hbs-compact, #hbs-annstrip, #hbs-toast, #hbs-full, #hbs-dmcover, #hbs-dmwarn, #hbs-tatk, '
-            + '#hbs-profbtn, #hbs-twcard, #hbf-panel, .hbc-hl, .hbc-tact, .hbc-col, .hbc-bar, .hbc-suitecall, .hbc-molist, .hbc-mobar';
+            + '#hbs-profbtn, #hbs-twcard, #hbf-panel, #hbc-lcw, #hbc-lcs, .hbc-hl, .hbc-tact, .hbc-col, .hbc-bar, .hbc-suitecall, .hbc-molist, .hbc-mobar';
         let dn = null, last = null, skipUntil = 0, skipRoot = null;
         const own = el => { for (let x = el; x && x !== document.body; x = x.parentElement) if (x._hbTap || x.id === 'hbs-twcard') return true; return false; };
         document.addEventListener('pointerdown', e => {
