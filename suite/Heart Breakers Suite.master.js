@@ -12711,13 +12711,20 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         // class or id prefixes (hbs- / hbc- / hbf- / torn-dock / data-hbs) - the OC page highlights, profile button, armory
         // and crime-page buttons, the war list's header and button cells... Torn's own war rows (li / ul with our classes)
         // are left to the browser; their buttons have their own press-on-lift (tapify).
+        // (0.3.41 test build 2, user on PDA: "clicking on torn UI elements seems to have the same issue ... the chat, clicking
+        // peoples names for the mini profile options, opening direct messages, etc all have issues") test build 1 also
+        // matched "any element whose class contains hbs- / hbc-" - and the Suite puts such classes on <html> (hbs-dock-run,
+        // hbc-fitted) and <body> (hbs-tw-on): so EVERY tap on EVERY Torn page was taken over (a script click instead of
+        // the browser's, the browser's own dropped) - Torn's chat / mini profiles / messages ignore script clicks.
+        // Now: only elements the Suite itself creates, by exact id / class - never <html>, <body> or Torn's own elements.
         const ROOTS = '#hbs-panel, #hbs-launcher, #torn-dock, #torn-dock-settings, #hbs-compact, #hbs-annstrip, #hbs-toast, #hbs-full, #hbs-dmcover, #hbs-dmwarn, #hbs-tatk, '
-            + '[id^="hbs-"], [id^="hbc-"], [id^="hbf-"], [id^="torn-dock"], [data-hbs], [class*="hbs-"]:not(li):not(ul), [class*="hbc-"]:not(li):not(ul)';
+            + '#hbs-profbtn, #hbs-twcard, #hbf-panel, .hbc-hl, .hbc-tact, .hbc-col, .hbc-bar, .hbc-suitecall, .hbc-molist, .hbc-mobar';
         let dn = null, last = null, skipUntil = 0, skipRoot = null;
         const own = el => { for (let x = el; x && x !== document.body; x = x.parentElement) if (x._hbTap || x.id === 'hbs-twcard') return true; return false; };
         document.addEventListener('pointerdown', e => {
             if (e.pointerType === 'mouse' || e.button > 0) { dn = null; return; }
-            const root = e.target && e.target.closest && e.target.closest(ROOTS);
+            let root = e.target && e.target.closest && e.target.closest(ROOTS);
+            if (root === document.body || root === document.documentElement) root = null;     // never the whole page
             dn = root && !own(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), root, clicked: false } : null;
         }, true);
         document.addEventListener('pointerup', e => {

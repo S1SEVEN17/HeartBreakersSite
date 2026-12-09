@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.1
+// @version      0.3.41.2
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.1';
+    const VERSION = '0.3.41.2';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -10294,12 +10294,13 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
     }
     function suiteTaps() {
         const ROOTS = '#hbs-panel, #hbs-launcher, #torn-dock, #torn-dock-settings, #hbs-compact, #hbs-annstrip, #hbs-toast, #hbs-full, #hbs-dmcover, #hbs-dmwarn, #hbs-tatk, '
-            + '[id^="hbs-"], [id^="hbc-"], [id^="hbf-"], [id^="torn-dock"], [data-hbs], [class*="hbs-"]:not(li):not(ul), [class*="hbc-"]:not(li):not(ul)';
+            + '#hbs-profbtn, #hbs-twcard, #hbf-panel, .hbc-hl, .hbc-tact, .hbc-col, .hbc-bar, .hbc-suitecall, .hbc-molist, .hbc-mobar';
         let dn = null, last = null, skipUntil = 0, skipRoot = null;
         const own = el => { for (let x = el; x && x !== document.body; x = x.parentElement) if (x._hbTap || x.id === 'hbs-twcard') return true; return false; };
         document.addEventListener('pointerdown', e => {
             if (e.pointerType === 'mouse' || e.button > 0) { dn = null; return; }
-            const root = e.target && e.target.closest && e.target.closest(ROOTS);
+            let root = e.target && e.target.closest && e.target.closest(ROOTS);
+            if (root === document.body || root === document.documentElement) root = null;
             dn = root && !own(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), root, clicked: false } : null;
         }, true);
         document.addEventListener('pointerup', e => {
