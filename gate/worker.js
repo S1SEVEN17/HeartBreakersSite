@@ -49,7 +49,7 @@ import {ocPlan} from "./oc_planner.js";   // shared OC team planner (also inline
 import {SUITE_LATEST} from "./suite_version.js";   // the published Suite version (OC Management Sharing tab: who is behind)
 import {cwRoute, cwStub, CW_DEFAULT_CONFIG, CW_ROLES, CW_MAX_HOURS, CW_MAX_SHIFTS, CW_AHEAD_S, cwShiftRows, cwStatsFor, cwShiftAdd, cwShiftDelete} from "./chainroom.js";   // Faction Chain Watch room (Durable Object)
 export {ChainRoom} from "./chainroom.js";   // the Durable Object class (wrangler.toml CHAINROOM binding)
-import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
+import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed, feedRow, travelDep} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
 export {CallRoom} from "./callroom.js";     // the Durable Object class (wrangler.toml CALLROOM binding)
 
 const COOKIE = "hb_s";
@@ -3237,15 +3237,20 @@ async function warFeedSx(env, who, b) {
     "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data, by = excluded.by")
     .bind(at, JSON.stringify(data), `${String(who.name || "").slice(0, 40)} [${Number(who.id)}]`).run();
   const at = D.members ? Number(cur.as_of) : 0;
+  // (Suite 0.3.47) the previous feed, by member - flight starts (travelDep / feedRow) carry on from it
+  const PM = Object.fromEntries((D.members || []).map(x => [x.pid, x]));
+  const ours = await warFeedOurs(env);
   if (b.do === "put") {
     const L = b.members;
     if (!Array.isArray(L) || !L.length || L.length > 150 || !L.every(m => m && Number(m.pid) > 0)) return {ok: true, dropped: true};
-    const members = L.map(m => ({pid: Number(m.pid), name: String(m.name || "").slice(0, 40), level: Math.max(0, Math.min(100, Number(m.level) || 0)),
-      state: String(m.state || "").slice(0, 20), until: Number(m.until) || 0, la: String(m.la || "").slice(0, 12), lt: Number(m.lt) || 0}));
+    const members = L.map(m => { const st = String(m.state || "").slice(0, 20), desc = String(m.desc || "").slice(0, 60);
+      return {pid: Number(m.pid), name: String(m.name || "").slice(0, 40), level: Math.max(0, Math.min(100, Number(m.level) || 0)),
+      state: st, until: Number(m.until) || 0, la: String(m.la || "").slice(0, 12), lt: Number(m.lt) || 0,
+      desc, dep: travelDep(st, desc, PM[Number(m.pid)], at, now), pt: ""}; });
     await save(now, {fid, members, claim: 0});
     return {ok: true, at: now};
   }
-  if (at && now - at < WAR_FEED_FRESH_MS) return {ok: true, at, members: D.members};
+  if (at && now - at < WAR_FEED_FRESH_MS) return {ok: true, at, members: D.members, ours};
   const read = !(now - Number(D.claim || 0) < WAR_FEED_CLAIM_MS);            // nobody is already reading it
   if (read) await save(at || 0, Object.assign({}, D, {claim: now}));
   // HUB READS IT ITSELF (Nov 19 2026, user picked "3. Yes" - "the Hub already keeps the enemy list and could hand it to
@@ -3257,17 +3262,25 @@ async function warFeedSx(env, who, b) {
       // API: Heart Breakers Hub - War tab / war target: the enemy faction's members + status (Hub key)
       const r = await ocTorn(env, `faction/${fid}/members`);
       const list = Array.isArray(r.members) ? r.members : Object.entries(r.members || {}).map(([id, m]) => Object.assign({id}, m));
-      const members = list.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => ({pid: Number(m.id), name: String(m.name || "").slice(0, 40),
-        level: Math.max(0, Math.min(100, Number(m.level) || 0)), state: String((m.status || {}).state || "").slice(0, 20),
-        until: Number((m.status || {}).until) || 0, la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0}));
+      const members = list.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => feedRow(m, PM[Number(m.id)], at, now));   // (Suite 0.3.47) + desc / dep / pt
       if (members.length) {
         await env.OC_DB.prepare("INSERT INTO oc_snap (env, ds, as_of, data, by) VALUES ('hub', 'war:feed', ?, ?, 'hub') " +
           "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data, by = excluded.by").bind(now, JSON.stringify({fid, members, claim: 0})).run();
-        return {ok: true, at: now, members};
+        return {ok: true, at: now, members, ours};
       }
     } catch (e) { /* fall back to the Suite reading it */ }
   }
-  return {ok: true, at: at || null, members: D.members || null, read};
+  return {ok: true, at: at || null, members: D.members || null, read, ours};
+}
+// (Suite 0.3.47, user: "Both lists, ours and enemy.") our members' statuses for the war list's Status column, from the
+// call room's 30 s 'members:30s' snapshot (no Torn call) - only while it's under 2 min old; null = the Suite shows
+// Torn's own status text
+async function warFeedOurs(env) {
+  const r = await ocSnapGet(env, "hub", "members:30s").catch(() => null);
+  if (!r || !Array.isArray(r.data) || Date.now() - Number(r.as_of) > 120e3) return null;
+  return {at: Number(r.as_of), members: r.data.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => { const s = m.status || {}, st = String(s.state || "").slice(0, 20);
+    return {pid: Number(m.id), state: st, until: Number(s.until) || 0, desc: String(s.description || "").slice(0, 60), dep: Number(m.hb_dep) || 0,
+      pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : ""}; })};
 }
 // a completed-crimes list -> the compact rows of oc_snap hub 'recent' (the Hub's pull and the feeder's upload)
 const ocRecentRows = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.executed_at).map(c => {

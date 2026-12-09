@@ -125,6 +125,27 @@ function whereFrom(st, desc) {
 
 const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
 
+// (Suite 0.3.47, user: "CAT's Statuses for travelling, abroad, etc, hospital timers, etc. How can we implement these into
+// the base Suite without CAT dependency?" -> both lists, style A) the war feed carries, per member, Torn's status
+// description ("Traveling to Mexico" / "Returning to Torn from Mexico" / "In Mexico"), the plane type while travelling
+// (v2 status.plane_image_type: airliner / light_aircraft / private_jet) and the FLIGHT START (dep, unix seconds): the
+// midpoint between the last reading that didn't show this flight and the first that did (so +-15 s at the 30 s
+// cadence). 0 = not seen leaving (the Suite shows no ETA). Worked out from the previous reading - no extra Torn call.
+const DEP_GAP_MS = 3 * 60e3;      // previous reading older than this = the start wasn't seen
+export function travelDep(st, desc, prev, prevAt, now) {
+  if (st !== "Traveling") return 0;
+  if (prev && prev.state === "Traveling") return prev.desc === desc ? Number(prev.dep) || 0 : 0;   // same flight / unknown
+  if (prev && prevAt && now - prevAt <= DEP_GAP_MS) return Math.round((Number(prevAt) + now) / 2000);
+  return 0;
+}
+// one member of a v2 faction/{id}/members reading -> the war feed's shape (prev = the same member in the last feed)
+export function feedRow(m, prev, prevAt, now) {
+  const s = m.status || {}, st = String(s.state || "").slice(0, 20), desc = String(s.description || "").slice(0, 60);
+  return { pid: Number(m.id), name: String(m.name || "").slice(0, 40), level: Math.max(0, Math.min(100, Number(m.level) || 0)),
+    state: st, until: Number(s.until) || 0, la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0,
+    desc, dep: travelDep(st, desc, prev, prevAt, now), pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "" };
+}
+
 /* ----------------------------------------------------------------------------
  * ROUTER — /calls/ws (WebSocket), /calls/sync (fallback). Identity = the /cw/hello session token.
  * -------------------------------------------------------------------------- */
@@ -598,10 +619,13 @@ export class CallRoom {
   async readEnemy(now) {
     const S = this.s, d = await this.tornGet(`faction/${S.fid}/members`); if (!d) return;
     const M = Array.isArray(d.members) ? d.members : Object.values(d.members || {});
-    { const feed = M.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => ({ pid: Number(m.id), name: String(m.name || "").slice(0, 40),
-        level: Math.max(0, Math.min(100, Number(m.level) || 0)), state: String((m.status || {}).state || "").slice(0, 20), until: Number((m.status || {}).until) || 0,
-        la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0 }));
-      if (feed.length) await this.shareSnap("war:feed", { fid: Number(S.fid), members: feed, claim: 0 }, now); }
+    { // (Suite 0.3.47) + desc / dep / pt (feedRow) - the previous feed (this room's last one, or the stored one once) gives the flight starts
+      if (!this.feedPrev && this.env.OC_DB) { try { const r = await this.env.OC_DB.prepare("SELECT as_of, data FROM oc_snap WHERE env = 'hub' AND ds = 'war:feed'").first();
+        const D = r ? JSON.parse(r.data) : null; if (D && Number(D.fid) === Number(S.fid) && Array.isArray(D.members)) this.feedPrev = { fid: Number(S.fid), at: Number(r.as_of), m: Object.fromEntries(D.members.map(x => [x.pid, x])) }; } catch (e) { /* no previous feed */ } }
+      const P = this.feedPrev && this.feedPrev.fid === Number(S.fid) ? this.feedPrev : { at: 0, m: {} };
+      const feed = M.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => feedRow(m, P.m[Number(m.id)], P.at, now));
+      if (feed.length) { await this.shareSnap("war:feed", { fid: Number(S.fid), members: feed, claim: 0 }, now);
+        this.feedPrev = { fid: Number(S.fid), at: now, m: Object.fromEntries(feed.map(x => [x.pid, x])) }; } }
     this.pending = this.pending || [];
     M.forEach(m => {
       const id = Number(m.id) || 0; if (!id) return;
@@ -617,6 +641,12 @@ export class CallRoom {
   async readOurs(now) {
     const S = this.s, d = await this.tornGet("faction/members"); if (!d) return;
     const M = Array.isArray(d.members) ? d.members : Object.values(d.members || {});
+    // (Suite 0.3.47) each of our members gets hb_dep = their flight start (travelDep, from this room's last reading) - the
+    // war feed hands our list's statuses to the Suite from this snapshot
+    { const P = this.ourPrev || { at: 0, m: {} }, nm = {};
+      M.forEach(m => { const id = Number(m.id) || 0; if (!id) return; const s = m.status || {}, st = String(s.state || ""), desc = String(s.description || "").slice(0, 60);
+        m.hb_dep = travelDep(st, desc, P.m[id], P.at, now); nm[id] = { state: st, desc, dep: m.hb_dep }; });
+      this.ourPrev = { at: now, m: nm }; }
     if (M.length >= 5) await this.shareSnap("members:30s", M, now);       // (Dec 9 2026) for Chain Watch - see shareSnap
     const o = {};
     M.forEach(m => { const id = Number(m.id) || 0; if (!id) return;
