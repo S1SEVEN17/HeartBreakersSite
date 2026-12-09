@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.36
+// @version      0.3.41.37
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.36';
+    const VERSION = '0.3.41.37';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1400,6 +1400,7 @@
             #hbs-panel .hbs-anns .hbs-ann{display:block;} #hbs-panel .hbs-annmore{display:block;margin:-2px 12px 6px auto;background:none;border:0;color:#FFB454;font-size:11px;cursor:pointer;padding:2px 4px;}
             /* (0.3.35) 📢 announcement strips on every Torn page (option B, centered) - under Torn's news ticker */
             #hbs-annstrip{font:12px/1.4 Arial,sans-serif;position:relative;z-index:5;}
+            #hbs-annstrip.hbs-col{box-sizing:border-box;border-radius:0 0 8px 8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.55);max-width:100%;}   /* (0.3.41) option B - Torn's content column */
             #hbs-annstrip .s{position:relative;text-align:center;padding:6px 64px;word-break:break-word;}
             #hbs-annstrip .s.u{background:#4a1616;color:#ffe0e0;border-bottom:1px solid #ff6b6b;} #hbs-annstrip .s.y{background:#2a2414;color:#ffd9a0;border-bottom:1px solid #6b4a18;}
             #hbs-annstrip .p{display:inline-block;color:#fff;border-radius:4px;padding:1px 6px;font-weight:bold;font-size:11px;margin-right:8px;white-space:nowrap;}
@@ -3349,13 +3350,30 @@
                 if (e.target.closest('[data-asmore]')) { annStripMore = !annStripMore; box.dataset.sig = ''; annStripDraw(); } }); }
         if (host.after && box.previousElementSibling !== host.after) host.after.after(box);
         else if (host.before && box.nextElementSibling !== host.before) host.before.before(box);
-        const U = L.filter(a => a.type === 'urgent'), Y = L.filter(a => a.type !== 'urgent'), Ys = annStripMore ? Y : Y.slice(0, 1);
+        const newest = A => A.slice().sort((a, b) => num(b.at || b.ts || b.created || 0) - num(a.at || a.ts || a.created || 0));
+        const U = newest(L.filter(a => a.type === 'urgent')), Y = newest(L.filter(a => a.type !== 'urgent')), Ys = annStripMore ? Y : Y.slice(0, 1);
         const by = a => esc(String(a.by || '').replace(/\s*\[\d+\]$/, ''));
         const left = a => { if (!a.until) return ''; const h = (a.until - Date.now()) / 3600e3; return h >= 1 ? Math.round(h) + ' h' : Math.max(1, Math.round(h * 60)) + ' min'; };
-        const html = TS + U.map(a => `<div class="s u"><span class="p">🚨 URGENT</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}${a.until ? ' · ' + left(a) + ' left' : ''}</span></div>`).join('')
+        const TR = TS ? (TS.match(/<div class="s t[^"]*"[\s\S]*?<\/div>/g) || [TS]) : [];
+        const tStop = TR.filter(h => /class="s t[^"]*\bstop\b/.test(h)), tWarn = TR.filter(h => /class="s t[^"]*\bwarn\b/.test(h)), tInfo = TR.filter(h => !tStop.includes(h) && !tWarn.includes(h));
+        const html = tStop.join('')
+            + U.map(a => `<div class="s u"><span class="p">🚨 URGENT</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}${a.until ? ' · ' + left(a) + ' left' : ''}</span></div>`).join('')
+            + tWarn.join('') + tInfo.join('')
             + Ys.map((a, i) => `<div class="s y hasx">${i === 0 && Y.length > 1 ? `<button type="button" class="l" data-asmore>${annStripMore ? '▴ less' : `+${Y.length - 1} more ▾`}</button>` : ''}<span class="p">📢 HEART BREAKERS</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}</span><button type="button" class="x" data-asx="${esc(a.id)}" title="Dismiss">✕</button></div>`).join('');
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
+        stripCol(box);
     }
+    function stripCol(box) {
+        box = box || document.getElementById('hbs-annstrip'); if (!box || !box.parentElement) return;
+        const cw = document.querySelector('.content-wrapper');
+        const r = cw && cw.getBoundingClientRect();
+        if (!r || !r.width) { if (box.classList.contains('hbs-col')) { box.classList.remove('hbs-col'); box.style.removeProperty('margin-left'); box.style.removeProperty('width'); } return; }
+        const pr = box.parentElement.getBoundingClientRect(), ml = Math.round(r.left - pr.left) + 'px', w = Math.round(r.width) + 'px';
+        if (!box.classList.contains('hbs-col')) box.classList.add('hbs-col');
+        if (box.style.marginLeft !== ml) box.style.marginLeft = ml;
+        if (box.style.width !== w) box.style.width = w;
+    }
+    { let rT = 0; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { try { stripCol(); } catch (e) {   } }, 150); }); }
     async function annPoll() {
         if (!me || document.visibilityState !== 'visible') return;
         if (!collapsed) return;
