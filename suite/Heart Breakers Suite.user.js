@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.14
+// @version      0.3.41.15
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.14';
+    const VERSION = '0.3.41.15';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -90,6 +90,7 @@
         rtSort: 'hbs_rt_sort',
         rtFf: 'hbs_rt_ff',
         schTz: 'hbs_sch_tz',
+        setTab: 'hbs_set_tab',
         schHr: 'hbs_sch_hr',
         view: 'hbs_view',
         armTabs: 'hbs_arm_tabs',
@@ -788,6 +789,63 @@
             #hbs-panel .hbs-tzrow > span:first-child{display:flex;flex-direction:column;min-width:0;}
             #hbs-panel .hbs-tzrow small{color:#888;font-size:10.5px;}
             #hbs-panel .hbs-tzrow .hbs-chips{flex:0 0 auto;margin:0;}
+            /* (0.3.41) ⚙ Settings redesign - Option B: sub-tab bar + cards of rows (name + explanation left, control right).
+               Scoped to .hbs-set / .hbs-stcard and left-aligned on purpose (the panel body is centred elsewhere). */
+            #hbs-panel .hbs-set{text-align:left;}
+            #hbs-panel .hbs-set .hbs-banner{margin:0 0 8px;}
+            #hbs-panel .hbs-stbar{display:flex;gap:2px;padding:2px;margin:0 0 10px;background:var(--well);border:1px solid var(--edge);border-radius:9px;}
+            #hbs-panel .hbs-stbar button{flex:1 1 0;min-width:0;min-height:32px;padding:6px 4px;border:0;border-radius:7px;background:none;color:var(--mut);
+                font:600 12px var(--font);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;touch-action:manipulation;}
+            #hbs-panel .hbs-stbar button.hbs-on{background:var(--acc);color:var(--bg);font-weight:700;}
+            #hbs-panel .hbs-stcard{background:var(--card);border:1px solid var(--edge);border-radius:10px;margin:0 0 10px;overflow:hidden;text-align:left;}
+            #hbs-panel .hbs-stch{display:flex;align-items:center;gap:8px;padding:9px 11px;border-bottom:1px solid var(--line);}
+            #hbs-panel .hbs-stic{flex:none;width:26px;height:26px;border-radius:7px;background:rgba(255,180,84,.12);display:flex;align-items:center;justify-content:center;font-size:14px;}
+            #hbs-panel .hbs-sttag{margin-left:auto;flex:none;font-size:10px;color:var(--mut);border:1px solid var(--edge);border-radius:20px;padding:1px 7px;}
+            #hbs-panel .hbs-stl{flex:1 1 auto;min-width:0;}
+            #hbs-panel .hbs-stl b{display:block;font-size:12.5px;font-weight:600;color:var(--txt);}
+            #hbs-panel .hbs-stch .hbs-stl b{font-size:13px;font-weight:700;}
+            #hbs-panel .hbs-stl small{display:block;margin-top:1px;font-size:10.5px;color:var(--mut);line-height:1.3;}
+            #hbs-panel .hbs-stit{display:flex;align-items:center;gap:10px;padding:8px 11px;border-bottom:1px solid var(--line);}
+            #hbs-panel .hbs-stit:last-child{border-bottom:0;}
+            #hbs-panel .hbs-stsub{display:flex;justify-content:space-between;gap:8px;padding:5px 11px 4px;font-size:10px;letter-spacing:.06em;text-transform:uppercase;
+                color:var(--mut);background:var(--well2);border-bottom:1px solid var(--line);}
+            #hbs-panel .hbs-stsub span:last-child:not(:first-child){text-transform:none;letter-spacing:0;}
+            /* switch = a checkbox drawn as a toggle (44 x 26 - easy to hit on PDA) */
+            #hbs-panel input.hbs-sw{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:44px;height:26px;margin:0;border-radius:26px;
+                background:#3a3f48;border:0;cursor:pointer;transition:background .15s;touch-action:manipulation;}
+            #hbs-panel input.hbs-sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#c3c7cd;transition:left .15s;}
+            #hbs-panel input.hbs-sw:checked{background:var(--acc);}
+            #hbs-panel input.hbs-sw:checked::after{left:21px;background:var(--bg);}
+            #hbs-panel input.hbs-sw:focus-visible{outline:2px solid var(--link);outline-offset:2px;}
+            /* segmented choice */
+            #hbs-panel .hbs-seg{display:inline-flex;flex:none;padding:2px;background:var(--well);border:1px solid var(--edge);border-radius:8px;}
+            #hbs-panel .hbs-seg button{min-height:28px;padding:3px 9px;border:0;border-radius:6px;background:none;color:#b3b9c1;font:11.5px var(--font);cursor:pointer;touch-action:manipulation;}
+            #hbs-panel .hbs-seg button.hbs-on{background:var(--acc);color:var(--bg);font-weight:700;}
+            #hbs-panel .hbs-stnum{display:inline-flex;align-items:center;gap:5px;flex:none;}
+            #hbs-panel .hbs-stnum .hbs-input{width:60px;margin:0;text-align:center;}
+            #hbs-panel .hbs-stnum small{width:24px;color:var(--mut);font-size:10.5px;}
+            #hbs-panel .hbs-stval{flex:none;color:var(--acc);}
+            #hbs-panel .hbs-stfoot{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:9px 11px;}
+            #hbs-panel .hbs-stfoot > small{margin-left:auto;color:var(--mut);font-size:10.5px;display:inline-flex;align-items:center;gap:5px;}
+            #hbs-panel .hbs-stfoot .hbs-btn{margin:0;}
+            #hbs-panel .hbs-stmsg{padding:0 11px 8px;margin:0;}
+            #hbs-panel .hbs-stnote{display:flex;align-items:flex-start;gap:6px;padding:7px 11px 9px;font-size:10.5px;color:var(--mut);line-height:1.35;}
+            #hbs-panel .hbs-stnote a{color:var(--link);}
+            #hbs-panel .hbs-stdot{flex:none;display:inline-block;width:8px;height:8px;margin-top:3px;border-radius:50%;background:var(--ok);}
+            #hbs-panel .hbs-stfoot .hbs-stdot{margin-top:0;}
+            #hbs-panel .hbs-stdot.w{background:#e3a948;}
+            #hbs-panel .hbs-stwho{display:flex;align-items:center;gap:10px;padding:10px 11px;border-bottom:1px solid var(--line);}
+            #hbs-panel .hbs-stav{flex:none;width:34px;height:34px;border-radius:50%;background:rgba(255,180,84,.12);color:var(--acc);display:flex;align-items:center;justify-content:center;font-weight:800;}
+            #hbs-panel .hbs-stpill{display:inline-block;font-size:10px;font-weight:600;border-radius:20px;padding:1px 7px;background:rgba(95,211,138,.12);color:var(--ok);border:1px solid rgba(95,211,138,.35);vertical-align:1px;}
+            #hbs-panel .hbs-stkey{display:inline-flex;align-items:center;gap:6px;flex:none;}
+            #hbs-panel .hbs-stkey .hbs-btn{margin:0;}
+            #hbs-panel .hbs-stfld{padding:0 11px 8px;border-bottom:1px solid var(--line);}
+            #hbs-panel .hbs-stfld .hbs-input{width:100%;margin:0;text-align:left;}
+            #hbs-panel .hbs-stacc{display:inline !important;color:var(--acc) !important;font-size:11px !important;}
+            #hbs-panel .hbs-stopt{display:inline !important;color:var(--mut);font-weight:400;}
+            #hbs-panel .hbs-stred{color:var(--bad) !important;border-color:rgba(255,118,118,.4) !important;}
+            #hbs-panel .hbs-stcard .hbs-dockwarn{margin:0 11px 8px;}
+            @media (max-width:380px){ #hbs-panel .hbs-stit{flex-wrap:wrap;} #hbs-panel .hbs-stit > .hbs-seg{margin-left:auto;} }
             #hbs-panel .hbs-tzset{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto;}
             /* 0.2.39 - red update banner (3+ versions behind / required) */
             #hbs-panel .hbs-upd.hbs-updreq{background:#4a1616;border-color:#ff6b6b;color:#ffe0e0;font-size:12.5px;line-height:1.5;padding:8px 10px;}
@@ -5347,69 +5405,36 @@
             : U.url ? `- <a href="${esc(U.url)}" target="_blank" rel="noopener">install</a>` : '- see 🧩 Scripts'} <button type="button" data-upd="x" title="Hide until the next version">✕</button>`;
     }
 
-    const SYNC_KEYS = () => [K.mods, K.layout, K.ui, K.rtSort, K.rtFf, K.schTz, K.schHr, K.tab, K.alerts, K.rsRate];
-    function prefsCollect() { const o = { v: 1, suite: VERSION, at: Date.now(), s: {} }; SYNC_KEYS().forEach(k => { const v = store.get(k, undefined); if (v !== undefined) o.s[k] = v; }); return o; }
-    function prefsApply(o) {
-        if (!o || typeof o !== 'object' || !o.s || typeof o.s !== 'object') throw new Error("That isn't a Suite settings backup.");
-        const ok = SYNC_KEYS();
-        Object.keys(o.s).forEach(k => { if (ok.includes(k)) store.set(k, o.s[k]); });
-        Object.keys(MOD).forEach(k => delete MOD[k]); Object.assign(MOD, MOD_DEF, store.get(K.mods, {}) || {});
-        LAY = null; tab = store.get(K.tab, 'home');
-        buildTabs(); applyUi(); cwWatch();
-    }
-    const b64e = t => btoa(unescape(encodeURIComponent(t))), b64d = t => decodeURIComponent(escape(atob(String(t).trim())));
-    function backupBox(box) {
-        box.innerHTML = `<div class="hbs-sec">Backup & sync (display, alerts, recruit settings)</div>
-            <div class="hbs-hint">Never includes your API key or FFScouter key.</div>
-            <div class="hbs-actions"><button type="button" class="hbs-btn" data-bk="up">⬆ Save to the Hub</button><button type="button" class="hbs-btn hbs-ghost" data-bk="down">⬇ Load from the Hub</button>
-                <button type="button" class="hbs-btn hbs-ghost" data-bk="copy">📋 Copy backup code</button></div>
-            <textarea class="hbs-input" data-bkcode placeholder="Paste a backup code here, then Restore"></textarea>
-            <div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-bk="restore">Restore from code</button></div>
-            <div class="hbs-msg" data-bkmsg></div>`;
-        const m = box.querySelector('[data-bkmsg]');
-        box.querySelectorAll('[data-bk]').forEach(b => b.addEventListener('click', async () => {
-            const a = b.dataset.bk; m.textContent = '…';
-            try {
-                if (a === 'up') { const r = await hub('prefs_put', { data: prefsCollect() });          // [HB Suite] Hub API — op prefs_put (own settings)
-                    m.innerHTML = `Saved to the Hub ✓ ${fmtDT(Math.floor(num(r.updated) / 1000))} ${tzTagH()} - use ⬇ Load on your other device.`; }
-                else if (a === 'down') { const r = await hub('prefs_get');                            // [HB Suite] Hub API — op prefs_get (own settings)
-                    if (!r.data) { m.textContent = 'Nothing saved on the Hub yet - use ⬆ Save on the device you want to copy.'; return; }
-                    if (!confirm(`Replace this device's layout / module / display settings with the ones saved ${fmtDT(Math.floor(num(r.updated) / 1000))} (Torn time)?`)) { m.textContent = ''; return; }
-                    prefsApply(r.data); m.textContent = 'Loaded ✓'; }
-                else if (a === 'copy') { const ok = await copyText(b64e(JSON.stringify(prefsCollect()))); m.textContent = ok ? 'Backup code copied ✓ - paste it on the other device.' : "Couldn't copy."; }
-                else if (a === 'restore') { const t = box.querySelector('[data-bkcode]').value; if (!t.trim()) { m.textContent = 'Paste a backup code first.'; return; }
-                    prefsApply(JSON.parse(b64d(t))); m.textContent = 'Restored ✓'; }
-            } catch (e) { m.textContent = e.message || "That didn't work."; }
-        }));
-    }
+
+    const stRow = (label, sub, ctl, cls) => `<div class="hbs-stit${cls ? ' ' + cls : ''}"><div class="hbs-stl"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</div>${ctl}</div>`;
+    const stSw = (attr, on, label) => `<input type="checkbox" class="hbs-sw" ${attr}${on ? ' checked' : ''} aria-label="${esc(label)}">`;
+    const stSeg = (opts, cur, attr) => `<span class="hbs-seg">${opts.map(([v, l]) => `<button type="button" ${attr}="${v}" class="${v === cur ? 'hbs-on' : ''}">${l}</button>`).join('')}</span>`;
+    const stCard = (ic, title, sub, inner, tag) => `<div class="hbs-stcard"><div class="hbs-stch"><span class="hbs-stic">${ic}</span><div class="hbs-stl"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${tag ? `<span class="hbs-sttag">${tag}</span>` : ''}</div>${inner}</div>`;
+    const stSub = (l, r) => `<div class="hbs-stsub"><span>${l}</span>${r ? `<span>${r}</span>` : ''}</div>`;
+
     function callsBox(box) {
-        if (!HBC) { box.innerHTML = callsTestScript() ? `<div class="hbs-sec">📞 Calls</div><div class="hbs-hint" style="text-align:left">⚠ <b>HB Calls (Test)</b> is still installed, so it runs the calling instead of the Suite. Remove it in Tampermonkey / TornPDA - the test is over and the Suite has calling built in now.</div>` : ''; return; }
-        const S2 = HBC.set, ck = (k, label, sub) => `<label class="hbs-ck hbs-ckx"><input type="checkbox" data-hbc="${k}"${S2[k] ? ' checked' : ''}> ${label}${sub ? ` <small>- ${sub}</small>` : ''}</label>`;
-        box.innerHTML = `<div class="hbs-sec">📞 Calls (this device)</div>
-            ${ck('sound', '🔔 Sound', 'when your queued target comes out, help requests, termed warnings')}
-            ${ck('vib', '📳 Vibrate', 'phones / TornPDA')}
-            ${ck('hide', '🙈 Hide called', "hide teammates' calls on the war list and the War tab (yours always stays)")}
-            <div class="hbs-hint" style="text-align:left;margin-top:6px"><b>CAT</b> · ${esc(HBC.catState())}</div>
-            ${ck('catShow', "Show CAT's calls")}
-            ${ck('catMirror', 'Also call / cancel in CAT when I use the Suite')}
-            ${ck('catOne', "One Call column", "the Suite's Call in CAT's slot - narrow lists (PDA) do this by themselves")}
-            <div class="hbs-hint" style="text-align:left">The Suite never reads your CAT login - it only reads and presses CAT's buttons on the war list. ${HBC.live() ? '● Calling live' : '⚠ Calling not live - reconnecting'}</div>`;
-        box.querySelectorAll('[data-hbc]').forEach(c => c.addEventListener('change', () => HBC.save(c.dataset.hbc, c.checked)));
+        if (!HBC) { box.innerHTML = callsTestScript() ? stCard('📞', 'Calls', 'War calling', `<div class="hbs-stnote">⚠ <b>HB Calls (Test)</b> is still installed, so it runs the calling instead of the Suite. Remove it in Tampermonkey / TornPDA - the test is over and the Suite has calling built in now.</div>`) : ''; return; }
+        const S2 = HBC.set, sw = (k, label, sub) => stRow(label, sub, stSw(`data-hbc="${k}"`, S2[k], label));
         const C = Object.assign({ idleMin: 10, hospMin: 5, answerSec: 60 }, HBC.cfg() || {}), lead = !!(me && me.leader);
-        const t = document.createElement('div'); t.className = 'hbs-calltimers';
-        const fld = (k, label, sub, lo, hi, unit) => lead ? `<label class="hbs-tmrow" style="justify-content:space-between"><span>${label}<small style="display:block;opacity:.7">${sub}</small></span><span><input type="number" class="hbs-input" data-ct="${k}" min="${lo}" max="${hi}" step="1" value="${num(C[k])}" style="width:70px"> ${unit}</span></label>`
-            : `<div class="hbs-hint" style="text-align:left">${label}: <b>${num(C[k])} ${unit}</b> <small>- ${sub}</small></div>`;
-        t.innerHTML = `<div class="hbs-sec" style="margin-top:8px">⏱ When a caller steps away ${lead ? '<small>(leaders)</small>' : '<small>(set by leaders)</small>'}</div>
-            ${fld('idleMin', 'Away', 'offline or idle this long: asked "still on it?"', 1, 120, 'min')}
-            ${fld('hospMin', 'In hospital', 'keeps the call; asked "still on it?" after this long', 1, 60, 'min')}
-            ${fld('answerSec', 'Answer time', 'released when there\'s no Keep within this', 15, 600, 'sec')}
-            ${lead ? '<div class="hbs-actions"><button type="button" class="hbs-btn" data-ctsave>Save for everyone</button></div><div class="hbs-msg" data-ctmsg style="display:none"></div>' : ''}
-            ${C.by ? `<div class="hbs-hint" style="text-align:left">Last changed by ${esc(String(C.by).replace(/\s*\[\d+\]$/, ''))}</div>` : ''}`;
-        box.appendChild(t);
-        const sv = t.querySelector('[data-ctsave]');
+        const fld = (k, label, sub, lo, hi, unit) => stRow(label, sub, lead
+            ? `<span class="hbs-stnum"><input type="number" class="hbs-input" data-ct="${k}" min="${lo}" max="${hi}" step="1" value="${num(C[k])}"><small>${unit}</small></span>`
+            : `<b class="hbs-stval">${num(C[k])} ${unit}</b>`);
+        box.innerHTML = stCard('📞', 'Calls', 'War calling', `
+            ${sw('sound', '🔔 Sound', 'Queued target out, help requests, termed warnings')}
+            ${sw('vib', '📳 Vibrate', 'Phones / TornPDA')}
+            ${sw('hide', '🙈 Hide called', "Hide teammates' calls on the war list and War tab (yours always shows)")}
+            ${stSub('⏱ When a caller steps away', lead ? 'leaders edit' : 'set by leaders')}
+            ${fld('idleMin', 'Away', 'Offline or idle this long → asked "still on it?"', 1, 120, 'min')}
+            ${fld('hospMin', 'In hospital', 'Keeps the call; asked "still on it?" after this long', 1, 60, 'min')}
+            ${fld('answerSec', 'Answer time', "Released when there's no Keep within this", 15, 600, 'sec')}
+            ${lead || C.by ? `<div class="hbs-stfoot">${lead ? '<button type="button" class="hbs-btn" data-ctsave>Save for everyone</button>' : ''}${C.by ? `<small>Last changed by ${esc(String(C.by).replace(/\s*\[\d+\]$/, ''))}</small>` : ''}</div>` : ''}
+            <div class="hbs-msg hbs-stmsg" data-ctmsg style="display:none"></div>
+            <div class="hbs-stnote"><span class="hbs-stdot${HBC.live() ? '' : ' w'}"></span>${HBC.live() ? 'Calling live' : 'Calling not live - reconnecting'}</div>`, 'this device');
+        box.querySelectorAll('[data-hbc]').forEach(c => c.addEventListener('change', () => HBC.save(c.dataset.hbc, c.checked)));
+        const sv = box.querySelector('[data-ctsave]');
         if (sv) sv.addEventListener('click', async () => {
-            const data = {}; t.querySelectorAll('[data-ct]').forEach(i => { data[i.dataset.ct] = Number(i.value); });
-            const m = t.querySelector('[data-ctmsg]'); sv.disabled = true; m.style.display = ''; m.textContent = 'Saving…';
+            const data = {}; box.querySelectorAll('[data-ct]').forEach(i => { data[i.dataset.ct] = Number(i.value); });
+            const m = box.querySelector('[data-ctmsg]'); sv.disabled = true; m.style.display = ''; m.textContent = 'Saving…';
             // [HB Suite] Hub API — op "callscfg" put (leaders): the caller timers for every member (pushed to the CallRoom)
             try { const r = await hub('callscfg', { do: 'put', data }); m.textContent = r && r.ok ? (r.pushed ? 'Saved - every Suite has the new timers now.' : 'Saved - every Suite gets them within a minute.') : ((r && r.error) || 'Couldn\'t save.'); }
             catch (e) { m.textContent = e.message || 'Couldn\'t save.'; }
@@ -5417,17 +5442,17 @@
         });
     }
     function displayBox(box) {
-        const U = Object.assign({}, UI_DEF, store.get(K.ui, {}) || {});
-        box.innerHTML = `<div class="hbs-sec">Display (this device)</div>
-            <label class="hbs-ck hbs-ckx"><input type="checkbox" data-ui="compact"${U.compact ? ' checked' : ''}> 🗜 Compact mode - smaller cards and text</label>
-            <label class="hbs-ck hbs-ckx"><input type="checkbox" data-ui="pin"${U.pin ? ' checked' : ''}> 📌 Pinned Chain Watch tile on every tab</label>
-            <label class="hbs-ck hbs-ckx"><input type="checkbox" data-ui="annstrip"${U.annstrip !== false ? ' checked' : ''}> 📢 Announcement strips on Torn pages <small>- leaders' announcements under Torn's news ticker. Urgent ones always show.</small></label>
-            <label class="hbs-ck hbs-ckx"><input type="checkbox" data-dockon${num(store.get(K.dockOn, 0)) === 1 ? ' checked' : ''}> 🧲 Torn Dock <small>- gathers every minimized script icon into one bar you can drag and reorder. Keeps your Torn Dock layout if you used it before.</small></label>
-            <div class="hbs-dockwarn" data-dockwarn${dockConflict && num(store.get(K.dockOn, 0)) === 1 ? '' : ' style="display:none"'}><b>⚠ Two docks installed</b><br>The separate Torn Dock script is also running, so the built-in Dock is paused. Turn off the Torn Dock script in Tampermonkey / PDA's userscripts, or switch this off.</div>
-            <div class="hbs-tzrow"><span><b>🕒 Times shown in</b><small>Every clock time and date in the Suite - the same switch as on the chain watching schedule.</small></span>
-                <span class="hbs-tzset" data-tzset><span class="hbs-chips">${[['tct', '<span class="hbs-tct" aria-label="TCT"></span>'], ['local', 'Local']].map(([v, l]) => `<button type="button" data-v="${v}" class="${(tzLocal() ? 'local' : 'tct') === v ? 'hbs-on' : ''}">${l}</button>`).join('')}</span>
-                ${tzLocal() ? `<span class="hbs-chips">${[['12', '12h'], ['24', '24h']].map(([v, l]) => `<button type="button" data-hr="${v}" class="${(store.get(K.schHr, '24') === '12' ? '12' : '24') === v ? 'hbs-on' : ''}">${l}</button>`).join('')}</span>` : ''}</span></div>
-`;
+        const U = Object.assign({}, UI_DEF, store.get(K.ui, {}) || {}), dockOn = num(store.get(K.dockOn, 0)) === 1, loc = tzLocal();
+        box.innerHTML = stCard('🖥', 'Display', 'Look and layout', `
+            ${stRow('🗜 Compact mode', 'Smaller cards and text', stSw('data-ui="compact"', U.compact, 'Compact mode'))}
+            ${stRow('📌 Pinned Chain Watch tile', 'On every tab', stSw('data-ui="pin"', U.pin, 'Pinned Chain Watch tile'))}
+            ${stRow('📢 Announcement strips', "Leaders' announcements under Torn's news ticker · urgent ones always show", stSw('data-ui="annstrip"', U.annstrip !== false, 'Announcement strips'))}
+            ${stRow('🧲 Torn Dock', 'One bar for every minimized script icon - drag and reorder. Keeps your old Torn Dock layout.', stSw('data-dockon', dockOn, 'Torn Dock'))}
+            <div class="hbs-dockwarn" data-dockwarn${dockConflict && dockOn ? '' : ' style="display:none"'}><b>⚠ Two docks installed</b><br>The separate Torn Dock script is also running, so the built-in Dock is paused. Turn off the Torn Dock script in Tampermonkey / PDA's userscripts, or switch this off.</div>
+            <div data-tzset>
+                ${stRow('🕒 Times shown in', 'Every clock time and date in the Suite - same switch as the chain watching schedule', stSeg([['tct', '<span class="hbs-tct" aria-label="TCT"></span>'], ['local', 'Local']], loc ? 'local' : 'tct', 'data-v'))}
+                ${loc ? stRow('Clock', null, stSeg([['12', '12h'], ['24', '24h']], store.get(K.schHr, '24') === '12' ? '12' : '24', 'data-hr')) : ''}
+            </div>`, 'this device');
         const tz = box.querySelector('[data-tzset]');
         if (tz) tz.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
             if (b.dataset.v) store.set(K.schTz, b.dataset.v); else if (b.dataset.hr) store.set(K.schHr, b.dataset.hr);
@@ -8306,80 +8331,88 @@
     };
 
     function renderSettings() {
-        const pda = isPDA(), key = pda ? '' : String(store.get(K.key, '') || '');
-        bodyEl.innerHTML = `
-            <div class="hbs-sec">API keys</div>
-            <div class="hbs-hint" style="opacity:.85">For Heart Breakers members. ${pda ? "Using <b>TornPDA's API key</b> - nothing to enter."
-                : 'Paste your Torn API key - a <b>Limited Access</b> key is needed (a Public key can\'t read your energy, cooldowns or OC pass rates).'} The key stays on this device: the script asks Torn who you are
-                and sends the Hub only your name, ID and faction.</div>
-            ${pda ? '' : `<label class="hbs-rsfld" style="margin-top:6px"><span>Torn API key <b style="color:#FFB454">· Limited Access key needed</b></span><input class="hbs-input hbs-secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" data-key maxlength="16" placeholder="Limited Access API key (16 characters)" value="${esc(key)}" style="text-align:left"></label>`}
-            <label class="hbs-rsfld" style="margin-top:6px"><span>FFScouter key (optional - fair-fight on retals, battle stats for recruiting)</span>
-                <input class="hbs-input hbs-secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" data-ffkey placeholder="FFScouter key" value="${esc(ffKey())}" style="text-align:left"></label>
-            <div class="hbs-hint">Both keys stay on this device - never sent to the Hub.</div>
-            <div class="hbs-actions">
-                <button type="button" class="hbs-btn" data-x="save">${pda ? 'Sign in' : 'Save & sign in'}</button>
-                ${key ? '<button type="button" class="hbs-btn hbs-ghost" data-x="forget">Remove key from this device</button>' : ''}
-            </div>
-            <div class="hbs-msg" data-xmsg>${me ? `Signed in as <b>${esc(me.name)}</b> (${esc(me.position)}${me.leader ? ' - leader tools on' : ''}).` : ''}</div>
-            <div data-sharebox></div>
-            <div data-dispbox></div>
-            <div data-callsbox></div>
-            <div data-bkbox></div>
-            ${(() => { const o = oldScripts(); return o.length ? `<div class="hbs-banner">⚠ <b>Old scripts still installed:</b> ${o.map(esc).join(', ')}.<br>
-                The Suite replaces them - uninstall them in Tampermonkey (or TornPDA → Userscripts) so the same features don't run twice.</div>` : ''; })()}`;
-        const msgEl = bodyEl.querySelector('[data-xmsg]');
-        bodyEl.querySelector('[data-x="save"]').onclick = async () => {
-            const inp = bodyEl.querySelector('[data-key]');
-            const ffi = bodyEl.querySelector('[data-ffkey]');
-            if (ffi && ffi.value.trim() !== ffKey()) { store.set(K.ffKey, ffi.value.trim()); store.set(K.ffCache, {}); ffAt = 0; rsFfNote = ''; }
-            if (inp) {
-                const v = inp.value.trim();
-                if (!/^[A-Za-z0-9]{16}$/.test(v)) { msgEl.textContent = 'An API key is 16 letters and numbers.'; return; }
-                store.set(K.key, v);
-            }
-            store.set(K.session, null); setMe(null);
-            Object.keys(cache).forEach(k => delete cache[k]);
-            msgEl.textContent = 'Signing in…';
-            try {
-                await signIn();
-                msgEl.innerHTML = `Signed in ✓ as <b>${esc(me.name)}</b> (${esc(me.position)}${me.leader ? ' - leader tools on' : ''}).`;
-                setStatus('');
-            } catch (e) { msgEl.textContent = e.message; }
-        };
-        { const cb = bodyEl.querySelector('[data-callsbox]'); if (cb) callsBox(cb); }
-        { const db = bodyEl.querySelector('[data-dispbox]'); if (db) displayBox(db); const bb = bodyEl.querySelector('[data-bkbox]'); if (bb && me) backupBox(bb); }
+        const pda = isPDA(), key = pda ? '' : String(store.get(K.key, '') || ''), ff = ffKey(), signed = !!getKey();
+        const TABS = [['account', 'Account'], ['display', 'Display']];
+        if (HBC || callsTestScript()) TABS.push(['calls', 'Calls']);
+        if (signed) TABS.push(['sharing', 'Sharing']);
+        let st = String(store.get(K.setTab, 'account') || 'account');
+        if (!signed || !TABS.some(([v]) => v === st)) st = 'account';
+        const old = oldScripts();
+        bodyEl.innerHTML = `<div class="hbs-set">
+            ${old.length ? `<div class="hbs-banner">⚠ <b>Old scripts still installed:</b> ${old.map(esc).join(', ')}.<br>
+                The Suite replaces them - uninstall them in Tampermonkey (or TornPDA → Userscripts) so the same features don't run twice.</div>` : ''}
+            <div class="hbs-stbar" data-stbar>${TABS.map(([v, l]) => `<button type="button" data-st="${v}" class="${v === st ? 'hbs-on' : ''}">${l}</button>`).join('')}</div>
+            <div data-stbody></div></div>`;
+        const sb = bodyEl.querySelector('[data-stbody]');
+        bodyEl.querySelector('[data-stbar]').addEventListener('click', e => { const b = e.target.closest('button[data-st]'); if (!b || b.dataset.st === st) return;
+            store.set(K.setTab, b.dataset.st); renderSettings(); });
+        if (st === 'display') { const d = document.createElement('div'); sb.appendChild(d); displayBox(d); }
+        else if (st === 'calls') { const d = document.createElement('div'); sb.appendChild(d); callsBox(d); }
+        else if (st === 'sharing') { sb.innerHTML = '<div data-sharebox></div>'; shareSettingsBox(); }
+        else {
+            const keyFld = (attr, ph, val, max) => `<input class="hbs-input hbs-secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" ${attr}${max ? ` maxlength="${max}"` : ''} placeholder="${ph}" value="${esc(val)}">`;
+            const keyRow = (label, sub, has, which, fld) => `${stRow(label, sub, has ? `<span class="hbs-stkey"><span class="hbs-stpill">● Saved</span><button type="button" class="hbs-btn hbs-ghost hbs-mini" data-kedit="${which}">Change</button></span>` : '')}
+                <div class="hbs-stfld" data-kfld="${which}"${has ? ' style="display:none"' : ''}>${fld}</div>`;
+            sb.innerHTML = stCard('👤', 'Account', 'Who you are and your keys', `
+                ${me ? `<div class="hbs-stwho"><span class="hbs-stav">${esc(String(me.name || '?').charAt(0).toUpperCase())}</span><div class="hbs-stl"><b>${esc(me.name)} <span class="hbs-stpill">Signed in</span></b><small>${esc(me.position)}${me.leader ? ' · leader tools on' : ''}</small></div></div>` : ''}
+                ${stSub('API keys · stay on this device')}
+                ${pda ? stRow('Torn API key', 'Using TornPDA\'s API key - nothing to enter', '<span class="hbs-stpill">● TornPDA</span>')
+                    : keyRow('Torn API key <b class="hbs-stacc">· Limited Access</b>', "A Public key can't read your energy, cooldowns or OC pass rates", !!key, 'key', keyFld('data-key', 'Limited Access API key (16 characters)', key, 16))}
+                ${keyRow('FFScouter key <small class="hbs-stopt">optional</small>', 'Fair-fight on retals, battle stats for recruiting', !!ff, 'ff', keyFld('data-ffkey', 'FFScouter key', ff))}
+                <div class="hbs-stnote">The script asks Torn who you are and sends the Hub only your name, ID and faction. Neither key is ever sent to the Hub.</div>
+                <div class="hbs-stfoot"><button type="button" class="hbs-btn" data-x="save">${pda ? 'Sign in' : 'Save & sign in'}</button>
+                    ${key ? '<button type="button" class="hbs-btn hbs-ghost hbs-stred" data-x="forget">Remove key</button>' : ''}</div>
+                <div class="hbs-msg hbs-stmsg" data-xmsg></div>`);
+            sb.querySelectorAll('[data-kedit]').forEach(b => b.addEventListener('click', () => { const f = sb.querySelector(`[data-kfld="${b.dataset.kedit}"]`);
+                if (!f) return; f.style.display = ''; b.closest('.hbs-stkey').style.display = 'none'; const i = f.querySelector('input'); if (i) { i.focus(); i.select(); } }));
+            const msgEl = sb.querySelector('[data-xmsg]');
+            sb.querySelector('[data-x="save"]').onclick = async () => {
+                const inp = sb.querySelector('[data-key]');
+                const ffi = sb.querySelector('[data-ffkey]');
+                if (ffi && ffi.value.trim() !== ffKey()) { store.set(K.ffKey, ffi.value.trim()); store.set(K.ffCache, {}); ffAt = 0; rsFfNote = ''; }
+                if (inp) {
+                    const v = inp.value.trim();
+                    if (!/^[A-Za-z0-9]{16}$/.test(v)) { msgEl.textContent = 'An API key is 16 letters and numbers.'; return; }
+                    store.set(K.key, v);
+                }
+                store.set(K.session, null); setMe(null);
+                Object.keys(cache).forEach(k => delete cache[k]);
+                msgEl.textContent = 'Signing in…';
+                try {
+                    await signIn();
+                    setStatus('');
+                    renderSettings();
+                    toast(`Signed in ✓ as ${me.name}`);
+                } catch (e) { msgEl.textContent = e.message; }
+            };
+            const fg = sb.querySelector('[data-x="forget"]');
+            if (fg) fg.onclick = () => { store.set(K.key, ''); store.set(K.session, null); store.set(K.share, null); setMe(null); renderSettings(); setStatus('Key removed from this device.'); };
+        }
         drawPin();
-        const fg = bodyEl.querySelector('[data-x="forget"]');
-        if (fg) fg.onclick = () => { store.set(K.key, ''); store.set(K.session, null); store.set(K.share, null); setMe(null); renderSettings(); setStatus('Key removed from this device.'); };
-        if (getKey()) shareSettingsBox();
     }
 
     async function shareSettingsBox() {
         const box = bodyEl.querySelector('[data-sharebox]'); if (!box) return;
-        if (!box.innerHTML.trim()) box.innerHTML = '<div class="hbs-sec">Share from this script</div>';
+        const shCard = inner => stCard('📤', 'Sharing', 'What this script sends to leaders / faction', inner);
+        if (!box.innerHTML.trim()) box.innerHTML = shCard('');
         let g;
         // [HB Suite] Hub API — op "share_get": this member's script-sharing settings
-        try { g = await hub('share_get'); } catch (e) { box.innerHTML = `<div class="hbs-sec">Share from this script</div><div class="hbs-msg">${esc(e.message)}</div>`; return; }
+        try { g = await hub('share_get'); } catch (e) { box.innerHTML = shCard(`<div class="hbs-msg hbs-stmsg">${esc(e.message)}</div>`); return; }
         const st = Object.assign({ bs: 'off', ws: 'off', ready: false, oc: false, cw: false }, g.settings || {});
         store.set(K.share, st);
-        const sel = (k, v) => `<select class="hbs-input" data-sh="${k}">${[['off', 'Off'], ['leaders', 'Leaders'], ['faction', 'Faction']]
-            .map(([x, l]) => `<option value="${x}"${v === x ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
-        const onoff = (k, v, on) => `<select class="hbs-input" data-sh="${k}"><option value="0"${v ? '' : ' selected'}>Off</option><option value="1"${v ? ' selected' : ''}>${on}</option></select>`;
-        const opt = (icon, title, what, ctl) => `<div class="hbs-item"><div class="hbs-row"><span style="flex:1"><b>${icon} ${title}</b></span><span style="flex:0 0 118px">${ctl}</span></div>
-            <div class="hbs-hint">${what}</div></div>`;
-        box.innerHTML = `<div class="hbs-sec">Share from this script</div>
-            <div class="hbs-hint" style="opacity:.85">The same options as the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>,
-                but your key is <b>never uploaded</b>: this script reads Torn on this device and sends only the results. It only updates while the script is running.</div>
-            ${opt('🕵️', 'OC pass rates', 'Your checkpoint pass rate per organized crime role - checked every few minutes while this script runs (on unless you switch it off), so leaders\' Team Builder and the Suite can put you in the roles you pass best.', onoff('oc', st.oc, 'On'))}
-            ${opt('💪', 'Battle stats', 'Strength, defense, speed, dexterity - read once a day (the first time the script runs after 00:00 TCT) so your gains are tracked.', sel('bs', st.bs))}
-            ${opt('🧰', 'Work stats', 'Manual labor, intelligence, endurance - read once a day.', sel('ws', st.ws))}
-            <div class="hbs-hint">Sharing on the Hub too? The two are combined.</div>
-            <div class="hbs-actions"><button type="button" class="hbs-btn" data-shsave>Save sharing</button></div>
-            <div class="hbs-msg" data-shmsg>${g.last && (g.last.bs || g.last.ws || g.last.rd_at) ? 'Last sent: ' + [g.last.bs || g.last.ws ? 'stats ' + (g.last.bs || g.last.ws) : '',
-                ''].filter(Boolean).join(' · ') : ''}</div>`;
+        const who = [['off', 'Off'], ['leaders', 'Leaders'], ['faction', 'Faction']];
+        box.innerHTML = shCard(`
+            ${stRow('🕵️ OC pass rates', 'Your pass rate per OC role - checked every few minutes while the script runs, so leaders can put you in the roles you pass best', stSeg([['0', 'Off'], ['1', 'On']], st.oc ? '1' : '0', 'data-sh-oc'))}
+            ${stRow('💪 Battle stats', 'Read once a day (first run after 00:00 TCT) so your gains are tracked', stSeg(who, st.bs, 'data-sh-bs'))}
+            ${stRow('🧰 Work stats', 'Read once a day', stSeg(who, st.ws, 'data-sh-ws'))}
+            <div class="hbs-stfoot"><button type="button" class="hbs-btn" data-shsave>Save sharing</button>${g.last && (g.last.bs || g.last.ws) ? `<small><span class="hbs-stdot"></span>Last sent: stats ${esc(g.last.bs || g.last.ws)}</small>` : ''}</div>
+            <div class="hbs-msg hbs-stmsg" data-shmsg style="display:none"></div>
+            <div class="hbs-stnote">Your key is never uploaded: this script reads Torn on this device and sends only the results, while it runs. Also sharing on the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>? The two are combined.</div>`);
+        box.querySelectorAll('.hbs-seg').forEach(sg => sg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+            sg.querySelectorAll('button').forEach(x => x.classList.toggle('hbs-on', x === b)); }));
         box.querySelector('[data-shsave]').onclick = async () => {
-            const m = box.querySelector('[data-shmsg]');
-            const val = k => box.querySelector(`[data-sh="${k}"]`).value;
+            const m = box.querySelector('[data-shmsg]'); m.style.display = '';
+            const val = k => { const b = box.querySelector(`[data-sh-${k}].hbs-on`); return b ? b.getAttribute(`data-sh-${k}`) : (k === 'oc' ? '0' : 'off'); };
             const v = { bs: val('bs'), ws: val('ws'), ready: false, oc: val('oc') === '1', cw: false };
             m.textContent = 'Saving…';
             try {
