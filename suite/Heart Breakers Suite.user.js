@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.19
+// @version      0.3.41.20
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.19';
+    const VERSION = '0.3.41.20';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -3525,7 +3525,8 @@
     const twAnchor = () => { const cat = document.getElementById('cat-war-status-bar'); return cat ? cat.parentNode : document.querySelector('.faction-war-info, [class*="factionWarInfo___"]'); };
     function termWarCardDraw() {
         const host = /factions\.php/.test(location.href) ? twAnchor() : null;
-        const W = me && host && warPageOurs() !== false ? termWarAny() : null, o = W ? termState(W) : null;
+        const ours = host && (warPageOurs() === true || (warPageOurs() == null && HBC && HBC.ourWar && HBC.ourWar()));
+        const W = me && ours ? termWarAny() : null, o = W ? termState(W) : null;
         let box = document.getElementById('hbs-twcard');
         twSeen = { on: !!(o && host), at: me && host ? Date.now() : 0 };
         if (!o || !host) { if (box) box.remove(); document.body.classList.remove('hbs-tw-on'); return; }
@@ -9375,18 +9376,15 @@
         return !!CAT.need && w < CAT.need;
     }
     const WAR_ROWS = 'ul[class*="members-list"] > li.hbc-en';
-    let owC = { at: 0, v: true };
+    let owC = { at: 0, v: false };
     function ourWarHere() {
-        if (Date.now() - owC.at < 5000) return owC.v;
-        let v = SU.ourWarPage ? SU.ourWarPage() : null;
-        if (v == null) {
-            const have = Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length;
-            if (!have) v = true;
-            else { v = false; document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
+        if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
+        let v = !!(SU.ourWarPage && SU.ourWarPage() === true);
+        if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
+            document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
                 [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || '');
                     if (m && ((S.ours && S.ours[m[1]]) || (S.en && S.en[m[1]]))) v = true; }); }); }
-        }
-        owC = { at: Date.now(), v: !!v }; return owC.v;
+        owC = { at: Date.now(), v }; return v;
     }
     function ulSide(ul) {
         if (!ourWarHere()) return 'none';
@@ -10582,6 +10580,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         live: () => live,
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
+        ourWar: () => ourWarHere(),
         moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
         cfg: () => S.cfg, lead: () => !!me.lead,
         pageInfo: () => { const o = {}, t = Date.now(); Object.keys(DOMEN).forEach(k => { const d = DOMEN[k]; if (d && t - d.at < 90000) o[k] = d; }); return o; },

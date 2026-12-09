@@ -4582,7 +4582,10 @@
     const twAnchor = () => { const cat = document.getElementById('cat-war-status-bar'); return cat ? cat.parentNode : document.querySelector('.faction-war-info, [class*="factionWarInfo___"]'); };
     function termWarCardDraw() {
         const host = /factions\.php/.test(location.href) ? twAnchor() : null;
-        const W = me && host && warPageOurs() !== false ? termWarAny() : null, o = W ? termState(W) : null;   // (0.3.41) not on other factions' wars
+        // (0.3.41, user: "do not draw the termed war panel ... until it's confirmed that the war is ours") the war box title
+        // names our opponent, or (title not readable) the calls module found our / our enemy's members on the lists
+        const ours = host && (warPageOurs() === true || (warPageOurs() == null && HBC && HBC.ourWar && HBC.ourWar()));
+        const W = me && ours ? termWarAny() : null, o = W ? termState(W) : null;
         let box = document.getElementById('hbs-twcard');
         twSeen = { on: !!(o && host), at: me && host ? Date.now() : 0 };   // (0.3.41) for the page watcher below (not signed in yet / no box yet = keep checking)
         if (!o || !host) { if (box) box.remove(); document.body.classList.remove('hbs-tw-on'); return; }
@@ -11650,21 +11653,23 @@
     // (0.3.41, user: "Wars that don't involve us still show "call" ... on their faction pages.") a page with someone
     // else's war has NO enemy list: the war box title says so (SU.ourWarPage), else - title unknown - none of its lists
     // holds a member of ours or of our enemy (once the CallRoom's lists are in). Kept 5 s.
-    let owC = { at: 0, v: true };
+    // (0.3.41, user: "do not draw the termed war panel or the filters until it's confirmed that the war is ours") NOTHING
+    // is drawn on a war list until the page is CONFIRMED as our war: the war box title names our opponent
+    // (SU.ourWarPage() === true), or one of the page's lists holds a member of ours / of our enemy (the CallRoom's
+    // lists). Not confirmed (yet) = no enemy list. A "yes" is kept 5 s; a "no" is re-checked every second, so our own
+    // war shows as soon as the title or the lists are in.
+    let owC = { at: 0, v: false };
     function ourWarHere() {
-        if (Date.now() - owC.at < 5000) return owC.v;
-        let v = SU.ourWarPage ? SU.ourWarPage() : null;
-        if (v == null) {
-            const have = Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length;
-            if (!have) v = true;                                        // lists not in yet: Torn's own mark decides (as before)
-            else { v = false; document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
+        if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
+        let v = !!(SU.ourWarPage && SU.ourWarPage() === true);
+        if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
+            document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
                 [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || '');
                     if (m && ((S.ours && S.ours[m[1]]) || (S.en && S.en[m[1]]))) v = true; }); }); }
-        }
-        owC = { at: Date.now(), v: !!v }; return owC.v;
+        owC = { at: Date.now(), v }; return v;
     }
     function ulSide(ul) {
-        if (!ourWarHere()) return 'none';                              // (0.3.41) someone else's war: no enemy list here
+        if (!ourWarHere()) return 'none';                              // (0.3.41) not confirmed as our war: no enemy list here
         const c = ul.__hbcSide; if (c && Date.now() - c.at < 10000 && c.n === ul.children.length) return c.v;
         let en = 0, ou = 0;
         [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
@@ -13099,6 +13104,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         live: () => live,
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
+        ourWar: () => ourWarHere(),                                    // (0.3.41) this page's war confirmed as ours
         moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
         cfg: () => S.cfg, lead: () => !!me.lead,                       // (0.3.41) the leaders' caller timers
         // (0.3.41, user: "Share information that's already available.") what Torn's war list shows right now, per enemy:
