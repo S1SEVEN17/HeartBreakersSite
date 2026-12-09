@@ -3236,7 +3236,7 @@
     }
     const annSave = () => { if (nowData) { const w = nowData.war;
         store.set(K.annCache, { at: Date.now(), list: Array.isArray(nowData.announces) ? nowData.announces : nowData.announce ? [nowData.announce] : [],
-            war: w ? { id: w.id, kind: w.kind, start: w.start, our: w.our, their: w.their, target: w.target, target_orig: w.target_orig, opponent_id: w.opponent_id, termed: w.termed || null } : null }); } };
+            war: w ? { id: w.id, kind: w.kind, opponent: w.opponent, start: w.start, our: w.our, their: w.their, target: w.target, target_orig: w.target_orig, opponent_id: w.opponent_id, termed: w.termed || null } : null }); } };
     const termWarAny = () => (nowData && nowData.war) || (store.get(K.annCache, null) || {}).war || null;
     const termAtk = { fid: 0, at: 0, m: null, busy: false };
     function termAtkLoad(fid) {
@@ -3394,12 +3394,13 @@
             ${chips.length ? `<div class="tm">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}${mo}</div>`;
     }
     let twSeen = { on: false, at: 0 };
+    const twAnchor = () => { const cat = document.getElementById('cat-war-status-bar'); return cat ? cat.parentNode : document.querySelector('.faction-war-info, [class*="factionWarInfo___"]'); };
     function termWarCardDraw() {
-        const cat = document.getElementById('cat-war-status-bar');
-        const W = me && cat ? termWarAny() : null, o = W ? termState(W) : null;
+        const host = /factions\.php/.test(location.href) ? twAnchor() : null;
+        const W = me && host ? termWarAny() : null, o = W ? termState(W) : null;
         let box = document.getElementById('hbs-twcard');
-        twSeen = { on: !!(o && cat), at: Date.now() };
-        if (!o || !cat) { if (box) box.remove(); document.body.classList.remove('hbs-tw-on'); return; }
+        twSeen = { on: !!(o && host), at: me && host ? Date.now() : 0 };
+        if (!o || !host) { if (box) box.remove(); document.body.classList.remove('hbs-tw-on'); return; }
         if (!document.getElementById('hbs-twcss')) { const st = document.createElement('style'); st.id = 'hbs-twcss'; st.textContent = `
             body.hbs-tw-on #cat-war-status-bar{display:none !important;}
             #hbs-twcard{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
@@ -3448,7 +3449,7 @@
                 skip = Date.now() + 1500; toggle(); });
             box.addEventListener('click', ev => { const b = ev.target.closest('[data-twmin]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
                 if (Date.now() < skip) { skip = 0; return; } toggle(); }); }
-        if (box.parentNode !== cat.parentNode || box.nextSibling !== cat) cat.parentNode.insertBefore(box, cat);
+        if (box.parentNode !== host || host.firstChild !== box) host.insertBefore(box, host.firstChild);
         document.body.classList.add('hbs-tw-on');
         const html = termWarCardHtml(o, W);
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
@@ -3457,10 +3458,10 @@
         if (!/factions\.php/.test(location.href) || !window.MutationObserver) return;
         let q = false;
         const check = () => { q = false;
-            const cat = document.getElementById('cat-war-status-bar'); if (!cat) return;
+            const host = twAnchor(); if (!host) return;
             if (!twSeen.on && Date.now() - twSeen.at < 2000) return;
             const box = document.getElementById('hbs-twcard');
-            if (!box || box.nextSibling !== cat || !document.body.classList.contains('hbs-tw-on')) { try { termWarCardDraw(); } catch (e) {   } } };
+            if (!box || host.firstChild !== box || !document.body.classList.contains('hbs-tw-on')) { try { termWarCardDraw(); } catch (e) {   } } };
         new MutationObserver(() => { if (!q) { q = true; requestAnimationFrame(check); } }).observe(document.documentElement, { childList: true, subtree: true });
         check();
     })();
