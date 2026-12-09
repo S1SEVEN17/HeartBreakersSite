@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.44.47
+// @version      0.3.44.48
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.44.47';
+    const VERSION = '0.3.44.48';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9586,20 +9586,33 @@
         document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
         fitSig = ''; fitOn = false; wfSig = '';
     }
-    function nameCell(li, r) {
+    const ffBand = f => f <= 1 ? 0 : f <= 2 ? (f - 1) * 33 : f <= 4 ? 33 + (f - 2) * 16.5 : Math.min(100, 66 + (f - 4) * 8.5);
+    function ffHue(f) {
+        const h = ((231.7 - 24 * Math.min(10, Math.max(0, Math.floor((f - 1) / 0.4)))) % 360 + 360) % 360, x = 1 - Math.abs((h / 60) % 2 - 1);
+        const [r, g, b] = h < 60 ? [1, x, 0] : h < 120 ? [x, 1, 0] : h < 180 ? [0, 1, x] : h < 240 ? [0, x, 1] : h < 300 ? [x, 0, 1] : [1, 0, x];
+        return 'rgb(' + [r, g, b].map(v => Math.round(23 + v * 209)).join(',') + ')';
+    }
+    function nameCell(li, r, FM) {
         const hw = li.querySelector(':scope > [class*="member"] [class*="honorWrap"]'), a = hw && hw.querySelector('a');
         if (!a) return;
         let n = a.querySelector(':scope > .hbc-nm');
-        if (!n) { n = document.createElement('span'); n.className = 'hbc-nm'; n.innerHTML = '<b></b><small></small>'; a.appendChild(n); }
-        const B = n.firstChild, Sm = n.lastChild, lv = wfLevel(li), lt = lv ? 'Lvl ' + lv : '';
+        if (!n) { n = document.createElement('span'); n.className = 'hbc-nm';
+            n.innerHTML = '<i class="mk"><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1h10L6 7z"/></svg></i><b></b><small><span class="lv"></span><span class="rv"></span></small>'; a.appendChild(n); }
+        const B = n.querySelector('b'), Lv = n.querySelector('.lv'), lv = wfLevel(li), lt = lv ? 'Lvl ' + lv : '';
         if (B.textContent !== r.name) B.textContent = r.name;
-        if (Sm.textContent !== lt) Sm.textContent = lt;
+        if (Lv.textContent !== lt) Lv.textContent = lt;
+        const f = (FM && FM[r.tid]) || {}, ff = f.ff != null && isFinite(f.ff) ? Number(f.ff) : null, Mk = n.querySelector('.mk');
+        const mk = ff == null ? '' : ffBand(ff).toFixed(1) + '|' + ffHue(ff);
+        if (Mk.dataset.k !== mk) { Mk.dataset.k = mk; Mk.hidden = !mk;
+            if (mk) { Mk.style.setProperty('--b', ffBand(ff).toFixed(1)); Mk.style.setProperty('--c', ffHue(ff)); Mk.title = 'Fair fight ' + (ff >= 10 ? '9.9+' : ff.toFixed(2)); } }
+        const cr = li.querySelector('.cat-level-indicator .cat-rv-indicator-icon'), Rv = n.querySelector('.rv'), rk = cr ? (cr.getAttribute('data-cat-rv') || '') + cr.innerHTML.length : '';
+        if (Rv.dataset.k !== rk) { Rv.dataset.k = rk; Rv.innerHTML = cr ? cr.innerHTML : ''; Rv.title = cr ? 'Revives: ' + (cr.getAttribute('data-cat-rv') || '') : ''; }
         const on = r.on || '';
         if (n.dataset.on !== on) n.dataset.on = on;
-        const w = B.clientWidth, k = r.name + '|' + w;
-        if (w && n.dataset.fit !== k) { n.dataset.fit = k;
-            let fs = 13; B.style.fontSize = fs + 'px';
-            while (fs > 9 && B.scrollWidth > B.clientWidth + 0.5) { fs -= 0.5; B.style.fontSize = fs + 'px'; } }
+        const w = B.clientWidth, k = r.name + '|' + w, cut = w && B.scrollWidth > w + 0.5 && parseFloat(B.style.fontSize) > 9;
+        if (w && (n.dataset.fit !== k || cut)) { n.dataset.fit = k;
+            let fs = 13; B.style.setProperty('font-size', fs + 'px', 'important');
+            while (fs > 9 && B.scrollWidth > B.clientWidth + 0.5) { fs -= 0.5; B.style.setProperty('font-size', fs + 'px', 'important'); } }
     }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
@@ -9642,7 +9655,7 @@
             rallyBtn(col, r.tid, r.name, b, li);
             laCell(li, r, LAM);
             ffCell(li, r, FMX);
-            nameCell(li, r);
+            nameCell(li, r, FMX);
             const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
@@ -10632,11 +10645,20 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         ul[class*="members-list"] > li.hbc-en > [class*="member"] [class*="userInfoBox"]:not(#hbcx0):not(#hbcx1){width:100% !important;min-width:0 !important;}
         ul[class*="members-list"] > li.hbc-en [class*="honorWrap"]:not(#hbcx0):not(#hbcx1){flex:1 1 auto !important;min-width:0 !important;width:auto !important;max-width:none !important;justify-content:flex-start !important;}
         ul[class*="members-list"] > li.hbc-en [class*="honorWrap"] > a:not(#hbcx0):not(#hbcx1){width:100% !important;min-width:0 !important;justify-content:flex-start !important;text-decoration:none !important;}
-        .hbc-nm{display:flex;flex-direction:column;min-width:0;width:100%;line-height:1.15;text-align:left;}
+        .hbc-nm{position:relative;display:flex;flex-direction:column;min-width:0;width:100%;line-height:1.15;text-align:left;padding-top:5px;box-sizing:border-box;}
+        /* (0.3.44) the FFScouter-style FF marker along the top of the name (--b = 0-100, --c = its colour, per player) */
+        .hbc-nm .mk{position:absolute;top:0;left:calc(6px + var(--b,0) * (100% - 12px) / 100);transform:translateX(-50%);line-height:0;pointer-events:auto;z-index:1;}
+        .hbc-nm .mk[hidden]{display:none;}
+        .hbc-nm .mk svg{display:block;width:12px;height:8px;}
+        li.hbc-en .hbc-nm .mk path:not(#hbcx0):not(#hbcx1){fill:var(--c,#888) !important;stroke:#111 !important;stroke-width:1 !important;stroke-linejoin:round;}
+        .hbc-nm .rv{display:inline-block;vertical-align:middle;margin-left:3px;line-height:0;} .hbc-nm .rv:empty{display:none;}
+        .hbc-nm .rv svg{display:block;}
         .hbc-nm b{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:bold;}
         .hbc-nm small{display:block;font-size:9.5px;white-space:nowrap;}
         /* colours beat Torn's own link colour (white) - grey offline, green online, yellow idle */
-        li.hbc-en .hbc-nm b:not(#hbcx0):not(#hbcx1){color:#80868e !important;} li.hbc-en .hbc-nm small:not(#hbcx0):not(#hbcx1){color:#7d848c !important;}
+        /* (other war scripts force white 11px text on everything in the honor area with !important - these win) */
+        li.hbc-en .hbc-nm b:not(#hbcx0):not(#hbcx1){color:#80868e !important;font-weight:bold !important;line-height:1.15 !important;}
+        li.hbc-en .hbc-nm small:not(#hbcx0):not(#hbcx1), li.hbc-en .hbc-nm small .lv:not(#hbcx0):not(#hbcx1){color:#7d848c !important;font-size:9.5px !important;font-weight:normal !important;line-height:1.15 !important;}
         li.hbc-en .hbc-nm[data-on="online"] b:not(#hbcx0):not(#hbcx1){color:#57d98a !important;} li.hbc-en .hbc-nm[data-on="idle"] b:not(#hbcx0):not(#hbcx1){color:#e8c547 !important;}
         /* (0.3.44, user: "Ensure the status indicator next to their status is always visible.") the dot never gets cut off:
            the status cell lays the dot and the text side by side, the dot never shrinks */
