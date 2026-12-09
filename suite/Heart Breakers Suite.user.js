@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.30
+// @version      0.3.41.31
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.30';
+    const VERSION = '0.3.41.31';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -91,6 +91,7 @@
         rtFf: 'hbs_rt_ff',
         schTz: 'hbs_sch_tz',
         setTab: 'hbs_set_tab',
+        ourFF: 'hbs_our_ff',
         schHr: 'hbs_sch_hr',
         view: 'hbs_view',
         armTabs: 'hbs_arm_tabs',
@@ -2375,6 +2376,26 @@
         // [HB Suite] Hub API — op "war_ff": the Hub's FFScouter estimates of the enemy + the FF each gives you (no Torn / FFScouter call)
         try { const r = await hub('war_ff'); if (r && r.ok) wfB.d = r; } catch (e) {   }
         wfB.busy = false;
+    }
+    const ofx = { busy: false, tried: 0 };
+    async function ourFfLoad(ids) {
+        const key = ffKey(); if (!key || ofx.busy) return;
+        ofx.busy = true; ofx.tried = Date.now();
+        try {
+            const C = store.get(K.ourFF, null) || {}, m = Object.assign({}, C.m || {}), at = Date.now();
+            // [HB Suite] FFScouter API — war list: fair fight + estimate of OUR members (your FFScouter key, this device)
+            const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ids.slice(0, 200).join(',')}`));
+            if (Array.isArray(rows)) { rows.forEach(r => { if (r && r.player_id != null) m[r.player_id] = { ff: r.fair_fight != null ? Number(r.fair_fight) : null, est: r.bs_estimate_human || '' }; });
+                ids.slice(0, 200).forEach(p => { if (!m[p]) m[p] = { ff: null, est: '' }; });
+                store.set(K.ourFF, { at, m }); }
+        } catch (e) {   }
+        ofx.busy = false;
+    }
+    function ourFfMap(ids) {
+        const C = store.get(K.ourFF, null) || {}, m = C.m || {};
+        if (ffKey() && !ofx.busy && Array.isArray(ids) && ids.length && Date.now() - ofx.tried > 60e3
+            && (Date.now() - num(C.at) > 24 * 3600e3 || ids.some(id => !m[id]))) ourFfLoad(ids);
+        return m;
     }
     let ffmSig = '', ffmV = {};
     function ffMerged() {
@@ -9530,7 +9551,8 @@
         document.querySelectorAll('.hbc-row:not(li)').forEach(h => h.classList.remove('hbc-row', 'hbc-cat', 'hbc-compact', 'hbc-fit'));
         document.querySelectorAll('ul.hbc-compact, ul.hbc-fit').forEach(u => u.classList.remove('hbc-compact', 'hbc-fit'));
         document.querySelectorAll('li.hbc-ou').forEach(li => { li.classList.remove('hbc-ou', 'hbf-hide'); li.removeAttribute('data-hbo'); });
-        document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); const nw = document.getElementById('hbc-namew'); if (nw) nw.textContent = ''; nameSig = '';
+        document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); ['hbc-namew', 'hbc-namew-ou'].forEach(id => { const nw = document.getElementById(id); if (nw) nw.textContent = ''; }); nameSig = { en: '', ou: '' };
+        document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh').forEach(x => x.remove()); document.querySelectorAll('.hbc-ouh').forEach(h => h.classList.remove('hbc-ouh'));
         document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
         fitSig = ''; fitOn = false; wfSig = '';
     }
@@ -9633,7 +9655,7 @@
         }
         try { wfTick(rows, head); } catch (e) { console.warn(LOG, e); }
         try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!(cFound && list)); } catch (e) {   }
-        try { nameGrip(head, list); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head); } catch (e) {   }
+        try { nameGrip(head, list, 'en'); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, 'en'); } catch (e) {   }
         if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
             const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
@@ -9801,6 +9823,27 @@
                 kO.push([li, WF.sort === 'torn' || sk === 'ff' || sk === 'st' ? i : wfKey(li, r, {}, i), i]); }));
             if (WF.sort !== 'torn') kO.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
             kO.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
+            const OL = kO.map(x => x[0]), ids = OL.map(li => { const r = rowInfo(li); return r ? r.tid : 0; }).filter(Boolean);
+            const OM = SU.ourFfMap ? SU.ourFfMap(ids) : {};
+            const hum = n => { n = num(n); return !n ? '' : n >= 1e12 ? (n / 1e12).toFixed(2) + 't' : n >= 1e9 ? (n / 1e9).toFixed(2) + 'b' : n >= 1e6 ? Math.round(n / 1e6) + 'm' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); };
+            OL.forEach(li => { const r = rowInfo(li); if (!r) return;
+                const o = OM[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
+                const f = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || hum(ev) };
+                const FMo = {}; FMo[r.tid] = f; ffCell(li, r, FMo);
+                li.querySelectorAll(':scope > .ti-column, :scope > .ffscouter-cell, :scope > .ff-column').forEach(x => wfHideInline(x, true)); });
+            ours.forEach(u => { const h = u.previousElementSibling; if (!h || h.tagName === 'UL') return;
+                if (!h.classList.contains('hbc-ouh')) h.classList.add('hbc-ouh');
+                h.querySelectorAll(':scope > .bsp-header, :scope > .ffscouter-header, :scope > [class*="ti-header"], :scope > .ff-header').forEach(x => wfHideInline(x, true));
+                if (!h.querySelector(':scope > .hbc-ffh')) { const fh = document.createElement('div'); fh.className = 'hbc-ffc hbc-ffh'; fh.innerHTML = '<b class="f">FF</b><i class="e">Est</i>';
+                    fh.setAttribute('role', 'button'); tapify(fh);
+                    fh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); wfHeadSort('ff'); });
+                    h.insertBefore(fh, h.querySelector(':scope > [class*="points"]') || null); }
+                if (!h.__hbfH) { h.__hbfH = true;
+                    h.addEventListener('click', ev => { if (ev.target.closest('.hbc-ffh, .hbc-ngrip')) return;
+                        const c = [...h.children].find(x => x.contains(ev.target)); if (!c) return;
+                        const k = wfKeyOfCell(c); if (!k) return;
+                        ev.preventDefault(); ev.stopImmediatePropagation(); wfHeadSort(k); }, true); }
+                nameGrip(h, u, 'ou'); nameFit([...u.querySelectorAll(':scope > li.hbc-ou')].filter(li => !li.classList.contains('hbf-hide')), u, h, 'ou'); });
         } catch (e) {   }
         wfColsInline(rows, head);
         wfPanel(rows, shown, termOn);
@@ -9833,6 +9876,11 @@
     const WF_KEEP_ROW = [':scope > [class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-col'];
     const WF_KEEP_HEAD = ['[class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-header', '.hbc-hl'];
     const wfKeep = (el, L) => L.some(q => { try { return el.matches(q.replace(':scope > ', '')); } catch (e) { return false; } });
+    function wfHideInline(x, off) {
+        if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
+            else if (x.style.display !== 'none') { x.dataset.hbfD = x.dataset.hbfD || ''; x.style.setProperty('display', 'none', 'important'); } }
+        else if (x.dataset.hbfD != null) { const d = x.dataset.hbfD; delete x.dataset.hbfD; if (x.style.display === 'none') { if (d) x.style.setProperty('display', d, 'important'); else x.style.removeProperty('display'); } }
+    }
     function wfColsInline(rows, head) {
         const cells = [];
         WF_COLS.forEach(c => { const off = WF.cols[c[0]] === 0;
@@ -9855,7 +9903,7 @@
         if (st && st.dataset.sig === sig) return;
         if (!st) { st = document.createElement('style'); st.id = 'hbf-css'; document.head.appendChild(st); }
         st.dataset.sig = sig;
-        const L = `body.hbf-on ul[class*="members-list"] > li.hbc-en`;
+        const L = `body.hbf-on ul[class*="members-list"] > li.hbc-en`, LO = `body.hbf-on ul[class*="members-list"] > li.hbc-ou`;
         st.textContent = `
 body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-container.tt-filter, body.hbf-on [class*="_ff-filter-box"]{display:none !important;}
 ${L}.hbf-hide${FX}, body.hbf-on ul[class*="members-list"] > li.hbc-ou.hbf-hide${FX}{display:none !important;}   /* (0.3.41) + our list */
@@ -9864,10 +9912,10 @@ ${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + '
 ${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}{display:none !important;}
 body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{display:none !important;}
 html.hbc-fitted .hbc-row.hbc-fit > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-fit > .hbc-lach${FX}{display:none !important;}
-${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}{display:none !important;}` : ''}
-${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}{display:none !important;}` : ''}
-${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}{display:none !important;}` : ''}
-${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i', '#ff5a5a']].map(([d, c]) => `${L} > .hbc-ffc[data-d="${d}"] .f${FX}{color:${c} !important;}`).join('') : ''}
+${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, ${LO} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}, .hbc-ouh > .hbc-ffh .e${FX}{display:none !important;}` : ''}
+${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, ${LO} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}, .hbc-ouh > .hbc-ffh .f${FX}{display:none !important;}` : ''}
+${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, ${LO} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}, .hbc-ouh > .hbc-ffh${FX}{display:none !important;}` : ''}
+${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i', '#ff5a5a']].map(([d, c]) => `${L} > .hbc-ffc[data-d="${d}"] .f${FX}, ${LO} > .hbc-ffc[data-d="${d}"] .f${FX}{color:${c} !important;}`).join('') : ''}
 #hbf-panel{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
 .hbf{background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:7px 9px;color:#e6e6e6;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
 .hbf .hd{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;} .hbf .nm{font-weight:bold;color:#fff;font-size:13px;}
@@ -9937,55 +9985,61 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
         const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
     }
     let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null, fitCols = '', fitAt = 0;
-    const NAME_STEP = ['points', 'hbc-lac'];
-    let nameStep = new Set(), nameColW = {}, nameSig = '', nameDrag = null;
-    function nameFit(rows, ul, head) {
-        const want = nameDrag ? nameDrag.w : num(store.get('nameW', 0));
-        let st = document.getElementById('hbc-namew');
-        if (!want || !ul || !rows.length) { if (st && st.textContent) st.textContent = ''; if (nameStep.size) { nameStep = new Set(); wfSig = ''; } nameSig = ''; return; }
-        if (!st) { st = document.createElement('style'); st.id = 'hbc-namew'; document.head.appendChild(st); }
+    const NAME_SIDE = {
+        en: { key: 'nameW', css: 'hbc-namew', L: 'ul[class*="members-list"] > li.hbc-en', H: '.hbc-row:not(li)', step: ['points', 'hbc-lac'] },
+        ou: { key: 'nameWOurs', css: 'hbc-namew-ou', L: 'ul[class*="members-list"] > li.hbc-ou', H: '.hbc-ouh', step: ['points', 'cd-column'] } };
+    let nameStep = new Set(), nameColW = { en: {}, ou: {} }, nameSig = { en: '', ou: '' }, nameDrag = null;
+    function nameFit(rows, ul, head, side) {
+        side = side || 'en'; const D = NAME_SIDE[side];
+        const want = nameDrag && nameDrag.side === side ? nameDrag.w : num(store.get(D.key, 0));
+        let st = document.getElementById(D.css);
+        if (!want || !ul || !rows.length) { if (st && st.textContent) st.textContent = ''; if (side === 'en' && nameStep.size) { nameStep = new Set(); wfSig = ''; } nameSig[side] = ''; return; }
+        if (!st) { st = document.createElement('style'); st.id = D.css; document.head.appendChild(st); }
         const r0 = rows.find(li => li.offsetWidth) || rows[0]; if (!r0 || !r0.offsetWidth) return;
+        const CW = nameColW[side], was0 = side === 'en' ? nameStep : new Set((nameSig[side].split('|')[1] || '').split(',').filter(Boolean));
         let total = 0; const have = new Set();
         [...r0.children].forEach(c => { const k = colKey(c); if (!k || /member/.test(k) || k === 'clear') return;
             const vis = c.offsetWidth > 0 && getComputedStyle(c).position !== 'absolute';
-            if (vis) nameColW[k] = c.offsetWidth;
-            if (vis || nameStep.has(k)) { have.add(k); total += nameColW[k] || 0; } });
+            if (vis) CW[k] = c.offsetWidth;
+            if (vis || was0.has(k)) { have.add(k); total += CW[k] || 0; } });
         let free = ul.clientWidth - total; const step = [];
-        for (const k of NAME_STEP) { if (want <= free) break; if (have.has(k) && WF.cols[k === 'hbc-lac' ? 'la' : k] !== 0) { free += nameColW[k] || 0; step.push(k); } }
+        for (const k of D.step) { if (want <= free) break; if (have.has(k) && (side !== 'en' || WF.cols[k === 'hbc-lac' ? 'la' : k] !== 0)) { free += CW[k] || 0; step.push(k); } }
         const w = Math.max(60, Math.min(want, free));
         const sig = w + '|' + step.join(',');
-        if (sig === nameSig) return; nameSig = sig;
-        const was = [...nameStep].join(','); nameStep = new Set(step); if (was !== step.join(',')) wfSig = '';
-        const L = 'ul[class*="members-list"] > li.hbc-en';
+        if (sig === nameSig[side]) return; nameSig[side] = sig;
+        if (side === 'en') { const was = [...nameStep].join(','); nameStep = new Set(step); if (was !== step.join(',')) wfSig = ''; }
+        const L = D.L, H = D.H;
         st.textContent = `${L} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;min-width:0 !important;}
-.hbc-row:not(li) > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;}
-${step.map(k => `${L} > [class^="${k}"]${FX}, ${L} > [class*=" ${k}"]${FX}, .hbc-row:not(li) > [class^="${k}"]${FX}, .hbc-row:not(li) > [class*=" ${k}"]${FX}, .hbc-row:not(li) > .hbc-hl[data-k="${k}"]${FX}`).join(', ')}${step.length ? `{display:none !important;}` : ''}
-${step.includes('hbc-lac') ? `.hbc-row:not(li) > .hbc-lach${FX}{display:none !important;}` : ''}`;
+${H} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;}
+${step.map(k => `${L} > [class^="${k}"]${FX}, ${L} > [class*=" ${k}"]${FX}, ${H} > [class^="${k}"]${FX}, ${H} > [class*=" ${k}"]${FX}, ${H} > .hbc-hl[data-k="${k}"]${FX}`).join(', ')}${step.length ? `{display:none !important;}` : ''}
+${step.includes('hbc-lac') ? `${H} > .hbc-lach${FX}{display:none !important;}` : ''}`;
     }
-    function nameGrip(head, ul) {
+    function nameGrip(head, ul, side) {
+        side = side || 'en'; const D = NAME_SIDE[side];
         const hm = head && [...head.children].find(c => /member/.test(colKey(c))); if (!hm) return;
         if (hm.querySelector(':scope > .hbc-ngrip')) return;
         if (getComputedStyle(hm).position === 'static') hm.style.position = 'relative';
         const g = document.createElement('div'); g.className = 'hbc-ngrip'; g.setAttribute('role', 'separator'); g.title = 'Drag to widen the names · double-tap = automatic';
         hm.appendChild(g);
+        const rowsOf = () => [...ul.querySelectorAll(side === 'en' ? ':scope > li.hbc-en' : ':scope > li.hbc-ou')].filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide'));
         let lastTap = 0;
         g.addEventListener('pointerdown', ev => {
             ev.preventDefault(); ev.stopPropagation();
-            const li = (ul.querySelector(':scope > li.hbc-en') || {}), m = li.querySelector && li.querySelector(':scope > [class*="member"]');
+            const li = rowsOf()[0], m = li && li.querySelector(':scope > [class*="member"]');
             const w0 = m ? m.getBoundingClientRect().width : hm.getBoundingClientRect().width;
-            nameDrag = { x: ev.clientX, w: Math.round(w0), w0, id: ev.pointerId, moved: false };
+            nameDrag = { side, x: ev.clientX, w: Math.round(w0), w0, id: ev.pointerId, moved: false };
             try { g.setPointerCapture(ev.pointerId); } catch (e) {   }
             g.classList.add('on');
         });
         g.addEventListener('pointermove', ev => { if (!nameDrag || ev.pointerId !== nameDrag.id) return;
             const dx = ev.clientX - nameDrag.x; if (Math.abs(dx) > 3) nameDrag.moved = true;
             nameDrag.w = Math.round(Math.max(60, Math.min(420, nameDrag.w0 + dx)));
-            try { nameFit(warRows(), ul, head); } catch (e) {   } });
+            try { nameFit(rowsOf(), ul, head, side); } catch (e) {   } });
         const end = ev => { if (!nameDrag || ev.pointerId !== nameDrag.id) return;
             const d = nameDrag; nameDrag = null; g.classList.remove('on');
-            if (d.moved) store.set('nameW', d.w);
-            else { const now = Date.now(); if (now - lastTap < 450) { store.set('nameW', 0); toast('Names back to automatic width.', 'inf'); } lastTap = now; }
-            nameSig = ''; drawAll(); };
+            if (d.moved) store.set(D.key, d.w);
+            else { const now = Date.now(); if (now - lastTap < 450) { store.set(D.key, 0); toast('Names back to automatic width.', 'inf'); } lastTap = now; }
+            nameSig[side] = ''; drawAll(); };
         g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
         g.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); }, true);
     }
@@ -10517,6 +10571,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            the FF) goes on the stats line; FF is white-grey - unless Show = FF only, then FF takes the colour (wfCss) */
         .hbc-ffc .f{font-weight:bold;color:#d6d9de;} .hbc-ffc .f .fl{font-style:normal;font-weight:normal;font-size:7.5px;opacity:.75;margin-right:2px;vertical-align:1px;} .hbc-ffc .e{font-style:normal;font-size:9.5px;font-weight:bold;color:#8a929c;}
         .hbc-ffc[data-d="e"] .e{color:#57d98a;} .hbc-ffc[data-d="m"] .e{color:#ffd454;} .hbc-ffc[data-d="d"] .e{color:#ff9646;} .hbc-ffc[data-d="i"] .e{color:#ff5a5a;}
+        ul[class*="members-list"] > li.hbc-ou > .hbc-ffc:not(#hbcx0):not(#hbcx1), .hbc-ouh > .hbc-ffh:not(#hbcx0):not(#hbcx1){flex:0 0 46px !important;width:46px !important;max-width:46px !important;box-sizing:border-box;padding:0 2px;
+          display:flex !important;flex-direction:column;justify-content:center;align-items:center;line-height:1.15;font-size:10.5px;white-space:nowrap;overflow:hidden;align-self:center;}
+        .hbc-ouh > .hbc-ffh{cursor:pointer;touch-action:manipulation;} .hbc-ouh > .hbc-ffh .f, .hbc-ouh > .hbc-ffh .e{color:inherit;font-weight:bold;font-size:10.5px;}
         .hbc-row > .hbc-ffh{cursor:pointer;touch-action:manipulation;} .hbc-row > .hbc-ffh .f, .hbc-row > .hbc-ffh .e{color:inherit;font-weight:bold;font-size:10.5px;} .hbc-row > .hbc-ffh.hbc-hit{opacity:.5;}
         .hbc-col .hbc-cb{width:100%;max-width:100%;padding:0 3px;font-size:10px;}
         .hbc-cb{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
@@ -10700,7 +10757,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     ffRange: () => warRange(), ffMap: () => ffMerged(),
                     laMap: () => laMap(),
-                    ourWarPage: () => warPageOurs() });
+                    ourWarPage: () => warPageOurs(),
+                    ourFfMap: ids => ourFfMap(ids) });
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
         }, 1500);
