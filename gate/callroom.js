@@ -132,9 +132,19 @@ const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || 
 // midpoint between the last reading that didn't show this flight and the first that did (so +-15 s at the 30 s
 // cadence). 0 = not seen leaving (the Suite shows no ETA). Worked out from the previous reading - no extra Torn call.
 const DEP_GAP_MS = 3 * 60e3;      // previous reading older than this = the start wasn't seen
+// (Suite 0.3.48, user: "The player is flying FROM Mexico TO Torn. The plane indicator should indicate Torn for return
+// flights.") a flight as {home, place}: home = flying to Torn (however Torn words it - "Returning to Torn from Mexico",
+// "Traveling to Torn from Mexico"...), place = the other end. Compared this way, not as text, so a flight whose
+// wording differs between the API and a report (or whose place came in later) is still the same flight.
+export function travelOf(desc) {
+  const d = String(desc || ""), home = /\breturning\b|\bto torn\b/i.test(d);
+  const m = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
+  return { home, place: m ? m[1].trim().toLowerCase() : "" };
+}
+const sameFlight = (a, b) => { const x = travelOf(a), y = travelOf(b); return x.home === y.home && (!x.place || !y.place || x.place === y.place); };
 export function travelDep(st, desc, prev, prevAt, now) {
   if (st !== "Traveling") return 0;
-  if (prev && prev.state === "Traveling") return prev.desc === desc ? Number(prev.dep) || 0 : 0;   // same flight / unknown
+  if (prev && prev.state === "Traveling") return sameFlight(prev.desc, desc) ? Number(prev.dep) || 0 : 0;   // same flight keeps its start
   if (prev && prevAt && now - prevAt <= DEP_GAP_MS) return Math.round((Number(prevAt) + now) / 2000);
   return 0;
 }
@@ -307,6 +317,7 @@ export class CallRoom {
       }
       if (wid !== S.wid) {                               // a new war (or the war ended): start clean
         S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.mo = {}; S.seq++;
+        S.stx = { en: {}, ours: {} }; S.sseq = (S.sseq || 0) + 1;                           // (Suite 0.3.48) a new war: a clean status table
         await this.save(); this.broadcastState();
       } else { S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; }
       S.end = wid ? Number(w.end) || 0 : 0;                // (Suite 0.3.41) known end -> calls clear the moment it passes
@@ -318,7 +329,11 @@ export class CallRoom {
     if (!m || !pid) return null;
     const S = this.s, now = Date.now(), t = String(m.t || "");
     if (t === "hello") { await this.warCtx(); await this.cfgLoad(); return await this.snap(pid); }
-    if (t === "st") { await this.warCtx(); this.applyReports(pid, Array.isArray(m.list) ? m.list.slice(0, 120) : [], now); await this.commitIfChanged(); return null; }
+    if (t === "st") { await this.warCtx(); const L = Array.isArray(m.list) ? m.list.slice(0, 120) : [];
+      this.applyReports(pid, L, now);
+      // (Suite 0.3.48) + the live status table (enemy rows) and our list's rows (m.ours)
+      this.stFromReports("en", L, now); if (Array.isArray(m.ours)) this.stFromReports("ours", m.ours.slice(0, 120), now);
+      await this.commitIfChanged(); return null; }
     const res = (ok, extra) => Object.assign({ t: "res", rid: m.rid || null, ok, at: now }, extra || {});
     if (t === "call") {
       await this.warCtx();
@@ -484,6 +499,61 @@ export class CallRoom {
              j: c.j ? Object.keys(c.j).map(Number) : [] };              // (0.3.0) the rally's joiners lose it too
   }
 
+  /* ---- (Suite 0.3.48) LIVE STATUS TABLE + PUSHES -------------------------------------------------------------
+   * user: "Anything to make the war data updates via the hub to suite perform better or more efficient? ... accurate
+   * data delivered quickly and efficiently ... 30-60+ members" -> "1. Yes. 2. Yes. 3. Yes."
+   * S.stx = { en: {id: row}, ours: {id: row} }, row = {state, until, desc, dep, pt, la, lt, t (ms, last change), src}.
+   * Filled by the Hub's 30 s reads AND by members' reports of what their war page shows. After every read / batch of
+   * reports, ONLY the rows that changed go to every connected Suite in one message {t:"stx", sseq, now, fid, en, ours}
+   * (sseq numbered: a Suite that sees a gap asks for the full table - it comes in every "snap"). This room handles one
+   * message at a time, so two reports can never cross or overwrite each other; the first report of a change wins,
+   * repeats are ignored, and a report must say what it changed FROM (a lagging page can't undo a newer change). Times
+   * are this room's clock (a reporter's device clock never matters). */
+  stKey(r) { return [r.state, r.until || 0, r.desc || "", r.dep || 0, r.pt || "", r.la || "", r.la === "Online" ? 0 : (r.lt || 0)].join("|"); }
+  stPut(side, id, row, out) {
+    const S = this.s; S.stx = S.stx || { en: {}, ours: {} }; const T = S.stx[side] = S.stx[side] || {};
+    const prev = T[id];
+    if (prev && this.stKey(prev) === this.stKey(row)) return;
+    T[id] = row; (out[side] = out[side] || {})[id] = row;
+  }
+  stSend(out) {
+    if (!out.en && !out.ours) return;
+    const S = this.s; S.sseq = (S.sseq || 0) + 1;
+    const msg = JSON.stringify({ t: "stx", sseq: S.sseq, now: Date.now(), fid: S.fid, en: out.en || {}, ours: out.ours || {} });
+    for (const ws of this.state.getWebSockets()) { try { ws.send(msg); } catch (e) { /* closed */ } }
+  }
+  stFromRead(side, rows, now) {           // the Hub's read -> the table (a member's report under a minute old wins over it)
+    const S = this.s, out = {}, T = (S.stx && S.stx[side]) || {};
+    rows.forEach(r => { const prev = T[r.pid];
+      if (prev && prev.src === "rep" && now - (prev.t || 0) < CLIENT_TRUST_MS && prev.state !== r.state) return;   // the API is behind the page
+      const row = { state: r.state, until: r.until || 0, desc: r.desc || "", dep: r.dep || 0, pt: r.pt || "", la: r.la || "", lt: r.lt || 0, src: "hub",
+        t: prev && prev.state === r.state ? prev.t || now : now };
+      // a report's flight start (to the second) beats the read's estimate for the same flight
+      if (row.state === "Traveling" && prev && prev.state === "Traveling" && prev.dep && sameFlight(prev.desc, row.desc)) row.dep = prev.dep;
+      this.stPut(side, r.pid, row, out); });
+    this.stSend(out);
+  }
+  stFromReports(side, list, now) {        // [[id, state, until, from]] from a member's war page
+    const S = this.s, out = {}; S.stx = S.stx || { en: {}, ours: {} }; const T = S.stx[side] = S.stx[side] || {};
+    const nowS = Math.floor(now / 1000);
+    for (const r of list) {
+      const id = Number(r && r[0]) || 0, st = String(r && r[1] || "").slice(0, 20), from = r && r[3] != null ? String(r[3]) : null;
+      if (!id || !st) continue;
+      const prev = T[id];
+      if (prev && prev.state === st) continue;                              // already known - the first report won
+      if (prev && from != null && from !== "" && from !== prev.state) continue;   // the page was behind what's known
+      const row = { state: st, until: 0, desc: "", dep: 0, pt: "", la: prev ? prev.la : "", lt: prev ? prev.lt : 0, src: "rep", t: now };
+      if (st === "Hospital" || st === "Jail") row.until = Number(r[2]) || 0;
+      if (st === "Traveling") { row.dep = nowS;                             // left just now (to the second, this room's clock)
+        const pl = prev && prev.state === "Abroad" ? /^In (?:the )?(.+)$/i.exec(prev.desc || "") : null;
+        if (pl) row.desc = "Returning to Torn from " + pl[1];               // abroad -> flying: it's the flight home
+      }
+      if (st === "Abroad" && prev && prev.state === "Traveling") { const f = travelOf(prev.desc); if (!f.home && f.place) row.desc = "In " + f.place.replace(/\b\w/g, c => c.toUpperCase()); }
+      this.stPut(side, id, row, out);
+    }
+    this.stSend(out);
+  }
+
   /* ---- status reports from testers' war lists: [[tid, state, until]] -------- */
   applyReports(pid, list, now) {
     const S = this.s; this.pending = this.pending || [];
@@ -542,7 +612,9 @@ export class CallRoom {
     // (0.3.0) + the name, so a script away from the war list can offer "next target" by name
     const en = {}; Object.entries(S.en).forEach(([id, e]) => { en[id] = [e.st, e.loc || "Torn", e.until || 0, e.name || ""]; });
     const ours = {}; Object.entries(S.ours).forEach(([id, o]) => { ours[id] = [o.st, o.loc]; });
+    // (Suite 0.3.48) + the whole live status table (stx) with its number (sseq)
     return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), en, ours,
+             stx: { sseq: S.sseq || 0, fid: S.fid, en: (S.stx && S.stx.en) || {}, ours: (S.stx && S.stx.ours) || {} },
              me: { pid, lead: me ? !!me.lead : null, name: me ? me.name : "" } /* lead null = the member list isn't read yet */, log: S.log.slice(0, 20),
              testers: this.testerCount(), latest: CALLS_LATEST /* (Dec 4 2026) update prompt */, cfg: this.cfgOut() };
   }
@@ -625,7 +697,8 @@ export class CallRoom {
       const P = this.feedPrev && this.feedPrev.fid === Number(S.fid) ? this.feedPrev : { at: 0, m: {} };
       const feed = M.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => feedRow(m, P.m[Number(m.id)], P.at, now));
       if (feed.length) { await this.shareSnap("war:feed", { fid: Number(S.fid), members: feed, claim: 0 }, now);
-        this.feedPrev = { fid: Number(S.fid), at: now, m: Object.fromEntries(feed.map(x => [x.pid, x])) }; } }
+        this.feedPrev = { fid: Number(S.fid), at: now, m: Object.fromEntries(feed.map(x => [x.pid, x])) };
+        this.stFromRead("en", feed, now); } }                            // (Suite 0.3.48) -> the live table + push
     this.pending = this.pending || [];
     M.forEach(m => {
       const id = Number(m.id) || 0; if (!id) return;
@@ -645,9 +718,13 @@ export class CallRoom {
     // war feed hands our list's statuses to the Suite from this snapshot
     { const P = this.ourPrev || { at: 0, m: {} }, nm = {};
       M.forEach(m => { const id = Number(m.id) || 0; if (!id) return; const s = m.status || {}, st = String(s.state || ""), desc = String(s.description || "").slice(0, 60);
-        m.hb_dep = travelDep(st, desc, P.m[id], P.at, now); nm[id] = { state: st, desc, dep: m.hb_dep }; });
+        m.hb_dep = travelDep(st, desc, P.m[id], P.at, now); nm[id] = { state: st, desc, dep: m.hb_dep }; });   // (0.3.48: same flight = same direction + place)
       this.ourPrev = { at: now, m: nm }; }
     if (M.length >= 5) await this.shareSnap("members:30s", M, now);       // (Dec 9 2026) for Chain Watch - see shareSnap
+    // (Suite 0.3.48) our list's rows -> the live table + push
+    this.stFromRead("ours", M.filter(m => Number(m.id) > 0).slice(0, 150).map(m => { const s = m.status || {}, st = String(s.state || "").slice(0, 20);
+      return { pid: Number(m.id), state: st, until: Number(s.until) || 0, desc: String(s.description || "").slice(0, 60), dep: Number(m.hb_dep) || 0,
+        pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "", la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0 }; }), now);
     const o = {};
     M.forEach(m => { const id = Number(m.id) || 0; if (!id) return;
       const st = String((m.status || {}).state || "Okay"), la = m.last_action || {};
