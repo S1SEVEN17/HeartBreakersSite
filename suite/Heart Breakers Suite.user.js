@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.20
+// @version      0.3.41.21
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.20';
+    const VERSION = '0.3.41.21';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1644,10 +1644,7 @@
         annEl = panel.querySelector('.hbs-anns');
         annEl.addEventListener('click', e => { const d = e.target.closest('[data-anndis]'); if (d) { annDismiss(d.dataset.anndis); return; }
             if (e.target.closest('[data-annmore]')) { annMore = !annMore; drawAnn(); } });
-        updEl.addEventListener('click', e => { const cp = e.target.closest('[data-updcopy]');
-            if (cp) { const u = cp.dataset.updcopy; const ok = () => { cp.textContent = '✔ Copied'; };
-                try { navigator.clipboard.writeText(u).then(ok, () => { prompt('Install link:', u); }); } catch (x) { prompt('Install link:', u); } return; }
-            if (!e.target.closest('[data-upd]')) return; const U = store.get(K.upd, {}) || {}; U.dismissed = U.ver; store.set(K.upd, U); drawUpdate(); });
+        updEl.addEventListener('click', e => { if (!e.target.closest('[data-upd]')) return; const U = store.get(K.upd, {}) || {}; U.dismissed = U.ver; store.set(K.upd, U); drawUpdate(); });
         chipsEl.addEventListener('click', e => { const b = e.target.closest('[data-gotab]'); if (!b || hrefTab(b.dataset.gotab) || !tabOk(b.dataset.gotab)) return;
             tab = b.dataset.gotab; store.set(K.tab, tab); showSettings = false; render(); });
         panel.querySelector('[data-h="min"]').addEventListener('click', () => setCollapsed(true));
@@ -5443,16 +5440,15 @@
             updEl.style.display = ''; updEl.className = 'hbs-upd hbs-updreq';
             const to = newer ? U.ver : U.req;
             updEl.innerHTML = required
-                ? `⛔ <b>Update required</b> - Suite v${esc(to)} has an important fix (you're on v${VERSION}). <a class="hbs-btn hbs-mini" href="${esc(U.url || SUITE_INSTALL)}" target="_blank" rel="noopener">Update now</a>`
-                : `⚠ <b>Your Suite is ${verBehind(VERSION, U.ver) >= 99 ? 'far' : verBehind(VERSION, U.ver) + ' versions'} behind</b> (v${VERSION} → v${esc(U.ver)}) - fixes you're missing. <a class="hbs-btn hbs-mini" href="${esc(U.url || SUITE_INSTALL)}" target="_blank" rel="noopener">Update now</a>`;
+                ? `⛔ <b>Update required</b> - Suite v${esc(to)} has an important fix (you're on v${VERSION}). <a class="hbs-btn hbs-mini" href="${esc(U.url || SUITE_INSTALL)}"${isPDA() ? '' : ' target="_blank" rel="noopener"'}>Update now</a>`
+                : `⚠ <b>Your Suite is ${verBehind(VERSION, U.ver) >= 99 ? 'far' : verBehind(VERSION, U.ver) + ' versions'} behind</b> (v${VERSION} → v${esc(U.ver)}) - fixes you're missing. <a class="hbs-btn hbs-mini" href="${esc(U.url || SUITE_INSTALL)}"${isPDA() ? '' : ' target="_blank" rel="noopener"'}>Update now</a>`;
             return;
         }
         updEl.className = 'hbs-upd';
         const show = newer && U.dismissed !== U.ver;
         updEl.style.display = show ? '' : 'none';
-        const pdaTest = isTestBuild() && isPDA() && U.url;
-        if (show) updEl.innerHTML = `⬆ ${isTestBuild() ? '🧪 Test ' : ''}Suite <b>v${esc(U.ver)}</b> is out ${pdaTest ? `- <button type="button" class="hbs-btn hbs-mini" data-updcopy="${esc(U.url)}">📋 Copy install link</button> <small>then TornPDA → Settings → Userscripts → the Suite → update from that link</small>`
-            : U.url ? `- <a href="${esc(U.url)}" target="_blank" rel="noopener">install</a>` : '- see 🧩 Scripts'} <button type="button" data-upd="x" title="Hide until the next version">✕</button>`;
+        const nt = isPDA() ? '' : ' target="_blank" rel="noopener"';
+        if (show) updEl.innerHTML = `⬆ ${isTestBuild() ? '🧪 Test ' : ''}Suite <b>v${esc(U.ver)}</b> is out ${U.url ? `- <a class="hbs-btn hbs-mini" href="${esc(U.url)}"${nt}>Update now</a>` : '- see 🧩 Scripts'} <button type="button" data-upd="x" title="Hide until the next version">✕</button>`;
     }
 
 
