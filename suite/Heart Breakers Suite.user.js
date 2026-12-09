@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.35
+// @version      0.3.41.36
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.35';
+    const VERSION = '0.3.41.36';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9816,21 +9816,22 @@
         try {
             const ours = [...document.querySelectorAll('ul[class*="members-list"]')].filter(u => ulSide(u) === 'ours');
             const kO = [];
+            const OLi = []; ours.forEach(u => [...u.children].forEach(li => { if (li.tagName === 'LI') OLi.push(li); }));
+            const OIDS = OLi.map(li => { const r = rowInfo(li); return r ? r.tid : 0; }).filter(Boolean);
+            const OM0 = SU.ourFfMap ? SU.ourFfMap(OIDS) : {};
+            const humO = n => { n = num(n); return !n ? '' : n >= 1e12 ? (n / 1e12).toFixed(2) + 't' : n >= 1e9 ? (n / 1e9).toFixed(2) + 'b' : n >= 1e6 ? Math.round(n / 1e6) + 'm' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); };
+            const OF = {};
+            OLi.forEach(li => { const r = rowInfo(li); if (!r) return; const o = OM0[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
+                OF[r.tid] = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || humO(ev), src: 'a' }; });
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
-                const sk = WF.sort.replace(/_[ad]$/, '');
-                kO.push([li, WF.sort === 'torn' || sk === 'ff' || sk === 'st' ? i : wfKey(li, r, {}, i), i]); }));
+                kO.push([li, WF.sort === 'torn' ? i : wfKey(li, r, OF, i), i]); }));
             if (WF.sort !== 'torn') kO.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
             kO.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
-            const OL = kO.map(x => x[0]), ids = OL.map(li => { const r = rowInfo(li); return r ? r.tid : 0; }).filter(Boolean);
-            const OM = SU.ourFfMap ? SU.ourFfMap(ids) : {};
-            const hum = n => { n = num(n); return !n ? '' : n >= 1e12 ? (n / 1e12).toFixed(2) + 't' : n >= 1e9 ? (n / 1e9).toFixed(2) + 'b' : n >= 1e6 ? Math.round(n / 1e6) + 'm' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); };
-            OL.forEach(li => { const r = rowInfo(li); if (!r) return;
-                const o = OM[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
-                const f = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || hum(ev) };
-                const FMo = {}; FMo[r.tid] = f; ffCell(li, r, FMo);
+            kO.forEach(([li]) => { const r = rowInfo(li); if (!r) return;
+                const FMo = {}; FMo[r.tid] = OF[r.tid] || {}; ffCell(li, r, FMo);
                 });
             ours.forEach(u => { const h = u.previousElementSibling; if (!h || h.tagName === 'UL') return;
                 if (!h.classList.contains('hbc-ouh')) h.classList.add('hbc-ouh');
@@ -9838,6 +9839,7 @@
                     fh.setAttribute('role', 'button'); tapify(fh);
                     fh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); wfHeadSort('ff'); });
                     h.insertBefore(fh, h.querySelector(':scope > [class*="points"]') || null); }
+                [...h.children].forEach(c => { if (!c._hbTap && !c.classList.contains('hbc-ffh') && wfKeyOfCell(c) && wfKeyOfCell(c) !== 'member') tapify(c); });
                 if (!h.__hbfH) { h.__hbfH = true;
                     h.addEventListener('click', ev => { if (ev.target.closest('.hbc-ffh, .hbc-ngrip')) return;
                         const c = [...h.children].find(x => x.contains(ev.target)); if (!c) return;

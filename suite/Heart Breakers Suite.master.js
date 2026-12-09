@@ -12242,24 +12242,27 @@
         try {
             const ours = [...document.querySelectorAll('ul[class*="members-list"]')].filter(u => ulSide(u) === 'ours');
             const kO = [];
+            // (0.3.41, user: "Sorting by FF Score doesn't work.") our rows' FF / estimate first (your FFScouter key, else
+            // the FFScouter script's numbers on the row) - the FF / stats sorts use them like on the enemy side
+            const OLi = []; ours.forEach(u => [...u.children].forEach(li => { if (li.tagName === 'LI') OLi.push(li); }));
+            const OIDS = OLi.map(li => { const r = rowInfo(li); return r ? r.tid : 0; }).filter(Boolean);
+            const OM0 = SU.ourFfMap ? SU.ourFfMap(OIDS) : {};
+            const humO = n => { n = num(n); return !n ? '' : n >= 1e12 ? (n / 1e12).toFixed(2) + 't' : n >= 1e9 ? (n / 1e9).toFixed(2) + 'b' : n >= 1e6 ? Math.round(n / 1e6) + 'm' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); };
+            const OF = {};                                               // tid -> {ff, est, src}
+            OLi.forEach(li => { const r = rowInfo(li); if (!r) return; const o = OM0[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
+                OF[r.tid] = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || humO(ev), src: 'a' }; });
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
-                const sk = WF.sort.replace(/_[ad]$/, '');
-                kO.push([li, WF.sort === 'torn' || sk === 'ff' || sk === 'st' ? i : wfKey(li, r, {}, i), i]); }));
+                kO.push([li, WF.sort === 'torn' ? i : wfKey(li, r, OF, i), i]); }));
             if (WF.sort !== 'torn') kO.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
             kO.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
             // (0.3.41, user: "IPS column still exists on our team, it should be replaced with our FF column.") the Suite's
             // FF / Est cell where CAT's IPS sat (before Score); CAT's IPS and FFScouter's cells are hidden. Numbers: your
             // FFScouter key (SU.ourFfMap, once a day), else what the FFScouter script put on the row (data-ff-value / -est-).
-            const OL = kO.map(x => x[0]), ids = OL.map(li => { const r = rowInfo(li); return r ? r.tid : 0; }).filter(Boolean);
-            const OM = SU.ourFfMap ? SU.ourFfMap(ids) : {};
-            const hum = n => { n = num(n); return !n ? '' : n >= 1e12 ? (n / 1e12).toFixed(2) + 't' : n >= 1e9 ? (n / 1e9).toFixed(2) + 'b' : n >= 1e6 ? Math.round(n / 1e6) + 'm' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); };
-            OL.forEach(li => { const r = rowInfo(li); if (!r) return;
-                const o = OM[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
-                const f = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || hum(ev) };
-                const FMo = {}; FMo[r.tid] = f; ffCell(li, r, FMo);
+            kO.forEach(([li]) => { const r = rowInfo(li); if (!r) return;
+                const FMo = {}; FMo[r.tid] = OF[r.tid] || {}; ffCell(li, r, FMo);
                 // + CAT's energy / drug / cooldown icons (user: "remove CATs icons for drug cooldown/etc.") - CAT sets them
                 // inline with !important, so they're hidden on the element itself (a stylesheet can't beat that)
                 // (their cells - CAT's IPS, FFScouter's, CAT's icons - are removed by the stylesheet: HB_GONE in css())
@@ -12270,7 +12273,9 @@
                     fh.setAttribute('role', 'button'); tapify(fh);
                     fh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); wfHeadSort('ff'); });
                     h.insertBefore(fh, h.querySelector(':scope > [class*="points"]') || null); }
-                // header taps on our list sort with the Suite too (both lists follow the same sort)
+                // header taps on our list sort with the Suite too (both lists follow the same sort); on PDA they press on
+                // the finger's lift like every Suite button (not Members - its edge is the ↔ grip)
+                [...h.children].forEach(c => { if (!c._hbTap && !c.classList.contains('hbc-ffh') && wfKeyOfCell(c) && wfKeyOfCell(c) !== 'member') tapify(c); });
                 if (!h.__hbfH) { h.__hbfH = true;
                     h.addEventListener('click', ev => { if (ev.target.closest('.hbc-ffh, .hbc-ngrip')) return;
                         const c = [...h.children].find(x => x.contains(ev.target)); if (!c) return;
