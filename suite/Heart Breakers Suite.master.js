@@ -3081,28 +3081,52 @@
         if (!ffKey()) { warMine(); return; }                       // no FFScouter key = no target list: the enemy faction isn't read at all
         if (Date.now() - wt.memAt < 30000) return;
         wt.busy = true; wt.memAt = Date.now();
-        try {
-            // (0.2.71) ONE SHARED READING: ask the Hub first - a list under 30 s old is used as is; `read` = this Suite
-            // is the one to read Torn now and upload it for everyone; no usable answer = read Torn as before
-            let r = null;
-            // [HB Suite] Hub API — op "war_feed" get: the enemy faction list other Suites already read (no Torn call)
-            try { r = await hub('war_feed', { do: 'get', fid }); } catch (e) { r = null; }
-            if (r && r.members && !r.read) wt.mem = r.members;
-            else {
-                // [HB Suite] Torn API — War tab: the enemy faction's members + status (your key; only when the Hub's shared
-                // list is over 30 s old and no other Suite is already reading it - at most twice a minute, War tab open)
-                const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`);
-                wt.mem = Object.entries((d && d.members) || {}).map(([pid, m]) => ({ pid: num(pid), name: m.name || '#' + pid, level: num(m.level),
-                    state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp) }));
-                // [HB Suite] Hub API — op "war_feed" put: that list, for every other Suite (names, levels, status - no key)
-                if (r && r.read && wt.mem.length) hub('war_feed', { do: 'put', fid, members: wt.mem }).catch(() => {});
-            }
-            wt.err = '';
-        } catch (e) { wt.err = e.message || 'Could not read the enemy faction.'; }
+        try { wt.mem = await warRosterRead(fid); wt.err = ''; }
+        catch (e) { wt.err = e.message || 'Could not read the enemy faction.'; }
         wt.busy = false;
         warFF(); warMine();
         if (warVisible() && !cwBusy()) render(true);
     }
+    // (0.2.71) ONE SHARED READING of the enemy roster (moved out of warLoad in 0.3.41 so the war list's Last action
+    // can use it too): ask the Hub first - a list under 30 s old is used as is (the Hub reads Torn itself with its own
+    // key when it's stale); `read` = this Suite is the one to read Torn now and upload it for everyone; no usable answer
+    // = read Torn as before. Every reading also refreshes the war list's Last action map (laF).
+    async function warRosterRead(fid) {
+        let r = null, mem;
+        // [HB Suite] Hub API — op "war_feed" get: the enemy faction list other Suites (or the Hub) already read (no Torn call)
+        try { r = await hub('war_feed', { do: 'get', fid }); } catch (e) { r = null; }
+        if (r && r.members && !r.read) mem = r.members;
+        else {
+            // [HB Suite] Torn API — War tab / war list Last action: the enemy faction's members + status (your key; only
+            // when the Hub's shared list is over 30 s old, the Hub couldn't read it and no other Suite is already reading
+            // it - at most twice a minute)
+            const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`);
+            mem = Object.entries((d && d.members) || {}).map(([pid, m]) => ({ pid: num(pid), name: m.name || '#' + pid, level: num(m.level),
+                state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp) }));
+            // [HB Suite] Hub API — op "war_feed" put: that list, for every other Suite (names, levels, status - no key)
+            if (r && r.read && mem.length) hub('war_feed', { do: 'put', fid, members: mem }).catch(() => {});
+        }
+        if (mem && mem.length) { const m = {}; mem.forEach(x => { m[num(x.pid)] = { lt: num(x.lt), la: String(x.la || '') }; });
+            laF.fid = fid; laF.m = m; laF.at = Date.now(); }
+        return mem;
+    }
+    // (0.3.41, user: "Add a Last action column" for members without CAT - "I want to begin creating independent
+    // fallbacks for people not using CAT.") Torn's war list doesn't show last action; CAT drew it. Without CAT the
+    // Suite fills it from the same shared enemy roster (war_feed - usually read by the Hub itself, so no Torn call of
+    // yours), refreshed at most every 30 s and ONLY while Torn's war list is open and the tab visible. Needs no
+    // FFScouter key. laMap() is what the war list module (HBC) asks for; it starts a refresh when the map is stale.
+    const laF = { fid: 0, m: {}, at: 0, busy: false };
+    async function laFeed() {
+        const W = warNow(); if (!W || laF.busy || !me || !getKey()) return;
+        if (document.visibilityState !== 'visible' || !/factions\.php/.test(location.href)) return;
+        const fid = num(W.opponent_id); if (!fid) return;
+        if (laF.fid === fid && Date.now() - laF.at < 30000) return;
+        laF.busy = true; laF.at = Date.now();                           // also the retry gap after a failed read
+        try { const mem = await warRosterRead(fid); if (mem && wt.fid === fid) { wt.mem = mem; wt.memAt = Date.now(); } }
+        catch (e) { /* no Last action this round - Torn's online / idle / offline still shows */ }
+        laF.busy = false;
+    }
+    function laMap() { laFeed(); const W = warNow(); return W && num(W.opponent_id) === laF.fid ? laF.m : {}; }
     async function warFF() {
         const key = ffKey(); if (!key || !wt.mem || !wt.mem.length || wt.ffBusy) return;
         const wst = num((warNow() || {}).start);                    // (0.2.71) once per war: this enemy + this war's start
@@ -11584,7 +11608,7 @@
             [...ul.children].forEach(li => { if (li.tagName !== 'LI') return;
                 if (li.classList.contains('hbc-en') !== en) li.classList.toggle('hbc-en', en);
                 // our own members never keep a Call / rally the Suite put there before it knew which list was which
-                if (!en && li.classList.contains('hbc-row')) { li.querySelectorAll('.hbc-col, .hbc-incell, .hbc-ra').forEach(x => x.remove());
+                if (!en && li.classList.contains('hbc-row')) { li.querySelectorAll('.hbc-col, .hbc-incell, .hbc-ra, .hbc-lac').forEach(x => x.remove());
                     li.classList.remove('hbc-row', 'hbc-cat', 'hbc-best', 'hbc-mine', 'hbc-hide', 'hbf-hide'); li.removeAttribute('data-hbo'); } }); });
         return [...document.querySelectorAll(extra ? WAR_ROWS + extra : WAR_ROWS)];
     }
@@ -11695,6 +11719,21 @@
         const on = onEl ? (/ is (online|idle|offline)$/.exec(onEl.getAttribute('aria-label') || '') || [])[1] || '' : '';
         return { tid: num(m[1]), name: nm, st: sc ? ST_OF(sc.className) : '', left, on, est: num(li.getAttribute('data-est-value')) };
     }
+    // (0.3.41, user: "Add a Last action column" / "independent fallbacks for people not using CAT") our own L.Act cell
+    // at the row's end - only when CAT's .cat-la-col isn't on the row (CAT's wins; ours is removed). Online (Torn's own
+    // marker on the row, live) = "Now"; otherwise the time since the last action in the shared enemy roster (≤ 30 s old).
+    // data-m = minutes, for the Activity sort / Last action sort (wfLA). Written only when it changes.
+    const laTxt = m => m == null ? '–' : m < 1 ? 'Now' : m < 60 ? m + 'm' : m < 2880 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd';
+    function laCell(li, r, LAM) {
+        let c = li.querySelector(':scope > .hbc-lac');
+        if (li.querySelector(':scope > .cat-la-col')) { if (c) c.remove(); return; }
+        if (!c) { c = document.createElement('div'); c.className = 'hbc-lac'; li.insertBefore(c, li.querySelector(':scope > .clear')); }
+        const x = LAM[r.tid], m = r.on === 'online' ? 0 : x && x.lt ? Math.max(0, Math.floor((Date.now() / 1000 - x.lt) / 60)) : null;
+        const t = laTxt(m), k = r.on || (x && x.la ? x.la.toLowerCase() : '');
+        if (c.textContent !== t) c.textContent = t;
+        if (c.dataset.m !== String(m == null ? '' : m)) c.dataset.m = m == null ? '' : String(m);
+        if (c.dataset.on !== k) c.dataset.on = k;
+    }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
         rowPass++;                                                     // (0.3.41) fresh row readings for this pass
@@ -11710,7 +11749,7 @@
             CAT.at = Date.now(); CAT.local = cLocal;
             if (!CAT.everSeen) { CAT.everSeen = true; store.set('catSeen', true); } }
         else if (!cFound) CAT.on = false;
-        const cm = catMap(), cnt = { online: 0, idle: 0, offline: 0 };
+        const cm = catMap(), cnt = { online: 0, idle: 0, offline: 0 }, LAM = SU.laMap ? SU.laMap() : {};
         rows.forEach(li => {
             const r = rowInfo(li); if (!r) return;
             // (0.3.0) live status / timer / online from Torn's own list (only while you're looking at it)
@@ -11735,6 +11774,7 @@
             paintBtn(b, r.tid, r.st, cm);
             { const old = col.querySelector('.hbc-mo'); if (old) old.remove(); }   // (0.3.41) no 🩹 on Torn's war list (user)
             rallyBtn(col, r.tid, r.name, b, li);                         // (0.3.41) 🤝 Rally (wide lists: next to Call)
+            laCell(li, r, LAM);                                          // (0.3.41) Last action without CAT
             const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
@@ -11778,6 +11818,14 @@
         if (head && !head.querySelector(':scope > .hbc-col') && head.querySelector(':scope > [class*="attack"]')) {
             const hc = document.createElement('div'); hc.className = 'hbc-col hbc-colh'; hc.textContent = 'Call';
             head.insertBefore(hc, head.querySelector(':scope > [class*="attack"]')); head.classList.add('hbc-row');
+        }
+        // (0.3.41) "LAct" header over our Last action cells (tap = the Suite's Last action sort)
+        if (head && head.classList.contains('hbc-row')) {
+            const ours = !!rows[0].querySelector(':scope > .hbc-lac'); let lh = head.querySelector(':scope > .hbc-lach');
+            if (ours && !lh) { lh = document.createElement('div'); lh.className = 'hbc-lac hbc-lach'; lh.textContent = 'LAct'; lh.setAttribute('role', 'button'); tapify(lh);
+                lh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); lh.classList.add('hbc-hit'); setTimeout(() => lh.classList.remove('hbc-hit'), 250); wfHeadSort('la'); });
+                head.insertBefore(lh, head.querySelector(':scope > .clear')); }
+            if (!ours && lh) lh.remove();
         }
         if (head && head.classList.contains('hbc-row')) {                    // (0.2.1) header matches CAT's row layout
             head.classList.toggle('hbc-cat', cFound > 0);
@@ -11881,7 +11929,7 @@
     // Styles go in one <style id="hbc-fit"> (rewritten only when a width changes); :not(#hbcx0):not(#hbcx1) lifts the
     // rules above the other scripts' own !important rules.
     // ---------------------------------------------------------------------------------------------------------------
-    const FIT_STD = /^(member|level|left|points|status|attack|clear|hbc-col|hbc-colh|cat-la-col|cat-la-header|cat-lo-col|cat-lo-header|hbc-hl)$/;
+    const FIT_STD = /^(member|level|left|points|status|attack|clear|hbc-col|hbc-colh|cat-la-col|cat-la-header|cat-lo-col|cat-lo-header|hbc-hl|hbc-lac)$/;
     const FX = ':not(#hbcx0):not(#hbcx1)';
     const colKey = el => { const c = String(el.className || '').split(/\s+/)[0] || ''; return c.replace(/___.*$/, ''); };
     // =====================================================================================================================
@@ -11923,7 +11971,7 @@
     // the columns the Columns chips can hide: [key, label, row-cell selector, header selector]
     const WF_COLS = [['level', 'Level', '[class*="level___"]', '[class*="level___"]'], ['points', 'Score', '[class*="points___"]', '[class*="points___"], .hbc-hl[data-k="points"]'],
         ['status', 'Status', '[class*="status___"]', '[class*="status___"], .hbc-hl[data-k="status"]'], ['est', 'Est / IPS', '.ti-column', '.ti-column, [class*="ti-header"], .hbc-hl[data-k="ti-column"]'],
-        ['la', 'Last action', '.cat-la-col', '.cat-la-header, .hbc-hl[data-k="la"]']];
+        ['la', 'Last action', '.cat-la-col, .hbc-lac', '.cat-la-header, .hbc-hl[data-k="la"], .hbc-lach']];
     const wfNum = v => { const m = /([\d.]+)\s*([kmbt]?)/i.exec(String(v || '').replace(/,/g, '')); if (!m) return null;
         return Number(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9, t: 1e12 }[m[2].toLowerCase()] || 1); };
     const wfFF = (li, tid, FM) => { const a = li.querySelector('.ti-ff'), m = a && /FF\s*([\d.]+)/i.exec(a.textContent);
@@ -11934,7 +11982,8 @@
         const a = li.querySelector('.ti-value'); const v = a ? wfNum(a.textContent) : null; if (v) return v;
         const f = FM[tid]; return f && f.est ? wfNum(f.est) : null; };
     const wfLevel = li => { const a = li.querySelector('[class*="level___"]'); const m = a ? /(\d+)/.exec(a.textContent) : /Lvl\s*(\d+)/.exec((li.querySelector('[class*="member"]') || li).textContent); return m ? num(m[1]) : null; };
-    const wfLA = li => { const a = li.querySelector('.cat-la-col'); if (!a) return null; const t = a.textContent.toLowerCase();
+    const wfLA = li => { const o = li.querySelector(':scope > .hbc-lac'); if (o) return o.dataset.m === '' || o.dataset.m == null ? null : num(o.dataset.m);   // (0.3.41) ours (no CAT)
+        const a = li.querySelector('.cat-la-col'); if (!a) return null; const t = a.textContent.toLowerCase();
         if (/now|online/.test(t)) return 0; const m = /(\d+)\s*(m|h|d)/.exec(t); return m ? num(m[1]) * ({ m: 1, h: 60, d: 1440 }[m[2]]) : null; };
     const wfFFS = () => !!document.querySelector('[class*="_ff-filter-box"], .ff-column, .ffscouter-cell');
     const wfVal = (k, lo) => { const v = String(WF[k] || '').trim(); if (!v) return null; return /s/.test(k) ? wfNum(v) : Number(v) || (v === '0' ? 0 : null); };
@@ -12175,7 +12224,7 @@ ${WF.show === 'stats' || WF.show === 'none' ? `${L} .ti-ff${FX}{display:none !im
         const vis = rows.slice(0, 30); if (!vis.length || !rows[0].offsetWidth) return;
         const r0 = rows[0];
         const colsAll = [...r0.children].filter(c => !/display:\s*none/.test(c.getAttribute('style') || '') && c.offsetWidth > 0);
-        const cols = colsAll.map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|hbc-col|cat-la-col|cat-lo-col)$/.test(k));
+        const cols = colsAll.map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|hbc-col|cat-la-col|cat-lo-col|hbc-lac)$/.test(k));
         const meas = cols.filter(k => k !== 'attack');
         const txtSig = meas.join('|') + '#' + vis.map(li => meas.map(k => { const c = [...li.children].find(x => colKey(x) === k); return c ? (c.textContent || '').length : 0; }).join(',')).join(';');
         let W = fitWidths;
@@ -12746,7 +12795,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         .hbc-cb.hbc-two .hbc-src2{font-style:normal;font-size:7.5px;font-weight:bold;opacity:.85;}
         ul.hbc-compact > li.hbc-en > .hbc-col, .hbc-row.hbc-compact > .hbc-col{display:none !important;}
         .desc-wrap ul.hbc-compact > li.hbc-en .call-button, ul.hbc-compact > li.hbc-en .call-button{display:none !important;}
-        .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear):not([style*="flex: 0 0"]):not(.cat-la-col):not(.cat-la-header){flex:0 0 100% !important;}
+        .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear):not([style*="flex: 0 0"]):not(.cat-la-col):not(.cat-la-header):not(.hbc-lac){flex:0 0 100% !important;}
+        /* (0.3.41) Last action without CAT - our own cell at the row's end */
+        .hbc-row > .hbc-lac{flex:0 0 38px !important;width:38px !important;box-sizing:border-box;padding:0 2px;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;color:#8a929c;align-self:center;}
+        .hbc-row > .hbc-lac[data-on="online"]{color:#5fd38a;font-weight:bold;} .hbc-row > .hbc-lac[data-on="idle"]{color:#e3a948;}
+        .hbc-row > .hbc-lach{font-weight:bold;color:inherit;cursor:pointer;touch-action:manipulation;} .hbc-row > .hbc-lach.hbc-hit{opacity:.5;}
         .hbc-col .hbc-cb{width:100%;max-width:100%;padding:0 3px;font-size:10px;}
         .hbc-cb{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
             text-overflow:ellipsis;background:#444;border:1px solid #777;color:#eee;touch-action:manipulation;box-sizing:border-box;}
@@ -12942,7 +12995,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             if (HBC || callsTestScript()) return;
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
-                    ffRange: () => warRange(), ffMap: () => { const C = store.get(K.warFF, null) || {}; return C.m || {}; } });
+                    ffRange: () => warRange(), ffMap: () => { const C = store.get(K.warFF, null) || {}; return C.m || {}; },
+                    laMap: () => laMap() });   // (0.3.41) Last action for the war list without CAT
                 // the old test script quits when it finds #hbc-panel - so a copy that loads later stays off
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
