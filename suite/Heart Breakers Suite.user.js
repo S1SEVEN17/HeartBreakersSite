@@ -9512,6 +9512,8 @@
         WF_COLS.forEach(c => { const off = WF.cols[c[0]] === 0;
             rows.forEach(li => li.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])));
             if (head) head.querySelectorAll(':scope > ' + c[3].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])); });
+        const hideVal = WF.show === 'ff' || WF.show === 'none', hideFF = WF.show === 'stats' || WF.show === 'none';
+        rows.forEach(li => { li.querySelectorAll('.ti-value').forEach(x => cells.push([x, hideVal])); li.querySelectorAll('.ti-ff').forEach(x => cells.push([x, hideFF])); });
         cells.forEach(([x, off]) => {
             if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
                 else if (!x.style.display) x.style.setProperty('display', 'none', 'important'), x.dataset.hbfD = x.dataset.hbfD || ''; }
