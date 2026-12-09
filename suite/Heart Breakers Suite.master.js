@@ -11838,8 +11838,8 @@
         if (P) P.remove(); const lc = document.getElementById('hbc-lcw'); if (lc) lc.remove();
         document.body.classList.remove('hbf-on');
         document.querySelectorAll('.hbc-hl, .hbc-colh, .hbc-lach, .hbc-ffh').forEach(x => x.remove());
-        document.querySelectorAll('.hbc-row:not(li)').forEach(h => h.classList.remove('hbc-row', 'hbc-cat', 'hbc-compact'));
-        document.querySelectorAll('ul.hbc-compact').forEach(u => u.classList.remove('hbc-compact'));
+        document.querySelectorAll('.hbc-row:not(li)').forEach(h => h.classList.remove('hbc-row', 'hbc-cat', 'hbc-compact', 'hbc-fit'));
+        document.querySelectorAll('ul.hbc-compact, ul.hbc-fit').forEach(u => u.classList.remove('hbc-compact', 'hbc-fit'));
         document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
         fitSig = ''; fitOn = false; wfSig = '';
     }
@@ -11910,6 +11910,12 @@
         const ul0 = rows[0].closest('ul');
         const compact = !!(cFound && ul0 && (set.catOne || catNarrow(ul0, [...rows].find(li => li.offsetWidth) || rows[0])));
         if (ul0) ul0.classList.toggle('hbc-compact', compact);
+        // (0.3.41, user: "Resizing the middle divider ends up breaking the layout of the buttons/rows.") with CAT on the
+        // page the Suite fits the columns at EVERY width (.hbc-fit) - before, only narrow lists were fitted, and widening
+        // the list past CAT's split point handed the widths to CAT's own stylesheet (Members 90 px, Score 125, Status 159)
+        // and left the narrow header labels behind. Narrow vs wide now only changes where HB's Call sits (Option A).
+        const fitOn = !!(cFound && ul0);
+        if (ul0) ul0.classList.toggle('hbc-fit', fitOn);
         // the list changes width without any DOM change (window resize, PDA rotation, CAT's split handle): re-check then
         if (ul0 && cFound && !ul0.__hbcRO && window.ResizeObserver) { let rT = 0; ul0.__hbcRO = new ResizeObserver(() => { clearTimeout(rT); rT = setTimeout(() => { try { warListTick(); } catch (e) { /* */ } }, 150); }); ul0.__hbcRO.observe(ul0); }
         // (0.2.1) the Attack cell is as wide as what's in it (CAT's or HB's Call + rally + Attack), measured, so the
@@ -11948,6 +11954,7 @@
         if (head && head.classList.contains('hbc-row')) {                    // (0.2.1) header matches CAT's row layout
             head.classList.toggle('hbc-cat', cFound > 0);
             head.classList.toggle('hbc-compact', compact);
+            head.classList.toggle('hbc-fit', !!(cFound && list));        // (0.3.41) fitted at every width with CAT
         }
         // (0.3.41, user: "All of the info in the screenshot can be removed. This is not needed.") the bar above the list
         // (live state, online counts, Hide called, ★ note, CAT linked) is gone - Hide called is in ⚙ Settings → 📞 Calls.
@@ -11961,7 +11968,7 @@
             if (bar) { if (!bl) bar.remove(); else if (bar.dataset.h !== bl) { bar.dataset.h = bl; bar.innerHTML = bl; } }
         }
         try { wfTick(rows, head); } catch (e) { console.warn(LOG, e); }      // (0.3.41) 🔎 the Suite's filters + sort
-        try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact); } catch (e) { /* never breaks Torn's page */ }
+        try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!(cFound && list)); } catch (e) { /* never breaks Torn's page */ }
         if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
             const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};      // [tid, status, hospital until]
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
@@ -12284,7 +12291,7 @@ ${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
 ${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
 ${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}{display:none !important;}
 body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{display:none !important;}
-html.hbc-fitted .hbc-row.hbc-compact > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-compact > .hbc-lach${FX}{display:none !important;}
+html.hbc-fitted .hbc-row.hbc-fit > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-fit > .hbc-lach${FX}{display:none !important;}
 ${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}{display:none !important;}` : ''}
 ${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}{display:none !important;}` : ''}
 ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}{display:none !important;}` : ''}
@@ -12362,9 +12369,15 @@ ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${F
         const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
     }
     let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null, fitCols = '', fitAt = 0;
-    function fitWarList(rows, ul, head, compact) {
+    function fitWarList(rows, ul, head, compact, fit) {
         let st = document.getElementById('hbc-fit');
-        if (!compact || !ul || !rows.length) { if (st) st.textContent = ''; if (fitOn) { fitOn = false; document.documentElement.classList.remove('hbc-fitted'); } return; }
+        if (!fit || !ul || !rows.length) { if (st) st.textContent = ''; fitSig = '';
+            if (fitOn) { fitOn = false; document.documentElement.classList.remove('hbc-fitted');
+                // (0.3.41) leaving the fitted layout: our header labels and the Members header's fixed width go too
+                if (head) { head.querySelectorAll(':scope > .hbc-hl').forEach(x => x.remove());
+                    const hm = [...head.children].find(c => /member/.test(colKey(c)));
+                    if (hm && hm.dataset.fw) { delete hm.dataset.fw; ['flex', 'width', 'max-width', 'min-width', 'box-sizing', 'margin'].forEach(p => hm.style.removeProperty(p)); } } }
+            return; }
         fitOn = true; document.documentElement.classList.add('hbc-fitted');
         if (!st) { st = document.createElement('style'); st.id = 'hbc-fit'; document.head.appendChild(st); }
         // (0.3.41, user on PDA: "Clicking on PDA seems a bit delayed or laggy.") the widths were re-measured on every
@@ -12375,7 +12388,7 @@ ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${F
         const r0 = rows[0];
         const colsAll = [...r0.children].filter(c => !/display:\s*none/.test(c.getAttribute('style') || '') && c.offsetWidth > 0);
         const cols = colsAll.map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|hbc-col|cat-la-col|cat-lo-col)$/.test(k));   // (0.3.41) our hbc-lac is a normal column (gets its LAct label)
-        const meas = cols.filter(k => k !== 'attack');
+        const meas = cols.filter(k => k !== 'attack' || !compact);   // (0.3.41) wide (CAT's own Call in the cell): the Attack cell is measured too
         const txtSig = meas.join('|') + '#' + vis.map(li => meas.map(k => { const c = [...li.children].find(x => colKey(x) === k); return c ? (c.textContent || '').length : 0; }).join(',')).join(';');
         let W = fitWidths;
         // (0.3.41) the text signature changed on almost every pass (hospital timers, other scripts' hidden text) - each
@@ -12395,20 +12408,22 @@ ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${F
                 else if (k === 'status') mx = Math.max(62, Math.min(mx, 72));
                 else if (k === 'hbc-ffc') mx = Math.max(44, Math.min(mx, 56));   // (0.3.41) "4.05" / "1.05b" + the "FF/Est" label
                 else if (k === 'hbc-lac') mx = Math.max(34, Math.min(mx, 40));   // (0.3.41) "35m" + the "LAct" label
+                else if (k === 'attack') mx = Math.max(60, Math.min(mx, 150));   // (0.3.41) wide: CAT's CALL + rally + Attack
                 else mx = Math.min(mx, 64);
                 W[k] = Math.ceil(mx); });
             fitWidths = W;
         }
         W = Object.assign({}, W);
-        W.attack = 46 + 4 + 22 + 4 + 26 + 6;                           // Call + 🤝 Rally + ⚔ + gaps + padding
+        if (compact) W.attack = 46 + 4 + 22 + 4 + 26 + 6;               // Call + 🤝 Rally + ⚔ + gaps + padding (wide: measured)
         const la = !!r0.querySelector(':scope > .cat-la-col') && WF.cols.la !== 0;      // (0.3.41) hidden by the Suite's Columns = no room kept for it
-        const sig = JSON.stringify([W, la, cols]);
+        const sig = JSON.stringify([W, la, cols, compact]);
         if (sig !== fitSig) {
             fitSig = sig;
-            const R = (k, css) => `ul.hbc-compact > li.hbc-en > [class^="${k}"]${FX}, ul.hbc-compact > li.hbc-en > [class*=" ${k}"]${FX}{${css}}`;
+            const R = (k, css) => `ul.hbc-fit > li.hbc-en > [class^="${k}"]${FX}, ul.hbc-fit > li.hbc-en > [class*=" ${k}"]${FX}{${css}}`;
             const fix = w => `flex:0 0 ${w}px !important;width:${w}px !important;min-width:0 !important;max-width:${w}px !important;overflow:hidden !important;white-space:nowrap;text-overflow:ellipsis;box-sizing:border-box !important;margin-left:0 !important;`;
             let css = Object.entries(W).map(([k, w]) => R(k, fix(w) + (k === 'attack' ? `display:flex !important;align-items:center !important;justify-content:flex-start !important;gap:4px !important;padding:0 3px !important;overflow:visible !important;${la ? 'margin-right:40px !important;' : ''}` : ''))).join('\n');
-            css += `\nul.hbc-compact > li.hbc-en > [class*="member"]${FX}{flex:1 1 0 !important;width:0 !important;min-width:0 !important;max-width:none !important;}
+            css += `\nul.hbc-fit > li.hbc-en > [class*="member"]${FX}{flex:1 1 0 !important;width:0 !important;min-width:0 !important;max-width:none !important;}
+ul.hbc-fit:not(.hbc-compact) > li.hbc-en > .hbc-col${FX}{flex:0 0 94px !important;width:94px !important;max-width:94px !important;}   /* (0.3.41) wide: HB's Call + 🤝 column */
 ul.hbc-compact > li.hbc-en .rally-button${FX}{display:none !important;}   /* CAT's own - our 🤝 presses it for you */
 ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0 46px !important;width:46px !important;max-width:46px !important;height:22px;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
@@ -12417,9 +12432,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}::before{content:'⚔';fo
 ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
   display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444;border-radius:3px;background:transparent;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
-.hbc-row.hbc-compact${FX}{display:flex !important;flex-wrap:nowrap !important;align-items:center !important;padding-right:0 !important;}
-.hbc-row.hbc-compact > *:not([class*="member"]):not(.hbc-hl)${FX}{display:none !important;}
-.hbc-row.hbc-compact > .hbc-hl${FX}{display:flex !important;}`;
+.hbc-row.hbc-fit${FX}{display:flex !important;flex-wrap:nowrap !important;align-items:center !important;padding-right:0 !important;}
+.hbc-row.hbc-fit > *:not([class*="member"]):not(.hbc-hl)${FX}{display:none !important;}
+.hbc-row.hbc-fit > .hbc-hl${FX}{display:flex !important;}`;
             st.textContent = css;
         }
         // HEADER: our labels over each column (positions from the first row; text + tap from the live original)
@@ -12428,8 +12443,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const hcells = [...head.children].filter(c => !c.classList.contains('hbc-hl') && !/display:\s*none/.test(c.getAttribute('style') || ''));
         const hm = hcells.find(c => /member/.test(colKey(c)));
         const extrasH = hcells.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); });
-        const extrasR = cols.filter(k => !/^(points|status|attack|hbc-ffc|hbc-lac)$/.test(k));   // (0.3.41) ours carry their own label text
-        const lab = cols.map(k => ({ k, text: k === 'points' ? 'Sc' : k === 'status' ? 'Status' : k === 'attack' ? 'Attack' : k === 'hbc-ffc' ? 'FF/Est' : k === 'hbc-lac' ? 'LAct' : '', idx: extrasR.indexOf(k) }));   // (0.3.41) FF/Est = ours (taps sort by FF)
+        // (0.3.41) a label over every visible column, in the row's order - HB's own Call column included (wide lists)
+        const labKeys = colsAll.map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|cat-la-col|cat-lo-col)$/.test(k));
+        const extrasR = labKeys.filter(k => !/^(points|status|attack|hbc-ffc|hbc-lac|hbc-col)$/.test(k));   // ours carry their own label text
+        const lab = labKeys.map(k => ({ k, text: k === 'points' ? 'Sc' : k === 'status' ? 'Status' : k === 'attack' ? 'Attack' : k === 'hbc-ffc' ? 'FF/Est' : k === 'hbc-lac' ? 'LAct' : k === 'hbc-col' ? 'Call' : '', idx: extrasR.indexOf(k) }));
         let L = [...head.querySelectorAll(':scope > .hbc-hl')];
         if (L.length !== lab.length || L.some((d, i) => d.dataset.k !== lab[i].k)) {
             L.forEach(d => d.remove());
