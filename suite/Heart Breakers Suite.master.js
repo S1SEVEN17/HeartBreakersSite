@@ -4510,8 +4510,28 @@
             const box = document.getElementById('hbs-twcard');
             const ttl = host.querySelector(':scope > [class*="descTitle___"]');
             if (!box || (ttl ? ttl.nextSibling !== box : host.lastChild !== box) || !document.body.classList.contains('hbs-tw-on')) { try { termWarCardDraw(); } catch (e) { /* never breaks Torn's page */ } } };
-        new MutationObserver(() => { if (!q) { q = true; requestAnimationFrame(check); } }).observe(document.documentElement, { childList: true, subtree: true });
-        check();
+        // (0.3.41, user picked "3" - "Watch only the war box") it watched EVERY change on the whole page (the war list alone
+        // changes ~300 times a second with CAT / FFScouter / TornTools). Now it watches only Torn's war info box (our card,
+        // CAT's bar, Torn's title) and the box around it (the info box replaced). Until the box exists - and again if Torn
+        // drops it - a light page watcher looks for it and switches off the moment it's found.
+        const queue = () => { if (!q) { q = true; requestAnimationFrame(() => { check(); attach(); }); } };
+        const boxMo = new MutationObserver(queue);
+        const findMo = new MutationObserver(() => { if (twAnchor()) queue(); });
+        let watched = null, finding = false;
+        function attach() {
+            const info = twAnchor();
+            if (info && info.isConnected) {
+                if (watched === info) return;
+                boxMo.disconnect(); watched = info;
+                boxMo.observe(info, { childList: true });
+                if (info.parentNode) boxMo.observe(info.parentNode, { childList: true });
+                if (finding) { findMo.disconnect(); finding = false; }
+            } else {
+                if (watched) { boxMo.disconnect(); watched = null; }
+                if (!finding) { findMo.observe(document.body, { childList: true, subtree: true }); finding = true; }
+            }
+        }
+        attach(); check();
     })();
     setInterval(() => { try { annStripDraw(); } catch (e) { /* */ } try { termAtkDraw(); } catch (e) { /* (0.3.40) never breaks Torn's page */ } try { termWarCardDraw(); } catch (e) { /* (0.3.41) */ } annPoll().catch(() => {}); }, 2000);
     // ---------------------------------------------------------------------

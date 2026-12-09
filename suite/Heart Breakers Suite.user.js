@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.3
+// @version      0.3.41.4
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.3';
+    const VERSION = '0.3.41.4';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -3476,8 +3476,24 @@
             const box = document.getElementById('hbs-twcard');
             const ttl = host.querySelector(':scope > [class*="descTitle___"]');
             if (!box || (ttl ? ttl.nextSibling !== box : host.lastChild !== box) || !document.body.classList.contains('hbs-tw-on')) { try { termWarCardDraw(); } catch (e) {   } } };
-        new MutationObserver(() => { if (!q) { q = true; requestAnimationFrame(check); } }).observe(document.documentElement, { childList: true, subtree: true });
-        check();
+        const queue = () => { if (!q) { q = true; requestAnimationFrame(() => { check(); attach(); }); } };
+        const boxMo = new MutationObserver(queue);
+        const findMo = new MutationObserver(() => { if (twAnchor()) queue(); });
+        let watched = null, finding = false;
+        function attach() {
+            const info = twAnchor();
+            if (info && info.isConnected) {
+                if (watched === info) return;
+                boxMo.disconnect(); watched = info;
+                boxMo.observe(info, { childList: true });
+                if (info.parentNode) boxMo.observe(info.parentNode, { childList: true });
+                if (finding) { findMo.disconnect(); finding = false; }
+            } else {
+                if (watched) { boxMo.disconnect(); watched = null; }
+                if (!finding) { findMo.observe(document.body, { childList: true, subtree: true }); finding = true; }
+            }
+        }
+        attach(); check();
     })();
     setInterval(() => { try { annStripDraw(); } catch (e) {   } try { termAtkDraw(); } catch (e) {   } try { termWarCardDraw(); } catch (e) {   } annPoll().catch(() => {}); }, 2000);
     let armS = null, armAt = 0, armMsg = '';
