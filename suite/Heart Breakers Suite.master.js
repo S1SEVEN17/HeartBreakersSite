@@ -25,7 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.46 (test) - attacks open in a new tab: the war list's ⚔, the War tab's Attack buttons and tiles, the call strip's
+ *  v0.3.46 (test) - test builds check the test channel 1 s after each page load, every minute in view and on coming back
+ *          into view (was 10 s, then every 30 min), and their banner only ever offers the test channel's build (the published
+ *          version could pair with an old test link). Attacks open in a new tab: the war list's ⚔, the War tab's Attack buttons and tiles, the call strip's
  *          Attack and the 🆘 help toast's Attack (same tab only where the browser blocks new tabs).
  *  v0.3.45 (Dec 9 2026) - hotfix: sorting works without CAT - the Suite makes the war lists a flex column itself (CAT
  *          used to; without it the sort order was ignored).
@@ -727,6 +729,7 @@
         annDismiss: 'hbs_ann_dismiss',         // id of the announcement this device dismissed (0.2.66); 0.3.35: a list of ids (newest 20)
         annCache: 'hbs_ann_cache',             // (0.3.35) {at, list} - the last announcements, so a new Torn page shows its strips at once
         upd: 'hbs_update',                     // update check {at, ver, url, dismissed}
+        updT: 'hbs_update_test',               // (0.3.46) test channel: when test_version.txt was last read (shared by tabs)
         layout: 'hbs_layout',                  // ⚙ Layout: {order, bar, hide, home, homeOff} (0.2.0)
         meC: 'hbs_me',                         // your Hub identity {me, exp} (same life as the Hub session)
         cwq: 'hbs_cw_queued',                  // in the Chain Watch queue (reconnect after a page load to keep alerts)
@@ -6989,33 +6992,43 @@
             reject(new Error('no request'));
         });
     }
-    let testUpdAt = 0;
+    // (0.3.46, user: "The update banner on the test suite should check for updates sooner than 10 seconds. It also
+    // doesn't seem to update reliably and might go to the wrong address?") checked 1 s after every page load, every
+    // minute while the tab is in view, and when the tab comes back into view - at most once a minute across all tabs
+    // (K.updT). Before: 10 s after start, then only once every 30 min, and a hidden tab skipped it.
+    const TEST_EVERY = 60e3;
+    let testBusy = false;
     async function testUpdCheck() {
-        if (!isTestBuild() || Date.now() - testUpdAt < 30 * 60e3 || document.visibilityState !== 'visible') return;
-        testUpdAt = Date.now();
+        if (!isTestBuild() || testBusy || document.visibilityState !== 'visible') return;
+        if (Date.now() - num(store.get(K.updT, 0)) < TEST_EVERY) return;
+        testBusy = true; store.set(K.updT, Date.now());
         try {
             // [HB Suite] GitHub (test channel) — suite-test/suite/test_version.txt: the newest test build's version
             // "<version> <commit>": (0.3.41, user: "The update notification on the test version linked me to a text version
             // of the .js file, not a download.") the link must END in .user.js for Tampermonkey to offer the install - a
             // "?v=" after it made it plain text. The build's own commit gives a link that ends right and is never cached old.
-            const parts = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Math.floor(Date.now() / 60000))).trim().split(/\s+/);
+            const parts = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Date.now())).trim().split(/\s+/);
             const v = parts[0] || '', sha = /^[0-9a-f]{7,40}$/.test(parts[1] || '') ? parts[1] : '';
             if (!/^\d+(\.\d+){2,3}$/.test(v) || cmpVer(v, VERSION) <= 0) return;
             const U = store.get(K.upd, {}) || {};
             const url = sha ? `https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/${sha}/suite/Heart%20Breakers%20Suite.user.js` : TEST_INSTALL;
             if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === url) return;
             Object.assign(U, { at: Date.now(), ver: v, url }); store.set(K.upd, U); drawUpdate();
-        } catch (e) { /* next time */ }
+        } catch (e) { store.set(K.updT, 0); /* next time - not held back a minute by a failed read */ }
+        finally { testBusy = false; }
     }
-    if (isTestBuild()) { setTimeout(testUpdCheck, 10000); setInterval(testUpdCheck, 5 * 60e3); }
+    if (isTestBuild()) { setTimeout(testUpdCheck, 1000); setInterval(testUpdCheck, TEST_EVERY);
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') testUpdCheck(); }); }
     async function checkUpdate() {
         const U = store.get(K.upd, {}) || {};
         if (!U.at || Date.now() - num(U.at) > 30 * 60e3) {   // (0.2.39) fallback only - the Hub pushes the version (updFromHub)
             try { const d = await live('scripts');                     // [HB Suite] Hub API — op live "scripts" (the Scripts directory)
                 const x = (d.scripts || []).find(s => /heart breakers suite/i.test(s.name || ''));
                 const U2 = store.get(K.upd, {}) || {}, v = x ? String(x.version || '') : '';
-                // (0.3.41) a test build keeps its test install link (the published one would take a tester off the test channel)
-                Object.assign(U2, { at: Date.now(), ver: U2.ver && (!v || cmpVer(v, U2.ver) < 0) ? U2.ver : v, url: isTestBuild() ? (U2.url || TEST_INSTALL) : ((x && x.install_url) || U2.url || '') }); store.set(K.upd, U2);
+                // (0.3.46) a test build takes nothing from the published list: its banner is the test channel's only (a
+                // published version + the test link made "v0.3.46 is out" install an older test build - the wrong address)
+                if (isTestBuild()) { U2.at = Date.now(); store.set(K.upd, U2); }
+                else Object.assign(U2, { at: Date.now(), ver: U2.ver && (!v || cmpVer(v, U2.ver) < 0) ? U2.ver : v, url: (x && x.install_url) || U2.url || '' }), store.set(K.upd, U2);
             } catch (e) { /* next time */ }
         }
         drawUpdate();
@@ -7026,6 +7039,8 @@
     function updFromHub(sv) {
         const U = store.get(K.upd, {}) || {}, lat = String(sv.latest || ''), req = String(sv.required || '');
         if (!/^\d+(\.\d+)*$/.test(lat) || (req && !/^\d+(\.\d+)*$/.test(req))) return;
+        // (0.3.46) a test build takes only "required" from the Hub - its version + link come from the test channel alone
+        if (isTestBuild()) { if ((U.req || '') !== req) { U.req = req; store.set(K.upd, U); drawUpdate(); } return; }
         if (U.ver === lat && (U.req || '') === req && U.url) return;
         if (U.ver && cmpVer(lat, U.ver) < 0 && (U.req || '') === req) return;      // never step back to an older "latest"
         Object.assign(U, { at: Date.now(), ver: U.ver && cmpVer(lat, U.ver) < 0 ? U.ver : lat, req, url: U.url || SUITE_INSTALL }); store.set(K.upd, U);
