@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.45.53
+// @version      0.3.45.54
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.45.53';
+    const VERSION = '0.3.45.54';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9625,7 +9625,7 @@
         if (!/factions\.php/.test(location.href)) return;
         { const fw = document.querySelector('.faction-war');
             if (fw) { const T = [...fw.querySelectorAll(':scope > .tab-menu-cont')];
-                const two = !!(window.matchMedia && window.matchMedia('(min-width: 785px)').matches) && T.length === 2
+                const two = ourWarHere() && !!(window.matchMedia && window.matchMedia('(min-width: 785px)').matches) && T.length === 2
                     && T.every(t => t.offsetWidth > 0 && getComputedStyle(t).display !== 'none');
                 if (fw.classList.contains('hbc-two') !== two) fw.classList.toggle('hbc-two', two); } }
         rowPass++;
@@ -9936,7 +9936,6 @@
         wfColsInline(rows, head);
         wfPanel(rows, shown, termOn);
         { const wrap = rows[0] && rows[0].closest('.faction-war'); leadCallsDraw('war', wrap); }
-        dupOff(rows);
     }
     let dupAt = 0, dupCatTried = false, dupBusy = false;
     async function dupOff(rows) {
@@ -10626,7 +10625,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         /* (0.3.41, user: "Can we remove CATs divider? Not needed.") CAT's split handle between the two war lists is hidden and
            its split value (--cat-war-split on <html>, which moves width from one list to the other) is held at 0 - the
            lists keep Torn's own widths, whatever was dragged before */
-        @media (min-width:785px){ .cat-war-split-handle, .cat-war-split-grip{display:none !important;} html.cat-war-split{--cat-war-split:0px !important;} }
+        /* (0.3.46, user: "Our overrides should only work on our war page.") only while body.hbf-on (= a war confirmed as ours;
+           warOff takes it away) - other factions' wars keep CAT's divider */
+        @media (min-width:785px){ body.hbf-on .cat-war-split-handle, body.hbf-on .cat-war-split-grip{display:none !important;} html.cat-war-split body.hbf-on{--cat-war-split:0px !important;} }
         /* (0.3.41, user: "CAT keeps resizing our teams panel because of the icons with drug cooldowns etc.") the two war
            lists are floated side by side and each was only as wide as its content - CAT's energy / cooldown icons on our
            list grew it and squeezed the enemy's. Now each list is always half of the war box.
@@ -10642,10 +10643,12 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            are taken OUT OF THE LAYOUT and made invisible with properties CAT never sets inline (position / visibility /
            clip) - CAT can rewrite its display all it likes, nothing moves or shows. Same for their headers, and for every
            column the Suite doesn't keep on the enemy rows (wfCss) */
-        ul[class*="members-list"] > li > .ti-column:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li > .ffscouter-cell:not(#hbcx0):not(#hbcx1),
-        ul[class*="members-list"] > li > .ff-column:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li > .cd-column:not(#hbcx0):not(#hbcx1),
-        .faction-war .bsp-header:not(#hbcx0):not(#hbcx1), .faction-war .ffscouter-header:not(#hbcx0):not(#hbcx1), .faction-war [class*="ti-header"]:not(#hbcx0):not(#hbcx1),
-        .faction-war .ff-header:not(#hbcx0):not(#hbcx1), .faction-war [class*="cd-header"]:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] .cat-loadout-btn:not(#hbcx0):not(#hbcx1){${HB_GONE}}
+        /* (0.3.46, user: "Hiding CATs IPS column is happening on other wars" / "For other wars, no columns or info should be
+           hidden") all of these only while body.hbf-on - a war confirmed as ours; other factions' wars show them as usual */
+        body.hbf-on ul[class*="members-list"] > li > .ti-column:not(#hbcx0):not(#hbcx1), body.hbf-on ul[class*="members-list"] > li > .ffscouter-cell:not(#hbcx0):not(#hbcx1),
+        body.hbf-on ul[class*="members-list"] > li > .ff-column:not(#hbcx0):not(#hbcx1), body.hbf-on ul[class*="members-list"] > li > .cd-column:not(#hbcx0):not(#hbcx1),
+        body.hbf-on .faction-war .bsp-header:not(#hbcx0):not(#hbcx1), body.hbf-on .faction-war .ffscouter-header:not(#hbcx0):not(#hbcx1), body.hbf-on .faction-war [class*="ti-header"]:not(#hbcx0):not(#hbcx1),
+        body.hbf-on .faction-war .ff-header:not(#hbcx0):not(#hbcx1), body.hbf-on .faction-war [class*="cd-header"]:not(#hbcx0):not(#hbcx1), body.hbf-on ul[class*="members-list"] .cat-loadout-btn:not(#hbcx0):not(#hbcx1){${HB_GONE}}
         /* (0.3.44, user: "Hide the enemy faction icon also, that's not needed.") the faction badge in each enemy row's name cell */
         ul[class*="members-list"] > li.hbc-en [class*="factionWrap"]:not(#hbcx0):not(#hbcx1){display:none !important;}
         /* (0.3.44) plain-text names (enemy list + our list, user: "same name bar for our faction" - option A): Torn's honor
