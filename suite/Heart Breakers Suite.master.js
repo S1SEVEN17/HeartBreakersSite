@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.43
+// @version      0.3.44
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,12 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.44 (Dec 9 2026) - hotfix: the Level column really starts hidden now (0.3.43's one-time switch never ran);
+ *          the enemy faction icon in each enemy row's name cell is hidden. Enemy names are plain text (no honor bars), sized
+ *          to fit, with "Lvl N" under them, coloured green online / yellow idle / grey offline; the online icon on the left
+ *          is gone and the dot by the status always shows. FFScouter's difficulty marker is rebuilt over each name from
+ *          the Suite's own FF numbers (same place and colours as FFScouter's), with CAT's revive icon next to the level.
+ *          The Heart Breakers list gets the same name bar (its marker = their fair fight against you, from your key).
  *  v0.3.43 (Dec 9 2026) - hotfix: war list without CAT fitted like with it (Call · ⚔ · 🤝 in one cell, measured
  *          columns); the Level column starts hidden (the level is under each name); enemy names never get narrower than
  *          90 px - Score, then LAct step aside on their own ("· no room" on their Columns chips).
@@ -613,7 +619,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.43';
+    const VERSION = '0.3.44';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -11925,9 +11931,54 @@
         document.querySelectorAll('ul.hbc-compact, ul.hbc-fit').forEach(u => u.classList.remove('hbc-compact', 'hbc-fit'));
         document.querySelectorAll('li.hbc-ou').forEach(li => { li.classList.remove('hbc-ou', 'hbf-hide'); li.removeAttribute('data-hbo'); });   // (0.3.41) our list
         document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); ['hbc-namew', 'hbc-namew-ou'].forEach(id => { const nw = document.getElementById(id); if (nw) nw.textContent = ''; }); nameSig = { en: '', ou: '' };
-        document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh').forEach(x => x.remove()); document.querySelectorAll('.hbc-ouh').forEach(h => h.classList.remove('hbc-ouh'));
+        document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh, .hbc-nm').forEach(x => x.remove());   // (0.3.44) + the Suite's name bars document.querySelectorAll('.hbc-ouh').forEach(h => h.classList.remove('hbc-ouh'));
         document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
         fitSig = ''; fitOn = false; wfSig = '';
+    }
+    // (0.3.44, user: "Use Plain text names instead of honor bars, resize to fit the space available for names. Remove the
+    // status indicator on the left. ... Color the names the same as their status, green for online, yellow idle, grey
+    // offline.") each enemy row's name cell: Torn's honor bar (an image), the online icon on the left and the faction
+    // badge are hidden; the Suite's own name (Torn's name for the row, as text) + a small "Lvl 83" under it go inside
+    // Torn's profile link (a tap still opens the profile). The name shrinks (13 px down to 9 px) to fit the space, then
+    // ends in "…". Colour from Torn's own online / idle / offline marker on the row (data-on). Written only on change.
+    // (0.3.44, user: "Can we include the FFScouter difficulty indicators? I essentially want to rebuild the old CAT name
+    // bar.") FFScouter's marker, drawn by the Suite from its own FF numbers (your key or the Hub - works without CAT and
+    // without the FFScouter script): a small triangle along the top of the name, placed the way FFScouter places it on
+    // the honor bar - FF 1-2 is the first third, 2-4 the middle third, 4-8 the last third (8+ = the right end) - and
+    // coloured the way FFScouter colours it: a new colour every 0.4 FF, blue (1) through cyan, green, yellow, orange
+    // to red (5+). (Both read off FFScouter's own markers on the war page, Dec 9 2026.)
+    const ffBand = f => f <= 1 ? 0 : f <= 2 ? (f - 1) * 33 : f <= 4 ? 33 + (f - 2) * 16.5 : Math.min(100, 66 + (f - 4) * 8.5);
+    function ffHue(f) {
+        const h = ((231.7 - 24 * Math.min(10, Math.max(0, Math.floor((f - 1) / 0.4)))) % 360 + 360) % 360, x = 1 - Math.abs((h / 60) % 2 - 1);
+        const [r, g, b] = h < 60 ? [1, x, 0] : h < 120 ? [x, 1, 0] : h < 180 ? [0, 1, x] : h < 240 ? [0, x, 1] : h < 300 ? [x, 0, 1] : [1, 0, x];
+        return 'rgb(' + [r, g, b].map(v => Math.round(23 + v * 209)).join(',') + ')';
+    }
+    function nameCell(li, r, FM) {
+        const hw = li.querySelector(':scope > [class*="member"] [class*="honorWrap"]'), a = hw && hw.querySelector('a');
+        if (!a) return;
+        let n = a.querySelector(':scope > .hbc-nm');
+        if (!n) { n = document.createElement('span'); n.className = 'hbc-nm';
+            n.innerHTML = '<i class="mk"><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1h10L6 7z"/></svg></i><b></b><small><span class="lv"></span><span class="rv"></span></small>'; a.appendChild(n); }
+        const B = n.querySelector('b'), Lv = n.querySelector('.lv'), lv = wfLevel(li), lt = lv ? 'Lvl ' + lv : '';
+        if (B.textContent !== r.name) B.textContent = r.name;
+        if (Lv.textContent !== lt) Lv.textContent = lt;
+        // the FF marker (hidden while there's no FF for this player)
+        const f = (FM && FM[r.tid]) || {}, ff = f.ff != null && isFinite(f.ff) ? Number(f.ff) : null, Mk = n.querySelector('.mk');
+        const mk = ff == null ? '' : ffBand(ff).toFixed(1) + '|' + ffHue(ff);
+        if (Mk.dataset.k !== mk) { Mk.dataset.k = mk; Mk.hidden = !mk;
+            if (mk) { Mk.style.setProperty('--b', ffBand(ff).toFixed(1)); Mk.style.setProperty('--c', ffHue(ff)); Mk.title = 'Fair fight ' + (ff >= 10 ? '9.9+' : ff.toFixed(2)); } }
+        // CAT's revive icon (when CAT is on the page - its level tag is hidden, the icon is shown here next to the level)
+        const cr = li.querySelector('.cat-level-indicator .cat-rv-indicator-icon'), Rv = n.querySelector('.rv'), rk = cr ? (cr.getAttribute('data-cat-rv') || '') + cr.innerHTML.length : '';
+        if (Rv.dataset.k !== rk) { Rv.dataset.k = rk; Rv.innerHTML = cr ? cr.innerHTML : ''; Rv.title = cr ? 'Revives: ' + (cr.getAttribute('data-cat-rv') || '') : ''; }
+        const on = r.on || '';
+        if (n.dataset.on !== on) n.dataset.on = on;
+        // re-fit when the name or the space changes, or while it's still cut off above 9 px (fonts / other scripts' styles
+        // can settle after the first measure)
+        const w = B.clientWidth, k = r.name + '|' + w, cut = w && B.scrollWidth > w + 0.5 && parseFloat(B.style.fontSize) > 9;
+        if (w && (n.dataset.fit !== k || cut)) { n.dataset.fit = k;
+            // (inline !important: other war scripts force 11px on everything in the honor area with !important rules)
+            let fs = 13; B.style.setProperty('font-size', fs + 'px', 'important');
+            while (fs > 9 && B.scrollWidth > B.clientWidth + 0.5) { fs -= 0.5; B.style.setProperty('font-size', fs + 'px', 'important'); } }
     }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
@@ -11978,6 +12029,7 @@
             rallyBtn(col, r.tid, r.name, b, li);                         // (0.3.41) 🤝 Rally (wide lists: next to Call)
             laCell(li, r, LAM);                                          // (0.3.41) Last action without CAT
             ffCell(li, r, FMX);                                          // (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS)
+            nameCell(li, r, FMX);                                        // (0.3.44) plain-text name + level, coloured by activity, FF marker
             const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
@@ -12188,7 +12240,8 @@
         // (0.3.43, user: 'This user has "Levels" showing also, which is breaking their UI and not showing the enemy names.')
         // the Level column starts hidden - each member's level is already under their name ("Lvl 83"); it stays in the
         // Columns chips. Done once per device (lvDef), so anyone who turns Level back on keeps it.
-        if (!o.lvDef) { o.cols.level = 0; o.lvDef = 1; try { store.set('wf', o); } catch (e) { /* */ } }
+        // (0.3.44) checked on the SAVED settings - 0.3.43 looked at the defaults (which carry lvDef) and never ran
+        if (!v.lvDef) { o.cols.level = 0; o.lvDef = 1; try { store.set('wf', o); } catch (e) { /* */ } }
         return o; })();
     const wfSave = () => store.set('wf', WF);
     if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }   // (0.3.41) Hittable now no longer limits FF (saved older choice)
@@ -12334,6 +12387,7 @@
             // FFScouter key (SU.ourFfMap, once a day), else what the FFScouter script put on the row (data-ff-value / -est-).
             kO.forEach(([li]) => { const r = rowInfo(li); if (!r) return;
                 const FMo = {}; FMo[r.tid] = OF[r.tid] || {}; ffCell(li, r, FMo);
+                nameCell(li, r, FMo);                                    // (0.3.44, user: "same name bar for our faction") option A
                 // + CAT's energy / drug / cooldown icons (user: "remove CATs icons for drug cooldown/etc.") - CAT sets them
                 // inline with !important, so they're hidden on the element itself (a stylesheet can't beat that)
                 // (their cells - CAT's IPS, FFScouter's, CAT's icons - are removed by the stylesheet: HB_GONE in css())
@@ -13228,6 +13282,36 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         ul[class*="members-list"] > li > .ff-column:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li > .cd-column:not(#hbcx0):not(#hbcx1),
         .faction-war .bsp-header:not(#hbcx0):not(#hbcx1), .faction-war .ffscouter-header:not(#hbcx0):not(#hbcx1), .faction-war [class*="ti-header"]:not(#hbcx0):not(#hbcx1),
         .faction-war .ff-header:not(#hbcx0):not(#hbcx1), .faction-war [class*="cd-header"]:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] .cat-loadout-btn:not(#hbcx0):not(#hbcx1){${HB_GONE}}
+        /* (0.3.44, user: "Hide the enemy faction icon also, that's not needed.") the faction badge in each enemy row's name cell */
+        ul[class*="members-list"] > li.hbc-en [class*="factionWrap"]:not(#hbcx0):not(#hbcx1){display:none !important;}
+        /* (0.3.44) plain-text names (enemy list + our list, user: "same name bar for our faction" - option A): Torn's honor
+           bar, the online icon on the left (the enemy side's dot by the status stays) and CAT's level tag are hidden; the
+           honor area takes the whole name cell */
+        ul[class*="members-list"] > li.hbc-en [class*="userStatusWrap"]:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li.hbc-ou [class*="userStatusWrap"]:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li.hbc-en [class*="honorWrap"] .honor-text-wrap:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li.hbc-ou [class*="honorWrap"] .honor-text-wrap:not(#hbcx0):not(#hbcx1){display:none !important;}
+        /* CAT sets its level tag to display:block !important inline, so it's removed the HB_GONE way */
+        ul[class*="members-list"] > li.hbc-en .cat-level-indicator:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li.hbc-ou .cat-level-indicator:not(#hbcx0):not(#hbcx1){${HB_GONE}}
+        ul[class*="members-list"] > li.hbc-en > [class*="member"] [class*="userInfoBox"]:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li.hbc-ou > [class*="member"] [class*="userInfoBox"]:not(#hbcx0):not(#hbcx1){width:100% !important;min-width:0 !important;}
+        ul[class*="members-list"] > li.hbc-en [class*="honorWrap"]:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li.hbc-ou [class*="honorWrap"]:not(#hbcx0):not(#hbcx1){flex:1 1 auto !important;min-width:0 !important;width:auto !important;max-width:none !important;justify-content:flex-start !important;}
+        ul[class*="members-list"] > li.hbc-en [class*="honorWrap"] > a:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li.hbc-ou [class*="honorWrap"] > a:not(#hbcx0):not(#hbcx1){width:100% !important;min-width:0 !important;justify-content:flex-start !important;text-decoration:none !important;}
+        .hbc-nm{position:relative;display:flex;flex-direction:column;min-width:0;width:100%;line-height:1.15;text-align:left;padding-top:5px;box-sizing:border-box;}
+        /* (0.3.44) the FFScouter-style FF marker along the top of the name (--b = 0-100, --c = its colour, per player) */
+        .hbc-nm .mk{position:absolute;top:0;left:calc(6px + var(--b,0) * (100% - 12px) / 100);transform:translateX(-50%);line-height:0;pointer-events:auto;z-index:1;}
+        .hbc-nm .mk[hidden]{display:none;}
+        .hbc-nm .mk svg{display:block;width:12px;height:8px;}
+        li.hbc-en .hbc-nm .mk path:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm .mk path:not(#hbcx0):not(#hbcx1){fill:var(--c,#888) !important;stroke:#111 !important;stroke-width:1 !important;stroke-linejoin:round;}
+        .hbc-nm .rv{display:inline-block;vertical-align:middle;margin-left:3px;line-height:0;} .hbc-nm .rv:empty{display:none;}
+        .hbc-nm .rv svg{display:block;}
+        .hbc-nm b{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:bold;}
+        .hbc-nm small{display:block;font-size:9.5px;white-space:nowrap;}
+        /* colours beat Torn's own link colour (white) - grey offline, green online, yellow idle */
+        /* (other war scripts force white 11px text on everything in the honor area with !important - these win) */
+        li.hbc-en .hbc-nm b:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm b:not(#hbcx0):not(#hbcx1){color:#80868e !important;font-weight:bold !important;line-height:1.15 !important;}
+        li.hbc-en .hbc-nm small:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm small:not(#hbcx0):not(#hbcx1), li.hbc-en .hbc-nm small .lv:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm small .lv:not(#hbcx0):not(#hbcx1){color:#7d848c !important;font-size:9.5px !important;font-weight:normal !important;line-height:1.15 !important;}
+        li.hbc-en .hbc-nm[data-on="online"] b:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm[data-on="online"] b:not(#hbcx0):not(#hbcx1){color:#57d98a !important;} li.hbc-en .hbc-nm[data-on="idle"] b:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm[data-on="idle"] b:not(#hbcx0):not(#hbcx1){color:#e8c547 !important;}
+        /* (0.3.44, user: "Ensure the status indicator next to their status is always visible.") the dot never gets cut off:
+           the status cell lays the dot and the text side by side, the dot never shrinks */
+        ul[class*="members-list"] > li.hbc-en > [class*="status"]:not(#hbcx0):not(#hbcx1){display:flex !important;align-items:center;white-space:nowrap;overflow:hidden;}
+        li.hbc-en > [class*="status"]::before{flex:none;}
         .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
         /* (0.3.41, Chrome check) a row grew to its contents' width (min-width:auto) and ran 10 px past the list's edge,
            clipping LAct - rows are never wider than the list; the member column gives up the space */
