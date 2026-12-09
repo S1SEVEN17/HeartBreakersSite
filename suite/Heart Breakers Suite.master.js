@@ -7389,6 +7389,7 @@
             #torn-dock{box-sizing:border-box;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;
               z-index:2147481500;}   /* (Suite 0.3.32, user: "The UIs conflict with eachother. The dock should remain behind the Suite panel." + PDA screenshot) was 2147483000 - above the Suite panel (2147482000); now under it, still above the floating launcher and Torn's page */
             #torn-dock *,#torn-dock-settings *{box-sizing:border-box}
+            #torn-dock button svg,#torn-dock button svg *,#torn-dock-settings button svg,#torn-dock-settings button svg *{pointer-events:none;}   /* (Suite 0.3.41) taps land on the button, not its icon (PDA) */
 
             /* ===================== EDGE TAB (both platforms) ===================== */
             /* The tab is the only in-flow child, so the root shrink-wraps to it and stays flush at the
@@ -10812,10 +10813,10 @@
                 if (!tg || !el.contains(tg)) tg = d.tg && d.tg.isConnected && el.contains(d.tg) ? d.tg : null;
                 if (!tg) return;
                 if (tg.closest('input, select, textarea, label')) return;      // (0.3.41) form fields: the browser's own tap
-                const b = tg.closest('button, a, [data-a], [data-b], [data-i]') || tg;
+                const b = tg.closest('button, a, [role="button"], [data-a], [data-b], [data-i]') || tg;
                 if (b.disabled || !el.contains(b)) return;
                 el._hbSkip = Date.now() + 2000;                         // the browser's own click (if any) is dropped
-                try { b.click(); } catch (x) { /* */ }
+                try { if (typeof b.click === 'function') b.click(); else b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); } catch (x) { /* */ }   // (0.3.41) SVG has no .click()
             };
             const cancel = e => { if (down && e.pointerId === down.id) { down = null; document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', cancel, true); } };
             document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', cancel, true);
@@ -12655,11 +12656,16 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             const x = e.clientX, y = e.clientY;
             setTimeout(() => {                                     // after the page's own pointerup handlers (drags end there)
                 if (d.clicked) return;                             // the browser's click already came: nothing to do
-                const tg = document.elementFromPoint(x, y);
+                let tg = document.elementFromPoint(x, y);
                 if (!tg || !d.root.isConnected || !d.root.contains(tg)) return;
                 if (tg.closest('input, select, textarea, label, option') || own(tg)) return;
+                // (0.3.41, user: "The docks minimize/show button is still lacking responsiveness on PDA.") the dock's
+                // tab / ⌃ / ⌄ / ⚙ are icon buttons: the finger lands on the SVG drawing inside them, and an SVG shape has
+                // no .click() - so the press silently did nothing. Press the button / link it belongs to; anything else
+                // gets a real bubbling click event.
+                tg = tg.closest('button, a, [role="button"], summary') || tg;
                 skipUntil = Date.now() + 1500; skipRoot = d.root;
-                try { tg.click(); } catch (_) { /* */ }
+                try { if (typeof tg.click === 'function') tg.click(); else tg.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); } catch (_) { /* */ }
             }, 0);
         }, true);
         document.addEventListener('click', e => {
