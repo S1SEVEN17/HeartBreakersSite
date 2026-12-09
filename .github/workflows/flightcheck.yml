@@ -1,0 +1,58 @@
+# PLANE-TYPE CHECK (Dec 9 2026, manual). User: "Add a hub check to verify this data. Monitor the current warring
+# factions and their travel, monitor their plane icon type and their travel times and see if they match up. After
+# running this for a few days we can check back to determine how accurate the assumption is."
+# The call room logs every landing it sees during a war (gate/callroom.js flightLog -> D1 oc_snap 'flight:log'): the
+# plane type Torn's API gave for the flight (status.plane_image_type), the far end, the direction, the measured flight
+# time and where its start / landing times came from. This prints, for each plane type, which flight-time column the
+# measured times matched: standard (airliner) / airstrip / private jet / business.
+# PUBLIC LOG: counts and times only - the log holds no names or player ids.
+name: Plane type check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Summarise the flight log
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          mkdir w && cd w && npm init -y >/dev/null && npm install --silent wrangler@4 >/dev/null 2>&1
+          printf 'name = "flight-check"\ncompatibility_date = "2025-06-01"\n' > wrangler.toml
+          npx wrangler d1 execute hb-oc --remote --json --command "SELECT as_of, data FROM oc_snap WHERE env = 'hub' AND ds = 'flight:log'" > fl.json 2>fl.err || { tail -c 300 fl.err; exit 0; }
+          python3 - <<'PY'
+          import json, statistics as st
+          rows = json.load(open('fl.json'))[0]['results']
+          if not rows:
+              print('No flights logged yet.'); raise SystemExit
+          log = json.loads(rows[0]['data'])
+          COLS = ['standard', 'airstrip', 'private', 'business']
+          print(f"Flights logged: {len(log)} (newest {len(log) and __import__('datetime').datetime.utcfromtimestamp(log[-1]['at']/1000):%Y-%m-%d %H:%M} UTC)")
+          print("Only flights whose start AND landing came from a member's page (to the second) are 'exact'; the Hub's 30 s read can be ~30 s out.\n")
+          by = {}
+          for e in log:
+              mins = e.get('mins') or []
+              if len(mins) < 4 or not e.get('took'): continue
+              took = e['took'] / 60
+              # the column the measured time is closest to (relative difference)
+              diffs = [abs(took - m) / m for m in mins]
+              best = min(range(4), key=lambda i: diffs[i])
+              exact = e.get('depSrc') == 'rep' and e.get('landSrc') == 'rep'
+              pt = e.get('pt') or '(none)'
+              b = by.setdefault(pt, {'n': 0, 'exact': 0, 'best': [0, 0, 0, 0], 'off': [], 'unclear': 0})
+              b['n'] += 1; b['exact'] += exact
+              if diffs[best] <= 0.15: b['best'][best] += 1
+              else: b['unclear'] += 1
+              b['off'].append(diffs[best] * 100)
+          EXPECT = {'airliner': 'standard or business', 'light_aircraft': 'airstrip', 'private_jet': 'private'}
+          for pt, b in sorted(by.items()):
+              print(f"Plane type: {pt}  (assumed: {EXPECT.get(pt, '?')})")
+              print(f"  flights {b['n']} (exact {b['exact']}) | matched: " + ', '.join(f"{COLS[i]} {b['best'][i]}" for i in range(4)) + f" | no column within 15%: {b['unclear']}")
+              print(f"  closest column off by: median {st.median(b['off']):.1f}%, worst {max(b['off']):.1f}%\n")
+          PY
