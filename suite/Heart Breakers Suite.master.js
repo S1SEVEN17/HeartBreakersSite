@@ -10848,13 +10848,19 @@
                 const d = down; down = null;
                 if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12 || Date.now() - d.t > 900) return;
                 // the element under the finger NOW (the one pressed may have been redrawn in between)
-                let tg = document.elementFromPoint(e.clientX, e.clientY);
-                if (!tg || !el.contains(tg)) tg = d.tg && d.tg.isConnected && el.contains(d.tg) ? d.tg : null;
+                let tg = document.elementFromPoint(e.clientX, e.clientY), host = el;
+                // (0.3.41, user: "Calling targets on the Suite War 'Targets' section sometimes works, sometimes doesn't.")
+                // the Suite redraws its War tab every few seconds, replacing the tiles - a Call pressed just before a
+                // redraw was gone by the time the finger lifted, so the tap went nowhere. Now the same kind of button
+                // that's under the finger now (the new Call / 🤝 / ✚ / header) takes the press.
+                if (!el.isConnected) { const n = tg && tg.closest('.hbc-cb, .hbc-ra, .hbc-mo, .hbc-hl');
+                    if (!n || !n._hbTap || String(n.className).split(' ')[0] !== String(el.className).split(' ')[0]) return; host = n; }
+                if (!tg || !host.contains(tg)) tg = d.tg && d.tg.isConnected && host.contains(d.tg) ? d.tg : null;
                 if (!tg) return;
                 if (tg.closest('input, select, textarea, label')) return;      // (0.3.41) form fields: the browser's own tap
-                const b = tg.closest('button, a, [role="button"], [data-a], [data-b], [data-i]') || tg;
-                if (b.disabled || !el.contains(b)) return;
-                el._hbSkip = Date.now() + 2000;                         // the browser's own click (if any) is dropped
+                const b = host === el ? (tg.closest('button, a, [role="button"], [data-a], [data-b], [data-i]') || tg) : host;
+                if (b.disabled || !host.contains(b)) return;
+                host._hbSkip = Date.now() + 2000;                       // the browser's own click (if any) is dropped
                 try { if (typeof b.click === 'function') b.click(); else b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); } catch (x) { /* */ }   // (0.3.41) SVG has no .click()
             };
             const cancel = e => { if (down && e.pointerId === down.id) { down = null; document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', cancel, true); } };
@@ -11708,7 +11714,7 @@
     // WHAT: one panel under the termed war card (the war table's own width), in place of CAT's ▶ FILTER, FFScouter's
     // "Filter & Sort Controls" and TornTools' "Ranked War Filter" (hidden while the Suite runs: body.hbf-on). Only the
     // ENEMY list is filtered / sorted.
-    //   Quick select: 🎯 Hittable now (Okay + your War tab FF range) · 📏 My FF range · ⏱ Out of hosp <5m (Okay + hospital
+    //   Quick select: 🎯 Hittable now (Okay in Torn / abroad in your country, any FF) · 📏 My FF range · ⏱ Out of hosp <5m (Okay + hospital
     //   ending in 5 min) · ⚖ Allowed by terms (termed wars only: offline / idle long enough) · 👥 All. Any change by hand
     //   = "⚙ Custom".
     //   Activity · Status · FF score · Stats (est.) · Sort · Show (CAT's EST / IPS cell: FF + stats / FF / stats / none) ·
@@ -11725,6 +11731,7 @@
     let WF = (() => { const d = WF_DEF(), v = store.get('wf', null) || {};
         return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}), cols: Object.assign({}, v.cols || {}) }); })();
     const wfSave = () => store.set('wf', WF);
+    if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }   // (0.3.41) Hittable now no longer limits FF (saved older choice)
     const WF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Out of hosp <5m'], ['terms', '⚖ Allowed by terms'], ['all', '👥 All']];
     const WF_SORT = [['torn', 'Torn default'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
         ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['stat', 'Status (okay, then hosp time)'], ['la', 'Last action (recent first)']];
@@ -11752,8 +11759,11 @@
     function wfPreset(k) {
         const d = WF_DEF(), R = SU.ffRange ? SU.ffRange() : null;
         Object.assign(WF, { preset: k, act: d.act, st: d.st, ffMin: '', ffMax: '', sMin: '', sMax: '' });
-        if ((k === 'hit' || k === 'ff') && R) { WF.ffMin = Number(R.lo).toFixed(2); WF.ffMax = Number(R.hi).toFixed(2); }
-        if (k === 'hit') WF.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        // (0.3.41, user: "Hittable Now filter should be all targets who are 'Okay' regardless of their FF. Let the user set
+        // FF manually if they want to, but the default targets should be anyone who is alive and in Torn (or same country
+        // as the user)") Hittable now = Okay in Torn, or abroad in the country you're in - no FF range (add one by hand)
+        if (k === 'ff' && R) { WF.ffMin = Number(R.lo).toFixed(2); WF.ffMax = Number(R.hi).toFixed(2); }
+        if (k === 'hit') WF.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 1, Jail: 0, Federal: 0 };
         if (k === 'hosp5') WF.st = { Okay: 1, Hospital: 1, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
         wfSave();
     }
@@ -11761,6 +11771,9 @@
         if (r.on && !WF.act[r.on]) return false;
         const st = r.st || 'Okay'; if (WF.st[st] === 0) return false;
         if (WF.preset === 'hosp5' && st === 'Hospital' && !(r.left > 0 && r.left <= 300)) return false;
+        // Hittable now: an "Okay" in Torn only while you're in Torn; abroad only when they're in your country
+        if (WF.preset === 'hit') { const e = enOf(r.tid), loc = e && e.loc ? e.loc : (st === 'Abroad' ? '?' : 'Torn');
+            if ((st === 'Okay' || st === 'Abroad') && loc !== myLoc()) return false; }
         if (WF.preset === 'terms' && SU.termOn() && SU.termBad(r.tid, r.on)) return false;
         const f0 = wfVal('ffMin'), f1 = wfVal('ffMax');
         if (f0 != null || f1 != null) { const v = wfFF(li, r.tid, FM); if (v == null || (f0 != null && v < f0) || (f1 != null && v > f1)) return false; }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.2
+// @version      0.3.41.3
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.2';
+    const VERSION = '0.3.41.3';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -8733,13 +8733,15 @@
                 document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', cancel, true);
                 const d = down; down = null;
                 if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12 || Date.now() - d.t > 900) return;
-                let tg = document.elementFromPoint(e.clientX, e.clientY);
-                if (!tg || !el.contains(tg)) tg = d.tg && d.tg.isConnected && el.contains(d.tg) ? d.tg : null;
+                let tg = document.elementFromPoint(e.clientX, e.clientY), host = el;
+                if (!el.isConnected) { const n = tg && tg.closest('.hbc-cb, .hbc-ra, .hbc-mo, .hbc-hl');
+                    if (!n || !n._hbTap || String(n.className).split(' ')[0] !== String(el.className).split(' ')[0]) return; host = n; }
+                if (!tg || !host.contains(tg)) tg = d.tg && d.tg.isConnected && host.contains(d.tg) ? d.tg : null;
                 if (!tg) return;
                 if (tg.closest('input, select, textarea, label')) return;
-                const b = tg.closest('button, a, [role="button"], [data-a], [data-b], [data-i]') || tg;
-                if (b.disabled || !el.contains(b)) return;
-                el._hbSkip = Date.now() + 2000;
+                const b = host === el ? (tg.closest('button, a, [role="button"], [data-a], [data-b], [data-i]') || tg) : host;
+                if (b.disabled || !host.contains(b)) return;
+                host._hbSkip = Date.now() + 2000;
                 try { if (typeof b.click === 'function') b.click(); else b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); } catch (x) {   }
             };
             const cancel = e => { if (down && e.pointerId === down.id) { down = null; document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', cancel, true); } };
@@ -9437,6 +9439,7 @@
     let WF = (() => { const d = WF_DEF(), v = store.get('wf', null) || {};
         return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}), cols: Object.assign({}, v.cols || {}) }); })();
     const wfSave = () => store.set('wf', WF);
+    if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }
     const WF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Out of hosp <5m'], ['terms', '⚖ Allowed by terms'], ['all', '👥 All']];
     const WF_SORT = [['torn', 'Torn default'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
         ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['stat', 'Status (okay, then hosp time)'], ['la', 'Last action (recent first)']];
@@ -9463,8 +9466,8 @@
     function wfPreset(k) {
         const d = WF_DEF(), R = SU.ffRange ? SU.ffRange() : null;
         Object.assign(WF, { preset: k, act: d.act, st: d.st, ffMin: '', ffMax: '', sMin: '', sMax: '' });
-        if ((k === 'hit' || k === 'ff') && R) { WF.ffMin = Number(R.lo).toFixed(2); WF.ffMax = Number(R.hi).toFixed(2); }
-        if (k === 'hit') WF.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        if (k === 'ff' && R) { WF.ffMin = Number(R.lo).toFixed(2); WF.ffMax = Number(R.hi).toFixed(2); }
+        if (k === 'hit') WF.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 1, Jail: 0, Federal: 0 };
         if (k === 'hosp5') WF.st = { Okay: 1, Hospital: 1, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
         wfSave();
     }
@@ -9472,6 +9475,8 @@
         if (r.on && !WF.act[r.on]) return false;
         const st = r.st || 'Okay'; if (WF.st[st] === 0) return false;
         if (WF.preset === 'hosp5' && st === 'Hospital' && !(r.left > 0 && r.left <= 300)) return false;
+        if (WF.preset === 'hit') { const e = enOf(r.tid), loc = e && e.loc ? e.loc : (st === 'Abroad' ? '?' : 'Torn');
+            if ((st === 'Okay' || st === 'Abroad') && loc !== myLoc()) return false; }
         if (WF.preset === 'terms' && SU.termOn() && SU.termBad(r.tid, r.on)) return false;
         const f0 = wfVal('ffMin'), f1 = wfVal('ffMax');
         if (f0 != null || f1 != null) { const v = wfFF(li, r.tid, FM); if (v == null || (f0 != null && v < f0) || (f1 != null && v > f1)) return false; }
