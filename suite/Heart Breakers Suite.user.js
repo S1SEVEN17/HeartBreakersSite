@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.23
+// @version      0.3.41.24
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.23';
+    const VERSION = '0.3.41.24';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9510,7 +9510,8 @@
     function ffCell(li, r, FM) {
         let c = li.querySelector(':scope > .hbc-ffc');
         if (!c) { c = document.createElement('div'); c.className = 'hbc-ffc'; c.innerHTML = '<b class="f"></b><i class="e"></i>';
-            li.insertBefore(c, li.querySelector(':scope > [class*="status"]') || li.querySelector(':scope > .hbc-col') || li.querySelector(':scope > .clear')); }
+            li.insertBefore(c, li.querySelector(':scope > [class*="points"]') || li.querySelector(':scope > [class*="status"]') || li.querySelector(':scope > .hbc-col') || li.querySelector(':scope > .clear')); }
+        else if (c.nextElementSibling && !/points/.test(c.nextElementSibling.className) && li.querySelector(':scope > [class*="points"]')) li.insertBefore(c, li.querySelector(':scope > [class*="points"]'));
         const f = FM[r.tid] || {}, ff = f.ff != null && isFinite(f.ff) ? Number(f.ff) : null;
         const ft = ff == null ? '–' : ff >= 10 ? '9.9+' : ff.toFixed(2), d = ff == null ? '' : ff < 2.5 ? 'e' : ff < 3.5 ? 'm' : ff < 4.5 ? 'd' : 'i';
         const F = c.firstChild, E = c.lastChild, et = f.est || '–';
@@ -9602,7 +9603,7 @@
             const ours = !!rows[0].querySelector(':scope > .hbc-ffc'); let fh = head.querySelector(':scope > .hbc-ffh');
             if (ours && !fh) { fh = document.createElement('div'); fh.className = 'hbc-ffc hbc-ffh'; fh.innerHTML = '<b class="f">FF</b><i class="e">Est</i>'; fh.setAttribute('role', 'button'); tapify(fh);
                 fh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); fh.classList.add('hbc-hit'); setTimeout(() => fh.classList.remove('hbc-hit'), 250); wfHeadSort('ff'); });
-                head.insertBefore(fh, head.querySelector(':scope > [class*="status"]') || head.querySelector(':scope > .hbc-col') || null); }
+                head.insertBefore(fh, head.querySelector(':scope > [class*="points"]') || head.querySelector(':scope > [class*="status"]') || head.querySelector(':scope > .hbc-col') || null); }
             if (!ours && fh) fh.remove();
         }
         if (head && head.classList.contains('hbc-row')) {
