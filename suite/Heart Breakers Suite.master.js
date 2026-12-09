@@ -6707,6 +6707,41 @@
     const cmpVer = (a, b) => { const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
         for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; } return 0; };
     let updEl = null;
+    // =====================================================================
+    // 🧪 TEST CHANNEL (0.3.41). User: "Can we have the test version check for updates automatically? I want to distribute
+    // this to specific members so that way we can test things before actually deploying it and I would like them to get
+    // regular updates to test out."
+    // A TEST build is the same Suite with a 4-part version (0.3.41.7 = test build 7 of 0.3.41) and its install / update
+    // links pointing at the `suite-test` branch (tools: make_test.py writes both into the test file's header). Only a
+    // test build does this: every 30 min (and 10 s after start) it reads suite/test_version.txt on that branch (a few
+    // bytes from GitHub - no Torn / Hub call) and, when it's newer, shows the normal update banner with the test install
+    // link. Tampermonkey also updates it by itself from @updateURL; on PDA the banner's link installs it.
+    // A published (3-part) Suite never looks at the test branch. Test builds always count as newer than the published
+    // version of the same number, so testers aren't pulled back to the main build.
+    const TEST_RAW = 'https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/suite-test/suite/';
+    const TEST_INSTALL = TEST_RAW + 'Heart%20Breakers%20Suite.user.js';
+    const isTestBuild = () => /^\d+\.\d+\.\d+\.\d+$/.test(VERSION);
+    function rawGet(url) {
+        return new Promise((resolve, reject) => {
+            if (typeof PDA_httpGet === 'function') { Promise.resolve(PDA_httpGet(url)).then(r => resolve((r && (r.responseText || r.response || r.body)) || '')).catch(reject); return; }
+            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url, timeout: 15000, onload: r => resolve(r.responseText || ''), onerror: reject, ontimeout: reject }); return; }
+            reject(new Error('no request'));
+        });
+    }
+    let testUpdAt = 0;
+    async function testUpdCheck() {
+        if (!isTestBuild() || Date.now() - testUpdAt < 30 * 60e3 || document.visibilityState !== 'visible') return;
+        testUpdAt = Date.now();
+        try {
+            // [HB Suite] GitHub (test channel) — suite-test/suite/test_version.txt: the newest test build's version
+            const v = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Math.floor(Date.now() / 60000))).trim();
+            if (!/^\d+(\.\d+){2,3}$/.test(v) || cmpVer(v, VERSION) <= 0) return;
+            const U = store.get(K.upd, {}) || {};
+            if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === TEST_INSTALL) return;
+            Object.assign(U, { at: Date.now(), ver: v, url: TEST_INSTALL }); store.set(K.upd, U); drawUpdate();
+        } catch (e) { /* next time */ }
+    }
+    if (isTestBuild()) { setTimeout(testUpdCheck, 10000); setInterval(testUpdCheck, 5 * 60e3); }
     async function checkUpdate() {
         const U = store.get(K.upd, {}) || {};
         if (!U.at || Date.now() - num(U.at) > 30 * 60e3) {   // (0.2.39) fallback only - the Hub pushes the version (updFromHub)
@@ -6751,7 +6786,7 @@
         updEl.className = 'hbs-upd';
         const show = newer && U.dismissed !== U.ver;
         updEl.style.display = show ? '' : 'none';
-        if (show) updEl.innerHTML = `⬆ Suite <b>v${esc(U.ver)}</b> is out ${U.url ? `- <a href="${esc(U.url)}" target="_blank" rel="noopener">install</a>` : '- see 🧩 Scripts'} <button type="button" data-upd="x" title="Hide until the next version">✕</button>`;
+        if (show) updEl.innerHTML = `⬆ ${isTestBuild() ? '🧪 Test ' : ''}Suite <b>v${esc(U.ver)}</b> is out ${U.url ? `- <a href="${esc(U.url)}" target="_blank" rel="noopener">install</a>` : '- see 🧩 Scripts'} <button type="button" data-upd="x" title="Hide until the next version">✕</button>`;
     }
 
     // =====================================================================
