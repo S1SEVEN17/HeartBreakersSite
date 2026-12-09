@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.60
+// @version      0.3.46.61
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.60';
+    const VERSION = '0.3.46.61';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -8087,30 +8087,41 @@
         const P = store.get(K.mailFill, null);
         if (!P || Date.now() - num(P.at) > 600000) return;
         if (!/messages\.php/.test(location.href) || !/compose/i.test(location.hash) || !new RegExp('XID=' + P.pid + '(\\D|$)').test(location.hash)) return;
-        let tries = 0, gotS = false, gotB = false;
+        let tries = 0, okAt = 0, refills = 0;
         const vis = e => !!(e && e.getClientRects().length);
+        const plainTxt = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+        const want = plainTxt(P.html || P.text).slice(0, 20);
         const run = () => {
             if (document.hidden) { setTimeout(run, 800); return; }
             const subj = [...document.querySelectorAll('input[type="text"], input:not([type])')].find(i => vis(i) && !i.closest('#hbs-panel')
-                && /subject/i.test((i.name || '') + ' ' + (i.id || '') + ' ' + (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
-            if (subj && !gotS) { rsSetInput(subj, P.subject); gotS = true; }
-            if (!gotB) {
-                const ifr = [...document.querySelectorAll('iframe')].find(f => { try { return vis(f) && f.contentDocument && f.contentDocument.body && f.contentDocument.body.isContentEditable; } catch (e) { return false; } });
-                const ce = [...document.querySelectorAll('[contenteditable="true"]')].find(e => vis(e) && !e.closest('#hbs-panel') && !e.closest('[class*="chat"]'));
-                const ta = [...document.querySelectorAll('textarea')].find(t => vis(t) && !t.closest('#hbs-panel') && !t.closest('[class*="chat"]'));
-                if (ifr) { const b = ifr.contentDocument.body; b.innerHTML = P.html; b.dispatchEvent(new Event('input', { bubbles: true })); gotB = true; }
-                else if (ce) { ce.focus(); ce.innerHTML = P.html; ce.dispatchEvent(new Event('input', { bubbles: true })); gotB = true; }
-                else if (ta) { rsSetInput(ta, P.text); gotB = true; }
+                && /subject/i.test((i.name || '') + ' ' + (i.id || '') + ' ' + (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '') + ' ' + (i.className || '')));
+            const ed = [...document.querySelectorAll('.mce-content-body[contenteditable="true"]')].find(e => vis(e) && !e.closest('#hbs-panel') && !e.closest('[class*="chat"]'));
+            const ifr = [...document.querySelectorAll('iframe')].find(f => { try { return vis(f) && f.contentDocument && f.contentDocument.body && f.contentDocument.body.isContentEditable; } catch (e) { return false; } });
+            const ta = !ed && !ifr && tries > 10 && !document.querySelector('.mce-content-body, [class*="editorContent"]')
+                ? [...document.querySelectorAll('textarea')].find(t => vis(t) && !t.closest('#hbs-panel') && !t.closest('[class*="chat"]') && !/source|hidden/i.test(t.className || '')) : null;
+            const subjOk = !P.subject || (subj && subj.value === P.subject);
+            const bodyNow = ed ? ed.textContent : ifr ? ifr.contentDocument.body.textContent : ta ? ta.value : '';
+            const bodyOk = !want || plainTxt(bodyNow).indexOf(want) === 0 || plainTxt(bodyNow).includes(want);
+            if (subj && !subjOk) { rsSetInput(subj, P.subject); if (okAt) refills++; }
+            if (!bodyOk) {
+                if (ed) { ed.focus(); ed.innerHTML = P.html || esc(P.text).replace(/\n/g, '<br>'); ed.dispatchEvent(new Event('input', { bubbles: true })); if (okAt) refills++; }
+                else if (ifr) { const bd = ifr.contentDocument.body; bd.innerHTML = P.html; bd.dispatchEvent(new Event('input', { bubbles: true })); if (okAt) refills++; }
+                else if (ta) { rsSetInput(ta, P.text); if (okAt) refills++; }
             }
-            if (gotS && gotB || ++tries > 25) {
+            const gotS = !!subj, gotB = !!(ed || ifr || ta);
+            if (gotS && gotB && !okAt) {
+                okAt = Date.now();
+                toast('✉ Subject and message filled in - check it and press Send.');
+            }
+            if (okAt && Date.now() - okAt > 4000) { store.set(K.mailFill, null); return; }
+            if (!okAt && ++tries > 30) {
                 store.set(K.mailFill, null);
-                toast(gotS || gotB ? `✉ ${gotS && gotB ? 'Subject and message' : gotS ? 'Subject' : 'Message'} filled in - check it and press Send.${gotS && gotB ? '' : ' Paste the rest (it was copied).'}`
-                    : '✉ Couldn\'t find the mail form - paste the copied message.', !(gotS && gotB));
+                toast(gotS || gotB ? `✉ ${gotS ? 'Subject' : 'Message'} filled in - paste the rest (it was copied).` : '✉ Couldn\'t find the mail form - paste the copied message.', true);
                 return;
             }
-            setTimeout(run, 800);
+            setTimeout(run, okAt ? 500 : 700);
         };
-        setTimeout(run, 600);
+        setTimeout(run, 400);
     }
     let hbFillDone = '';
     async function hbFillPull() {
