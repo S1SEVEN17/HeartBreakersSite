@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.62
+// @version      0.3.46.63
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.62';
+    const VERSION = '0.3.46.63';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2377,7 +2377,7 @@
     function ourStMap() { laFeed(); return laF.o && (stLiveNow() || Date.now() - num(laF.oAt) < 180e3) ? laF.o : {}; }
     const stLiveNow = () => { try { return !!(HBC && HBC.stLive && HBC.stLive()); } catch (e) { return false; } };
     function stPush(fid, en, ours, full) {
-        const row = x => ({ lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') });
+        const row = x => ({ lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || ''), sp: String(x.sp || '') });
         fid = num(fid);
         if (fid && (full || laF.fid !== fid)) { laF.m = {}; laF.fid = fid; }
         Object.entries(en || {}).forEach(([id, x]) => { laF.m[num(id)] = row(x); });
@@ -9677,13 +9677,14 @@
         const on = r.on || '';
         if (n.dataset.on !== on) n.dataset.on = on;
     }
-    const STP = [[/mexic/i, 'Mexico', 'MEX', [26, 18, 13]], [/cayman/i, 'Cayman', 'CAY', [35, 25, 18]], [/canad/i, 'Canada', 'CAN', [41, 29, 20]],
-        [/hawai/i, 'Hawaii', 'HAW', [134, 94, 67]], [/united kingdom|\bUK\b|british/i, 'UK', 'UK', [159, 111, 80]], [/argentin/i, 'Argentina', 'ARG', [167, 117, 83]],
-        [/switzerland|swiss/i, 'Switzerland', 'SWI', [175, 123, 88]], [/japan/i, 'Japan', 'JPN', [225, 158, 113]], [/china|chinese/i, 'China', 'CHN', [242, 169, 121]],
-        [/\bUAE\b|emirat/i, 'UAE', 'UAE', [271, 190, 135]], [/south africa/i, 'South Africa', 'SAF', [297, 208, 149]]];
+    const STP = [[/mexic/i, 'Mexico', 'MEX', [26, 18, 13, 8]], [/cayman/i, 'Cayman', 'CAY', [35, 25, 18, 11]], [/canad/i, 'Canada', 'CAN', [41, 29, 20, 12]],
+        [/hawai/i, 'Hawaii', 'HAW', [134, 94, 67, 40]], [/united kingdom|\bUK\b|british/i, 'UK', 'UK', [159, 111, 80, 48]], [/argentin/i, 'Argentina', 'ARG', [167, 117, 83, 50]],
+        [/switzerland|swiss/i, 'Switzerland', 'SWI', [175, 123, 88, 53]], [/japan/i, 'Japan', 'JPN', [225, 158, 113, 68]], [/china|chinese/i, 'China', 'CHN', [242, 169, 121, 72]],
+        [/\bUAE\b|emirat/i, 'UAE', 'UAE', [271, 190, 135, 81]], [/south africa/i, 'South Africa', 'SAF', [297, 208, 149, 89]]];
     const stPlace = t => STP.find(p => p[0].test(t || '')) || null;
-    const stFlight = (p, pt) => p[3][/private/i.test(pt || '') ? 2 : /light/i.test(pt || '') ? 1 : 0] * 60;
-    const stPlane = pt => /private/i.test(pt || '') ? 'private jet' : /light/i.test(pt || '') ? 'airstrip plane' : 'airliner (standard times - business class lands sooner)';
+    const stFlight = (p, pt, sp) => p[3][/private/i.test(pt || '') ? 2 : /light/i.test(pt || '') ? 1 : sp === 'biz' ? 3 : 0] * 60;
+    const stPlane = (pt, sp) => /private/i.test(pt || '') ? 'private jet' : /light/i.test(pt || '') ? 'airstrip plane'
+        : sp === 'biz' ? 'BUSINESS CLASS (learnt: their last airliner flight landed that fast)' : 'airliner (standard times - business class would land sooner)';
     let stOff = 0, stOffN = 0;
     function stInfo(r, X) {
         const now = Date.now() / 1000, st = (r && r.st) || (X && X.state) || '', same = !!(X && X.state === st);
@@ -9700,11 +9701,11 @@
         if (st === 'Traveling') {
             const d = same ? X.desc : '', home = /\breturning\b|\bto torn\b/i.test(d);
             const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
-            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt) : 0;
+            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, X.sp) : 0;
             const end = same && X.dep && fl ? X.dep + fl : 0;
-            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3,
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && X.sp === 'biz',
                 back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,
-                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt) : ' - no ETA (the flight start wasn\'t seen)') };
+                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt, X.sp) : ' - no ETA (the flight start wasn\'t seen)') };
         }
         if (st === 'Abroad') { const p = stPlace(same ? X.desc : '');
             return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), pl: !!p, g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad - where isn\'t known yet' }; }
@@ -9729,7 +9730,9 @@
         const s = stInfo(r, X); li.__hbst = s;
         if (!SC.classList.contains('hbc-stx')) SC.classList.add('hbc-stx');
         let d = SC.querySelector(':scope > .hbc-st');
-        if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"><i class="pf"></i></span><span class="l2"><span class="t"></span><span class="est">est</span></span>'; SC.appendChild(d); }
+        if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"><i class="pf"></i></span><span class="l2"><span class="t"></span><span class="est">est</span><span class="bz">biz</span></span>'; SC.appendChild(d); }
+        if (!d.querySelector('.bz')) { const bz = document.createElement('span'); bz.className = 'bz'; bz.textContent = 'biz'; d.querySelector('.l2').appendChild(bz); }
+        const bzv = s.biz && s.end ? '1' : ''; if (d.dataset.bz !== bzv) d.dataset.bz = bzv;
         const cls = 'hbc-st ' + s.k; if (d.className !== cls) d.className = cls;
         const old = num(d.dataset.end), sameK = d.dataset.k === s.k, nowS = Date.now() / 1000;
         let endN = s.end ? Math.round(s.end) : 0;
@@ -10857,6 +10860,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         .hbc-st .l1{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .hbc-st .l1 > .pf, .hbc-nm b > .nt{font-style:normal;font:inherit;}
         .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
         .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
+        .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
         li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
         li.hbc-en .hbc-st.hosp:not(#hbcx0), li.hbc-ou .hbc-st.hosp:not(#hbcx0){color:#ff6b6b !important;}
         li.hbc-en .hbc-st.jail:not(#hbcx0), li.hbc-ou .hbc-st.jail:not(#hbcx0){color:#d9a35a !important;}

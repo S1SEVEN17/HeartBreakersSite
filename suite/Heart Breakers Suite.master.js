@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.48 (test) - ✈ business class: the Hub learns who flies it (an airliner flight that landed in a third of the standard
+ *          time or less) and their later airliner flights - the flight home too - use business-class times, marked
+ *          "biz" by the ETA; private jet / airstrip flights use their own times; landing at standard time clears it.
  *  v0.3.48 (test) - ✉ mail fill on TornPDA: the message travels IN the compose link (?hbm=...), so the opened tab fills it
  *          in without needing the opening tab's saved copy; the clipboard copy can't hold the tab up any more.
  *  v0.3.48 (test) - ✉ Notify / Recruit mail: subject + message are filled into Torn's compose page again (the message went
@@ -3206,7 +3209,7 @@
     // (stLiveNow: the room's live connection is up and its table has come in) the 30 s war feed isn't asked at all.
     const stLiveNow = () => { try { return !!(HBC && HBC.stLive && HBC.stLive()); } catch (e) { return false; } };   // (try: HBC may not exist yet while the Suite starts)
     function stPush(fid, en, ours, full) {
-        const row = x => ({ lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') });
+        const row = x => ({ lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || ''), sp: String(x.sp || '') });
         fid = num(fid);
         if (fid && (full || laF.fid !== fid)) { laF.m = {}; laF.fid = fid; }
         Object.entries(en || {}).forEach(([id, x]) => { laF.m[num(id)] = row(x); });
@@ -12130,13 +12133,18 @@
     // Torn's live state on the row always decides the state; the feed (<= 30 s old) only adds the details when it agrees.
     // CAT's own status text is hidden on these rows (our war only), Torn's text too - the Suite's replaces both.
     // Flight minutes: standard (airliner) / airstrip (light aircraft) / private jet.
-    const STP = [[/mexic/i, 'Mexico', 'MEX', [26, 18, 13]], [/cayman/i, 'Cayman', 'CAY', [35, 25, 18]], [/canad/i, 'Canada', 'CAN', [41, 29, 20]],
-        [/hawai/i, 'Hawaii', 'HAW', [134, 94, 67]], [/united kingdom|\bUK\b|british/i, 'UK', 'UK', [159, 111, 80]], [/argentin/i, 'Argentina', 'ARG', [167, 117, 83]],
-        [/switzerland|swiss/i, 'Switzerland', 'SWI', [175, 123, 88]], [/japan/i, 'Japan', 'JPN', [225, 158, 113]], [/china|chinese/i, 'China', 'CHN', [242, 169, 121]],
-        [/\bUAE\b|emirat/i, 'UAE', 'UAE', [271, 190, 135]], [/south africa/i, 'South Africa', 'SAF', [297, 208, 149]]];
+    // (0.3.48) + business class (4th): an airliner too - the Hub LEARNS who flies it (an airliner flight that landed in a
+    // third of the standard time or less) and marks their later airliner flights sp "biz" (user: "If a user uses business
+    // class, and returns to torn, any additional 'Airliner' flights would be suggested at business class timers. Use the
+    // matching times if they switch back to private jet or airstrip"). A biz flight that lands at standard time clears it.
+    const STP = [[/mexic/i, 'Mexico', 'MEX', [26, 18, 13, 8]], [/cayman/i, 'Cayman', 'CAY', [35, 25, 18, 11]], [/canad/i, 'Canada', 'CAN', [41, 29, 20, 12]],
+        [/hawai/i, 'Hawaii', 'HAW', [134, 94, 67, 40]], [/united kingdom|\bUK\b|british/i, 'UK', 'UK', [159, 111, 80, 48]], [/argentin/i, 'Argentina', 'ARG', [167, 117, 83, 50]],
+        [/switzerland|swiss/i, 'Switzerland', 'SWI', [175, 123, 88, 53]], [/japan/i, 'Japan', 'JPN', [225, 158, 113, 68]], [/china|chinese/i, 'China', 'CHN', [242, 169, 121, 72]],
+        [/\bUAE\b|emirat/i, 'UAE', 'UAE', [271, 190, 135, 81]], [/south africa/i, 'South Africa', 'SAF', [297, 208, 149, 89]]];
     const stPlace = t => STP.find(p => p[0].test(t || '')) || null;
-    const stFlight = (p, pt) => p[3][/private/i.test(pt || '') ? 2 : /light/i.test(pt || '') ? 1 : 0] * 60;   // seconds
-    const stPlane = pt => /private/i.test(pt || '') ? 'private jet' : /light/i.test(pt || '') ? 'airstrip plane' : 'airliner (standard times - business class lands sooner)';
+    const stFlight = (p, pt, sp) => p[3][/private/i.test(pt || '') ? 2 : /light/i.test(pt || '') ? 1 : sp === 'biz' ? 3 : 0] * 60;   // seconds
+    const stPlane = (pt, sp) => /private/i.test(pt || '') ? 'private jet' : /light/i.test(pt || '') ? 'airstrip plane'
+        : sp === 'biz' ? 'BUSINESS CLASS (learnt: their last airliner flight landed that fast)' : 'airliner (standard times - business class would land sooner)';
     // one row's status: k (kind), l1 / l1s (full / short first line), end (unix s: release / estimated landing), g + v =
     // the Status sort (group, seconds until available)
     // (0.3.47, user: "The numbers also change back and fourth occasionally") the Hub's times are Torn's clock, the timers
@@ -12164,11 +12172,11 @@
             // Torn from Mexico"...); the place is the far end of the flight (from X on the way home, to X on the way out)
             const d = same ? X.desc : '', home = /\breturning\b|\bto torn\b/i.test(d);
             const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
-            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt) : 0;
+            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, X.sp) : 0;
             const end = same && X.dep && fl ? X.dep + fl : 0;
-            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3,
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && X.sp === 'biz',
                 back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,   // flying out = landing + the flight back
-                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt) : ' - no ETA (the flight start wasn\'t seen)') };
+                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt, X.sp) : ' - no ETA (the flight start wasn\'t seen)') };
         }
         if (st === 'Abroad') { const p = stPlace(same ? X.desc : '');
             // (0.3.47, user: "Abroad only shows 'Abroad, Abroad'") place unknown = one line "📍 Abroad"
@@ -12197,7 +12205,9 @@
         const s = stInfo(r, X); li.__hbst = s;
         if (!SC.classList.contains('hbc-stx')) SC.classList.add('hbc-stx');
         let d = SC.querySelector(':scope > .hbc-st');
-        if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"><i class="pf"></i></span><span class="l2"><span class="t"></span><span class="est">est</span></span>'; SC.appendChild(d); }
+        if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"><i class="pf"></i></span><span class="l2"><span class="t"></span><span class="est">est</span><span class="bz">biz</span></span>'; SC.appendChild(d); }
+        if (!d.querySelector('.bz')) { const bz = document.createElement('span'); bz.className = 'bz'; bz.textContent = 'biz'; d.querySelector('.l2').appendChild(bz); }   // (0.3.48) cells from before
+        const bzv = s.biz && s.end ? '1' : ''; if (d.dataset.bz !== bzv) d.dataset.bz = bzv;   // (0.3.48) business class (learnt)
         const cls = 'hbc-st ' + s.k; if (d.className !== cls) d.className = cls;
         // (0.3.47) a timer only moves when it's really off: a new reading within 2 s of the running one is the same time
         // (whole-second page timers / reading moments), and a reading that's missing for a moment keeps the running one
@@ -13641,6 +13651,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         .hbc-st .l1{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .hbc-st .l1 > .pf, .hbc-nm b > .nt{font-style:normal;font:inherit;}
         .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
         .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
+        .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
         li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
         li.hbc-en .hbc-st.hosp:not(#hbcx0), li.hbc-ou .hbc-st.hosp:not(#hbcx0){color:#ff6b6b !important;}
         li.hbc-en .hbc-st.jail:not(#hbcx0), li.hbc-ou .hbc-st.jail:not(#hbcx0){color:#d9a35a !important;}
