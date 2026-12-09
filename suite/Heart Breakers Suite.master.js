@@ -12363,7 +12363,7 @@ ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${F
         const vis = rows.slice(0, 30); if (!vis.length || !rows[0].offsetWidth) return;
         const r0 = rows[0];
         const colsAll = [...r0.children].filter(c => !/display:\s*none/.test(c.getAttribute('style') || '') && c.offsetWidth > 0);
-        const cols = colsAll.map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|hbc-col|cat-la-col|cat-lo-col|hbc-lac)$/.test(k));
+        const cols = colsAll.map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|hbc-col|cat-la-col|cat-lo-col)$/.test(k));   // (0.3.41) our hbc-lac is a normal column (gets its LAct label)
         const meas = cols.filter(k => k !== 'attack');
         const txtSig = meas.join('|') + '#' + vis.map(li => meas.map(k => { const c = [...li.children].find(x => colKey(x) === k); return c ? (c.textContent || '').length : 0; }).join(',')).join(';');
         let W = fitWidths;
@@ -12382,6 +12382,8 @@ ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${F
             Object.keys(W).forEach(k => { let mx = W[k];
                 if (k === 'points') mx = Math.max(34, Math.min(mx, 48));   // (0.3.41) "0.00" spilled out of 22 px
                 else if (k === 'status') mx = Math.max(62, Math.min(mx, 72));
+                else if (k === 'hbc-ffc') mx = Math.max(44, Math.min(mx, 56));   // (0.3.41) "4.05" / "1.05b" + the "FF/Est" label
+                else if (k === 'hbc-lac') mx = Math.max(34, Math.min(mx, 40));   // (0.3.41) "35m" + the "LAct" label
                 else mx = Math.min(mx, 64);
                 W[k] = Math.ceil(mx); });
             fitWidths = W;
@@ -12415,8 +12417,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const hcells = [...head.children].filter(c => !c.classList.contains('hbc-hl') && !/display:\s*none/.test(c.getAttribute('style') || ''));
         const hm = hcells.find(c => /member/.test(colKey(c)));
         const extrasH = hcells.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); });
-        const extrasR = cols.filter(k => !/^(points|status|attack)$/.test(k));
-        const lab = cols.map(k => ({ k, text: k === 'points' ? 'Sc' : k === 'status' ? 'Status' : k === 'attack' ? 'Attack' : k === 'hbc-ffc' ? 'FF/Est' : '', idx: extrasR.indexOf(k) }));   // (0.3.41) FF/Est = ours (taps sort by FF)
+        const extrasR = cols.filter(k => !/^(points|status|attack|hbc-ffc|hbc-lac)$/.test(k));   // (0.3.41) ours carry their own label text
+        const lab = cols.map(k => ({ k, text: k === 'points' ? 'Sc' : k === 'status' ? 'Status' : k === 'attack' ? 'Attack' : k === 'hbc-ffc' ? 'FF/Est' : k === 'hbc-lac' ? 'LAct' : '', idx: extrasR.indexOf(k) }));   // (0.3.41) FF/Est = ours (taps sort by FF)
         let L = [...head.querySelectorAll(':scope > .hbc-hl')];
         if (L.length !== lab.length || L.some((d, i) => d.dataset.k !== lab[i].k)) {
             L.forEach(d => d.remove());
@@ -12914,6 +12916,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            Call / Attack, the member column shrinks; anything else other scripts add (TornTools' "Stats Estimate"
            line etc.) wraps onto its own full-width line below, as before. */
         .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
+        /* (0.3.41, Chrome check) a row grew to its contents' width (min-width:auto) and ran 10 px past the list's edge,
+           clipping LAct - rows are never wider than the list; the member column gives up the space */
+        ul[class*="members-list"] > li.hbc-row{min-width:0 !important;max-width:100% !important;box-sizing:border-box !important;}
         .hbc-row > [class*="member"]{flex:1 1 0 !important;width:auto !important;min-width:0 !important;overflow:hidden;}
         .hbc-row > [class*="level"]{flex:0 0 36px !important;width:36px !important;box-sizing:border-box;}
         .hbc-row > [class*="points"]{flex:0 0 44px !important;width:44px !important;box-sizing:border-box;}
