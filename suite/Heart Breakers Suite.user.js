@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.22
+// @version      0.3.41.23
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.22';
+    const VERSION = '0.3.41.23';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9509,7 +9509,6 @@
     }
     function ffCell(li, r, FM) {
         let c = li.querySelector(':scope > .hbc-ffc');
-        if (li.querySelector(':scope > .ff-column, :scope > .ffscouter-cell')) { if (c) c.remove(); return; }
         if (!c) { c = document.createElement('div'); c.className = 'hbc-ffc'; c.innerHTML = '<b class="f"></b><i class="e"></i>';
             li.insertBefore(c, li.querySelector(':scope > [class*="status"]') || li.querySelector(':scope > .hbc-col') || li.querySelector(':scope > .clear')); }
         const f = FM[r.tid] || {}, ff = f.ff != null && isFinite(f.ff) ? Number(f.ff) : null;
@@ -9816,8 +9815,8 @@
         WF_COLS.forEach(c => { const off = WF.cols[c[0]] === 0;
             rows.forEach(li => li.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])));
             if (head) head.querySelectorAll(':scope > ' + c[3].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])); });
-        rows.forEach(li => li.querySelectorAll(':scope > .ti-column').forEach(x => cells.push([x, true])));
-        if (head) head.querySelectorAll(':scope > .ti-column, :scope > [class*="ti-header"]').forEach(x => cells.push([x, true]));
+        rows.forEach(li => li.querySelectorAll(':scope > .ti-column, :scope > .ffscouter-cell').forEach(x => cells.push([x, true])));
+        if (head) head.querySelectorAll(':scope > .ti-column, :scope > [class*="ti-header"], :scope > .bsp-header, :scope > .ffscouter-header').forEach(x => cells.push([x, true]));
         cells.forEach(([x, off]) => {
             if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
                 else if (!x.style.display) x.style.setProperty('display', 'none', 'important'), x.dataset.hbfD = x.dataset.hbfD || ''; }
@@ -9838,7 +9837,7 @@ body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-conta
 ${L}.hbf-hide${FX}{display:none !important;}
 ${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
 ${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
-${L} > .ti-column${FX}, body.hbf-on .hbc-row > .ti-column${FX}, body.hbf-on .hbc-row > [class*="ti-header"]${FX}{display:none !important;}
+${L} > .ti-column${FX}, ${L} > .ffscouter-cell${FX}, body.hbf-on .hbc-row > .ti-column${FX}, body.hbf-on .hbc-row > [class*="ti-header"]${FX}, body.hbf-on .hbc-row > .bsp-header${FX}, body.hbf-on .hbc-row > .ffscouter-header${FX}{display:none !important;}
 ${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}{display:none !important;}` : ''}
 ${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}{display:none !important;}` : ''}
 ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}{display:none !important;}` : ''}
@@ -9934,7 +9933,7 @@ ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${F
             cells.forEach(([, c, o]) => { c.style.cssText = o; });
             cells.forEach(([k], n) => { W[k] = Math.max(W[k] || 0, ws[n]); });
             Object.keys(W).forEach(k => { let mx = W[k];
-                if (k === 'points') mx = Math.max(22, Math.min(mx, 48));
+                if (k === 'points') mx = Math.max(34, Math.min(mx, 48));
                 else if (k === 'status') mx = Math.max(62, Math.min(mx, 72));
                 else mx = Math.min(mx, 64);
                 W[k] = Math.ceil(mx); });

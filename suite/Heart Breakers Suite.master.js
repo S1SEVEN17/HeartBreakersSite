@@ -11812,11 +11812,11 @@
     // (0.3.41, user: "phase out the EST/IPS estimates from CAT and completely replace them with FFScouter reads.") our
     // own FF / Est cell before Status: line 1 = your fair fight (FFScouter's colours: under 2.5 easy green, 2.5-3.5
     // yellow, 3.5-4.5 orange, 4.5+ red), line 2 = estimated stats. CAT's EST/IPS column is always hidden (wfColsInline).
-    // Skipped on a row where the FFScouter script already draws its own FF column (same key, same number) - ours fills in
-    // for everyone else. data-src = a (your key) / b (the Hub). Written only when it changes.
+    // (0.3.41, Chrome check of the war page) the FFScouter script's own war-list cell (.ffscouter-cell - it carries Torn's
+    // "level" class, so Torn hides it on narrow lists together with Level) is retired like CAT's EST/IPS (wfColsInline):
+    // ours always shows, with the same FFScouter numbers. data-src = a (your key) / b (the Hub). Written only on change.
     function ffCell(li, r, FM) {
         let c = li.querySelector(':scope > .hbc-ffc');
-        if (li.querySelector(':scope > .ff-column, :scope > .ffscouter-cell')) { if (c) c.remove(); return; }
         if (!c) { c = document.createElement('div'); c.className = 'hbc-ffc'; c.innerHTML = '<b class="f"></b><i class="e"></i>';
             li.insertBefore(c, li.querySelector(':scope > [class*="status"]') || li.querySelector(':scope > .hbc-col') || li.querySelector(':scope > .clear')); }
         const f = FM[r.tid] || {}, ff = f.ff != null && isFinite(f.ff) ? Number(f.ff) : null;
@@ -12247,8 +12247,10 @@
         // !important" too - Show hides CAT's stats / FF lines the same inline way
         // (0.3.41, user: "phase out the EST/IPS estimates from CAT") CAT's EST/IPS column + header: always hidden now -
         // the Suite's own FF / Est cell (FFScouter) replaces it. Show applies to our two lines (wfCss).
-        rows.forEach(li => li.querySelectorAll(':scope > .ti-column').forEach(x => cells.push([x, true])));
-        if (head) head.querySelectorAll(':scope > .ti-column, :scope > [class*="ti-header"]').forEach(x => cells.push([x, true]));
+        // (0.3.41) + the FFScouter script's war-list estimate cell and header, and CAT's IPS header (.bsp-header): the
+        // Suite's FF / Est column shows the same FFScouter numbers, once
+        rows.forEach(li => li.querySelectorAll(':scope > .ti-column, :scope > .ffscouter-cell').forEach(x => cells.push([x, true])));
+        if (head) head.querySelectorAll(':scope > .ti-column, :scope > [class*="ti-header"], :scope > .bsp-header, :scope > .ffscouter-header').forEach(x => cells.push([x, true]));
         cells.forEach(([x, off]) => {
             if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
                 else if (!x.style.display) x.style.setProperty('display', 'none', 'important'), x.dataset.hbfD = x.dataset.hbfD || ''; }
@@ -12269,7 +12271,7 @@ body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-conta
 ${L}.hbf-hide${FX}{display:none !important;}
 ${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
 ${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
-${L} > .ti-column${FX}, body.hbf-on .hbc-row > .ti-column${FX}, body.hbf-on .hbc-row > [class*="ti-header"]${FX}{display:none !important;}
+${L} > .ti-column${FX}, ${L} > .ffscouter-cell${FX}, body.hbf-on .hbc-row > .ti-column${FX}, body.hbf-on .hbc-row > [class*="ti-header"]${FX}, body.hbf-on .hbc-row > .bsp-header${FX}, body.hbf-on .hbc-row > .ffscouter-header${FX}{display:none !important;}
 ${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}{display:none !important;}` : ''}
 ${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}{display:none !important;}` : ''}
 ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}{display:none !important;}` : ''}
@@ -12376,7 +12378,7 @@ ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${F
             cells.forEach(([, c, o]) => { c.style.cssText = o; });
             cells.forEach(([k], n) => { W[k] = Math.max(W[k] || 0, ws[n]); });
             Object.keys(W).forEach(k => { let mx = W[k];
-                if (k === 'points') mx = Math.max(22, Math.min(mx, 48));
+                if (k === 'points') mx = Math.max(34, Math.min(mx, 48));   // (0.3.41) "0.00" spilled out of 22 px
                 else if (k === 'status') mx = Math.max(62, Math.min(mx, 72));
                 else mx = Math.min(mx, 64);
                 W[k] = Math.ceil(mx); });
