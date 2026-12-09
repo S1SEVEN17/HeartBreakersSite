@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.37
+// @version      0.3.41.38
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.37';
+    const VERSION = '0.3.41.38';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -10601,8 +10601,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         .desc-wrap ul.hbc-compact > li.hbc-en .call-button, ul.hbc-compact > li.hbc-en .call-button{display:none !important;}
         .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear):not([style*="flex: 0 0"]):not(.cat-la-col):not(.cat-la-header):not(.hbc-lac):not(.hbc-ffc){flex:0 0 100% !important;}
         /* (0.3.41) ↔ the Members header's drag grip (16 px to grab, a thin amber line to see) */
-        .hbc-ngrip{position:absolute;top:0;bottom:0;right:-8px;width:16px;cursor:col-resize;touch-action:none;z-index:6;}
-        .hbc-ngrip::after{content:"";position:absolute;top:20%;bottom:20%;left:7px;width:2px;border-radius:2px;background:#FFB454;opacity:.55;}
+        /* (0.3.41, Chrome check: the grip straddled the column edge - its outer half was clipped and the next header label
+           sat on top, so a real mouse / finger hit the label) the grip now sits fully INSIDE the Members header, at its
+           right edge, above everything around it */
+        .hbc-ngrip{position:absolute;top:0;bottom:0;right:0;width:16px;cursor:col-resize;touch-action:none;z-index:20;}
+        .hbc-ngrip::after{content:"";position:absolute;top:20%;bottom:20%;right:2px;width:2px;border-radius:2px;background:#FFB454;opacity:.55;}
         .hbc-ngrip:hover::after, .hbc-ngrip.on::after{opacity:1;top:5%;bottom:5%;}
         /* (0.3.41) Last action without CAT - our own cell at the row's end */
         .hbc-row > .hbc-lac{flex:0 0 38px !important;width:38px !important;box-sizing:border-box;padding:0 2px;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;color:#8a929c;align-self:center;}
