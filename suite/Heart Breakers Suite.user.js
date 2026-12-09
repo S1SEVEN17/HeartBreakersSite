@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.57
+// @version      0.3.46.58
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.57';
+    const VERSION = '0.3.46.58';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9442,6 +9442,7 @@
     let owC = { at: 0, v: false };
     function ourWarHere() {
         if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
+        if (SU.ourWarUrl && SU.ourWarUrl()) { owC = { at: Date.now(), v: true }; return true; }
         let v = !!(SU.ourWarPage && SU.ourWarPage() === true);
         if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
             document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
@@ -9601,6 +9602,7 @@
         document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); ['hbc-namew', 'hbc-namew-ou'].forEach(id => { const nw = document.getElementById(id); if (nw) nw.textContent = ''; }); nameSig = { en: '', ou: '' };
         document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh, .hbc-nm, .hbc-st').forEach(x => x.remove());
         document.querySelectorAll('.hbc-stx').forEach(x => x.classList.remove('hbc-stx'));
+        document.querySelectorAll('ul[class*="members-list"]').forEach(u => { if (u.__hbcStMO) { u.__hbcStMO.disconnect(); u.__hbcStMO = null; } });
         document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
         fitSig = ''; fitOn = false; wfSig = '';
     }
@@ -9639,8 +9641,13 @@
     const stPlace = t => STP.find(p => p[0].test(t || '')) || null;
     const stFlight = (p, pt) => p[3][/private/i.test(pt || '') ? 2 : /light/i.test(pt || '') ? 1 : 0] * 60;
     const stPlane = pt => /private/i.test(pt || '') ? 'private jet' : /light/i.test(pt || '') ? 'airstrip plane' : 'airliner (standard times - business class lands sooner)';
+    let stOff = 0, stOffN = 0;
     function stInfo(r, X) {
         const now = Date.now() / 1000, st = (r && r.st) || (X && X.state) || '', same = !!(X && X.state === st);
+        if (st === 'Hospital' && r && r.left > 0 && same && X.until > now - 3600) { const o = (now + r.left) - X.until;
+            if (Math.abs(o) < 3600) { stOff = stOffN ? stOff + (o - stOff) / Math.min(10, stOffN + 1) : o; stOffN++; } }
+        const off = S.offset ? -S.offset / 1000 : stOff;
+        if (X && off) X = Object.assign({}, X, { until: X.until ? X.until + off : 0, dep: X.dep ? X.dep + off : 0 });
         if (st === 'Okay') return { k: 'ok', l1: 'Okay', g: 0, v: 0, tip: 'Available now' };
         if (st === 'Hospital' || st === 'Jail') {
             const end = st === 'Hospital' && r && r.left > 0 ? now + r.left : same && X.until > now - 60 ? X.until : 0;
@@ -9655,16 +9662,20 @@
                 tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt) : ' - no ETA (the flight start wasn\'t seen)') };
         }
         if (st === 'Abroad') { const p = stPlace(same ? X.desc : '');
-            return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), l2: 'abroad', g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad' }; }
+            return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), pl: !!p, g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad - where isn\'t known yet' }; }
         return { k: 'oth', l1: st || '–', g: 4, v: 0, tip: st };
     }
     const stClock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
         return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
     const stHM = sec => { sec = Math.max(0, sec); const t = Math.ceil(sec / 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+    function stChars(T, t) {
+        if (T.childNodes.length !== t.length || T.dataset.c !== '1') { T.textContent = ''; for (const ch of t) { const x = document.createElement('span'); x.textContent = ch; T.appendChild(x); } T.dataset.c = '1'; return; }
+        for (let i = 0; i < t.length; i++) if (T.childNodes[i].textContent !== t[i]) T.childNodes[i].textContent = t[i];
+    }
     function stLine2(d) {
         const T = d.querySelector('.t'), end = num(d.dataset.end), now = Date.now() / 1000, k = d.dataset.k;
-        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? '~' + stHM(end - now) : 'ETA ?') : k === 'abr' ? 'abroad' : '';
-        if (T.textContent !== t) T.textContent = t;
+        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? '~' + stHM(end - now) : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
+        stChars(T, t);
         const e = k === 'trav' && end ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
         const two = t ? '1' : ''; if (d.dataset.two !== two) d.dataset.two = two;
     }
@@ -9675,16 +9686,35 @@
         let d = SC.querySelector(':scope > .hbc-st');
         if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"></span><span class="l2"><span class="t"></span><span class="est">est</span></span>'; SC.appendChild(d); }
         const cls = 'hbc-st ' + s.k; if (d.className !== cls) d.className = cls;
+        const old = num(d.dataset.end), sameK = d.dataset.k === s.k, nowS = Date.now() / 1000;
+        let endN = s.end ? Math.round(s.end) : 0;
+        if (sameK && old && (endN ? Math.abs(endN - old) <= 2 : old > nowS - 5)) endN = old;
         if (d.dataset.k !== s.k) d.dataset.k = s.k;
-        const end = s.end ? String(Math.round(s.end)) : ''; if (d.dataset.end !== end) d.dataset.end = end;
+        const end = endN ? String(endN) : ''; if (d.dataset.end !== end) d.dataset.end = end;
+        const pl = s.pl ? '1' : ''; if (d.dataset.pl !== pl) d.dataset.pl = pl;
+        const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
+        li.__hbX = X;
         if (d.title !== s.tip) d.title = s.tip;
         const L1 = d.firstChild, w = SC.clientWidth, k = s.l1 + '|' + w;
         if (d.dataset.fit !== k) { d.dataset.fit = k; L1.textContent = s.l1;
             if (s.l1s && L1.scrollWidth > L1.clientWidth + 0.5) L1.textContent = s.l1s; }
         stLine2(d);
     }
-    setInterval(() => { if (document.visibilityState !== 'visible') return;
+    setInterval(() => {
         document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); }); }, 1000);
+    function stWatch(ul) {
+        if (ul.__hbcStMO) return;
+        ul.__hbcStMO = new MutationObserver(muts => {
+            const L = new Set();
+            muts.forEach(m => { const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; const li = t && t.closest && t.closest('li.hbc-en, li.hbc-ou');
+                if (li && li.parentElement === ul) L.add(li); });
+            L.forEach(li => { const SC = li.querySelector(':scope > [class*="status"]'); if (!SC) return;
+                const lost = !SC.classList.contains('hbc-stx') || !SC.querySelector(':scope > .hbc-st'), d = SC.querySelector(':scope > .hbc-st');
+                const r = rowInfoRead(li); if (!r) return;
+                if (lost || (d && d.dataset.st !== r.st)) { try { statusCell(li, r, li.__hbX); } catch (e) {   } } });
+        });
+        ul.__hbcStMO.observe(ul, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
         { const fw = document.querySelector('.faction-war');
@@ -9728,6 +9758,7 @@
             ffCell(li, r, FMX);
             nameCell(li, r, FMX);
             statusCell(li, r, LAM[r.tid]);
+            if (li.parentElement) stWatch(li.parentElement);
             { const ta = li.querySelector(':scope > [class*="attack"] > a[href*="sid=attack"]'); if (ta && ta.getAttribute('target') !== '_blank') { ta.setAttribute('target', '_blank'); ta.setAttribute('rel', 'noopener'); } }
             const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
@@ -9970,6 +10001,7 @@
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
                 statusCell(li, r, OST[r.tid]);
+                stWatch(u);
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
                 kO.push([li, WF.sort === 'torn' ? i : wfKey(li, r, OF, i), i]); }));
@@ -10976,6 +11008,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
         ourWar: () => ourWarHere(),
+        ourWarUrl: () => { const W = warNow(); if (!W) return false; const u = location.href;
+            if (/factions\.php\?step=your/i.test(u)) return true;
+            const m = /factions\.php\?step=profile&ID=(\d+)/i.exec(u); return !!(m && (num(m[1]) === num(W.opponent_id) || num(m[1]) === FACTION_ID)); },
         moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
         cfg: () => S.cfg, lead: () => !!me.lead,
         pageInfo: () => { const o = {}, t = Date.now(); Object.keys(DOMEN).forEach(k => { const d = DOMEN[k]; if (d && t - d.at < 90000) o[k] = d; }); return o; },
@@ -10996,7 +11031,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     ourFfMap: ids => ourFfMap(ids) });
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
-        }, 1500);
+        }, 150);
     }
     function suiteTaps() {
         const ROOTS = '#hbs-panel, #hbs-launcher, #torn-dock, #torn-dock-settings, #hbs-compact, #hbs-annstrip, #hbs-toast, #hbs-full, #hbs-dmcover, #hbs-dmwarn, #hbs-tatk, '

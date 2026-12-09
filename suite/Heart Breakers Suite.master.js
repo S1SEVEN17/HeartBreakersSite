@@ -25,6 +25,10 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.47 (test) - Status timers: only changed digits redraw, re-drawn at once when Torn redraws the cell (no flash), steady
+ *          (device clock corrected; a reading within 2 s keeps the running timer), tick while the tab isn't in focus;
+ *          Abroad with no known place = one line. Faster start: our own faction page / the enemy's or our profile count
+ *          as our war at once, the war-list module starts after 0.15 s (was 1.5 s).
  *  v0.3.47 (test) - Status column on both war lists without CAT (style A): Okay; Hospital / Jail + exact countdown; ✈ place +
  *          "~1:38 est" ESTIMATED landing (flight start the Hub saw + flight time by plane type; no start seen = "ETA ?");
  *          📍 place + "abroad". Full place names when they fit, 3-letter codes when narrow. Status sort: Okay -> soonest
@@ -11794,6 +11798,10 @@
     let owC = { at: 0, v: false };
     function ourWarHere() {
         if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
+        // (0.3.47, user: "There seems to be a large delay when Suite is opening ... How can we reduce this starting delay?")
+        // known at once, without waiting for the war box title / the call room: our OWN faction page shows our war, and a
+        // faction profile is ours when it's our enemy's (the saved war) or our own
+        if (SU.ourWarUrl && SU.ourWarUrl()) { owC = { at: Date.now(), v: true }; return true; }
         let v = !!(SU.ourWarPage && SU.ourWarPage() === true);
         if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
             document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
@@ -11981,7 +11989,8 @@
         document.querySelectorAll('li.hbc-ou').forEach(li => { li.classList.remove('hbc-ou', 'hbf-hide'); li.removeAttribute('data-hbo'); });   // (0.3.41) our list
         document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); ['hbc-namew', 'hbc-namew-ou'].forEach(id => { const nw = document.getElementById(id); if (nw) nw.textContent = ''; }); nameSig = { en: '', ou: '' };
         document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh, .hbc-nm, .hbc-st').forEach(x => x.remove());   // (0.3.47) + the Status text
-        document.querySelectorAll('.hbc-stx').forEach(x => x.classList.remove('hbc-stx'));   // (0.3.44) + the Suite's name bars document.querySelectorAll('.hbc-ouh').forEach(h => h.classList.remove('hbc-ouh'));
+        document.querySelectorAll('.hbc-stx').forEach(x => x.classList.remove('hbc-stx'));
+        document.querySelectorAll('ul[class*="members-list"]').forEach(u => { if (u.__hbcStMO) { u.__hbcStMO.disconnect(); u.__hbcStMO = null; } });   // (0.3.44) + the Suite's name bars document.querySelectorAll('.hbc-ouh').forEach(h => h.classList.remove('hbc-ouh'));
         document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
         fitSig = ''; fitOn = false; wfSig = '';
     }
@@ -12054,8 +12063,19 @@
     const stPlane = pt => /private/i.test(pt || '') ? 'private jet' : /light/i.test(pt || '') ? 'airstrip plane' : 'airliner (standard times - business class lands sooner)';
     // one row's status: k (kind), l1 / l1s (full / short first line), end (unix s: release / estimated landing), g + v =
     // the Status sort (group, seconds until available)
+    // (0.3.47, user: "The numbers also change back and fourth occasionally") the Hub's times are Torn's clock, the timers
+    // count on this device's clock - a phone a few seconds off made the page-timer and the Hub-time readings disagree, so
+    // the timer flipped between them. stOff = this device's clock minus Torn's, learnt from any row that shows BOTH Torn's
+    // own hospital timer and the Hub's release time (kept steady: small changes are averaged in); every Hub time is
+    // shifted by it - until the call room's own clock check (S.offset) is in, which then wins.
+    let stOff = 0, stOffN = 0;
     function stInfo(r, X) {
         const now = Date.now() / 1000, st = (r && r.st) || (X && X.state) || '', same = !!(X && X.state === st);
+        if (st === 'Hospital' && r && r.left > 0 && same && X.until > now - 3600) { const o = (now + r.left) - X.until;
+            if (Math.abs(o) < 3600) { stOff = stOffN ? stOff + (o - stOff) / Math.min(10, stOffN + 1) : o; stOffN++; } }
+        // the call room's own clock check (S.offset, measured when it connects) wins; the page-timer one covers the time before
+        const off = S.offset ? -S.offset / 1000 : stOff;
+        if (X && off) X = Object.assign({}, X, { until: X.until ? X.until + off : 0, dep: X.dep ? X.dep + off : 0 });
         if (st === 'Okay') return { k: 'ok', l1: 'Okay', g: 0, v: 0, tip: 'Available now' };
         if (st === 'Hospital' || st === 'Jail') {
             const end = st === 'Hospital' && r && r.left > 0 ? now + r.left : same && X.until > now - 60 ? X.until : 0;
@@ -12070,17 +12090,24 @@
                 tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt) : ' - no ETA (the flight start wasn\'t seen)') };
         }
         if (st === 'Abroad') { const p = stPlace(same ? X.desc : '');
-            return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), l2: 'abroad', g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad' }; }
+            // (0.3.47, user: "Abroad only shows 'Abroad, Abroad'") place unknown = one line "📍 Abroad"
+            return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), pl: !!p, g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad - where isn\'t known yet' }; }
         return { k: 'oth', l1: st || '–', g: 4, v: 0, tip: st };
     }
     const stClock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
         return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
     const stHM = sec => { sec = Math.max(0, sec); const t = Math.ceil(sec / 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
     // the second line from the cell's own data (the 1 s ticker uses this too) - written only on change
+    // (0.3.47, user: "Hospital timers flash when they update ... Only the numbers that change should update") one span per
+    // character: each second only the characters that changed are rewritten (the rest of the cell is never touched)
+    function stChars(T, t) {
+        if (T.childNodes.length !== t.length || T.dataset.c !== '1') { T.textContent = ''; for (const ch of t) { const x = document.createElement('span'); x.textContent = ch; T.appendChild(x); } T.dataset.c = '1'; return; }
+        for (let i = 0; i < t.length; i++) if (T.childNodes[i].textContent !== t[i]) T.childNodes[i].textContent = t[i];
+    }
     function stLine2(d) {
         const T = d.querySelector('.t'), end = num(d.dataset.end), now = Date.now() / 1000, k = d.dataset.k;
-        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? '~' + stHM(end - now) : 'ETA ?') : k === 'abr' ? 'abroad' : '';
-        if (T.textContent !== t) T.textContent = t;
+        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? '~' + stHM(end - now) : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
+        stChars(T, t);
         const e = k === 'trav' && end ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
         const two = t ? '1' : ''; if (d.dataset.two !== two) d.dataset.two = two;
     }
@@ -12091,8 +12118,16 @@
         let d = SC.querySelector(':scope > .hbc-st');
         if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"></span><span class="l2"><span class="t"></span><span class="est">est</span></span>'; SC.appendChild(d); }
         const cls = 'hbc-st ' + s.k; if (d.className !== cls) d.className = cls;
+        // (0.3.47) a timer only moves when it's really off: a new reading within 2 s of the running one is the same time
+        // (whole-second page timers / reading moments), and a reading that's missing for a moment keeps the running one
+        const old = num(d.dataset.end), sameK = d.dataset.k === s.k, nowS = Date.now() / 1000;
+        let endN = s.end ? Math.round(s.end) : 0;
+        if (sameK && old && (endN ? Math.abs(endN - old) <= 2 : old > nowS - 5)) endN = old;
         if (d.dataset.k !== s.k) d.dataset.k = s.k;
-        const end = s.end ? String(Math.round(s.end)) : ''; if (d.dataset.end !== end) d.dataset.end = end;
+        const end = endN ? String(endN) : ''; if (d.dataset.end !== end) d.dataset.end = end;
+        const pl = s.pl ? '1' : ''; if (d.dataset.pl !== pl) d.dataset.pl = pl;
+        const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
+        li.__hbX = X;                                                  // for the re-draw when Torn redraws the cell (stWatch)
         if (d.title !== s.tip) d.title = s.tip;
         // first line: the full place when it fits, else the short code (re-checked when the text or the cell's width changes)
         const L1 = d.firstChild, w = SC.clientWidth, k = s.l1 + '|' + w;
@@ -12100,9 +12135,26 @@
             if (s.l1s && L1.scrollWidth > L1.clientWidth + 0.5) L1.textContent = s.l1s; }
         stLine2(d);
     }
-    // (0.3.47) the countdowns tick every second (only the timer text - the rest follows the war list's own passes)
-    setInterval(() => { if (document.visibilityState !== 'visible') return;
+    // (0.3.47) the countdowns tick every second - also while the tab isn't in focus (user: "keep updating even when the
+    // page is not in focus"; only the Suite's own text from times it already has - nothing is read from the page)
+    setInterval(() => {
         document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); }); }, 1000);
+    // (0.3.47, user: "Hospital timers flash when they update") Torn redraws a row's Status cell (its own timer, a new
+    // state) and that wiped the Suite's text until the next pass (up to 2 s) - it flashed. A watcher on each war list puts
+    // it back straight away (before the screen is drawn), and a state change on Torn's row (Okay -> Hospital) shows at once.
+    function stWatch(ul) {
+        if (ul.__hbcStMO) return;
+        ul.__hbcStMO = new MutationObserver(muts => {
+            const L = new Set();
+            muts.forEach(m => { const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; const li = t && t.closest && t.closest('li.hbc-en, li.hbc-ou');
+                if (li && li.parentElement === ul) L.add(li); });
+            L.forEach(li => { const SC = li.querySelector(':scope > [class*="status"]'); if (!SC) return;
+                const lost = !SC.classList.contains('hbc-stx') || !SC.querySelector(':scope > .hbc-st'), d = SC.querySelector(':scope > .hbc-st');
+                const r = rowInfoRead(li); if (!r) return;
+                if (lost || (d && d.dataset.st !== r.st)) { try { statusCell(li, r, li.__hbX); } catch (e) { /* the next pass */ } } });
+        });
+        ul.__hbcStMO.observe(ul, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
         // (0.3.41) the 50 / 50 split only when Torn shows BOTH lists side by side (desktop); a phone's one-list-at-a-time
@@ -12155,6 +12207,7 @@
             ffCell(li, r, FMX);                                          // (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS)
             nameCell(li, r, FMX);                                        // (0.3.44) plain-text name + level, coloured by activity, FF marker
             statusCell(li, r, LAM[r.tid]);                               // (0.3.47) travel / abroad / hospital / jail details
+            if (li.parentElement) stWatch(li.parentElement);             // (0.3.47) re-draws the cell the moment Torn does
             // (0.3.46, user: "Attacks should open in a new tab.") Torn's own ⚔ link in the row: new tab (set once)
             { const ta = li.querySelector(':scope > [class*="attack"] > a[href*="sid=attack"]'); if (ta && ta.getAttribute('target') !== '_blank') { ta.setAttribute('target', '_blank'); ta.setAttribute('rel', 'noopener'); } }
             const c = callOf(r.tid, cm), other = c && !c.mine;
@@ -12516,6 +12569,7 @@
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
                 statusCell(li, r, OST[r.tid]);                           // (0.3.47) travel / abroad / hospital / jail details
+                stWatch(u);                                              // (0.3.47) re-draws the cell the moment Torn does
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
                 kO.push([li, WF.sort === 'torn' ? i : wfKey(li, r, OF, i), i]); }));
@@ -13700,6 +13754,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
         ourWar: () => ourWarHere(),                                    // (0.3.41) this page's war confirmed as ours
+        // (0.3.47) our own faction page, or the enemy's / our faction profile (the saved war): ours without any check
+        ourWarUrl: () => { const W = warNow(); if (!W) return false; const u = location.href;
+            if (/factions\.php\?step=your/i.test(u)) return true;
+            const m = /factions\.php\?step=profile&ID=(\d+)/i.exec(u); return !!(m && (num(m[1]) === num(W.opponent_id) || num(m[1]) === FACTION_ID)); },
         moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
         cfg: () => S.cfg, lead: () => !!me.lead,                       // (0.3.41) the leaders' caller timers
         // (0.3.41, user: "Share information that's already available.") what Torn's war list shows right now, per enemy:
@@ -13715,6 +13773,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     function callsTestScript() { const p = document.getElementById('hbc-panel'); return !!((p && !p.dataset.suite) || document.querySelector('meta[name="hb-script"][content="HB Calls (Test)"]')); }
     function callsStart() {
         if (HBC) return;
+        // (0.3.47, user: "large delay when Suite is opening") was 1.5 s - only there to spot the retired HB Calls (Test)
+        // script; a short wait still catches its meta tag
         setTimeout(() => {
             if (HBC || callsTestScript()) return;
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
@@ -13727,7 +13787,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                 // the old test script quits when it finds #hbc-panel - so a copy that loads later stays off
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
-        }, 1500);
+        }, 150);
     }
     // =====================================================================================================================
     // 👆 TAPS ON THE SUITE'S OWN UI (0.3.41). User on PDA: "Overall the script seems to be having trouble with clicking the
