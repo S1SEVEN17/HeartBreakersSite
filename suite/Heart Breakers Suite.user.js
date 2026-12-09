@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.11
+// @version      0.3.41.12
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.11';
+    const VERSION = '0.3.41.12';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1585,7 +1585,10 @@
         annEl = panel.querySelector('.hbs-anns');
         annEl.addEventListener('click', e => { const d = e.target.closest('[data-anndis]'); if (d) { annDismiss(d.dataset.anndis); return; }
             if (e.target.closest('[data-annmore]')) { annMore = !annMore; drawAnn(); } });
-        updEl.addEventListener('click', e => { if (!e.target.closest('[data-upd]')) return; const U = store.get(K.upd, {}) || {}; U.dismissed = U.ver; store.set(K.upd, U); drawUpdate(); });
+        updEl.addEventListener('click', e => { const cp = e.target.closest('[data-updcopy]');
+            if (cp) { const u = cp.dataset.updcopy; const ok = () => { cp.textContent = '✔ Copied'; };
+                try { navigator.clipboard.writeText(u).then(ok, () => { prompt('Install link:', u); }); } catch (x) { prompt('Install link:', u); } return; }
+            if (!e.target.closest('[data-upd]')) return; const U = store.get(K.upd, {}) || {}; U.dismissed = U.ver; store.set(K.upd, U); drawUpdate(); });
         chipsEl.addEventListener('click', e => { const b = e.target.closest('[data-gotab]'); if (!b || hrefTab(b.dataset.gotab) || !tabOk(b.dataset.gotab)) return;
             tab = b.dataset.gotab; store.set(K.tab, tab); showSettings = false; render(); });
         panel.querySelector('[data-h="min"]').addEventListener('click', () => setCollapsed(true));
@@ -5290,10 +5293,11 @@
         testUpdAt = Date.now();
         try {
             // [HB Suite] GitHub (test channel) — suite-test/suite/test_version.txt: the newest test build's version
-            const v = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Math.floor(Date.now() / 60000))).trim();
+            const parts = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Math.floor(Date.now() / 60000))).trim().split(/\s+/);
+            const v = parts[0] || '', sha = /^[0-9a-f]{7,40}$/.test(parts[1] || '') ? parts[1] : '';
             if (!/^\d+(\.\d+){2,3}$/.test(v) || cmpVer(v, VERSION) <= 0) return;
             const U = store.get(K.upd, {}) || {};
-            const url = TEST_INSTALL + '?v=' + v;
+            const url = sha ? `https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/${sha}/suite/Heart%20Breakers%20Suite.user.js` : TEST_INSTALL;
             if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === url) return;
             Object.assign(U, { at: Date.now(), ver: v, url }); store.set(K.upd, U); drawUpdate();
         } catch (e) {   }
@@ -5337,7 +5341,9 @@
         updEl.className = 'hbs-upd';
         const show = newer && U.dismissed !== U.ver;
         updEl.style.display = show ? '' : 'none';
-        if (show) updEl.innerHTML = `⬆ ${isTestBuild() ? '🧪 Test ' : ''}Suite <b>v${esc(U.ver)}</b> is out ${U.url ? `- <a href="${esc(U.url)}" target="_blank" rel="noopener">install</a>` : '- see 🧩 Scripts'} <button type="button" data-upd="x" title="Hide until the next version">✕</button>`;
+        const pdaTest = isTestBuild() && isPDA() && U.url;
+        if (show) updEl.innerHTML = `⬆ ${isTestBuild() ? '🧪 Test ' : ''}Suite <b>v${esc(U.ver)}</b> is out ${pdaTest ? `- <button type="button" class="hbs-btn hbs-mini" data-updcopy="${esc(U.url)}">📋 Copy install link</button> <small>then TornPDA → Settings → Userscripts → the Suite → update from that link</small>`
+            : U.url ? `- <a href="${esc(U.url)}" target="_blank" rel="noopener">install</a>` : '- see 🧩 Scripts'} <button type="button" data-upd="x" title="Hide until the next version">✕</button>`;
     }
 
     const SYNC_KEYS = () => [K.mods, K.layout, K.ui, K.rtSort, K.rtFf, K.schTz, K.schHr, K.tab, K.alerts, K.rsRate];

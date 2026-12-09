@@ -2210,7 +2210,10 @@
         annEl = panel.querySelector('.hbs-anns');
         annEl.addEventListener('click', e => { const d = e.target.closest('[data-anndis]'); if (d) { annDismiss(d.dataset.anndis); return; }
             if (e.target.closest('[data-annmore]')) { annMore = !annMore; drawAnn(); } });
-        updEl.addEventListener('click', e => { if (!e.target.closest('[data-upd]')) return; const U = store.get(K.upd, {}) || {}; U.dismissed = U.ver; store.set(K.upd, U); drawUpdate(); });
+        updEl.addEventListener('click', e => { const cp = e.target.closest('[data-updcopy]');
+            if (cp) { const u = cp.dataset.updcopy; const ok = () => { cp.textContent = '✔ Copied'; };
+                try { navigator.clipboard.writeText(u).then(ok, () => { prompt('Install link:', u); }); } catch (x) { prompt('Install link:', u); } return; }
+            if (!e.target.closest('[data-upd]')) return; const U = store.get(K.upd, {}) || {}; U.dismissed = U.ver; store.set(K.upd, U); drawUpdate(); });
         chipsEl.addEventListener('click', e => { const b = e.target.closest('[data-gotab]'); if (!b || hrefTab(b.dataset.gotab) || !tabOk(b.dataset.gotab)) return;
             tab = b.dataset.gotab; store.set(K.tab, tab); showSettings = false; render(); });
         panel.querySelector('[data-h="min"]').addEventListener('click', () => setCollapsed(true));
@@ -6763,11 +6766,14 @@
         testUpdAt = Date.now();
         try {
             // [HB Suite] GitHub (test channel) — suite-test/suite/test_version.txt: the newest test build's version
-            const v = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Math.floor(Date.now() / 60000))).trim();
+            // "<version> <commit>": (0.3.41, user: "The update notification on the test version linked me to a text version
+            // of the .js file, not a download.") the link must END in .user.js for Tampermonkey to offer the install - a
+            // "?v=" after it made it plain text. The build's own commit gives a link that ends right and is never cached old.
+            const parts = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Math.floor(Date.now() / 60000))).trim().split(/\s+/);
+            const v = parts[0] || '', sha = /^[0-9a-f]{7,40}$/.test(parts[1] || '') ? parts[1] : '';
             if (!/^\d+(\.\d+){2,3}$/.test(v) || cmpVer(v, VERSION) <= 0) return;
             const U = store.get(K.upd, {}) || {};
-            // the install link names the version: GitHub keeps its copy of a file for up to 5 min, a new link skips that
-            const url = TEST_INSTALL + '?v=' + v;
+            const url = sha ? `https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/${sha}/suite/Heart%20Breakers%20Suite.user.js` : TEST_INSTALL;
             if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === url) return;
             Object.assign(U, { at: Date.now(), ver: v, url }); store.set(K.upd, U); drawUpdate();
         } catch (e) { /* next time */ }
@@ -6818,7 +6824,11 @@
         updEl.className = 'hbs-upd';
         const show = newer && U.dismissed !== U.ver;
         updEl.style.display = show ? '' : 'none';
-        if (show) updEl.innerHTML = `⬆ ${isTestBuild() ? '🧪 Test ' : ''}Suite <b>v${esc(U.ver)}</b> is out ${U.url ? `- <a href="${esc(U.url)}" target="_blank" rel="noopener">install</a>` : '- see 🧩 Scripts'} <button type="button" data-upd="x" title="Hide until the next version">✕</button>`;
+        // (0.3.41) TornPDA can't install a script from a link (it shows the file as text): there the banner copies the link
+        // and says where to paste it; Tampermonkey gets the normal install link
+        const pdaTest = isTestBuild() && isPDA() && U.url;
+        if (show) updEl.innerHTML = `⬆ ${isTestBuild() ? '🧪 Test ' : ''}Suite <b>v${esc(U.ver)}</b> is out ${pdaTest ? `- <button type="button" class="hbs-btn hbs-mini" data-updcopy="${esc(U.url)}">📋 Copy install link</button> <small>then TornPDA → Settings → Userscripts → the Suite → update from that link</small>`
+            : U.url ? `- <a href="${esc(U.url)}" target="_blank" rel="noopener">install</a>` : '- see 🧩 Scripts'} <button type="button" data-upd="x" title="Hide until the next version">✕</button>`;
     }
 
     // =====================================================================
