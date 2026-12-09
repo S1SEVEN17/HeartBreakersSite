@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.43
+// @version      0.3.44
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.44 (Dec 9 2026) - hotfix: the Level column really starts hidden now (0.3.43's one-time switch never ran).
  *  v0.3.43 (Dec 9 2026) - hotfix: war list without CAT fitted like with it (Call · ⚔ · 🤝 in one cell, measured
  *          columns); the Level column starts hidden (the level is under each name); enemy names never get narrower than
  *          90 px - Score, then LAct step aside on their own ("· no room" on their Columns chips).
@@ -613,7 +614,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.43';
+    const VERSION = '0.3.44';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -12188,7 +12189,8 @@
         // (0.3.43, user: 'This user has "Levels" showing also, which is breaking their UI and not showing the enemy names.')
         // the Level column starts hidden - each member's level is already under their name ("Lvl 83"); it stays in the
         // Columns chips. Done once per device (lvDef), so anyone who turns Level back on keeps it.
-        if (!o.lvDef) { o.cols.level = 0; o.lvDef = 1; try { store.set('wf', o); } catch (e) { /* */ } }
+        // (0.3.44) checked on the SAVED settings - 0.3.43 looked at the defaults (which carry lvDef) and never ran
+        if (!v.lvDef) { o.cols.level = 0; o.lvDef = 1; try { store.set('wf', o); } catch (e) { /* */ } }
         return o; })();
     const wfSave = () => store.set('wf', WF);
     if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }   // (0.3.41) Hittable now no longer limits FF (saved older choice)
