@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.44
+// @version      0.3.45
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,13 +25,14 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.45 (Dec 9 2026) - hotfix: sorting works without CAT - the Suite makes the war lists a flex column itself (CAT
+ *          used to; without it the sort order was ignored).
  *  v0.3.44 (Dec 9 2026) - hotfix: the Level column really starts hidden now (0.3.43's one-time switch never ran);
  *          the enemy faction icon in each enemy row's name cell is hidden. Enemy names are plain text (no honor bars), sized
  *          to fit, with "Lvl N" under them, coloured green online / yellow idle / grey offline; the online icon on the left
  *          is gone and the dot by the status always shows. FFScouter's difficulty marker is rebuilt over each name from
  *          the Suite's own FF numbers (same place and colours as FFScouter's), with CAT's revive icon next to the level.
  *          The Heart Breakers list gets the same name bar (its marker = their fair fight against you, from your key).
- *          (test) Sorting works without CAT: the Suite makes the war lists a flex column itself (CAT used to).
  *  v0.3.43 (Dec 9 2026) - hotfix: war list without CAT fitted like with it (Call · ⚔ · 🤝 in one cell, measured
  *          columns); the Level column starts hidden (the level is under each name); enemy names never get narrower than
  *          90 px - Score, then LAct step aside on their own ("· no room" on their Columns chips).
@@ -620,7 +621,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.44';
+    const VERSION = '0.3.45';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
