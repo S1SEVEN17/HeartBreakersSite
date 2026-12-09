@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.40
+// @version      0.3.41
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -14,6 +14,7 @@
 // @connect      ffscouter.com
 // @run-at       document-idle
 // @noframes
+// @sandbox      DOM
 // @homepageURL  https://greasyfork.org/en/scripts/605562-heart-breakers-suite
 // @supportURL   https://greasyfork.org/en/scripts/605562-heart-breakers-suite/feedback
 // @downloadURL  https://update.greasyfork.org/scripts/605562/Heart%20Breakers%20Suite.user.js
@@ -24,6 +25,37 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.41 (Dec 8 2026) - 📞 CALLING BUILT IN: HB Calls (Test) merged into the Suite (the test script is retired - if it's
+ *          still installed it runs instead, and ⚙ Settings says to remove it). Call buttons on Torn's war list and the
+ *          War tab targets, your call card on the War tab, the my-call strip, rally, chain bonus claims, CAT two-way,
+ *          next target, idle prompt, called-target warning + 🆘 Need help; leaders clear calls from the attack page.
+ *          Settings in ⚙ Settings → 📞 Calls. ⚖ Termed wars: calling an online / short-idle enemy works but warns
+ *          (Keep call / 🩹 Med-out deal / Cancel call - cancel offers a next target), and so does your called target
+ *          coming online (the my-call strip turns red); calls show ⚖ online / 🩹 tags to everyone. 🩹 MED-OUT DEALS
+ *          are shared now: set one with 🩹 on the war list / War tab targets / the attack card - one per member, 30 min,
+ *          "enemy ↔ member" listed on the War tab and the war list; the termed warnings stop only for the member who
+ *          made it. @sandbox DOM (the Suite runs in its own space on Chrome - the browser's own WebSocket, as the test
+ *          script did).
+ *          Torn's war list: fitted columns, aligned headers, Call + 🤝 Rally (with Suite or CAT rally) + ⚔. ⚖ TERMED
+ *          WAR CARD on the war page in place of CAT's "Termed? / Score target" bar: Right now, expected final, 4 tiles,
+ *          the terms and the med-out deals (3 per line, 2 on phones); ▴ Hide / ▾ Show keeps only the expected scores.
+ *          PDA: taps register even while the list redraws; call / cancel show at once; reconnects by itself.
+ *          🔎 WAR FILTERS: one centred panel under the termed card replaces CAT's, FFScouter's and TornTools' filters -
+ *          Quick select (Hittable now / My FF range / Out of hosp <5m / Allowed by terms / All), Activity, Status, FF,
+ *          Stats, Sort (overrides every other sort, header taps too), Show, Columns, ⇄ Compare activity (FFScouter only).
+ *          War tab target tiles: Call · 🤝 Rally · 🩹 Med-out · ⚔ Attack, called tint (green yours / red teammate / purple
+ *          med-out deal), stats estimate, last action and ★ Best. Med-out deals show on the Call button and hold the enemy;
+ *          leaders can end any deal.
+ *          (Dec 9 2026) ⚙ SETTINGS redesigned: sub-tabs Account · Display · Calls · Sharing, switches + pill choices; Backup
+ *          & sync removed; CAT's options hidden (kept as saved). Leaders set the caller timers (Away / In hospital / Answer
+ *          time) for everyone. Calls: hospital keeps the call (asked after a while), offline / idle = one "Away" time;
+ *          leaders' Active calls list on the war page + War tab. WAR LIST, both lists: the Suite's own FF / Est column
+ *          (your FFScouter key, else the Hub's FFScouter estimates) replaces CAT's EST/IPS and FFScouter's cells; Last
+ *          action without CAT; CAT's loadout icon, cooldown icons and divider gone (lists 50 / 50 on desktop); filters +
+ *          sort apply to our list too; header taps sort reliably; desktop: drag the Members edge to widen names (Score,
+ *          then LAct step aside). Nothing is drawn on other factions' wars; everything works with the panel minimized.
+ *          Termed / announcement strips: one block the width of Torn's content column, most urgent first. ⇄ Compare
+ *          activity on the termed card and War tab → Enemy Scout. The update banner's Update now installs on every device.
  *  v0.3.40 (Dec 8 2026) - ⚖ Termed war attack page: a big red "⛔ DO NOT ATTACK" card on the enemy's side of the fight
  *          (not over their weapons) when they're online or idle under the leaders' minutes - from the moment the termed
  *          war is set, before the start too; "✋ STOP ATTACKING" once our score is reached. ✕ / Close (this page), and
@@ -577,7 +609,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.40';
+    const VERSION = '0.3.41';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -635,12 +667,14 @@
         warMine: 'hbs_war_mine',               // "Your war so far": {key: 'fid:start', hits, resp, last, ids: [...at last]} from your own attack log
         warPace: 'hbs_war_pace',               // (0.3.38) {key: war id, s: [[time s, our, their]]} - the war's score samples for "~Xh at this pace"
         termHide: 'hbs_term_hide',
-        termMed: 'hbs_term_med',               // (0.3.40) {id: termed id, m: {enemy id: hidden until ms}} - "Med-Out Deal? (Hide for 60m)" on the attack page             // (0.3.38) the termed-war id whose strip this member hid (a new termed war shows it again)
+        termMed: 'hbs_term_med',               // (0.3.40, unused since 0.3.41 - med-out deals are shared on the Hub now) the device-only 60 min hide             // (0.3.38) the termed-war id whose strip this member hid (a new termed war shows it again)
         ffCache: 'hbs_ff_cache',               // FFScouter results, newest 300
         rtHide: 'hbs_rt_hide',                 // retal targets hidden for you only {attacker: expiry}
         rtSort: 'hbs_rt_sort',                 // retal sort: timer | ff
         rtFf: 'hbs_rt_ff',                     // retal FF range {min, max}
         schTz: 'hbs_sch_tz',                   // schedule clock: tct | local
+        setTab: 'hbs_set_tab',                 // (0.3.41) ⚙ Settings sub-tab last open: account | display | calls | sharing
+        ourFF: 'hbs_our_ff',                   // (0.3.41) FFScouter FF / estimate of our own members (your key), {at, m: {id: {ff, est}}}
         schHr: 'hbs_sch_hr',                   // schedule clock: 24 | 12
         view: 'hbs_view',                      // 💾 panel view {pid, back, open, set, scroll:{viewKey: px}} (0.2.4)
         armTabs: 'hbs_arm_tabs',               // (0.2.91) item id -> armoury tab (sub=...), from the Hub
@@ -706,6 +740,9 @@
     const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
     const pnum = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[$,\s]/g, '')); return Number.isFinite(n) ? n : 0; };   // "1,000,000" -> 1000000
     const int = n => Math.round(num(n)).toLocaleString('en-US');
+    // (0.3.41, user: "Med out icon should be a Red Cross symbol.") the med-out mark: a red ✚ on a small white square
+    // (.hb-rx, styled in both the Suite's and the calling module's CSS) - plain-text toasts use the bare ✚
+    const RX = '<span class="hb-rx">✚</span>';
     // (0.3.16) 250000000 -> 250m, 5000000000 -> 5b (Enemy Scout strength bands)
     const shortNum = n => { n = num(n); return n >= 1e12 ? +(n / 1e12).toFixed(1) + 't' : n >= 1e9 ? +(n / 1e9).toFixed(1) + 'b' : n >= 1e6 ? +(n / 1e6).toFixed(1) + 'm' : n >= 1e3 ? +(n / 1e3).toFixed(1) + 'k' : String(Math.round(n)); };
     const tzLocal = () => store.get(K.schTz, 'tct') === 'local';
@@ -1375,6 +1412,63 @@
             #hbs-panel .hbs-tzrow > span:first-child{display:flex;flex-direction:column;min-width:0;}
             #hbs-panel .hbs-tzrow small{color:#888;font-size:10.5px;}
             #hbs-panel .hbs-tzrow .hbs-chips{flex:0 0 auto;margin:0;}
+            /* (0.3.41) ⚙ Settings redesign - Option B: sub-tab bar + cards of rows (name + explanation left, control right).
+               Scoped to .hbs-set / .hbs-stcard and left-aligned on purpose (the panel body is centred elsewhere). */
+            #hbs-panel .hbs-set{text-align:left;}
+            #hbs-panel .hbs-set .hbs-banner{margin:0 0 8px;}
+            #hbs-panel .hbs-stbar{display:flex;gap:2px;padding:2px;margin:0 0 10px;background:var(--well);border:1px solid var(--edge);border-radius:9px;}
+            #hbs-panel .hbs-stbar button{flex:1 1 0;min-width:0;min-height:32px;padding:6px 4px;border:0;border-radius:7px;background:none;color:var(--mut);
+                font:600 12px var(--font);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;touch-action:manipulation;}
+            #hbs-panel .hbs-stbar button.hbs-on{background:var(--acc);color:var(--bg);font-weight:700;}
+            #hbs-panel .hbs-stcard{background:var(--card);border:1px solid var(--edge);border-radius:10px;margin:0 0 10px;overflow:hidden;text-align:left;}
+            #hbs-panel .hbs-stch{display:flex;align-items:center;gap:8px;padding:9px 11px;border-bottom:1px solid var(--line);}
+            #hbs-panel .hbs-stic{flex:none;width:26px;height:26px;border-radius:7px;background:rgba(255,180,84,.12);display:flex;align-items:center;justify-content:center;font-size:14px;}
+            #hbs-panel .hbs-sttag{margin-left:auto;flex:none;font-size:10px;color:var(--mut);border:1px solid var(--edge);border-radius:20px;padding:1px 7px;}
+            #hbs-panel .hbs-stl{flex:1 1 auto;min-width:0;}
+            #hbs-panel .hbs-stl b{display:block;font-size:12.5px;font-weight:600;color:var(--txt);}
+            #hbs-panel .hbs-stch .hbs-stl b{font-size:13px;font-weight:700;}
+            #hbs-panel .hbs-stl small{display:block;margin-top:1px;font-size:10.5px;color:var(--mut);line-height:1.3;}
+            #hbs-panel .hbs-stit{display:flex;align-items:center;gap:10px;padding:8px 11px;border-bottom:1px solid var(--line);}
+            #hbs-panel .hbs-stit:last-child{border-bottom:0;}
+            #hbs-panel .hbs-stsub{display:flex;justify-content:space-between;gap:8px;padding:5px 11px 4px;font-size:10px;letter-spacing:.06em;text-transform:uppercase;
+                color:var(--mut);background:var(--well2);border-bottom:1px solid var(--line);}
+            #hbs-panel .hbs-stsub span:last-child:not(:first-child){text-transform:none;letter-spacing:0;}
+            /* switch = a checkbox drawn as a toggle (44 x 26 - easy to hit on PDA) */
+            #hbs-panel input.hbs-sw{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:44px;height:26px;margin:0;border-radius:26px;
+                background:#3a3f48;border:0;cursor:pointer;transition:background .15s;touch-action:manipulation;}
+            #hbs-panel input.hbs-sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#c3c7cd;transition:left .15s;}
+            #hbs-panel input.hbs-sw:checked{background:var(--acc);}
+            #hbs-panel input.hbs-sw:checked::after{left:21px;background:var(--bg);}
+            #hbs-panel input.hbs-sw:focus-visible{outline:2px solid var(--link);outline-offset:2px;}
+            /* segmented choice */
+            #hbs-panel .hbs-seg{display:inline-flex;flex:none;padding:2px;background:var(--well);border:1px solid var(--edge);border-radius:8px;}
+            #hbs-panel .hbs-seg button{min-height:28px;padding:3px 9px;border:0;border-radius:6px;background:none;color:#b3b9c1;font:11.5px var(--font);cursor:pointer;touch-action:manipulation;}
+            #hbs-panel .hbs-seg button.hbs-on{background:var(--acc);color:var(--bg);font-weight:700;}
+            #hbs-panel .hbs-stnum{display:inline-flex;align-items:center;gap:5px;flex:none;}
+            #hbs-panel .hbs-stnum .hbs-input{width:60px;margin:0;text-align:center;}
+            #hbs-panel .hbs-stnum small{width:24px;color:var(--mut);font-size:10.5px;}
+            #hbs-panel .hbs-stval{flex:none;color:var(--acc);}
+            #hbs-panel .hbs-stfoot{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:9px 11px;}
+            #hbs-panel .hbs-stfoot > small{margin-left:auto;color:var(--mut);font-size:10.5px;display:inline-flex;align-items:center;gap:5px;}
+            #hbs-panel .hbs-stfoot .hbs-btn{margin:0;}
+            #hbs-panel .hbs-stmsg{padding:0 11px 8px;margin:0;}
+            #hbs-panel .hbs-stnote{display:flex;align-items:flex-start;gap:6px;padding:7px 11px 9px;font-size:10.5px;color:var(--mut);line-height:1.35;}
+            #hbs-panel .hbs-stnote a{color:var(--link);}
+            #hbs-panel .hbs-stdot{flex:none;display:inline-block;width:8px;height:8px;margin-top:3px;border-radius:50%;background:var(--ok);}
+            #hbs-panel .hbs-stfoot .hbs-stdot{margin-top:0;}
+            #hbs-panel .hbs-stdot.w{background:#e3a948;}
+            #hbs-panel .hbs-stwho{display:flex;align-items:center;gap:10px;padding:10px 11px;border-bottom:1px solid var(--line);}
+            #hbs-panel .hbs-stav{flex:none;width:34px;height:34px;border-radius:50%;background:rgba(255,180,84,.12);color:var(--acc);display:flex;align-items:center;justify-content:center;font-weight:800;}
+            #hbs-panel .hbs-stpill{display:inline-block;font-size:10px;font-weight:600;border-radius:20px;padding:1px 7px;background:rgba(95,211,138,.12);color:var(--ok);border:1px solid rgba(95,211,138,.35);vertical-align:1px;}
+            #hbs-panel .hbs-stkey{display:inline-flex;align-items:center;gap:6px;flex:none;}
+            #hbs-panel .hbs-stkey .hbs-btn{margin:0;}
+            #hbs-panel .hbs-stfld{padding:0 11px 8px;border-bottom:1px solid var(--line);}
+            #hbs-panel .hbs-stfld .hbs-input{width:100%;margin:0;text-align:left;}
+            #hbs-panel .hbs-stacc{display:inline !important;color:var(--acc) !important;font-size:11px !important;}
+            #hbs-panel .hbs-stopt{display:inline !important;color:var(--mut);font-weight:400;}
+            #hbs-panel .hbs-stred{color:var(--bad) !important;border-color:rgba(255,118,118,.4) !important;}
+            #hbs-panel .hbs-stcard .hbs-dockwarn{margin:0 11px 8px;}
+            @media (max-width:380px){ #hbs-panel .hbs-stit{flex-wrap:wrap;} #hbs-panel .hbs-stit > .hbs-seg{margin-left:auto;} }
             #hbs-panel .hbs-tzset{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto;}
             /* 0.2.39 - red update banner (3+ versions behind / required) */
             #hbs-panel .hbs-upd.hbs-updreq{background:#4a1616;border-color:#ff6b6b;color:#ffe0e0;font-size:12.5px;line-height:1.5;padding:8px 10px;}
@@ -1686,7 +1780,8 @@
             #hbs-panel .hbs-ch.hbs-chrow.me{background:#2a2416;} #hbs-panel .hbs-chrow .ps{font-weight:bold;font-size:11px;opacity:.8;margin-right:2px;}
             #hbs-panel .hbs-foldb.hbs-flat{padding:4px 0 0;border:0;background:none;}
             /* (0.3.38) OC tab layout A */
-            #hbs-panel .hbs-ocpay{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:4px;} #hbs-panel .hbs-ocpay .hbs-sub{margin:0;text-align:left;}
+            #hbs-panel .hbs-ocpay{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 8px;margin-top:4px;white-space:normal;padding:0;border:0;border-radius:0;background:none;font:inherit;color:inherit;}   /* (0.3.41) the crime page's pill style (.hbs-ocpay, nowrap) leaked in: the line couldn't wrap and pushed the OC tab wider than the panel (PDA) */
+            #hbs-panel .hbs-ocpay .hbs-sub{margin:0;text-align:left;min-width:0;flex:1 1 180px;} #hbs-panel .hbs-ocpay > span:last-child{white-space:nowrap;}
             #hbs-panel .hbs-ocpay b{font-size:20px;color:#7fd08a;} #hbs-panel .hbs-ocpay small{font-size:10.5px;opacity:.7;}
             #hbs-panel .hbs-ocyou b{color:var(--acc);} #hbs-panel .hbs-ocopen{color:var(--acc);}
             #hbs-panel .hbs-ocpick{background:#14161b;border:1px solid #2b3039;border-radius:10px;padding:8px;margin-top:6px;} #hbs-panel .hbs-ocpick.asg{border-color:#FFB45488;}
@@ -1927,6 +2022,7 @@
             #hbs-panel .hbs-anns .hbs-ann{display:block;} #hbs-panel .hbs-annmore{display:block;margin:-2px 12px 6px auto;background:none;border:0;color:#FFB454;font-size:11px;cursor:pointer;padding:2px 4px;}
             /* (0.3.35) 📢 announcement strips on every Torn page (option B, centered) - under Torn's news ticker */
             #hbs-annstrip{font:12px/1.4 Arial,sans-serif;position:relative;z-index:5;}
+            #hbs-annstrip.hbs-col{box-sizing:border-box;border-radius:0 0 8px 8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.55);max-width:100%;}   /* (0.3.41) option B - Torn's content column */
             #hbs-annstrip .s{position:relative;text-align:center;padding:6px 64px;word-break:break-word;}
             #hbs-annstrip .s.u{background:#4a1616;color:#ffe0e0;border-bottom:1px solid #ff6b6b;} #hbs-annstrip .s.y{background:#2a2414;color:#ffd9a0;border-bottom:1px solid #6b4a18;}
             #hbs-annstrip .p{display:inline-block;color:#fff;border-radius:4px;padding:1px 6px;font-weight:bold;font-size:11px;margin-right:8px;white-space:nowrap;}
@@ -1943,6 +2039,7 @@
             @keyframes hbs-tpulse{0%,100%{box-shadow:0 0 0 2px #ff2d2d,0 0 22px 4px rgba(255,45,45,.55);}50%{box-shadow:0 0 0 2px #ff2d2d,0 0 6px 1px rgba(255,45,45,.25);}}
             #hbs-tatk{position:absolute;z-index:50;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:6px;pointer-events:none;container-type:inline-size;
                 background:rgba(60,0,0,.35);outline:3px solid #ff2d2d;outline-offset:-3px;font-family:Arial,sans-serif;}
+            #hbs-tatk.fixed{position:fixed !important;left:50% !important;top:auto !important;bottom:18vh;transform:translateX(-50%);width:min(360px,92vw) !important;height:auto !important;padding:0 !important;z-index:2147480000;background:none;outline:0;}
             #hbs-tatk.pill{background:none;outline:0;align-items:flex-start;padding:6px !important;}
             #hbs-tatk .hbs-tcard{pointer-events:auto;position:relative;width:100%;max-width:360px;box-sizing:border-box;background:rgba(55,7,7,.97);border:3px solid #ff2d2d;border-radius:12px;
                 padding:12px 12px 10px;text-align:center;animation:hbs-tpulse 1.6s infinite;}
@@ -1952,6 +2049,8 @@
             #hbs-tatk .x{position:absolute;top:2px;right:4px;background:none;border:0;color:#ffd0d0;font-size:20px;line-height:1;padding:4px 6px;cursor:pointer;touch-action:manipulation;}
             #hbs-tatk .b{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:9px;}
             #hbs-tatk .b button{background:#2a0b0b;color:#ffe3e3;border:1px solid #ff6b6b;border-radius:7px;padding:7px 12px;min-height:34px;font:600 12px Arial,sans-serif;font-size:min(12px,4.4cqw);cursor:pointer;touch-action:manipulation;line-height:1.15;}
+            .hb-rx{display:inline-flex !important;align-items:center;justify-content:center;width:13px;height:13px;color:#e3242b !important;background:#fff;border-radius:3px;font:900 11px/1 Arial,sans-serif !important;vertical-align:-2px;margin:0 1px;flex:0 0 auto;text-decoration:none;pointer-events:none;}
+            #hbs-panel button svg,#hbs-panel button svg *,#hbs-launcher svg,#hbs-launcher svg *,#hbs-compact button svg,#hbs-compact button svg *{pointer-events:none;}   /* (0.3.41) PDA: taps land on the button, not its icon */
             #hbs-tatk .b button small{display:block;font-weight:400;font-size:.85em;opacity:.85;}
             #hbs-tatk .hbs-tpill{pointer-events:auto;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;background:#2a1a08;border:1px solid #e08a2e;
                 color:#ffd7a8;border-radius:8px;padding:5px 9px;font:12px Arial,sans-serif;font-size:min(12px,4.2cqw);}
@@ -2033,8 +2132,11 @@
             #hbs-panel .hbs-wrow .hbs-btn{flex:0 0 auto;text-decoration:none;} #hbs-panel .hbs-wrow.off{opacity:.5;}
             #hbs-panel .hbs-wst{font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap;background:#2f5f3a;color:#b6f0c4;} #hbs-panel .hbs-wst.no{background:#5f2f2f;color:#ffbcbc;} #hbs-panel .hbs-wst.aw{background:#2b2f37;color:#cfd3da;}
             #hbs-panel .hbs-wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px;}
-            #hbs-panel .hbs-wgrid a{display:block;text-decoration:none;text-align:left;padding:5px 7px;border-radius:7px;background:var(--well);border:1px solid var(--edge);min-width:0;}
+            #hbs-panel .hbs-wgrid a{display:block;cursor:pointer;text-decoration:none;text-align:left;padding:5px 7px;border-radius:7px;background:var(--well);border:1px solid var(--edge);min-width:0;}
             #hbs-panel .hbs-wgrid a b{display:block;font-size:12px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} #hbs-panel .hbs-wgrid a span{display:block;font-size:10.5px;color:#bbb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+            #hbs-panel .hbs-wgrid .hbs-tr,#hbs-panel .hbs-wgrid a .hbs-tr{display:flex;align-items:baseline;gap:6px;min-width:0;} #hbs-panel .hbs-wgrid .hbs-tr b{flex:1 1 auto;min-width:0;}
+            #hbs-panel .hbs-wgrid .hbs-tla{flex:0 0 auto;font:bold 10px Monaco,Menlo,monospace;font-style:normal;color:#9aa0a8;} #hbs-panel .hbs-wgrid .hbs-tla.on{color:#57d98a;} #hbs-panel .hbs-wgrid .hbs-tla.idle{color:#ffd454;}
+            #hbs-panel .hbs-wgrid .hbs-ts,#hbs-panel .hbs-wgrid a .hbs-ts{display:flex;gap:6px;min-width:0;} #hbs-panel .hbs-wgrid .hbs-test{margin-left:auto;flex:0 0 auto;font-style:normal;font-weight:bold;color:#d9e2ec;}
             #hbs-panel .hbs-wgrid a.ok{border-color:#2f5d33;} #hbs-panel .hbs-wgrid a.ok span i{font-style:normal;color:#7CFC9A;} #hbs-panel .hbs-wgrid a.off{opacity:.5;}
             #hbs-panel .hbs-cmpay{flex:0 0 auto;text-align:right;line-height:1.15;} #hbs-panel .hbs-cmpay b{display:block;font-size:17px;color:#7CFC9A;} #hbs-panel .hbs-cmpay small{font-size:9.5px;opacity:.75;text-transform:uppercase;}
             #hbs-panel .hbs-cm4 .hbs-rsg{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:5px;} #hbs-panel .hbs-cm4 .hbs-rsg b{font-size:12px;}
@@ -2179,6 +2281,7 @@
         annEl = panel.querySelector('.hbs-anns');
         annEl.addEventListener('click', e => { const d = e.target.closest('[data-anndis]'); if (d) { annDismiss(d.dataset.anndis); return; }
             if (e.target.closest('[data-annmore]')) { annMore = !annMore; drawAnn(); } });
+        // (0.3.41) the PDA "📋 Copy install link" button is gone - the banner's Update now link installs on every device
         updEl.addEventListener('click', e => { if (!e.target.closest('[data-upd]')) return; const U = store.get(K.upd, {}) || {}; U.dismissed = U.ver; store.set(K.upd, U); drawUpdate(); });
         chipsEl.addEventListener('click', e => { const b = e.target.closest('[data-gotab]'); if (!b || hrefTab(b.dataset.gotab) || !tabOk(b.dataset.gotab)) return;
             tab = b.dataset.gotab; store.set(K.tab, tab); showSettings = false; render(); });
@@ -2973,7 +3076,13 @@
     const wt = { fid: 0, mem: null, memAt: 0, busy: false, err: '', ffBusy: false, ffErr: '', mineBusy: false, mineAt: 0, mineErr: '' };
     const warRange = () => { const r = store.get(K.warRange, null) || {}; let lo = Number(r.lo), hi = Number(r.hi);
         if (!(lo >= 1)) lo = 2; if (!(hi >= lo)) hi = Math.max(lo, 2.5); return { lo, hi }; };
-    const warNow = () => (nowData && nowData.war && num(nowData.war.opponent_id)) ? nowData.war : null;
+    // (0.3.41, user: "The suite should not need to be actively viewed to be functional. It should always function in
+    // the background. Minimizing it should just hide it from view, while it still actively works.") the war came only
+    // from nowData - read every 30 s while the panel is OPEN; minimized, a fresh Torn page keeps the saved copy for up
+    // to a minute (annPoll) and nowData stays empty. Now the saved copy of the war (K.annCache, written on every read,
+    // panel open or closed) stands in until the next read - so everything on Torn's pages that asks "which war is
+    // ours?" (termed card, war list columns, FF / Est, Last action) works the same with the panel minimized.
+    const warNow = () => { const w = (nowData && nowData.war) || (store.get(K.annCache, null) || {}).war || null; return w && num(w.opponent_id) ? w : null; };
     const warVisible = () => tab === 'wars' && !collapsed && !showSettings && document.visibilityState === 'visible';
     function warHttp(url) {   // FFScouter GET (PDA + desktop) -> text
         return new Promise((res, rej) => { try {
@@ -2988,27 +3097,110 @@
         if (!ffKey()) { warMine(); return; }                       // no FFScouter key = no target list: the enemy faction isn't read at all
         if (Date.now() - wt.memAt < 30000) return;
         wt.busy = true; wt.memAt = Date.now();
-        try {
-            // (0.2.71) ONE SHARED READING: ask the Hub first - a list under 30 s old is used as is; `read` = this Suite
-            // is the one to read Torn now and upload it for everyone; no usable answer = read Torn as before
-            let r = null;
-            // [HB Suite] Hub API — op "war_feed" get: the enemy faction list other Suites already read (no Torn call)
-            try { r = await hub('war_feed', { do: 'get', fid }); } catch (e) { r = null; }
-            if (r && r.members && !r.read) wt.mem = r.members;
-            else {
-                // [HB Suite] Torn API — War tab: the enemy faction's members + status (your key; only when the Hub's shared
-                // list is over 30 s old and no other Suite is already reading it - at most twice a minute, War tab open)
-                const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`);
-                wt.mem = Object.entries((d && d.members) || {}).map(([pid, m]) => ({ pid: num(pid), name: m.name || '#' + pid, level: num(m.level),
-                    state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp) }));
-                // [HB Suite] Hub API — op "war_feed" put: that list, for every other Suite (names, levels, status - no key)
-                if (r && r.read && wt.mem.length) hub('war_feed', { do: 'put', fid, members: wt.mem }).catch(() => {});
-            }
-            wt.err = '';
-        } catch (e) { wt.err = e.message || 'Could not read the enemy faction.'; }
+        try { wt.mem = await warRosterRead(fid); wt.err = ''; }
+        catch (e) { wt.err = e.message || 'Could not read the enemy faction.'; }
         wt.busy = false;
         warFF(); warMine();
         if (warVisible() && !cwBusy()) render(true);
+    }
+    // (0.2.71) ONE SHARED READING of the enemy roster (moved out of warLoad in 0.3.41 so the war list's Last action
+    // can use it too): ask the Hub first - a list under 30 s old is used as is (the Hub reads Torn itself with its own
+    // key when it's stale); `read` = this Suite is the one to read Torn now and upload it for everyone; no usable answer
+    // = read Torn as before. Every reading also refreshes the war list's Last action map (laF).
+    async function warRosterRead(fid) {
+        let r = null, mem;
+        // [HB Suite] Hub API — op "war_feed" get: the enemy faction list other Suites (or the Hub) already read (no Torn call)
+        try { r = await hub('war_feed', { do: 'get', fid }); } catch (e) { r = null; }
+        if (r && r.members && !r.read) mem = r.members;
+        else {
+            // [HB Suite] Torn API — War tab / war list Last action: the enemy faction's members + status (your key; only
+            // when the Hub's shared list is over 30 s old, the Hub couldn't read it and no other Suite is already reading
+            // it - at most twice a minute)
+            const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`);
+            mem = Object.entries((d && d.members) || {}).map(([pid, m]) => ({ pid: num(pid), name: m.name || '#' + pid, level: num(m.level),
+                state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp) }));
+            // [HB Suite] Hub API — op "war_feed" put: that list, for every other Suite (names, levels, status - no key)
+            if (r && r.read && mem.length) hub('war_feed', { do: 'put', fid, members: mem }).catch(() => {});
+        }
+        if (mem && mem.length) { const m = {}; mem.forEach(x => { m[num(x.pid)] = { lt: num(x.lt), la: String(x.la || '') }; });
+            laF.fid = fid; laF.m = m; laF.at = Date.now(); }
+        return mem;
+    }
+    // (0.3.41, user: "Add a Last action column" for members without CAT - "I want to begin creating independent
+    // fallbacks for people not using CAT.") Torn's war list doesn't show last action; CAT drew it. Without CAT the
+    // Suite fills it from the same shared enemy roster (war_feed - usually read by the Hub itself, so no Torn call of
+    // yours), refreshed at most every 30 s and ONLY while Torn's war list is open and the tab visible. Needs no
+    // FFScouter key. laMap() is what the war list module (HBC) asks for; it starts a refresh when the map is stale.
+    const laF = { fid: 0, m: {}, at: 0, busy: false };
+    async function laFeed() {
+        const W = warNow(); if (!W || laF.busy || !me || !getKey()) return;
+        if (document.visibilityState !== 'visible' || !/factions\.php/.test(location.href)) return;
+        const fid = num(W.opponent_id); if (!fid) return;
+        if (laF.fid === fid && Date.now() - laF.at < 30000) return;
+        laF.busy = true; laF.at = Date.now();                           // also the retry gap after a failed read
+        try { const mem = await warRosterRead(fid);
+            // (0.3.41) the War tab's roster too - and your own FFScouter numbers (A) for this war, so the war list has them
+            // without opening the War tab (warFF: once per war, nothing when you have no FFScouter key)
+            if (mem && mem.length) { if (wt.fid !== fid) wt.fid = fid; wt.mem = mem; wt.memAt = Date.now(); warFF(); } }
+        catch (e) { /* no Last action this round - Torn's online / idle / offline still shows */ }
+        laF.busy = false;
+    }
+    function laMap() { laFeed(); const W = warNow(); return W && num(W.opponent_id) === laF.fid ? laF.m : {}; }
+    // (0.3.41, user: "A + B. The hub will always have an FFScouter key." + "phase out the EST/IPS estimates from CAT and
+    // completely replace them with FFScouter reads.") FF + estimated stats for the war list / filters / War tab tiles:
+    //   A = your own FFScouter key (K.warFF, read once per war on this device) - exact FF against YOU
+    //   B = the Hub (op war_ff): the site's War targets data, built with the Hub's FFScouter key - the estimate of every
+    //       enemy, and the FF each one gives you (from your shared battle stats, else FFScouter's estimate of you)
+    // A wins wherever it has a number; B fills the rest. Every entry: {ff, est (human "1.2b"), src 'a' | 'b'}.
+    // B is asked at most every 10 min (2 min after a failure), only while a war is on, the tab is visible and you're
+    // on Torn's faction pages or the War tab. No Torn call; no FFScouter call from this device for B.
+    const wfB = { at: 0, d: null, busy: false };
+    async function warFfHub() {
+        const W = warNow(); if (!W || wfB.busy || !me || !getKey() || document.visibilityState !== 'visible') return;
+        if (!/factions\.php/.test(location.href) && !warVisible()) return;
+        if (Date.now() - wfB.at < (wfB.d ? 10 * 60e3 : 2 * 60e3)) return;
+        wfB.busy = true; wfB.at = Date.now();
+        // [HB Suite] Hub API — op "war_ff": the Hub's FFScouter estimates of the enemy + the FF each gives you (no Torn / FFScouter call)
+        try { const r = await hub('war_ff'); if (r && r.ok) wfB.d = r; } catch (e) { /* the next try in 2 min */ }
+        wfB.busy = false;
+    }
+    // (0.3.41, user: "IPS column still exists on our team, it should be replaced with our FF column.") our own members'
+    // FF (against you) + estimated stats for Heart Breakers' war list: FFScouter get-stats with YOUR FFScouter key (the
+    // ids on the page, up to 200 in one call), at most once a day (and for new faces at most once a minute) - only while
+    // our war list is open. No key = the numbers the FFScouter script already put on the rows (the module's fallback).
+    const ofx = { busy: false, tried: 0 };
+    async function ourFfLoad(ids) {
+        const key = ffKey(); if (!key || ofx.busy) return;
+        ofx.busy = true; ofx.tried = Date.now();
+        try {
+            const C = store.get(K.ourFF, null) || {}, m = Object.assign({}, C.m || {}), at = Date.now();
+            // [HB Suite] FFScouter API — war list: fair fight + estimate of OUR members (your FFScouter key, this device)
+            const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ids.slice(0, 200).join(',')}`));
+            if (Array.isArray(rows)) { rows.forEach(r => { if (r && r.player_id != null) m[r.player_id] = { ff: r.fair_fight != null ? Number(r.fair_fight) : null, est: r.bs_estimate_human || '' }; });
+                ids.slice(0, 200).forEach(p => { if (!m[p]) m[p] = { ff: null, est: '' }; });
+                store.set(K.ourFF, { at, m }); }
+        } catch (e) { /* the next try in a minute */ }
+        ofx.busy = false;
+    }
+    function ourFfMap(ids) {
+        const C = store.get(K.ourFF, null) || {}, m = C.m || {};
+        if (ffKey() && !ofx.busy && Array.isArray(ids) && ids.length && Date.now() - ofx.tried > 60e3
+            && (Date.now() - num(C.at) > 24 * 3600e3 || ids.some(id => !m[id]))) ourFfLoad(ids);
+        return m;
+    }
+    let ffmSig = '', ffmV = {};
+    function ffMerged() {
+        warFfHub();
+        const W = warNow(), fid = W ? num(W.opponent_id) : 0;
+        const C = store.get(K.warFF, null) || {}, A = num(C.fid) === fid ? C.m || {} : {}, B = wfB.d && !wfB.d.none && num(wfB.d.enemy_id) === fid ? wfB.d : null;
+        const sig = `${fid}|${C.at || 0}|${Object.keys(A).length}|${B ? B.gen + ':' + wfB.at : 0}`;
+        if (sig === ffmSig) return ffmV;
+        const o = {};
+        if (B) { Object.keys(B.est || {}).forEach(id => { o[id] = { ff: null, est: (B.est[id] || [])[0] || '', src: 'b' }; });
+            Object.keys(B.ff || {}).forEach(id => { const v = Number(B.ff[id]); if (!isFinite(v)) return; o[id] = Object.assign(o[id] || { est: '' }, { ff: v, src: 'b' }); }); }
+        Object.keys(A).forEach(id => { const a = A[id] || {}; const x = o[id] || { ff: null, est: '' };
+            o[id] = { ff: a.ff != null ? Number(a.ff) : x.ff, est: a.est || x.est, src: a.ff != null ? 'a' : x.src || 'b' }; });
+        ffmSig = sig; ffmV = o; return o;
     }
     async function warFF() {
         const key = ffKey(); if (!key || !wt.mem || !wt.mem.length || wt.ffBusy) return;
@@ -3137,7 +3329,16 @@
         if (!key) return `<div class="hbs-card">${head}<div class="hbs-hint">Add your <b>FFScouter key</b> in ⚙ Settings to see the enemy members in your fair-fight range - the hits that pay the most respect. The key stays on this device.</div></div>`;
         head += !compact || cfOpen('warrange') ? inputs : '';
         if (!wt.mem) return `<div class="hbs-card">${head}<div class="hbs-hint">${wt.err ? esc(wt.err) : 'Reading the enemy faction…'}</div></div>`;
-        const all = wt.mem.map(x => Object.assign({ ff: (FM[x.pid] || {}).ff, est: (FM[x.pid] || {}).est || '' }, x));
+        // (0.3.41, user: "Share information that's already available.") the War tab uses what Torn's war list showed in the
+        // last 90 s (status, hospital time, online / idle / offline, FF / stats from CAT or FFScouter) over the Suite's own
+        // older reads - fresher targets, and nothing read twice
+        const PI = HBC && HBC.pageInfo ? HBC.pageInfo() : {};
+        const all = wt.mem.map(x => { const y = Object.assign({ ff: (FM[x.pid] || {}).ff, est: (FM[x.pid] || {}).est || '' }, x), d = PI[x.pid];
+            if (d) { if (d.st) { y.state = d.st; if (d.st === 'Hospital' && d.until) y.until = d.until; }
+                if (d.on) { const la = d.on[0].toUpperCase() + d.on.slice(1); if (la !== String(y.la || '')) { y.la = la; if (d.on === 'online') y.lt = Math.floor(Date.now() / 1000); } }
+                if (y.ff == null && d.ff != null) y.ff = d.ff;
+                if (!y.est && d.estTxt) y.est = d.estTxt; }
+            return y; });
         const inR = all.filter(x => x.ff != null && x.ff >= R.lo - 1e-9 && x.ff <= R.hi + 1e-9), noFF = all.filter(x => x.ff == null).length;
         const ok = inR.filter(x => x.state === 'Okay').sort((a, b) => b.ff - a.ff);
         const off = inR.filter(x => x.state !== 'Okay').sort((a, b) => (a.until || 9e12) - (b.until || 9e12) || b.ff - a.ff);
@@ -3148,9 +3349,18 @@
         if (!Object.keys(FM).length && wt.ffBusy) list = '<div class="hbs-hint">Asking FFScouter…</div>';
         else if (!show.length) list = `<div class="hbs-hint">Nobody in ${rng} right now. Widen your range to see more targets.</div>`;
         else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);   // (0.3.20) difficulty tag + a left edge in its colour
-            if (!termAllowed(x, TO)) return `<div class="off nallow"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>Not allowed</i></span>${ffTag(x.ff, true)}</div>`;
-            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" href="${atk(x.pid)}"><b>${esc(x.name)}</b><span>FF ${x.ff.toFixed(2)} · <i>${s[1]}</i></span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
-        else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
+            // (0.3.41, user picked #4 stats estimate and #5 last action) the name line ends in the last action ("now" green
+            // while online, else 5m / 3h / 2d), the FF line in the stats estimate (FFScouter's, as the Suite already has it)
+            const la = String(x.la || '').toLowerCase(), lt = num(x.lt), lm = lt ? Math.max(0, Math.floor((Date.now() / 1000 - lt) / 60)) : null;
+            const laTxt = la === 'online' ? 'now' : lm == null ? '' : lm < 60 ? lm + 'm' : lm < 2880 ? Math.round(lm / 60) + 'h' : Math.round(lm / 1440) + 'd';
+            const top = `<span class="hbs-tr"><b>${esc(x.name)}</b>${laTxt ? `<em class="hbs-tla${la === 'online' ? ' on' : la === 'idle' ? ' idle' : ''}">${laTxt}</em>` : ''}</span>`;
+            const est = x.est ? `<em class="hbs-test">${esc(String(x.est))}</em>` : '';
+            if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>Not allowed</i>${est}</span>${ffTag(x.ff, true)}</div>`;
+            // (0.3.41, user: "Still opening the attack page on PDA.") the tile is no longer a real link (data-href, no href):
+            // on PDA a link under the finger opened the attack page even when its Call / 🤝 / ✚ buttons took the tap.
+            // A tap on the tile itself (name / FF part) or its ⚔ opens the attack page (tileGo, below).
+            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" data-href="${atk(x.pid)}" role="link" tabindex="0">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
+        else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}" data-tid="${x.pid}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
             <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
         // (0.3.40, user: "Remove the text in the screenshots") the termed-war line and the "Higher FF = more respect per
@@ -3429,6 +3639,7 @@
         out += warRulesRow(W);
         // (0.3.40, user: '"Enemy Scout" and "High Priority" targets can be removed during a termed war.') - Targets only
         const sub = TO ? 'targets' : warSub || (on ? 'targets' : 'scout');
+        out += '<div data-hbc-anchor></div>';                    // 📞 (0.3.41) your call card + 🩹 med-out list go here
         if (!TO) out += chips('ws', on ? [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']] : [['scout', '🔎 Enemy Scout'], ['targets', '🎯 Targets']], sub);
         if (sub === 'scout') out += await scoutHtml(W);
         else if (TO && TO.started && TO.halt) out += `<div class="hbs-card hbs-tstop"><div class="hbs-r1"><span class="hbs-name">✋ Stop attacking</span><span class="hbs-chip">${TO.win ? 'Termed win' : 'Termed loss'}</span></div>
@@ -3561,7 +3772,7 @@
         {
             const R0 = D.record || [], H = D.hitters || {}, U = D.us, C = D.chains || {}, ph = C.pace || {}, po = C.ours || {}, wins = R0.filter(r => r.win).length;
             const vs = (u, sfx) => u != null ? `us ${int(u)}${sfx || ''}` : '';
-            out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">⚠ Threats</span><span class="hbs-chip">vs ${esc(D.name || W.opponent || '?')}</span></div>
+            out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">⚠ Threats</span><span class="hbs-chip">vs ${esc(D.name || W.opponent || '?')}</span>${ffsSeen() ? '<button type="button" class="hbs-btn hbs-mini hbs-ghost" data-ffcmp>⇄ Compare activity</button>' : ''}</div>
                 ${D.summary ? `<div style="text-align:left;line-height:1.45">${esc(D.summary)}</div>` : ''}
                 <div class="hbs-sct4">${tiles([[R0.length ? `${wins}–${R0.length - wins}` : '-', 'Last ' + (R0.length || 10), 'W–L'],
                     [H.active != null ? int(H.active) : '-', 'Active hitters', vs(U && U.active)],
@@ -3656,6 +3867,7 @@
         // (0.3.17) Enemy Scout: tap a W/L box -> that war's details (again = close); tap an hour bar -> its count
         // (0.3.21) Enemy Scout lists: Show more (+5) / Show less
         bodyEl.querySelectorAll('[data-scmore]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.scmore; scMore[k] = (scMore[k] || Number(b.dataset.scstart) || 5) + 5; render(true); }));
+        bodyEl.querySelectorAll('[data-ffcmp]').forEach(b => b.addEventListener('click', ffCompare));   // (0.3.41) ⇄ FFScouter's Compare activity
         bodyEl.querySelectorAll('[data-scless]').forEach(b => b.addEventListener('click', () => { delete scMore[b.dataset.scless]; render(true); }));
         bodyEl.querySelectorAll('[data-scw]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.scw); scSel = scSel === i ? null : i; render(true); }));
         bodyEl.querySelectorAll('[data-schr]').forEach(b => b.addEventListener('click', () => { const h = Number(b.dataset.schr); scHr = scHr === h ? null : h; render(true); }));
@@ -4138,13 +4350,37 @@
                 if (e.target.closest('[data-asmore]')) { annStripMore = !annStripMore; box.dataset.sig = ''; annStripDraw(); } }); }
         if (host.after && box.previousElementSibling !== host.after) host.after.after(box);
         else if (host.before && box.nextElementSibling !== host.before) host.before.before(box);
-        const U = L.filter(a => a.type === 'urgent'), Y = L.filter(a => a.type !== 'urgent'), Ys = annStripMore ? Y : Y.slice(0, 1);
+        // (0.3.41, user: "Priority alerts should be at the top, followed by lesser priority.") order: ⚖ stop hitting (red) ·
+        // 🚨 urgent announcements · ⚠ termed warnings (orange) · ⚖ termed war status (blue) · 📢 announcements (amber);
+        // within urgent / normal, newest first
+        const newest = A => A.slice().sort((a, b) => num(b.at || b.ts || b.created || 0) - num(a.at || a.ts || a.created || 0));
+        const U = newest(L.filter(a => a.type === 'urgent')), Y = newest(L.filter(a => a.type !== 'urgent')), Ys = annStripMore ? Y : Y.slice(0, 1);
         const by = a => esc(String(a.by || '').replace(/\s*\[\d+\]$/, ''));
         const left = a => { if (!a.until) return ''; const h = (a.until - Date.now()) / 3600e3; return h >= 1 ? Math.round(h) + ' h' : Math.max(1, Math.round(h * 60)) + ' min'; };
-        const html = TS + U.map(a => `<div class="s u"><span class="p">🚨 URGENT</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}${a.until ? ' · ' + left(a) + ' left' : ''}</span></div>`).join('')
+        const TR = TS ? (TS.match(/<div class="s t[^"]*"[\s\S]*?<\/div>/g) || [TS]) : [];      // the termed rows, one string each
+        const tStop = TR.filter(h => /class="s t[^"]*\bstop\b/.test(h)), tWarn = TR.filter(h => /class="s t[^"]*\bwarn\b/.test(h)), tInfo = TR.filter(h => !tStop.includes(h) && !tWarn.includes(h));
+        const html = tStop.join('')
+            + U.map(a => `<div class="s u"><span class="p">🚨 URGENT</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}${a.until ? ' · ' + left(a) + ' left' : ''}</span></div>`).join('')
+            + tWarn.join('') + tInfo.join('')
             + Ys.map((a, i) => `<div class="s y hasx">${i === 0 && Y.length > 1 ? `<button type="button" class="l" data-asmore>${annStripMore ? '▴ less' : `+${Y.length - 1} more ▾`}</button>` : ''}<span class="p">📢 HEART BREAKERS</span>${esc(a.text)}<span class="by">— ${by(a) || 'Leadership'}</span><button type="button" class="x" data-asx="${esc(a.id)}" title="Dismiss">✕</button></div>`).join('');
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
+        stripCol(box);
     }
+    // (0.3.41, user picked "B" - "Alert should be centered with Torns main content section." + "Do this with announcements as
+    // well.") the strips are ONE block exactly as wide as Torn's main content column (.content-wrapper), lined up with its
+    // edges (rounded bottom corners, a light shadow) - re-measured on every draw (2 s) and when the window resizes; written
+    // only when it changes. No content column on the page = the full width as before. On PDA the column fills the screen.
+    function stripCol(box) {
+        box = box || document.getElementById('hbs-annstrip'); if (!box || !box.parentElement) return;
+        const cw = document.querySelector('.content-wrapper');
+        const r = cw && cw.getBoundingClientRect();
+        if (!r || !r.width) { if (box.classList.contains('hbs-col')) { box.classList.remove('hbs-col'); box.style.removeProperty('margin-left'); box.style.removeProperty('width'); } return; }
+        const pr = box.parentElement.getBoundingClientRect(), ml = Math.round(r.left - pr.left) + 'px', w = Math.round(r.width) + 'px';
+        if (!box.classList.contains('hbs-col')) box.classList.add('hbs-col');
+        if (box.style.marginLeft !== ml) box.style.marginLeft = ml;
+        if (box.style.width !== w) box.style.width = w;
+    }
+    { let rT = 0; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { try { stripCol(); } catch (e) { /* */ } }, 150); }); }
     // with the panel closed: op live "now" at most once a minute (tab visible) so the strips stay current on every page
     async function annPoll() {
         if (!me || document.visibilityState !== 'visible') return;
@@ -4166,7 +4402,7 @@
     const annSave = () => { if (nowData) { const w = nowData.war;
         store.set(K.annCache, { at: Date.now(), list: Array.isArray(nowData.announces) ? nowData.announces : nowData.announce ? [nowData.announce] : [],
             // (0.3.38) the war, slimmed, for the ⚖ termed strip / warnings on a fresh page
-            war: w ? { id: w.id, kind: w.kind, start: w.start, our: w.our, their: w.their, target: w.target, target_orig: w.target_orig, opponent_id: w.opponent_id, termed: w.termed || null } : null }); } };
+            war: w ? { id: w.id, kind: w.kind, opponent: w.opponent, start: w.start, end: w.end, our: w.our, their: w.their, target: w.target, target_orig: w.target_orig, opponent_id: w.opponent_id, termed: w.termed || null } : null }); } };
     // =====================================================================
     // ⚖ TERMED WAR ON TORN'S PAGES (0.3.38): the first row of the strip - blue "⚖ TERMED WIN / LOSS" + what we need and
     // how much to go, or "Stop hitting · ends <time>" (red). ✕ hides it until the next termed war (a new id). Plus
@@ -4183,6 +4419,25 @@
         // [HB Suite] Hub API — op "war_feed" get (attack-page termed warning): the enemy list other Suites already read (no Torn call)
         hub('war_feed', { do: 'get', fid }).then(r => { if (r && Array.isArray(r.members)) { termAtk.fid = fid; termAtk.m = r.members; } })
             .catch(() => {}).then(() => { termAtk.busy = false; });
+    }
+    // (0.3.41, user: "The attack warning seems to not work reliably. Sometimes it works, sometimes it doesn't. Sometimes I
+    // need to refresh.") the shared enemy list on the Hub is only as fresh as the last member who read it (online /
+    // offline can be minutes old - or it hadn't arrived yet when the page opened), so the card missed online targets.
+    // Now the attack page reads THIS target's own Torn profile once (online / idle / offline + last action time + faction)
+    // while a termed war is set: one Torn call per target, kept 30 s (the Suite's shared Torn queue and its 30 s memo),
+    // only while the page is visible - and redraws the card the moment it answers. The Hub list is still used meanwhile.
+    const termAtkLA = {};                                         // pid -> {at, busy, ok, la, lt, fid, name}
+    function termAtkPeek(pid) {
+        const c = termAtkLA[pid];
+        if ((!c || (!c.busy && Date.now() - c.at > 30000)) && getKey() && document.visibilityState === 'visible') {
+            const n = termAtkLA[pid] = Object.assign({}, c || {}, { busy: true, at: Date.now() });
+            // [HB Suite] Torn API — user/{id}?selections=profile (attack-page termed warning): the target's online state now
+            tornGet(`https://api.torn.com/user/${pid}?selections=profile`).then(d => {
+                const la = d && d.last_action;
+                if (la) Object.assign(n, { ok: true, la: String(la.status || '').toLowerCase(), lt: num(la.timestamp), fid: num(d.faction && d.faction.faction_id), name: String(d.name || '') });
+            }).catch(() => {}).then(() => { n.busy = false; n.at = Date.now(); try { termAtkDraw(); } catch (e) { /* */ } });
+        }
+        return c && c.ok ? c : null;
     }
     // (0.3.40, user: "Travel Agency warnings should only trigger when war actually starts. Travelling before is perfectly
     // fine.") - the strip's warning row is the travel page only now; the attack page has its own red card (termAtkDraw)
@@ -4209,6 +4464,23 @@
     // the rest of that area gets a light red tint + frame that lets every tap through. Close = this page view only;
     // Med-Out Deal = hidden for THIS enemy for 60 min (a slim orange line with Show); a new termed war clears it.
     // =====================================================================
+    // (0.3.41) for 📞 calling: is a termed war set (from the announcement to the end), and is this enemy outside the
+    // terms right now? Torn's war list marker (domOn: online / idle / offline - freshest, when the module has one) first,
+    // then the shared enemy list (status + last-action time for the idle minutes).
+    const termNowAny = () => { const W = termWarAny(); return W ? termState(W) : null; };
+    function termBad(tid, domOn) {
+        const W = termWarAny(), o = W ? termState(W) : null; if (!o || !o.T.offOnly) return null;
+        const idleMin = Math.max(1, num(o.T.idleMin) || 20);
+        if (domOn === 'online') return { kind: 'online', mins: null, idleMin };
+        if (domOn === 'offline') return null;
+        const fid = num(W.opponent_id); if (fid) termAtkLoad(fid);
+        const L = termAtk.fid === fid && termAtk.m ? termAtk.m : wt.fid === fid ? wt.mem : null;
+        const x = L ? L.find(m => num(m.pid) === num(tid)) : null;
+        if (!x) return domOn === 'idle' ? { kind: 'idle', mins: null, idleMin } : null;
+        if (termAllowed(x, o)) return null;
+        const la = String(x.la || '').toLowerCase();
+        return { kind: la === 'idle' ? 'idle' : 'online', mins: la === 'idle' && num(x.lt) ? Math.floor((Date.now() / 1000 - num(x.lt)) / 60) : null, idleMin };
+    }
     let termAtkClosed = '';                                       // `${enemy id}:${kind}` closed on this page view
     function termAtkCase() {
         const path = location.pathname, q = new URLSearchParams(location.search);
@@ -4217,27 +4489,37 @@
         const pid = num(q.get('user2ID')), fid = num(W.opponent_id); if (!pid || !fid) return null;
         termAtkLoad(fid);
         const L = termAtk.fid === fid && termAtk.m ? termAtk.m : wt.fid === fid ? wt.mem : null;
-        const x = L ? L.find(m => num(m.pid) === pid) : null; if (!x) return null;
+        let x = L ? L.find(m => num(m.pid) === pid) : null;
+        // (0.3.41) the target's own profile (fresh) beats the shared list: their online state, and whether they're an enemy
+        const F = termAtkPeek(pid);
+        if (F && (x || F.fid === fid)) x = Object.assign({ pid, name: F.name }, x || {}, { la: F.la, lt: F.lt });
+        if (!x) return null;
         const name = String(x.name || 'This player');
         if (o.started && o.halt) return { o, pid, name, kind: 'stop' };
         if (termAllowed(x, o)) return null;
         const la = String(x.la || '').toLowerCase(), mins = la === 'idle' && num(x.lt) ? Math.floor((Date.now() / 1000 - num(x.lt)) / 60) : null;
         return { o, pid, name, kind: la === 'idle' ? 'idle' : 'online', mins };
     }
+    // (0.3.41) the 🩹 med-out deal is shared now (the Hub's CallRoom, 30 min, one per member - "30 minutes for all
+    // med-outs and hidden alerts"): ms left on MY deal with this enemy (the card hides for me only)
     function termMedLeft(o, pid) {
-        const M = store.get(K.termMed, null);
-        if (!M || String(M.id) !== String(o.T.id)) return 0;
-        return Math.max(0, num((M.m || {})[pid]) - Date.now());
+        const d = HBC && HBC.moMine();
+        return d && num(d.tid) === num(pid) ? Math.max(0, num(d.until) - Date.now()) : 0;
     }
     function termAtkDraw() {
         let zone = document.getElementById('hbs-tatk');
         const c = termAtkCase();
         if (!c || termAtkClosed === `${c.pid}:${c.kind}`) { if (zone) zone.remove(); return; }
         // the enemy's side: Torn's second player box, its player window (the model - not the weapons list)
-        const boxes = document.querySelectorAll('[class*="player___"]'), host = boxes[boxes.length - 1];
-        const win = host && host.querySelector('[class*="playerWindow___"]');
-        if (!host || !win) { if (zone) zone.remove(); return; }
-        if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+        const boxes = document.querySelectorAll('[class*="player___"]');
+        let host = boxes[boxes.length - 1], win = host && host.querySelector('[class*="playerWindow___"]');
+        // (0.3.41, user on PDA: "I'm on the attack page for an online member and I'm still not receiving the 'Do not
+        // attack' warning ... it was working on Desktop") the phone layout of Torn's attack page doesn't always have the
+        // enemy's player window on screen (another layout / one player at a time / not sized yet) - then the card is
+        // pinned to the screen instead (.fixed: centred, a little below the middle), so it always shows.
+        const fixed = !host || !win || win.offsetWidth < 140 || win.offsetHeight < 120;
+        if (fixed) { host = document.body; win = null; }
+        else if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
         if (!zone || zone.parentNode !== host) {
             if (zone) zone.remove();
             zone = document.createElement('div'); zone.id = 'hbs-tatk'; host.appendChild(zone);
@@ -4247,32 +4529,38 @@
                 const cc = termAtkCase(); if (!cc) return;
                 if (b.dataset.tak === 'close') termAtkClosed = `${cc.pid}:${cc.kind}`;
                 if (b.dataset.tak === 'med' || b.dataset.tak === 'show') {
-                    let M = store.get(K.termMed, null); if (!M || String(M.id) !== String(cc.o.T.id)) M = { id: cc.o.T.id, m: {} };
-                    if (b.dataset.tak === 'med') M.m[cc.pid] = Date.now() + 3600e3; else delete M.m[cc.pid];
-                    store.set(K.termMed, M);
+                    // (0.3.41) 🩹 = YOUR shared med-out deal with this enemy (the calling connection) - Show / End ends it
+                    if (!HBC) toast('Calling isn\'t connected yet - try again in a moment.', true);
+                    else if (b.dataset.tak === 'med') HBC.doMo(cc.pid, cc.name); else HBC.doMoEnd();
                 }
                 zone.dataset.sig = ''; termAtkDraw();
             });
         }
-        // follow Torn's player window (it resizes with the page / a rotated phone)
-        const hr = host.getBoundingClientRect(), wr = win.getBoundingClientRect();
-        Object.assign(zone.style, { left: (wr.left - hr.left) + 'px', top: (wr.top - hr.top) + 'px', width: wr.width + 'px', height: wr.height + 'px' });
+        // follow Torn's player window (it resizes with the page / a rotated phone) - or pinned to the screen (.fixed)
+        zone.classList.toggle('fixed', fixed);
+        let wr = { height: 0 };
+        if (fixed) { ['left', 'top', 'width', 'height'].forEach(k => zone.style.removeProperty(k)); }
+        else { const hr = host.getBoundingClientRect(); wr = win.getBoundingClientRect();
+            Object.assign(zone.style, { left: (wr.left - hr.left) + 'px', top: (wr.top - hr.top) + 'px', width: wr.width + 'px', height: wr.height + 'px' }); }
         const o = c.o, left = c.kind === 'stop' ? 0 : termMedLeft(o, c.pid), side = o.win ? 'Termed win' : 'Termed loss';
         let html;
         if (left > 0) {
-            zone.className = 'pill';
-            html = `<div class="hbs-tpill"><span>🩹 Med-out deal · hidden for <b>${esc(c.name)}</b> · ${Math.max(1, Math.ceil(left / 60000))}m left</span><button type="button" data-tak="show">Show</button></div>`;
+            zone.className = 'pill' + (fixed ? ' fixed' : '');
+            html = `<div class="hbs-tpill"><span>${RX} Your med-out deal with <b>${esc(c.name)}</b> · ${Math.max(1, Math.ceil(left / 60000))}m left</span><button type="button" data-tak="show">End</button></div>`;
         } else {
-            zone.className = '';
-            zone.style.paddingTop = Math.round(wr.height * 0.5) + 'px';      // a quarter of the way below the centre
+            zone.className = fixed ? 'fixed' : '';
+            zone.style.paddingTop = fixed ? '' : Math.round(wr.height * 0.5) + 'px';      // a quarter of the way below the centre
             const idleMin = int(o.T.idleMin || 20);
             const msg = c.kind === 'stop' ? `<b>We've reached our score.</b> ${o.decay ? `The war ends ${o.over ? '~' : ''}${esc(tLoc(o.ends))}.` : 'They finish the war.'}`
                 : c.kind === 'idle' ? (c.mins != null ? `<b>${esc(c.name)} has been idle ${c.mins} min.</b> Idle counts as offline after ${idleMin} min - ${Math.max(1, num(idleMin) - c.mins)} more minute${num(idleMin) - c.mins === 1 ? '' : 's'}.`
                                                       : `<b>${esc(c.name)} is idle.</b> The terms allow offline targets only (idle ${idleMin}+ min counts as offline).`)
                 : `<b>${esc(c.name)} is ONLINE.</b> The terms allow offline targets only (idle ${idleMin}+ min counts as offline).`;
+            // (0.3.41) a teammate's med-out deal on this enemy is shown (it doesn't cover you)
+            const others = c.kind === 'stop' || !HBC ? [] : HBC.moAll().filter(d => num(d.tid) === num(c.pid) && d.pid !== me.id);
             html = `<div class="hbs-tcard"><button type="button" class="x" data-tak="close" title="Close">✕</button>
                 <div class="h">${c.kind === 'stop' ? '✋ STOP ATTACKING' : '⛔ DO NOT ATTACK'}</div><div class="m">${msg}</div>
-                <div class="b">${c.kind === 'stop' ? '' : '<button type="button" class="mo" data-tak="med">🩹 Med-Out Deal?<small>(Hide for 60m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
+                ${others.length ? `<div class="m">${RX} Med-out deal: <b>${others.map(d => esc(d.name)).join(', ')}</b> - not you.</div>` : ''}
+                <div class="b">${c.kind === 'stop' ? '' : '<button type="button" class="mo" data-tak="med">' + RX + ' Med-Out Deal?<small>(Hide for 30m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
                 <div class="f">⚖ ${side}${o.started ? '' : ` · the war starts ${esc(tLoc(o.st))}`} · a warning only - Torn still lets you attack</div></div>`;
         }
         if (zone.dataset.sig !== html) { zone.dataset.sig = html; zone.innerHTML = html; }
@@ -4287,7 +4575,192 @@
         if (w) h += `<div class="s t warn"><span class="p">⚠ TERMED WAR</span>${w}</div>`;
         return h;
     }
-    setInterval(() => { try { annStripDraw(); } catch (e) { /* */ } try { termAtkDraw(); } catch (e) { /* (0.3.40) never breaks Torn's page */ } annPoll().catch(() => {}); }, 2000);
+    // =====================================================================
+    // ⚖ TERMED WAR CARD ON TORN'S WAR PAGE (0.3.41, card "B"). User: 'Above the War Board, CAT has a "Termed War" section.
+    // Can we hide theirs, when both scripts are active, and show ours with the termed rules, scores, etc?' -> picked B
+    // -> "Under that, show med out agreements. [Our Member] - [Enemy Member] - [Duration Remaining]" -> "These rows can
+    // be shorter so multiple med agreements can fit on the same line. Maybe 3 columns." -> "This card should be able to
+    // be minimized to show only the expected war scores." -> "Minimize button needs to be more visible" (amber Show/Hide).
+    // WHEN: a termed war is set (from the announcement to the end) AND CAT's "Termed? / Score target" bar is on the page
+    // (#cat-war-status-bar) - ours takes its place and CAT's is hidden (body.hbs-tw-on). No CAT bar = nothing changes.
+    // DATA: the same termed state as the War tab card (termState - no Torn call); med-out deals from 📞 calling (HBC).
+    // Redrawn by the 2 s strip timer only when its text changes; minimized / open is remembered (hbs_tcard_min).
+    // =====================================================================
+    const TW_MIN = 'hbs_tcard_min';
+    // the expected final scores: the losing side reaches the agreed score (or more, if already over), the winning side
+    // that + the lead needed at the end (decay: at the chosen end time; finish: the lead needed now - so "~")
+    function termFinal(o) {
+        const need = o.decay ? o.needEnd : o.needNow; if (!o.orig || !need) return null;
+        if (o.win) { const them = Math.max(o.their, o.agreed); return { us: o.decay ? Math.max(o.our, them + need) : them + need, them, approx: !o.decay }; }
+        const us = Math.max(o.our, o.agreed); return { us, them: Math.max(o.their, us + need), approx: !o.decay };
+    }
+    function termWarCardHtml(o, W) {
+        const F = termFinal(o), min = !!store.get(TW_MIN, false), en = esc(W.opponent || 'Enemy'), OUR = 'HEART BREAKERS';
+        const ap = F && F.approx ? '~' : '';
+        const exp = F ? `<span class="them">${en} <b>${ap}${int(F.them)}</b></span><span class="da">–</span><span class="us"><b>${ap}${int(F.us)}</b> ${OUR}</span>` : '<span>shows once Torn sets the target</span>';
+        const T = o.T, chips = [];
+        if (T.offOnly) chips.push(`🟢 Offline only (idle ${int(T.idleMin || 20)}+ min)`);
+        if (T.noTravel) chips.push('✈ No travelling');
+        if (T.noHosp) chips.push('🏥 No self-hosp');
+        if (T.custom) chips.push('📝 ' + esc(T.custom));
+        const tile = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+        const tl = [tile(int(o.win ? o.their : o.our), o.win ? 'Their score' : 'Our score'), tile(int(o.agreed), 'Agreed')].concat(o.decay
+            ? [tile(int(o.win ? o.stop : o.stopW), o.win ? 'Our stop score' : 'Their stop score'), tile(esc(tLoc(o.ends)), o.over ? 'Ends (new)' : 'Ends')]
+            : [tile(int(o.needNow), 'Lead needed'), tile(o.win ? 'We finish' : 'They finish', 'Max score')]).join('');
+        const L = HBC ? HBC.moAll().sort((x, y) => (y.pid === num(me && me.id)) - (x.pid === num(me && me.id)) || num(y.until) - num(x.until)) : [];
+        const left = d => HBC && HBC.moLeftMin ? HBC.moLeftMin(d) : Math.max(1, Math.ceil((num(d.until) - Date.now()) / 60000));
+        const mo = `<div class="mo"><div class="h"><b>${RX} Med-out deals</b><small>${L.length ? L.length + ' active · ' : ''}30 min each</small></div>${L.length
+            ? `<div class="grid">${L.map(d => { const m = left(d); return `<div class="r${d.pid === num(me && me.id) ? ' me' : ''}"><span class="us">${esc(d.name)}</span><span class="ar">↔</span><span class="en">${esc(d.tname)}</span><span class="t${m <= 5 ? ' low' : ''}">${m}m</span></div>`; }).join('')}</div>`
+            : '<div class="none">None right now.</div>'}</div>`;
+        return `<div class="hbs-tw${min ? ' min' : ''}${o.started && o.halt ? ' stop' : ''}"><div class="r1"><span class="nm"><b>⚖ Termed war</b> <span class="vs">vs ${en}</span></span>
+            <span class="ex"><small>Expected final</small>${F ? `<span class="rows"><span class="them">${en}</span><b>${ap}${int(F.them)}</b><span class="us">${OUR}</span><b>${ap}${int(F.us)}</b></span>` : exp}</span>
+            <span class="rt"><span class="bd ${o.win ? 'w' : 'l'}">${o.win ? 'TERMED WIN' : 'TERMED LOSS'}</span><button type="button" class="mn" data-twmin>${min ? '▾ Show' : '▴ Hide'}</button></span></div>
+            ${ffsSeen() ? '<div class="cmp"><button type="button" class="cp" data-twcmp>⇄ Compare activity</button></div>' : ''}
+            <div class="now"><small>Right now</small><b>${esc(termLine(o))}</b><div class="xf">Expected final: ${exp}</div></div>
+            <div class="tl">${tl}</div>
+            ${chips.length ? `<div class="tm">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}${mo}</div>`;
+    }
+    let twSeen = { on: false, at: 0 };
+    // (0.3.41, user: "Compare Activity can be moved to the Scout section of the war tab. Move it too the war header as
+    // well, but under the minimized view.") ⇄ Compare activity presses FFScouter's OWN "Compare Activity" button (it opens
+    // its comparison page) - only offered once FFScouter has been seen on this device (its war-list cells / filter box /
+    // button); FFScouter only puts that button on Torn's war page, so elsewhere the Suite says so.
+    const ffsSeen = () => { if (store.get('hbs_ffs_seen', 0)) return true;
+        if (document.querySelector('[class*="_ff-filter-box"], .ff-column, .ffscouter-cell, .ffscouter-header')) { store.set('hbs_ffs_seen', 1); return true; } return false; };
+    function ffCompare() {
+        const f = [...document.querySelectorAll('button')].find(x => /Compare Activity/i.test(x.textContent) && !x.closest('#hbs-panel, #hbs-twcard, #hbf-panel'));
+        // [HB Suite] FFScouter — presses FFScouter's own "Compare Activity" (FFScouter does the rest)
+        if (f) f.click(); else toast("FFScouter's Compare activity is on Torn's war page - open the war list, then tap it again.", true);
+    }
+    // (0.3.41, user: "The header is still delayed in showing. It's taking 5+ seconds to be shown. How can we render this
+    // faster? Is it relying on other information before posting?") it waited for CAT to draw its own bar first (CAT reads
+    // its server before it does - seconds on PDA). Now it goes straight into Torn's war info box (.faction-war-info - there
+    // as soon as Torn shows the war) from the saved war (no network wait); CAT's bar is hidden the moment it appears.
+    // So it also shows without CAT.
+    // (0.3.41, user: "Wars that don't involve us still show "call" and our termed war agreements on their faction
+    // pages. This is unintended.") Is the war shown on this faction page OUR war? Torn's war box title reads
+    // "<one faction> vs <the other>" - ours when it names our current opponent (one ranked war at a time, so a war that
+    // names them is the one against us, from either side's page). true / false; null = can't tell yet (our war info
+    // not loaded, or no title on the page) - the calls module then decides by whose members are on the lists.
+    const warNorm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    function warPageOurs() {
+        const W = warNow(); if (!W) return nowData || store.get(K.annCache, null) ? false : null;   // no war of ours (null = nothing read yet)
+        const host = twAnchor(), ttl = host && host.querySelector(':scope > [class*="descTitle___"]');
+        const t = warNorm(ttl && ttl.textContent), opp = warNorm(W.opponent);
+        if (!t || !opp || opp === '?') return null;
+        return t.includes(opp);
+    }
+    const twAnchor = () => { const cat = document.getElementById('cat-war-status-bar'); return cat ? cat.parentNode : document.querySelector('.faction-war-info, [class*="factionWarInfo___"]'); };
+    function termWarCardDraw() {
+        const host = /factions\.php/.test(location.href) ? twAnchor() : null;
+        // (0.3.41, user: "do not draw the termed war panel ... until it's confirmed that the war is ours") the war box title
+        // names our opponent, or (title not readable) the calls module found our / our enemy's members on the lists
+        const ours = host && (warPageOurs() === true || (warPageOurs() == null && HBC && HBC.ourWar && HBC.ourWar()));
+        const W = me && ours ? termWarAny() : null, o = W ? termState(W) : null;
+        let box = document.getElementById('hbs-twcard');
+        twSeen = { on: !!(o && host), at: me && host ? Date.now() : 0 };   // (0.3.41) for the page watcher below (not signed in yet / no box yet = keep checking)
+        if (!o || !host) { if (box) box.remove(); document.body.classList.remove('hbs-tw-on'); return; }
+        if (!document.getElementById('hbs-twcss')) { const st = document.createElement('style'); st.id = 'hbs-twcss'; st.textContent = `
+            body.hbs-tw-on #cat-war-status-bar{display:none !important;}
+            #hbs-twcard{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
+            .hbs-tw{background:linear-gradient(160deg,#14233a,#12161c);border:1px solid #3d7bd1;border-radius:9px;padding:8px 10px;color:#d6e9ff;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
+            .hbs-tw.stop{border-color:#e0a03a;}
+            .hbs-tw b{color:#fff;}
+            .hbs-tw .r1{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;}
+            .hbs-tw .nm{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .hbs-tw .vs{color:#9cb4d6;}
+            .hbs-tw .rt{display:flex;align-items:center;flex:0 0 auto;}
+            .hbs-tw .bd{display:inline-block;font:700 10px/1.7 Arial,sans-serif;border-radius:4px;padding:0 7px;letter-spacing:.04em;background:#2f6fd0;color:#fff;} .hbs-tw .bd.l{background:#8a4fd0;}
+            .hbs-tw .mn *{pointer-events:none;} .hbs-tw .mn{display:inline-flex;align-items:center;gap:4px;background:#FFB454;border:0;color:#1a1206;border-radius:6px;padding:2px 9px;font:bold 11px/18px Arial,sans-serif;margin-left:8px;cursor:pointer;touch-action:manipulation;}
+            .hbs-tw .ex{display:none;flex-direction:column;align-items:center;gap:3px;font-size:12px;min-width:0;}
+            .hbs-tw.min .ex{display:flex;flex:1 1 100%;} .hbs-tw.min .nm{display:none;} .hbs-tw.min > :not(.r1):not(.cmp){display:none !important;}
+            .hbs-tw .cmp{display:flex;justify-content:center;margin-top:6px;}   /* (0.3.41) ⇄ Compare activity - under the top line, minimized too */
+            .hbs-tw .cmp .cp{background:transparent;color:#8fb0ff;border:1px solid #8fb0ff;border-radius:6px;font:bold 11px/18px Arial,sans-serif;padding:1px 10px;cursor:pointer;touch-action:manipulation;}
+            .hbs-tw.min .rt{flex:1 1 100%;justify-content:center;margin-top:4px;}
+            /* (0.3.41, user: "Each team and score should have its own row.") minimized: one row per faction - name, then score */
+            .hbs-tw .ex .rows{display:grid;grid-template-columns:auto auto;column-gap:14px;row-gap:2px;align-items:baseline;}
+            .hbs-tw .ex .rows > span{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw;} .hbs-tw .ex .rows > b{text-align:right;white-space:nowrap;}
+            .hbs-tw .them{color:#ff9b9b;} .hbs-tw .us{color:#9be7ad;} .hbs-tw .da{color:#6b86ad;margin:0 4px;} .hbs-tw .ex .da{margin:0;}
+            .hbs-tw .ex b{font-size:14px;} .hbs-tw .ex small{color:#9cb4d6;font-size:10px;text-transform:uppercase;letter-spacing:.04em;}
+            .hbs-tw .now{margin:5px 0 6px;font-size:13px;}
+            .hbs-tw .now small{display:block;font-size:10px;color:#9cb4d6;text-transform:uppercase;letter-spacing:.05em;}
+            .hbs-tw .now .xf{font-size:11px;color:#9cb4d6;margin-top:2px;}
+            .hbs-tw .tl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:6px;}
+            .hbs-tw .tl div{background:#0f1a2a;border:1px solid #27466f;border-radius:7px;padding:4px;min-width:0;}
+            .hbs-tw .tl b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+            .hbs-tw .tl span{display:block;font-size:9px;color:#9cb4d6;text-transform:uppercase;letter-spacing:.04em;}
+            .hbs-tw .tm{display:flex;justify-content:center;gap:5px;flex-wrap:wrap;font-size:11px;}
+            .hbs-tw .tm span{background:rgba(61,123,209,.18);border:1px solid rgba(61,123,209,.45);border-radius:10px;padding:0 7px;}
+            .hbs-tw .mo{margin-top:7px;border-top:1px solid rgba(61,123,209,.35);padding-top:6px;}
+            .hbs-tw .mo .h{display:flex;justify-content:center;align-items:center;gap:8px;font-size:11px;color:#c9b6ff;margin-bottom:3px;} .hbs-tw .mo .h b{color:#e4d4ff;} .hbs-tw .mo .h small{color:#9a8cc4;}
+            .hbs-tw .mo .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
+            .hbs-tw .mo .r{display:flex;justify-content:center;align-items:center;gap:4px;padding:2px 6px;border-radius:6px;background:rgba(180,140,255,.08);font-size:11px;white-space:nowrap;min-width:0;}
+            .hbs-tw .mo .r .us,.hbs-tw .mo .r .en{overflow:hidden;text-overflow:ellipsis;min-width:0;font-weight:bold;}
+            .hbs-tw .mo .r .en{color:#ff9b9b;} .hbs-tw .mo .r .ar{color:#b48cff;} .hbs-tw .mo .r .t{color:#c9b6ff;font-size:10px;flex:0 0 auto;margin-left:2px;}
+            .hbs-tw .mo .r.me{background:rgba(87,217,138,.12);outline:1px solid rgba(87,217,138,.35);} .hbs-tw .mo .r .t.low{color:#FFB454;}
+            .hb-rx{display:inline-flex !important;align-items:center;justify-content:center;width:13px;height:13px;color:#e3242b !important;background:#fff;border-radius:3px;font:900 11px/1 Arial,sans-serif !important;vertical-align:-2px;margin:0 1px;flex:0 0 auto;text-decoration:none;pointer-events:none;}
+            .hbs-tw .mo .none{font-size:11px;color:#9a8cc4;text-align:center;}
+            @container (max-width:560px){ .hbs-tw .mo .grid{grid-template-columns:repeat(2,minmax(0,1fr));} .hbs-tw .tl b{font-size:12px;} .hbs-tw .tl span{font-size:8px;} .hbs-tw .vs{display:none;} }
+            @media (max-width:600px){ .hbs-tw .mo .grid{grid-template-columns:repeat(2,minmax(0,1fr));} }`;
+            document.head.appendChild(st); }
+        if (!box) { box = document.createElement('div'); box.id = 'hbs-twcard';
+            // (0.3.41, user: "Clicking Hide/Show button on the header doesn't respond sometimes") on a phone the browser's
+            // click from a tap can be lost when the page changes under the finger: the finger lifting on the button
+            // toggles at once (pointerup), and the browser's own click that may follow is dropped (no double toggle)
+            const toggle = () => { store.set(TW_MIN, !store.get(TW_MIN, false)); box.dataset.sig = ''; termWarCardDraw(); };
+            let dn = null, skip = 0;
+            // (0.3.41) + ⇄ Compare activity, pressed the same way
+            const act = el => el.closest('[data-twmin]') ? toggle : el.closest('[data-twcmp]') ? ffCompare : null;
+            box.addEventListener('pointerdown', ev => { dn = ev.pointerType === 'mouse' ? null : { x: ev.clientX, y: ev.clientY, t: Date.now(), on: act(ev.target) }; }, { passive: true });
+            box.addEventListener('pointerup', ev => { const d = dn; dn = null; if (!d || !d.on) return;
+                if (Math.abs(ev.clientX - d.x) > 12 || Math.abs(ev.clientY - d.y) > 12 || Date.now() - d.t > 900) return;
+                skip = Date.now() + 1500; d.on(); });
+            box.addEventListener('click', ev => { const f = act(ev.target); if (!f) return; ev.preventDefault(); ev.stopPropagation();
+                if (Date.now() < skip) { skip = 0; return; } f(); }); }
+        // (0.3.41, user: "The Header needs to be under the 'The Blue Ducks vs Heart Breakers' line.") right after Torn's
+        // "X vs Y" title in the war info box (at the end of the box when there's no title)
+        const ttl = host.querySelector(':scope > [class*="descTitle___"]');
+        if (ttl ? ttl.nextSibling !== box : host.lastChild !== box) host.insertBefore(box, ttl ? ttl.nextSibling : null);
+        if (!document.body.classList.contains('hbs-tw-on')) document.body.classList.add('hbs-tw-on');   // (0.3.41) no write when already set
+        const html = termWarCardHtml(o, W);
+        if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
+    }
+    // (0.3.41, user: "The termed war header is taking a while to deploy. Is there a way to make this faster?") the card
+    // waited for the 2 s timer AFTER CAT's bar appeared (up to 2 s, plus the Suite's own start). Now a page watcher draws
+    // it the moment CAT's "Termed? / Score target" bar shows up (or Torn redraws the war box and drops our card) - checked
+    // once per animation frame at most, on the faction page only, and only two id lookups per check.
+    (function termCardWatch() {
+        if (!/factions\.php/.test(location.href) || !window.MutationObserver) return;
+        let q = false;
+        const check = () => { q = false;
+            const host = twAnchor(); if (!host) return;
+            if (!twSeen.on && Date.now() - twSeen.at < 2000) return;   // no termed war a moment ago: leave it to the 2 s timer
+            const box = document.getElementById('hbs-twcard');
+            const ttl = host.querySelector(':scope > [class*="descTitle___"]');
+            if (!box || (ttl ? ttl.nextSibling !== box : host.lastChild !== box) || !document.body.classList.contains('hbs-tw-on')) { try { termWarCardDraw(); } catch (e) { /* never breaks Torn's page */ } } };
+        // (0.3.41, user picked "3" - "Watch only the war box") it watched EVERY change on the whole page (the war list alone
+        // changes ~300 times a second with CAT / FFScouter / TornTools). Now it watches only Torn's war info box (our card,
+        // CAT's bar, Torn's title) and the box around it (the info box replaced). Until the box exists - and again if Torn
+        // drops it - a light page watcher looks for it and switches off the moment it's found.
+        const queue = () => { if (!q) { q = true; requestAnimationFrame(() => { check(); attach(); }); } };
+        const boxMo = new MutationObserver(queue);
+        const findMo = new MutationObserver(() => { if (twAnchor()) queue(); });
+        let watched = null, finding = false;
+        function attach() {
+            const info = twAnchor();
+            if (info && info.isConnected) {
+                if (watched === info) return;
+                boxMo.disconnect(); watched = info;
+                boxMo.observe(info, { childList: true });
+                if (info.parentNode) boxMo.observe(info.parentNode, { childList: true });
+                if (finding) { findMo.disconnect(); finding = false; }
+            } else {
+                if (watched) { boxMo.disconnect(); watched = null; }
+                if (!finding) { findMo.observe(document.body, { childList: true, subtree: true }); finding = true; }
+            }
+        }
+        attach(); check();
+    })();
+    setInterval(() => { try { annStripDraw(); } catch (e) { /* */ } try { termAtkDraw(); } catch (e) { /* (0.3.40) never breaks Torn's page */ } try { termWarCardDraw(); } catch (e) { /* (0.3.41) */ } annPoll().catch(() => {}); }, 2000);
     // ---------------------------------------------------------------------
     // 🧰 ARMORY (0.2.78) — see build_patch_0278.py. armS = the last op live "armory" answer {at, rows: [{key, name, label,
     // group, qty, min, price, short, cost}], low, cost, prices_at}, re-read when over a minute old. No Torn call here.
@@ -6481,13 +6954,54 @@
     const cmpVer = (a, b) => { const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
         for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; } return 0; };
     let updEl = null;
+    // =====================================================================
+    // 🧪 TEST CHANNEL (0.3.41). User: "Can we have the test version check for updates automatically? I want to distribute
+    // this to specific members so that way we can test things before actually deploying it and I would like them to get
+    // regular updates to test out."
+    // A TEST build is the same Suite with a 4-part version (0.3.41.7 = test build 7 of 0.3.41) and its install / update
+    // links pointing at the `suite-test` branch (tools: make_test.py writes both into the test file's header). Only a
+    // test build does this: every 30 min (and 10 s after start) it reads suite/test_version.txt on that branch (a few
+    // bytes from GitHub - no Torn / Hub call) and, when it's newer, shows the normal update banner with the test install
+    // link. Tampermonkey also updates it by itself from @updateURL; on PDA the banner's link installs it.
+    // A published (3-part) Suite never looks at the test branch. Test builds always count as newer than the published
+    // version of the same number, so testers aren't pulled back to the main build.
+    const TEST_RAW = 'https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/suite-test/suite/';
+    const TEST_INSTALL = TEST_RAW + 'Heart%20Breakers%20Suite.user.js';
+    const isTestBuild = () => /^\d+\.\d+\.\d+\.\d+$/.test(VERSION);
+    function rawGet(url) {
+        return new Promise((resolve, reject) => {
+            if (typeof PDA_httpGet === 'function') { Promise.resolve(PDA_httpGet(url)).then(r => resolve((r && (r.responseText || r.response || r.body)) || '')).catch(reject); return; }
+            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url, timeout: 15000, onload: r => resolve(r.responseText || ''), onerror: reject, ontimeout: reject }); return; }
+            reject(new Error('no request'));
+        });
+    }
+    let testUpdAt = 0;
+    async function testUpdCheck() {
+        if (!isTestBuild() || Date.now() - testUpdAt < 30 * 60e3 || document.visibilityState !== 'visible') return;
+        testUpdAt = Date.now();
+        try {
+            // [HB Suite] GitHub (test channel) — suite-test/suite/test_version.txt: the newest test build's version
+            // "<version> <commit>": (0.3.41, user: "The update notification on the test version linked me to a text version
+            // of the .js file, not a download.") the link must END in .user.js for Tampermonkey to offer the install - a
+            // "?v=" after it made it plain text. The build's own commit gives a link that ends right and is never cached old.
+            const parts = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Math.floor(Date.now() / 60000))).trim().split(/\s+/);
+            const v = parts[0] || '', sha = /^[0-9a-f]{7,40}$/.test(parts[1] || '') ? parts[1] : '';
+            if (!/^\d+(\.\d+){2,3}$/.test(v) || cmpVer(v, VERSION) <= 0) return;
+            const U = store.get(K.upd, {}) || {};
+            const url = sha ? `https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/${sha}/suite/Heart%20Breakers%20Suite.user.js` : TEST_INSTALL;
+            if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === url) return;
+            Object.assign(U, { at: Date.now(), ver: v, url }); store.set(K.upd, U); drawUpdate();
+        } catch (e) { /* next time */ }
+    }
+    if (isTestBuild()) { setTimeout(testUpdCheck, 10000); setInterval(testUpdCheck, 5 * 60e3); }
     async function checkUpdate() {
         const U = store.get(K.upd, {}) || {};
         if (!U.at || Date.now() - num(U.at) > 30 * 60e3) {   // (0.2.39) fallback only - the Hub pushes the version (updFromHub)
             try { const d = await live('scripts');                     // [HB Suite] Hub API — op live "scripts" (the Scripts directory)
                 const x = (d.scripts || []).find(s => /heart breakers suite/i.test(s.name || ''));
                 const U2 = store.get(K.upd, {}) || {}, v = x ? String(x.version || '') : '';
-                Object.assign(U2, { at: Date.now(), ver: U2.ver && (!v || cmpVer(v, U2.ver) < 0) ? U2.ver : v, url: (x && x.install_url) || U2.url || '' }); store.set(K.upd, U2);
+                // (0.3.41) a test build keeps its test install link (the published one would take a tester off the test channel)
+                Object.assign(U2, { at: Date.now(), ver: U2.ver && (!v || cmpVer(v, U2.ver) < 0) ? U2.ver : v, url: isTestBuild() ? (U2.url || TEST_INSTALL) : ((x && x.install_url) || U2.url || '') }); store.set(K.upd, U2);
             } catch (e) { /* next time */ }
         }
         drawUpdate();
@@ -6518,71 +7032,86 @@
             updEl.style.display = ''; updEl.className = 'hbs-upd hbs-updreq';
             const to = newer ? U.ver : U.req;
             updEl.innerHTML = required
-                ? `⛔ <b>Update required</b> - Suite v${esc(to)} has an important fix (you're on v${VERSION}). <a class="hbs-btn hbs-mini" href="${esc(U.url || SUITE_INSTALL)}" target="_blank" rel="noopener">Update now</a>`
-                : `⚠ <b>Your Suite is ${verBehind(VERSION, U.ver) >= 99 ? 'far' : verBehind(VERSION, U.ver) + ' versions'} behind</b> (v${VERSION} → v${esc(U.ver)}) - fixes you're missing. <a class="hbs-btn hbs-mini" href="${esc(U.url || SUITE_INSTALL)}" target="_blank" rel="noopener">Update now</a>`;
+                ? `⛔ <b>Update required</b> - Suite v${esc(to)} has an important fix (you're on v${VERSION}). <a class="hbs-btn hbs-mini" href="${esc(U.url || SUITE_INSTALL)}"${isPDA() ? '' : ' target="_blank" rel="noopener"'}>Update now</a>`
+                : `⚠ <b>Your Suite is ${verBehind(VERSION, U.ver) >= 99 ? 'far' : verBehind(VERSION, U.ver) + ' versions'} behind</b> (v${VERSION} → v${esc(U.ver)}) - fixes you're missing. <a class="hbs-btn hbs-mini" href="${esc(U.url || SUITE_INSTALL)}"${isPDA() ? '' : ' target="_blank" rel="noopener"'}>Update now</a>`;
             return;
         }
         updEl.className = 'hbs-upd';
         const show = newer && U.dismissed !== U.ver;
         updEl.style.display = show ? '' : 'none';
-        if (show) updEl.innerHTML = `⬆ Suite <b>v${esc(U.ver)}</b> is out ${U.url ? `- <a href="${esc(U.url)}" target="_blank" rel="noopener">install</a>` : '- see 🧩 Scripts'} <button type="button" data-upd="x" title="Hide until the next version">✕</button>`;
+        // (0.3.41, user: "The update banner should also link to the update; not a copy/paste link to do manually.") one
+        // tap = the install link on every device. TornPDA (3.15+) installs a script from a .user.js link; the earlier
+        // "shows the file as text" came from the ?v= on the old link, which the commit-pinned link no longer has. On PDA
+        // the link opens in the same tab (PDA picks up the install as the page loads); Tampermonkey gets a new tab.
+        const nt = isPDA() ? '' : ' target="_blank" rel="noopener"';
+        if (show) updEl.innerHTML = `⬆ ${isTestBuild() ? '🧪 Test ' : ''}Suite <b>v${esc(U.ver)}</b> is out ${U.url ? `- <a class="hbs-btn hbs-mini" href="${esc(U.url)}"${nt}>Update now</a>` : '- see 🧩 Scripts'} <button type="button" data-upd="x" title="Hide until the next version">✕</button>`;
     }
 
     // =====================================================================
-    // 💾 SETTINGS BACKUP + SYNC (0.2.1, user: "Settings Backup, include an option to upload settings to the Hub to
-    // share between devices"). What's included: module switches, tab layout, display options, retal sort / FF range,
-    // schedule clock choices, sharing choices. NEVER included: your Torn API key, your FFScouter key, sign-ins, caches.
-    //   Copy / paste a backup code (base64 JSON), or ⬆ save to / ⬇ load from the Hub (op prefs_put / prefs_get -
-    //   your own settings only).
+    // 💾 SETTINGS BACKUP + SYNC - removed in 0.3.41 (user, Dec 8 2026: "Remove the backup & sync settings."). The Hub's
+    // op prefs_put / prefs_get still exist for older Suites; this Suite no longer offers Save / Load / backup codes.
     // =====================================================================
-    const SYNC_KEYS = () => [K.mods, K.layout, K.ui, K.rtSort, K.rtFf, K.schTz, K.schHr, K.tab, K.alerts, K.rsRate];   // (0.2.18) recruit criteria = shared ⚙ Criteria; 🛰 collector = this device only
-    function prefsCollect() { const o = { v: 1, suite: VERSION, at: Date.now(), s: {} }; SYNC_KEYS().forEach(k => { const v = store.get(k, undefined); if (v !== undefined) o.s[k] = v; }); return o; }
-    function prefsApply(o) {
-        if (!o || typeof o !== 'object' || !o.s || typeof o.s !== 'object') throw new Error("That isn't a Suite settings backup.");
-        const ok = SYNC_KEYS();
-        Object.keys(o.s).forEach(k => { if (ok.includes(k)) store.set(k, o.s[k]); });
-        Object.keys(MOD).forEach(k => delete MOD[k]); Object.assign(MOD, MOD_DEF, store.get(K.mods, {}) || {});
-        LAY = null; tab = store.get(K.tab, 'home');
-        buildTabs(); applyUi(); cwWatch();
-    }
-    const b64e = t => btoa(unescape(encodeURIComponent(t))), b64d = t => decodeURIComponent(escape(atob(String(t).trim())));
-    function backupBox(box) {
-        box.innerHTML = `<div class="hbs-sec">Backup & sync (display, alerts, recruit settings)</div>
-            <div class="hbs-hint">Never includes your API key or FFScouter key.</div>
-            <div class="hbs-actions"><button type="button" class="hbs-btn" data-bk="up">⬆ Save to the Hub</button><button type="button" class="hbs-btn hbs-ghost" data-bk="down">⬇ Load from the Hub</button>
-                <button type="button" class="hbs-btn hbs-ghost" data-bk="copy">📋 Copy backup code</button></div>
-            <textarea class="hbs-input" data-bkcode placeholder="Paste a backup code here, then Restore"></textarea>
-            <div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-bk="restore">Restore from code</button></div>
-            <div class="hbs-msg" data-bkmsg></div>`;
-        const m = box.querySelector('[data-bkmsg]');
-        box.querySelectorAll('[data-bk]').forEach(b => b.addEventListener('click', async () => {
-            const a = b.dataset.bk; m.textContent = '…';
-            try {
-                if (a === 'up') { const r = await hub('prefs_put', { data: prefsCollect() });          // [HB Suite] Hub API — op prefs_put (own settings)
-                    m.innerHTML = `Saved to the Hub ✓ ${fmtDT(Math.floor(num(r.updated) / 1000))} ${tzTagH()} - use ⬇ Load on your other device.`; }
-                else if (a === 'down') { const r = await hub('prefs_get');                            // [HB Suite] Hub API — op prefs_get (own settings)
-                    if (!r.data) { m.textContent = 'Nothing saved on the Hub yet - use ⬆ Save on the device you want to copy.'; return; }
-                    if (!confirm(`Replace this device's layout / module / display settings with the ones saved ${fmtDT(Math.floor(num(r.updated) / 1000))} (Torn time)?`)) { m.textContent = ''; return; }
-                    prefsApply(r.data); m.textContent = 'Loaded ✓'; }
-                else if (a === 'copy') { const ok = await copyText(b64e(JSON.stringify(prefsCollect()))); m.textContent = ok ? 'Backup code copied ✓ - paste it on the other device.' : "Couldn't copy."; }
-                else if (a === 'restore') { const t = box.querySelector('[data-bkcode]').value; if (!t.trim()) { m.textContent = 'Paste a backup code first.'; return; }
-                    prefsApply(JSON.parse(b64d(t))); m.textContent = 'Restored ✓'; }
-            } catch (e) { m.textContent = e.message || "That didn't work."; }
-        }));
+
+    // ---- ⚙ Settings building blocks (0.3.41 redesign, Option B: sub-tabs Account · Display · Calls · Sharing) ----
+    // A row = name + one-line explanation on the left, a control on the right. The row itself is NOT a label (taps on
+    // the text don't toggle - same rule as the old .hbs-ckx lines); only the switch / choice / field is tappable.
+    const stRow = (label, sub, ctl, cls) => `<div class="hbs-stit${cls ? ' ' + cls : ''}"><div class="hbs-stl"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</div>${ctl}</div>`;
+    // a switch = a real checkbox (keeps every data-* hook and change listener), drawn as a toggle by CSS
+    const stSw = (attr, on, label) => `<input type="checkbox" class="hbs-sw" ${attr}${on ? ' checked' : ''} aria-label="${esc(label)}">`;
+    // a segmented choice; buttons carry the caller's data-* attributes
+    const stSeg = (opts, cur, attr) => `<span class="hbs-seg">${opts.map(([v, l]) => `<button type="button" ${attr}="${v}" class="${v === cur ? 'hbs-on' : ''}">${l}</button>`).join('')}</span>`;
+    const stCard = (ic, title, sub, inner, tag) => `<div class="hbs-stcard"><div class="hbs-stch"><span class="hbs-stic">${ic}</span><div class="hbs-stl"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${tag ? `<span class="hbs-sttag">${tag}</span>` : ''}</div>${inner}</div>`;
+    const stSub = (l, r) => `<div class="hbs-stsub"><span>${l}</span>${r ? `<span>${r}</span>` : ''}</div>`;
+
+    // ⚙ → 📞 Calls (0.3.41): the old test panel's settings (sound / vibrate, hide called, CAT) - this device
+    function callsBox(box) {
+        if (!HBC) { box.innerHTML = callsTestScript() ? stCard('📞', 'Calls', 'War calling', `<div class="hbs-stnote">⚠ <b>HB Calls (Test)</b> is still installed, so it runs the calling instead of the Suite. Remove it in Tampermonkey / TornPDA - the test is over and the Suite has calling built in now.</div>`) : ''; return; }
+        // (0.3.41 settings redesign, user: "Hide CAT settings, these should remain as is to prevent cross compatibility
+        // issues.") Show CAT's calls / Also call in CAT / One Call column are no longer shown - whatever is saved
+        // (HBC.set.catShow / catMirror / catOne, or their defaults) keeps working exactly as before.
+        const S2 = HBC.set, sw = (k, label, sub) => stRow(label, sub, stSw(`data-hbc="${k}"`, S2[k], label));
+        // (0.3.41, user: "These timers should be adjustable by leadership in the suite and hub.") when a call is released
+        // because the caller stepped away - members see them, leaders change them (saved on the Hub for everyone; also on
+        // the Hub's leaders' page calls.html)
+        const C = Object.assign({ idleMin: 10, hospMin: 5, answerSec: 60 }, HBC.cfg() || {}), lead = !!(me && me.leader);
+        const fld = (k, label, sub, lo, hi, unit) => stRow(label, sub, lead
+            ? `<span class="hbs-stnum"><input type="number" class="hbs-input" data-ct="${k}" min="${lo}" max="${hi}" step="1" value="${num(C[k])}"><small>${unit}</small></span>`
+            : `<b class="hbs-stval">${num(C[k])} ${unit}</b>`);
+        box.innerHTML = stCard('📞', 'Calls', 'War calling', `
+            ${sw('sound', '🔔 Sound', 'Queued target out, help requests, termed warnings')}
+            ${sw('vib', '📳 Vibrate', 'Phones / TornPDA')}
+            ${sw('hide', '🙈 Hide called', "Hide teammates' calls on the war list and War tab (yours always shows)")}
+            ${stSub('⏱ When a caller steps away', lead ? 'leaders edit' : 'set by leaders')}
+            ${fld('idleMin', 'Away', 'Offline or idle this long → asked "still on it?"', 1, 120, 'min')}
+            ${fld('hospMin', 'In hospital', 'Keeps the call; asked "still on it?" after this long', 1, 60, 'min')}
+            ${fld('answerSec', 'Answer time', "Released when there's no Keep within this", 15, 600, 'sec')}
+            ${lead || C.by ? `<div class="hbs-stfoot">${lead ? '<button type="button" class="hbs-btn" data-ctsave>Save for everyone</button>' : ''}${C.by ? `<small>Last changed by ${esc(String(C.by).replace(/\s*\[\d+\]$/, ''))}</small>` : ''}</div>` : ''}
+            <div class="hbs-msg hbs-stmsg" data-ctmsg style="display:none"></div>
+            <div class="hbs-stnote"><span class="hbs-stdot${HBC.live() ? '' : ' w'}"></span>${HBC.live() ? 'Calling live' : 'Calling not live - reconnecting'}</div>`, 'this device');
+        box.querySelectorAll('[data-hbc]').forEach(c => c.addEventListener('change', () => HBC.save(c.dataset.hbc, c.checked)));
+        const sv = box.querySelector('[data-ctsave]');
+        if (sv) sv.addEventListener('click', async () => {
+            const data = {}; box.querySelectorAll('[data-ct]').forEach(i => { data[i.dataset.ct] = Number(i.value); });
+            const m = box.querySelector('[data-ctmsg]'); sv.disabled = true; m.style.display = ''; m.textContent = 'Saving…';
+            // [HB Suite] Hub API — op "callscfg" put (leaders): the caller timers for every member (pushed to the CallRoom)
+            try { const r = await hub('callscfg', { do: 'put', data }); m.textContent = r && r.ok ? (r.pushed ? 'Saved - every Suite has the new timers now.' : 'Saved - every Suite gets them within a minute.') : ((r && r.error) || 'Couldn\'t save.'); }
+            catch (e) { m.textContent = e.message || 'Couldn\'t save.'; }
+            sv.disabled = false;
+        });
     }
     // ⚙ → Display + Chain Watch extras (compact mode, pinned tile, FFScouter key)
     function displayBox(box) {
-        const U = Object.assign({}, UI_DEF, store.get(K.ui, {}) || {});
-        box.innerHTML = `<div class="hbs-sec">Display (this device)</div>
-            <label class="hbs-ck hbs-ckx"><input type="checkbox" data-ui="compact"${U.compact ? ' checked' : ''}> 🗜 Compact mode - smaller cards and text</label>
-            <label class="hbs-ck hbs-ckx"><input type="checkbox" data-ui="pin"${U.pin ? ' checked' : ''}> 📌 Pinned Chain Watch tile on every tab</label>
-            <label class="hbs-ck hbs-ckx"><input type="checkbox" data-ui="annstrip"${U.annstrip !== false ? ' checked' : ''}> 📢 Announcement strips on Torn pages <small>- leaders' announcements under Torn's news ticker. Urgent ones always show.</small></label>
-            <label class="hbs-ck hbs-ckx"><input type="checkbox" data-dockon${num(store.get(K.dockOn, 0)) === 1 ? ' checked' : ''}> 🧲 Torn Dock <small>- gathers every minimized script icon into one bar you can drag and reorder. Keeps your Torn Dock layout if you used it before.</small></label>
-            <div class="hbs-dockwarn" data-dockwarn${dockConflict && num(store.get(K.dockOn, 0)) === 1 ? '' : ' style="display:none"'}><b>⚠ Two docks installed</b><br>The separate Torn Dock script is also running, so the built-in Dock is paused. Turn off the Torn Dock script in Tampermonkey / PDA's userscripts, or switch this off.</div>
-            <div class="hbs-tzrow"><span><b>🕒 Times shown in</b><small>Every clock time and date in the Suite - the same switch as on the chain watching schedule.</small></span>
-                <span class="hbs-tzset" data-tzset><span class="hbs-chips">${[['tct', '<span class="hbs-tct" aria-label="TCT"></span>'], ['local', 'Local']].map(([v, l]) => `<button type="button" data-v="${v}" class="${(tzLocal() ? 'local' : 'tct') === v ? 'hbs-on' : ''}">${l}</button>`).join('')}</span>
-                ${tzLocal() ? `<span class="hbs-chips">${[['12', '12h'], ['24', '24h']].map(([v, l]) => `<button type="button" data-hr="${v}" class="${(store.get(K.schHr, '24') === '12' ? '12' : '24') === v ? 'hbs-on' : ''}">${l}</button>`).join('')}</span>` : ''}</span></div>
-`;
+        const U = Object.assign({}, UI_DEF, store.get(K.ui, {}) || {}), dockOn = num(store.get(K.dockOn, 0)) === 1, loc = tzLocal();
+        box.innerHTML = stCard('🖥', 'Display', 'Look and layout', `
+            ${stRow('🗜 Compact mode', 'Smaller cards and text', stSw('data-ui="compact"', U.compact, 'Compact mode'))}
+            ${stRow('📌 Pinned Chain Watch tile', 'On every tab', stSw('data-ui="pin"', U.pin, 'Pinned Chain Watch tile'))}
+            ${stRow('📢 Announcement strips', "Leaders' announcements under Torn's news ticker · urgent ones always show", stSw('data-ui="annstrip"', U.annstrip !== false, 'Announcement strips'))}
+            ${stRow('🧲 Torn Dock', 'One bar for every minimized script icon - drag and reorder. Keeps your old Torn Dock layout.', stSw('data-dockon', dockOn, 'Torn Dock'))}
+            <div class="hbs-dockwarn" data-dockwarn${dockConflict && dockOn ? '' : ' style="display:none"'}><b>⚠ Two docks installed</b><br>The separate Torn Dock script is also running, so the built-in Dock is paused. Turn off the Torn Dock script in Tampermonkey / PDA's userscripts, or switch this off.</div>
+            <div data-tzset>
+                ${stRow('🕒 Times shown in', 'Every clock time and date in the Suite - same switch as the chain watching schedule', stSeg([['tct', '<span class="hbs-tct" aria-label="TCT"></span>'], ['local', 'Local']], loc ? 'local' : 'tct', 'data-v'))}
+                ${loc ? stRow('Clock', null, stSeg([['12', '12h'], ['24', '24h']], store.get(K.schHr, '24') === '12' ? '12' : '24', 'data-hr')) : ''}
+            </div>`, 'this device');
         const tz = box.querySelector('[data-tzset]');
         if (tz) tz.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
             if (b.dataset.v) store.set(K.schTz, b.dataset.v); else if (b.dataset.hr) store.set(K.schHr, b.dataset.hr);
@@ -7152,6 +7681,7 @@
             #torn-dock{box-sizing:border-box;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;
               z-index:2147481500;}   /* (Suite 0.3.32, user: "The UIs conflict with eachother. The dock should remain behind the Suite panel." + PDA screenshot) was 2147483000 - above the Suite panel (2147482000); now under it, still above the floating launcher and Torn's page */
             #torn-dock *,#torn-dock-settings *{box-sizing:border-box}
+            #torn-dock button svg,#torn-dock button svg *,#torn-dock-settings button svg,#torn-dock-settings button svg *{pointer-events:none;}   /* (Suite 0.3.41) taps land on the button, not its icon (PDA) */
 
             /* ===================== EDGE TAB (both platforms) ===================== */
             /* The tab is the only in-flow child, so the root shrink-wraps to it and stays flush at the
@@ -10022,81 +10552,98 @@
     // SETTINGS — the API key (kept on this device; the Hub never gets it)
     // ---------------------------------------------------------------------
     function renderSettings() {
-        const pda = isPDA(), key = pda ? '' : String(store.get(K.key, '') || '');
-        bodyEl.innerHTML = `
-            <div class="hbs-sec">API keys</div>
-            <div class="hbs-hint" style="opacity:.85">For Heart Breakers members. ${pda ? "Using <b>TornPDA's API key</b> - nothing to enter."
-                : 'Paste your Torn API key - a <b>Limited Access</b> key is needed (a Public key can\'t read your energy, cooldowns or OC pass rates).'} The key stays on this device: the script asks Torn who you are
-                and sends the Hub only your name, ID and faction.</div>
-            ${pda ? '' : `<label class="hbs-rsfld" style="margin-top:6px"><span>Torn API key <b style="color:#FFB454">· Limited Access key needed</b></span><input class="hbs-input hbs-secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" data-key maxlength="16" placeholder="Limited Access API key (16 characters)" value="${esc(key)}" style="text-align:left"></label>`}
-            <label class="hbs-rsfld" style="margin-top:6px"><span>FFScouter key (optional - fair-fight on retals, battle stats for recruiting)</span>
-                <input class="hbs-input hbs-secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" data-ffkey placeholder="FFScouter key" value="${esc(ffKey())}" style="text-align:left"></label>
-            <div class="hbs-hint">Both keys stay on this device - never sent to the Hub.</div>
-            <div class="hbs-actions">
-                <button type="button" class="hbs-btn" data-x="save">${pda ? 'Sign in' : 'Save & sign in'}</button>
-                ${key ? '<button type="button" class="hbs-btn hbs-ghost" data-x="forget">Remove key from this device</button>' : ''}
-            </div>
-            <div class="hbs-msg" data-xmsg>${me ? `Signed in as <b>${esc(me.name)}</b> (${esc(me.position)}${me.leader ? ' - leader tools on' : ''}).` : ''}</div>
-            <div data-sharebox></div>
-            <div data-dispbox></div>
-            <div data-bkbox></div>
-            ${(() => { const o = oldScripts(); return o.length ? `<div class="hbs-banner">⚠ <b>Old scripts still installed:</b> ${o.map(esc).join(', ')}.<br>
-                The Suite replaces them - uninstall them in Tampermonkey (or TornPDA → Userscripts) so the same features don't run twice.</div>` : ''; })()}`;
-        const msgEl = bodyEl.querySelector('[data-xmsg]');
-        bodyEl.querySelector('[data-x="save"]').onclick = async () => {
-            const inp = bodyEl.querySelector('[data-key]');
-            // (0.2.15) the FFScouter key is saved with the Torn key (both "API keys")
-            const ffi = bodyEl.querySelector('[data-ffkey]');
-            if (ffi && ffi.value.trim() !== ffKey()) { store.set(K.ffKey, ffi.value.trim()); store.set(K.ffCache, {}); ffAt = 0; rsFfNote = ''; }
-            if (inp) {
-                const v = inp.value.trim();
-                if (!/^[A-Za-z0-9]{16}$/.test(v)) { msgEl.textContent = 'An API key is 16 letters and numbers.'; return; }
-                store.set(K.key, v);
-            }
-            store.set(K.session, null); setMe(null);
-            Object.keys(cache).forEach(k => delete cache[k]);
-            msgEl.textContent = 'Signing in…';
-            try {
-                await signIn();
-                msgEl.innerHTML = `Signed in ✓ as <b>${esc(me.name)}</b> (${esc(me.position)}${me.leader ? ' - leader tools on' : ''}).`;
-                setStatus('');
-            } catch (e) { msgEl.textContent = e.message; }
-        };
-        { const db = bodyEl.querySelector('[data-dispbox]'); if (db) displayBox(db); const bb = bodyEl.querySelector('[data-bkbox]'); if (bb && me) backupBox(bb); }
+        const pda = isPDA(), key = pda ? '' : String(store.get(K.key, '') || ''), ff = ffKey(), signed = !!getKey();
+        // (0.3.41 redesign, user picked Option B: "B.") a sub-tab bar inside ⚙ - each part on its own short screen.
+        // Backup & sync removed; Sharing only once there's a key (it talks to the Hub); Calls only when calling runs
+        // here (or to warn about the old HB Calls (Test) script).
+        const TABS = [['account', 'Account'], ['display', 'Display']];
+        if (HBC || callsTestScript()) TABS.push(['calls', 'Calls']);
+        if (signed) TABS.push(['sharing', 'Sharing']);
+        let st = String(store.get(K.setTab, 'account') || 'account');
+        if (!signed || !TABS.some(([v]) => v === st)) st = 'account';    // no key yet -> Account first
+        const old = oldScripts();
+        bodyEl.innerHTML = `<div class="hbs-set">
+            ${old.length ? `<div class="hbs-banner">⚠ <b>Old scripts still installed:</b> ${old.map(esc).join(', ')}.<br>
+                The Suite replaces them - uninstall them in Tampermonkey (or TornPDA → Userscripts) so the same features don't run twice.</div>` : ''}
+            <div class="hbs-stbar" data-stbar>${TABS.map(([v, l]) => `<button type="button" data-st="${v}" class="${v === st ? 'hbs-on' : ''}">${l}</button>`).join('')}</div>
+            <div data-stbody></div></div>`;
+        const sb = bodyEl.querySelector('[data-stbody]');
+        bodyEl.querySelector('[data-stbar]').addEventListener('click', e => { const b = e.target.closest('button[data-st]'); if (!b || b.dataset.st === st) return;
+            store.set(K.setTab, b.dataset.st); renderSettings(); });
+        if (st === 'display') { const d = document.createElement('div'); sb.appendChild(d); displayBox(d); }
+        else if (st === 'calls') { const d = document.createElement('div'); sb.appendChild(d); callsBox(d); }
+        else if (st === 'sharing') { sb.innerHTML = '<div data-sharebox></div>'; shareSettingsBox(); }
+        else {
+            // ---- 👤 Account: who you are + both keys. A saved key shows as "● Saved" (never any of its characters on
+            // screen); Change opens the field. The fields are the same as before (masked, password managers off).
+            const keyFld = (attr, ph, val, max) => `<input class="hbs-input hbs-secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" ${attr}${max ? ` maxlength="${max}"` : ''} placeholder="${ph}" value="${esc(val)}">`;
+            const keyRow = (label, sub, has, which, fld) => `${stRow(label, sub, has ? `<span class="hbs-stkey"><span class="hbs-stpill">● Saved</span><button type="button" class="hbs-btn hbs-ghost hbs-mini" data-kedit="${which}">Change</button></span>` : '')}
+                <div class="hbs-stfld" data-kfld="${which}"${has ? ' style="display:none"' : ''}>${fld}</div>`;
+            sb.innerHTML = stCard('👤', 'Account', 'Who you are and your keys', `
+                ${me ? `<div class="hbs-stwho"><span class="hbs-stav">${esc(String(me.name || '?').charAt(0).toUpperCase())}</span><div class="hbs-stl"><b>${esc(me.name)} <span class="hbs-stpill">Signed in</span></b><small>${esc(me.position)}${me.leader ? ' · leader tools on' : ''}</small></div></div>` : ''}
+                ${stSub('API keys · stay on this device')}
+                ${pda ? stRow('Torn API key', 'Using TornPDA\'s API key - nothing to enter', '<span class="hbs-stpill">● TornPDA</span>')
+                    : keyRow('Torn API key <b class="hbs-stacc">· Limited Access</b>', "A Public key can't read your energy, cooldowns or OC pass rates", !!key, 'key', keyFld('data-key', 'Limited Access API key (16 characters)', key, 16))}
+                ${keyRow('FFScouter key <small class="hbs-stopt">optional</small>', 'Fair-fight on retals, battle stats for recruiting', !!ff, 'ff', keyFld('data-ffkey', 'FFScouter key', ff))}
+                <div class="hbs-stnote">The script asks Torn who you are and sends the Hub only your name, ID and faction. Neither key is ever sent to the Hub.</div>
+                <div class="hbs-stfoot"><button type="button" class="hbs-btn" data-x="save">${pda ? 'Sign in' : 'Save & sign in'}</button>
+                    ${key ? '<button type="button" class="hbs-btn hbs-ghost hbs-stred" data-x="forget">Remove key</button>' : ''}</div>
+                <div class="hbs-msg hbs-stmsg" data-xmsg></div>`);
+            sb.querySelectorAll('[data-kedit]').forEach(b => b.addEventListener('click', () => { const f = sb.querySelector(`[data-kfld="${b.dataset.kedit}"]`);
+                if (!f) return; f.style.display = ''; b.closest('.hbs-stkey').style.display = 'none'; const i = f.querySelector('input'); if (i) { i.focus(); i.select(); } }));
+            const msgEl = sb.querySelector('[data-xmsg]');
+            sb.querySelector('[data-x="save"]').onclick = async () => {
+                const inp = sb.querySelector('[data-key]');
+                // (0.2.15) the FFScouter key is saved with the Torn key (both "API keys")
+                const ffi = sb.querySelector('[data-ffkey]');
+                if (ffi && ffi.value.trim() !== ffKey()) { store.set(K.ffKey, ffi.value.trim()); store.set(K.ffCache, {}); ffAt = 0; rsFfNote = ''; }
+                if (inp) {
+                    const v = inp.value.trim();
+                    if (!/^[A-Za-z0-9]{16}$/.test(v)) { msgEl.textContent = 'An API key is 16 letters and numbers.'; return; }
+                    store.set(K.key, v);
+                }
+                store.set(K.session, null); setMe(null);
+                Object.keys(cache).forEach(k => delete cache[k]);
+                msgEl.textContent = 'Signing in…';
+                try {
+                    await signIn();
+                    setStatus('');
+                    renderSettings();       // redraw: the who-you-are row, the Saved pills, and the Sharing tab
+                    toast(`Signed in ✓ as ${me.name}`);
+                } catch (e) { msgEl.textContent = e.message; }
+            };
+            const fg = sb.querySelector('[data-x="forget"]');
+            if (fg) fg.onclick = () => { store.set(K.key, ''); store.set(K.session, null); store.set(K.share, null); setMe(null); renderSettings(); setStatus('Key removed from this device.'); };
+        }
         drawPin();
-        const fg = bodyEl.querySelector('[data-x="forget"]');
-        if (fg) fg.onclick = () => { store.set(K.key, ''); store.set(K.session, null); store.set(K.share, null); setMe(null); renderSettings(); setStatus('Key removed from this device.'); };
-        if (getKey()) shareSettingsBox();
     }
 
     // ---- ⚙ Share from this script (v2.1.0) ----
     async function shareSettingsBox() {
         const box = bodyEl.querySelector('[data-sharebox]'); if (!box) return;
-        if (!box.innerHTML.trim()) box.innerHTML = '<div class="hbs-sec">Share from this script</div>';   // (0.2.27) no "Loading…" - just the heading until the Hub answers
+        // (0.3.41 settings redesign) same card / row look as the other ⚙ sub-tabs; the dropdowns are pill choices now
+        const shCard = inner => stCard('📤', 'Sharing', 'What this script sends to leaders / faction', inner);
+        if (!box.innerHTML.trim()) box.innerHTML = shCard('');   // (0.2.27) no "Loading…" - just the card until the Hub answers
         let g;
         // [HB Suite] Hub API — op "share_get": this member's script-sharing settings
-        try { g = await hub('share_get'); } catch (e) { box.innerHTML = `<div class="hbs-sec">Share from this script</div><div class="hbs-msg">${esc(e.message)}</div>`; return; }
+        try { g = await hub('share_get'); } catch (e) { box.innerHTML = shCard(`<div class="hbs-msg hbs-stmsg">${esc(e.message)}</div>`); return; }
         const st = Object.assign({ bs: 'off', ws: 'off', ready: false, oc: false, cw: false }, g.settings || {});
         store.set(K.share, st);
-        const sel = (k, v) => `<select class="hbs-input" data-sh="${k}">${[['off', 'Off'], ['leaders', 'Leaders'], ['faction', 'Faction']]
-            .map(([x, l]) => `<option value="${x}"${v === x ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
-        const onoff = (k, v, on) => `<select class="hbs-input" data-sh="${k}"><option value="0"${v ? '' : ' selected'}>Off</option><option value="1"${v ? ' selected' : ''}>${on}</option></select>`;
-        // the same five options as the Hub's My data & sharing, same wording
-        const opt = (icon, title, what, ctl) => `<div class="hbs-item"><div class="hbs-row"><span style="flex:1"><b>${icon} ${title}</b></span><span style="flex:0 0 118px">${ctl}</span></div>
-            <div class="hbs-hint">${what}</div></div>`;
-        box.innerHTML = `<div class="hbs-sec">Share from this script</div>
-            <div class="hbs-hint" style="opacity:.85">The same options as the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>,
-                but your key is <b>never uploaded</b>: this script reads Torn on this device and sends only the results. It only updates while the script is running.</div>
-            ${opt('🕵️', 'OC pass rates', 'Your checkpoint pass rate per organized crime role - checked every few minutes while this script runs (on unless you switch it off), so leaders\' Team Builder and the Suite can put you in the roles you pass best.', onoff('oc', st.oc, 'On'))}
-            ${opt('💪', 'Battle stats', 'Strength, defense, speed, dexterity - read once a day (the first time the script runs after 00:00 TCT) so your gains are tracked.', sel('bs', st.bs))}
-            ${opt('🧰', 'Work stats', 'Manual labor, intelligence, endurance - read once a day.', sel('ws', st.ws))}
-            <div class="hbs-hint">Sharing on the Hub too? The two are combined.</div>
-            <div class="hbs-actions"><button type="button" class="hbs-btn" data-shsave>Save sharing</button></div>
-            <div class="hbs-msg" data-shmsg>${g.last && (g.last.bs || g.last.ws || g.last.rd_at) ? 'Last sent: ' + [g.last.bs || g.last.ws ? 'stats ' + (g.last.bs || g.last.ws) : '',
-                ''].filter(Boolean).join(' · ') : ''}</div>`;
+        const who = [['off', 'Off'], ['leaders', 'Leaders'], ['faction', 'Faction']];
+        // the same options as the Hub's My data & sharing, same meaning
+        box.innerHTML = shCard(`
+            ${stRow('🕵️ OC pass rates', 'Your pass rate per OC role - checked every few minutes while the script runs, so leaders can put you in the roles you pass best', stSeg([['0', 'Off'], ['1', 'On']], st.oc ? '1' : '0', 'data-sh-oc'))}
+            ${stRow('💪 Battle stats', 'Read once a day (first run after 00:00 TCT) so your gains are tracked', stSeg(who, st.bs, 'data-sh-bs'))}
+            ${stRow('🧰 Work stats', 'Read once a day', stSeg(who, st.ws, 'data-sh-ws'))}
+            <div class="hbs-stfoot"><button type="button" class="hbs-btn" data-shsave>Save sharing</button>${g.last && (g.last.bs || g.last.ws) ? `<small><span class="hbs-stdot"></span>Last sent: stats ${esc(g.last.bs || g.last.ws)}</small>` : ''}</div>
+            <div class="hbs-msg hbs-stmsg" data-shmsg style="display:none"></div>
+            <div class="hbs-stnote">Your key is never uploaded: this script reads Torn on this device and sends only the results, while it runs. Also sharing on the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>? The two are combined.</div>`);
+        // pill choices: tap = pick (saved with Save sharing)
+        box.querySelectorAll('.hbs-seg').forEach(sg => sg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+            sg.querySelectorAll('button').forEach(x => x.classList.toggle('hbs-on', x === b)); }));
         box.querySelector('[data-shsave]').onclick = async () => {
-            const m = box.querySelector('[data-shmsg]');
-            const val = k => box.querySelector(`[data-sh="${k}"]`).value;
+            const m = box.querySelector('[data-shmsg]'); m.style.display = '';
+            const val = k => { const b = box.querySelector(`[data-sh-${k}].hbs-on`); return b ? b.getAttribute(`data-sh-${k}`) : (k === 'oc' ? '0' : 'off'); };
             const v = { bs: val('bs'), ws: val('ws'), ready: false, oc: val('oc') === '1', cw: false };     // chain timer: Chain Watch's job (2.3.0)
             m.textContent = 'Saving…';
             try {
@@ -10533,9 +11080,2460 @@
     // ---------------------------------------------------------------------
     // INIT
     // ---------------------------------------------------------------------
+
+    // =====================================================================================================================
+    // 📞 CALLING (HB Calls merged into the Suite, 0.3.41 - Dec 8 2026, user: "Integrate the calling system into the Suite."
+    // -> the test script "HB Calls (Test)" is retired ("Just retire it"); CAT compatibility kept in full ("All of it");
+    // the Suite's controls are Call on the War tab targets + your call card ("Call on War tab targets"); termed-war
+    // calling + 🩹 med-out deals (see TERMED WAR CALLING below). Everything else works exactly as the test script did:
+    // its rules, CAT two-way link, rally, chain bonus claims, live statuses, my-call strip, next target, idle prompt,
+    // called-target warning + 🆘 Need help on the attack page. Its own panel / launcher / test log / update prompt are
+    // gone; its settings are in ⚙ Settings → 📞 Calls (same saved values - hbc_* - so testers keep theirs).
+    // It keeps its own connection to the Hub's CallRoom (/calls/*: WebSocket, else the long poll) - a separate room
+    // from Chain Watch, as before. Identity = the userID on Torn's page (never the chat token), no key.
+    // If the old test script is still installed it runs instead (the Suite's calling stays off) - one set of buttons.
+    // =====================================================================================================================
+    function hbCallsModule(SU) {
+    const VERSION = SU.ver;                              // (Suite 0.3.41) the Suite's version
+    const HUB = 'https://hb-gate.heartbreakers.workers.dev';
+    const FACTION_ID = 51384;
+    const LOG = '[HB Calls]';
+
+    // (0.3.41, user on PDA: "sometimes the actual clicks don't seem to actually work") TAPS: on a phone the browser
+    // only makes a "click" from a tap when the page sat still in between - the war list redraws (CAT, Torn, the 2 s
+    // refresh) can swallow it, and it comes late when the page is busy. tapify(el): a finger lifted on el (moved
+    // < 12 px, < 900 ms) presses the button under it at once (the same click handlers run); the browser's own click
+    // that may follow is dropped so it doesn't count twice. Mouse clicks on desktop are left as they are.
+    function tapify(el) {
+        if (!el || el._hbTap) return el; el._hbTap = 1;
+        let down = null;
+        el.addEventListener('pointerdown', ev => {
+            if (ev.pointerType === 'mouse' || ev.button > 0) { down = null; return; }
+            down = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: Date.now(), tg: ev.target };
+            const up = e => {
+                if (!down || e.pointerId !== down.id) return;
+                document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', cancel, true);
+                const d = down; down = null;
+                if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12 || Date.now() - d.t > 900) return;
+                // the element under the finger NOW (the one pressed may have been redrawn in between)
+                let tg = document.elementFromPoint(e.clientX, e.clientY), host = el;
+                // (0.3.41, user: "Calling targets on the Suite War 'Targets' section sometimes works, sometimes doesn't.")
+                // the Suite redraws its War tab every few seconds, replacing the tiles - a Call pressed just before a
+                // redraw was gone by the time the finger lifted, so the tap went nowhere. Now the same kind of button
+                // that's under the finger now (the new Call / 🤝 / ✚ / header) takes the press.
+                if (!el.isConnected) { const n = tg && tg.closest('.hbc-cb, .hbc-ra, .hbc-mo, .hbc-hl');
+                    if (!n || !n._hbTap || String(n.className).split(' ')[0] !== String(el.className).split(' ')[0]) return; host = n; }
+                if (!tg || !host.contains(tg)) tg = d.tg && d.tg.isConnected && host.contains(d.tg) ? d.tg : null;
+                if (!tg) return;
+                if (tg.closest('input, select, textarea, label')) return;      // (0.3.41) form fields: the browser's own tap
+                const b = host === el ? (tg.closest('button, a, [role="button"], [data-a], [data-b], [data-i]') || tg) : host;
+                if (b.disabled || !host.contains(b)) return;
+                host._hbSkip = Date.now() + 2000;                       // the browser's own click (if any) is dropped
+                try { if (typeof b.click === 'function') b.click(); else b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); } catch (x) { /* */ }   // (0.3.41) SVG has no .click()
+            };
+            const cancel = e => { if (down && e.pointerId === down.id) { down = null; document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', cancel, true); } };
+            document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', cancel, true);
+        }, { passive: true });
+        el.addEventListener('click', ev => {
+            if (ev.isTrusted && el._hbSkip && Date.now() < el._hbSkip) { el._hbSkip = 0; ev.preventDefault(); ev.stopImmediatePropagation(); }
+        }, true);
+        return el;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // STORAGE (GM_* when the manager has it, else localStorage) - keys hbc_* (separate from the Suite's hbs_*)
+    // ---------------------------------------------------------------------------------------------------------------
+    const store = {
+        get(k, d) { try { if (typeof GM_getValue === 'function') { const v = GM_getValue('hbc_' + k); return v === undefined ? d : v; } } catch (e) { /* */ }
+            try { const v = localStorage.getItem('hbc_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+        set(k, v) { try { if (typeof GM_setValue === 'function') { GM_setValue('hbc_' + k, v); return; } } catch (e) { /* */ }
+            try { localStorage.setItem('hbc_' + k, JSON.stringify(v)); } catch (e) { /* */ } },
+    };
+    const num = v => Number(v) || 0;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const visible = () => document.visibilityState === 'visible';
+    const hhmmss = t => new Date(t).toTimeString().slice(0, 8);
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // HTTP to the Hub (PDA_httpPost on TornPDA, GM_xmlhttpRequest on desktop, fetch as a last resort)
+    // ---------------------------------------------------------------------------------------------------------------
+    function post(path, body) {
+        const url = HUB + path, payload = JSON.stringify(body);
+        return new Promise((resolve, reject) => {
+            const done = (status, txt) => { let r = null; try { r = txt ? JSON.parse(txt) : null; } catch (e) { /* */ }
+                if (!r) return reject(new Error('Hub error (' + (status || 'no response') + ')'));
+                if (num(status) >= 400 || r.ok === false) return reject(new Error(r.error || 'Hub error (' + status + ')'));
+                resolve(r); };
+            if (typeof PDA_httpPost === 'function') {
+                try { Promise.resolve(PDA_httpPost(url, { 'Content-Type': 'application/json' }, payload))
+                    .then(r => done(r && r.status, (r && (r.responseText || r.response || r.body || r.text)) || ''))
+                    .catch(() => reject(new Error('Hub unreachable'))); return; } catch (e) { /* fall through */ }
+            }
+            if (typeof GM_xmlhttpRequest === 'function') {
+                // (0.3.9) redirect: 'manual' = Tampermonkey on Chrome runs this in parallel with other scripts' requests
+                // (without it a held long poll blocks the Suite's Hub calls). timeout 25 s > the long poll's 15 s hold.
+                GM_xmlhttpRequest({ method: 'POST', url, data: payload, timeout: 25000, redirect: 'manual', headers: { 'Content-Type': 'application/json' },
+                    onload: r => done(r.status, r.responseText), onerror: () => reject(new Error('Hub unreachable')),
+                    ontimeout: () => reject(new Error('Hub timed out')) });
+                return;
+            }
+            fetch(url, { method: 'POST', body: payload, headers: { 'Content-Type': 'application/json' } })
+                .then(r => r.text().then(t => done(r.status, t))).catch(() => reject(new Error('Hub unreachable')));
+        });
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // IDENTITY - only the userID from Torn's page. (#websocketConnectionData also holds Torn's chat token: it is never
+    // read - only the digits after "userID" are taken from it.) Fallback: Torn's "uid" cookie.
+    // ---------------------------------------------------------------------------------------------------------------
+    function pagePid() {
+        try { const n = document.getElementById('websocketConnectionData');
+              const m = n && /"?userID"?\s*[:=]\s*"?(\d{1,9})/.exec(n.textContent || n.value || '');
+              if (m) return num(m[1]); } catch (e) { /* */ }
+        const c = /(?:^|;\s*)uid=(\d{1,9})/.exec(document.cookie || ''); return c ? num(c[1]) : 0;
+    }
+    let me = { pid: 0, name: '', lead: false }, token = null, tokenExp = 0;
+    async function session() {
+        if (token && tokenExp - Date.now() > 60e3) return token;
+        const c = store.get('ses', null);
+        if (c && c.pid === me.pid && num(c.exp) - Date.now() > 60e3) { token = c.token; tokenExp = c.exp; me.name = c.name || me.name; me.lead = !!c.lead; return token; }
+        // [HB Suite] Hub API — /cw/hello (calling): client-reported identity {pid, faction} -> session token (no key is ever sent)
+        const r = await post('/cw/hello', { pid: me.pid, faction: FACTION_ID, name: '', ver: 'suite-calls-' + VERSION });
+        token = r.token; tokenExp = num(r.expires) || Date.now() + 12 * 3600e3; me.name = r.name || me.name; me.lead = !!r.is_leader;
+        store.set('ses', { pid: me.pid, token, exp: tokenExp, name: me.name, lead: me.lead });
+        return token;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // STATE (from the Hub) + the local test log
+    // ---------------------------------------------------------------------------------------------------------------
+    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, cat: {}, en: {}, ours: {}, testers: 0, offset: 0, chain: null, mo: {}, cfg: null };   // mo = (0.3.41) 🩹 med-out deals
+    // (0.3.0) what Torn's own war list shows right now: tid -> {st, until (epoch s), on: online|idle|offline, name, est, at}
+    const DOMEN = {};
+    const srvNow = () => Math.floor((Date.now() + S.offset) / 1000);
+    const logList = [];                                 // [{at, text, ms, slow}]
+    const set = { sound: store.get('sound', true), vib: store.get('vib', true), hide: store.get('hide', false),
+        // (0.2.0) CAT: show CAT's calls · also call / cancel in CAT when I use HB · one Call column (optional, off)
+        catShow: store.get('catShow', true), catMirror: store.get('catMirror', true), catOne: store.get('catOne', false) };
+    const myCall = () => { const k = Object.keys(S.calls).find(t => num(S.calls[t].pid) === me.pid); return k ? num(k) : 0; };
+    const myLoc = () => { const o = S.ours[me.pid]; return o ? o[1] : 'Torn'; };
+    const mySt = () => { const o = S.ours[me.pid]; return o ? o[0] : 'Okay'; };
+    // a target's status: Torn's war list when it showed it in the last minute (live), else the Hub's (30 s read + reports)
+    const enOf = tid => { const e = S.en[tid], d = DOMEN[tid], fresh = d && Date.now() - d.at < 60000;
+        if (!e && !fresh) return null;
+        return { st: (fresh && d.st) || (e ? e[0] : 'Okay'), loc: e ? e[1] : 'Torn', until: (fresh && d.st === 'Hospital' && d.until) || (e ? e[2] : 0),
+                 name: (e && e[3]) || (d && d.name) || '', on: fresh ? d.on : '' }; };
+    const myJoin = () => { const k = Object.keys(S.calls).find(t => S.calls[t].j && S.calls[t].j[me.pid]); return k ? num(k) : 0; };
+    // what the Call button can do for this target (before asking the Hub, which decides for real)
+    function callable(tid, domSt) {
+        const e = enOf(tid), st = domSt || (e && e.st) || 'Okay', loc = e ? e.loc : 'Torn';
+        if (st === 'Traveling') return { ok: false, label: '—' };
+        if (st === 'Federal' || st === 'Fallen') return { ok: false, label: '—' };
+        if (loc !== myLoc()) return { ok: false, label: (loc === 'Torn' ? 'Torn' : loc) + ' only' };
+        return { ok: true, queued: st === 'Hospital' || st === 'Jail' };
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // CONNECTION - WebSocket to the Hub's CallRoom; POST /calls/sync every 2 s when the page refuses the socket
+    // ---------------------------------------------------------------------------------------------------------------
+    let wsFails = 0;
+    let ws = null, live = false, lastMsg = 0, polling = false, pollT = 0, hbT = 0, connecting = false, outQ = [];
+    let rid = 0; const waiting = {};                    // rid -> {resolve, sent}
+    let lastErr = '';
+    function wsUrl() { return HUB.replace(/^http/, 'ws') + '/calls/ws?token=' + encodeURIComponent(token); }
+    // (0.2.3, user's PDA showed "polling" with 200-550ms taps - "1 and 4") a device is NEVER marked "no live connection"
+    // for good any more (0.1.x-0.2.2 remembered it forever after two failed tries - e.g. while a Hub deploy was down -
+    // and never tried again). Now: try the live connection on every page load; if it fails twice, poll and try it again
+    // every 3 min (while the page is visible). The reason it failed goes in the test log.
+    let wsRetryT = 0, wsBlocked = false;
+    async function connect() {
+        if (connecting || (ws && ws.readyState <= 1)) return;
+        connecting = true;
+        try { await session(); } catch (e) { connecting = false; lastErr = 'Sign-in failed: ' + e.message; setLive(false); setTimeout(connect, 15000); return; }
+        if (typeof WebSocket !== 'function') { connecting = false; addLog('Live connection not available here - polling', null); startPolling(); return; }
+        let opened = false;
+        // (0.3.5) say so when the WebSocket HB sees isn't the browser's own (another script / extension replaced it)
+        try { if (!connect._said && !/\[native code\]/.test(Function.prototype.toString.call(WebSocket))) { connect._said = true; addLog('Note: another script has replaced the page\'s WebSocket', null, 'HB may not connect live - long poll if it fails'); } } catch (e) { /* */ }
+        // a socket that doesn't open: first try once more with a fresh session token, then poll (and retry later)
+        const failed = why => { ws = null; connecting = false; token = null; store.set('ses', null);
+            if (++wsFails >= 2) { wsFails = 0; addLog(`Live connection failed: ${why}`, null, wsBlocked ? 'long polling instead (this page never allows it)' : polling ? 'still long polling · next try in 3 min' : 'long polling instead · next try in 3 min'); startPolling(); }
+            else setTimeout(connect, 1000); };
+        // (0.2.4) "The operation is insecure" (iOS / TornPDA) = the page's security rules forbid it: no retries this page load
+        try { ws = new WebSocket(wsUrl()); } catch (e) { connecting = false; ws = null; wsFails = 1; wsBlocked = true; failed('blocked by the page (' + (e && e.message || e) + ')'); return; }
+        const wsT0 = Date.now();
+        const openT = setTimeout(() => { if (!opened) { const w = ws; ws = null; try { w && w.close(); } catch (e) { /* */ } failed("didn't open within 8 s"); } }, 8000);
+        ws.onopen = () => { opened = true; wsFails = 0; clearTimeout(openT); connecting = false; lastErr = '';
+            if (polling) { polling = false; clearTimeout(pollT); clearTimeout(wsRetryT); addLog('Live connection up - polling stopped', null); }
+            helloT0 = Date.now(); send({ t: 'hello' }); heartbeat(); };
+        ws.onmessage = e => { lastMsg = Date.now(); if (e.data === 'pong') { if (pingAt) { pingMs = Date.now() - pingAt; pingAt = 0; drawPanel(); } return; } let m; try { m = JSON.parse(e.data); } catch (x) { return; } onIn(m); };
+        ws.onclose = ev => { if (ws && ws !== sock) return;                       // (0.3.6) an old socket closing late: not ours any more
+            clearTimeout(openT); const was = ws; connecting = false; setLive(false);
+            // (0.3.4) a socket that fails within ~150 ms never left the browser: Torn's page rules block connections outside
+            // torn.com (desktop Chrome too, since Dec 2026) - long poll for this page load, no retries every 3 min
+            if (!opened && Date.now() - wsT0 < 150) { wsBlocked = true; wsFails = 1; if (was) failed('blocked by the page (Torn only allows torn.com connections)'); return; }
+            if (!opened) { if (was) failed(`closed before opening (code ${ev && ev.code}${ev && ev.reason ? ', ' + ev.reason : ''})`); return; }
+            ws = null;
+            if (ev && ev.code === 4000) { lastErr = 'Connected in another tab.'; return; }        // replaced by a newer tab
+            setTimeout(connect, 2000); };
+        // (0.3.6) Chrome: a socket the page's rules block fires `error` at once and never `close` - decide here, not in onclose
+        const sock = ws;
+        ws.onerror = () => { lastErr = 'Live connection error.';
+            if (opened || ws !== sock) return;                                       // an open socket: onclose decides
+            clearTimeout(openT); sock.onclose = null;                                // its close (if it ever comes) is ignored
+            const ms = Date.now() - wsT0;
+            if (!connect._world) { connect._world = true; addLog('How HB runs here: ' + hbWorld(), null, 'for troubleshooting the live connection'); }
+            if (ms < 150) { wsBlocked = true; wsFails = 1; failed('blocked by the page (Torn only allows torn.com connections)'); }
+            else failed(`error before opening (after ${ms} ms)`); };
+    }
+    // (0.3.6) which space Tampermonkey runs HB in (GM_info - no data leaves the device, only shown in the test log)
+    function hbWorld() {
+        try { const g = typeof GM_info !== 'undefined' ? GM_info : null; if (!g) return 'no GM_info (TornPDA / other)';
+            return [(g.scriptHandler || '?') + ' ' + (g.version || ''), 'sandbox: ' + (g.sandboxMode || '?'), g.injectInto ? 'inject: ' + g.injectInto : '',
+                    'page WebSocket ' + (/\[native code\]/.test(Function.prototype.toString.call(WebSocket)) ? 'native' : 'replaced')].filter(Boolean).join(' · ');
+        } catch (e) { return 'unknown'; } }
+    let pingAt = 0, pingMs = null;                       // (0.1.1) network round trip to the Hub's room (its auto "pong")
+    function ping() { if (!ws || ws.readyState !== 1) return; pingAt = Date.now(); try { ws.send('ping'); } catch (e) { /* */ } }
+    function heartbeat() {
+        clearInterval(hbT); setTimeout(ping, 500);
+        hbT = setInterval(() => {
+            if (!ws || ws.readyState !== 1) return;
+            ping();
+            if (Date.now() - lastMsg > 45000) { setLive(false); try { ws.close(); } catch (e) { /* */ } }     // dead link
+        }, 20000);
+    }
+    function startPolling() {
+        if (!polling) { polling = true; setLive(false); pollRun(); }
+        clearTimeout(wsRetryT);
+        if (wsBlocked) return;                                               // (0.2.4) blocked for good on this page
+        const retry = () => { if (!polling) return; if (visible()) connect(); else wsRetryT = setTimeout(retry, 30000); };
+        wsRetryT = setTimeout(retry, 180e3);                                 // (0.2.3) try the live connection again
+    }
+    // (0.2.4, user's PDA log: "Live connection failed: blocked by the page (The operation is insecure.)") LONG POLL
+    // instead of asking every 2 s: one request the Hub holds open (up to 15 s here) and answers the moment anything
+    // changes, so other members' calls reach PDA right away. Your own taps / reports go in their own quick request
+    // (flushOut) next to it. While the page is hidden: a plain check every 10 s.
+    let lpBusy = false, flushT = 0, flushing = false;
+    async function pollRun() {
+        if (!polling || lpBusy) return;
+        lpBusy = true; clearTimeout(pollT);
+        let ok = true;
+        try {
+            await session();
+            // (0.3.41, user: "Sometimes clicking call doesn't even call the target") after a failed poll we're "not live":
+            // ask for the full state again (hello) so live comes back on the next good poll, not 5 min later
+            const out = S.seq && live ? [] : [{ t: 'hello' }];
+            if (out.length) helloT0 = Date.now();
+            // [HB Suite] Hub API (calling) — /calls/sync long poll: held by the Hub until the calls change (no-WebSocket fallback)
+            const r = await post('/calls/sync', { token, out, since: S.seq, wait: visible() ? 15 : 0 });
+            lastMsg = Date.now();
+            (r.in || []).forEach(onIn);
+            if (!live) setLive(true);                                            // (0.3.41) a good answer = live
+        } catch (e) { ok = false; lastErr = e.message; setLive(false); if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); } }
+        lpBusy = false;
+        if (polling) pollT = setTimeout(pollRun, !ok ? 3000 : visible() ? 0 : 10000);
+    }
+    async function flushOut() {
+        if (flushing || !outQ.length) return;
+        flushing = true;
+        const out = outQ.splice(0, 20);
+        try {
+            await session();
+            helloT0 = Date.now();
+            // [HB Suite] Hub API (calling) — /calls/sync: send your calls / cancels / reports now (answered right away)
+            const r = await post('/calls/sync', { token, out, since: S.seq });
+            lastMsg = Date.now();
+            (r.in || []).forEach(onIn);
+            if (!live) setLive(true);                                            // (0.3.41) a good answer = live
+        } catch (e) { lastErr = e.message; if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); }
+            // (0.3.41) a tap that couldn't be sent: answer its ask() now (not after 8 s) so the button frees up
+            out.forEach(m => { const w = m.rid && waiting[m.rid]; if (w) { delete waiting[m.rid]; w.resolve({ ok: false, why: 'offline' }); } }); }
+        flushing = false;
+        if (outQ.length) flushOut();
+    }
+    function send(m) {
+        if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(m)); return true; } catch (e) { /* */ } }
+        if (polling) { outQ.push(m); clearTimeout(flushT); flushT = setTimeout(flushOut, 0); return true; }
+        return false;
+    }
+    function ask(m) {
+        return new Promise(resolve => {
+            m.rid = ++rid; waiting[m.rid] = { resolve, sent: Date.now() };
+            if (!send(m)) { delete waiting[m.rid]; return resolve({ ok: false, why: 'offline' }); }
+            setTimeout(() => { if (waiting[m.rid]) { delete waiting[m.rid]; resolve({ ok: false, why: 'timeout' }); } }, 8000);
+        });
+    }
+    let helloT0 = 0;
+    function setLive(v) { live = v; drawAll(); }
+    // (0.3.41) a tap while "not live": kick the connection and wait up to `ms` for it instead of refusing the tap.
+    // Polling sends taps in their own request (flushOut), so there it can go straight away.
+    async function ensureLive(ms) {
+        if (live || polling || (ws && ws.readyState === 1)) return true;
+        connect();
+        const t0 = Date.now();
+        while (Date.now() - t0 < ms) { await new Promise(r => setTimeout(r, 150)); if (live || polling || (ws && ws.readyState === 1)) return true; }
+        return false;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // INCOMING
+    // ---------------------------------------------------------------------------------------------------------------
+    function onIn(m) {
+        if (!m || !m.t) return;
+        if (m.t === 'snap') {
+            // clock offset only from a quick answer (a held long poll would skew it)
+            const t1 = Date.now(); if (helloT0 && t1 - helloT0 < 3000) S.offset = num(m.now) - (helloT0 + t1) / 2; helloT0 = 0;
+            if (num(m.seq) >= S.seq || !S.seq) {
+                Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, cat: m.cat || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers), mo: m.mo || {} });
+                if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
+                if (m.latest) { S.latest = String(m.latest); updCheck(); }          // (0.3.8) update prompt
+                if (m.cfg) S.cfg = m.cfg;                                          // (0.3.41) the leaders' caller timers
+                if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }   // null = the Hub hasn't read the member list yet
+            }
+            setLive(true); return;
+        }
+        if (m.t === 'up') {
+            if (num(m.seq) <= S.seq) return;                         // older than what we have
+            const gap = num(m.seq) > S.seq + 1 && S.seq;
+            S.seq = num(m.seq); S.calls = m.calls || {}; if (m.cat) S.cat = m.cat; if (m.mo) S.mo = m.mo; if (m.cfg) S.cfg = m.cfg;
+            if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
+            (m.ev || []).forEach(onEvent);
+            if (gap) { helloT0 = Date.now(); send({ t: 'hello' }); }  // missed something: full state again
+            drawAll(); return;
+        }
+        if (m.t === 'res') { const w = waiting[m.rid]; if (w) { delete waiting[m.rid]; m.rtt = Date.now() - w.sent; w.resolve(m); } return; }
+    }
+    const lat = at => Math.max(0, Math.round(Date.now() + S.offset - num(at)));
+    const WHY = { t_hospital: 'went to hospital', t_jail: 'went to jail', t_federal: 'went to federal jail', t_traveling: 'started travelling',
+        t_fallen: 'is no longer available', t_moved: 'moved country', hit: 'hit by a teammate (win)', win: 'hit (win)', cancel: 'cancelled', switch: 'switched target',
+        leader: 'cleared by a leader', c_hospital: 'no answer to "still on it?" (in hospital)', c_jail: 'caller jailed', c_federal: 'caller in federal jail',
+        c_traveling: 'caller travelling', c_offline: 'caller offline 5+ min', c_fallen: 'caller unavailable',
+        c_idle: 'no answer to "still on it?" (away)' };
+    function onEvent(e) {
+        if (!e) return;
+        const ms = lat(e.at);
+        if (e.k === 'cat') {                                         // (0.2.0) CAT calls passed on by a tester with CAT
+            if (num(e.rp) !== me.pid) addLog(e.stale ? `CAT call on ${e.tname} dropped (no CAT report for 2 min)` : `${e.by} ${e.on ? 'called' : 'released'} ${e.tname} in CAT`, e.stale ? null : ms, e.stale ? '' : 'CAT → a tester → Hub → you');
+            return;
+        }
+        if (e.k === 'mo') {                                          // (0.3.41) 🩹 med-out deal set / ended (the lists redraw)
+            if (e.leader && num(e.ownerPid) === me.pid) toast(`✚ Your med-out deal with ${e.tname} was ended by leader ${e.by}.`, 'inf', 8000);
+            return; }
+        if (e.k === 'call') { if (num(e.byPid) !== me.pid) addLog(`${e.by} ${e.q ? 'queued' : 'called'} ${e.tname}`, ms, 'Hub → you'); return; }
+        if (e.k === 'join') {                                        // (0.3.0) rally
+            if (num(e.byPid) !== me.pid) addLog(`${e.by} ${e.on ? 'joined' : 'left'} ${e.owner}'s call on ${e.tname}${e.n ? ` (+${e.n})` : ''}`, ms, 'Hub → you');
+            if (e.on && num(e.ownerPid) === me.pid && num(e.byPid) !== me.pid) toast(`🤝 ${e.by} joined your call on ${e.tname} (+${e.n}).`, 'inf');
+            if (e.auto && num(e.byPid) === me.pid) toast(`You left the rally on ${e.tname} (you're unavailable).`, 'inf');
+            return;
+        }
+        if (e.k === 'bonus') {                                       // (0.3.0) chain bonus holder changed
+            addLog(e.on ? `${e.by} took bonus hit ${e.next}` : `Bonus hit ${e.next || ''} is free again`, ms, 'Chain Watch → Hub → you');
+            return;
+        }
+        if (e.k === 'ask') {                                         // (0.3.0) idle caller: "still on it?"
+            if (num(e.ownerPid) === me.pid) askStill(e); else addLog(`${e.owner} idle ${e.idle}m on ${e.tname} - asked`, ms, 'Hub → you');
+            return;
+        }
+        if (e.k === 'help') {                                        // (0.3.2) 🆘 someone needs help
+            if (num(e.byPid) === me.pid) return;
+            addLog(`${e.by} asked for help on ${e.tname}`, ms, 'Hub → you');
+            const c = S.calls[e.tid], where = e.st ? ` (${e.st}${e.loc && e.loc !== 'Torn' ? ' · ' + e.loc : ''})` : '';
+            const atk = () => { location.href = 'https://www.torn.com/page.php?sid=attack&user2ID=' + num(e.tid); };
+            if (c && num(c.pid) === me.pid) toast(`🆘 ${e.by} needs help on ${e.tname}, your call.`, 'err', 12000);
+            else if (c && !(c.j && c.j[me.pid])) toastAct(`🆘 <b>${esc(e.by)}</b> needs help on <b>${esc(e.tname)}</b>${esc(where)}`, 'Join', () => doJoin(num(e.tid), e.tname), 'err', 15000);
+            else toastAct(`🆘 <b>${esc(e.by)}</b> needs help on <b>${esc(e.tname)}</b>${esc(where)}`, 'Attack', atk, 'err', 15000);
+            alertMe(); return;
+        }
+        if (e.k === 'keep') { if (num(e.ownerPid) !== me.pid) addLog(`${e.owner} kept ${e.tname}`, ms, 'Hub → you'); else closeAsk(); return; }
+        if (e.k === 'live') {
+            addLog(`${e.tname} ${e.why === 'revived' ? 'was revived' : 'is out of hospital'} (${e.owner}'s queued call is live)`, ms, 'Hub → you');
+            if (num(e.ownerPid) === me.pid) { toast(`🔔 ${e.tname} ${e.why === 'revived' ? 'was revived' : 'is out of hospital'}. Your queued call is live, hit now!`, 'q', 9000); alertMe(); }
+            return;
+        }
+        if (e.k === 'rel') {
+            addLog(`${e.tname} released: ${WHY[e.why] || e.why}${e.owner ? ` (${e.owner}'s call)` : ''}`, ms, 'Hub → you');
+            const own = num(e.ownerPid) === me.pid;
+            if (e.why === 'leader') toast(`${e.tname}'s call was cleared by leader ${e.by || ''}.`, 'inf');
+            else if (own && e.why === 'win') { /* (0.3.0) the "next target" toast says it */ }
+            else if (own && /^c_/.test(e.why)) toast(`Your call on ${e.tname} was released: ${e.why === 'c_offline' ? 'you were offline 5+ min' : e.why === 'c_idle' ? 'no answer to "still on it?"' : e.why === 'c_hospital' ? 'no answer to "still on it?" while in hospital' : 'you\'re ' + (WHY[e.why] || '').replace('caller ', '')}.`, 'inf');
+            else if (own && /^t_|^hit$/.test(e.why)) toast(`${e.tname} released: ${WHY[e.why]}.`, 'inf');
+            if (own) closeAsk();
+            if ((e.j || []).map(num).includes(me.pid) && !own) toast(`🤝 The rally on ${e.tname} ended: ${WHY[e.why] || e.why}.`, 'inf');
+            // (0.3.0) NEXT TARGET after a win on your call (yours or a teammate's hit on your target)
+            if (own && (e.why === 'win' || e.why === 'hit')) setTimeout(() => offerNext(e.tname), 400);
+        }
+    }
+    function addLog(text, ms, det) { logList.unshift({ at: Date.now(), text, ms, det }); logList.length = Math.min(logList.length, 30); }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // CALL / CANCEL / CLEAR (the Hub decides; the button says "Calling…" until it answers)
+    // ---------------------------------------------------------------------------------------------------------------
+    const pending = {};                                  // tid -> 'call' | 'cancel' while asking
+    const pendUndo = {};                                 // (0.3.41) tid -> true: tapped again while "Calling…" = cancel once it's in
+    let armed = { tid: 0, until: 0 };                    // second tap = switch
+    async function doCall(tid, tname, domSt) {
+        tid = num(tid); if (!tid) return;
+        // (0.3.41, user: "Call is still a bit slow when calling and uncalling quickly") a tap while "Calling…" is kept:
+        // it toggles "cancel it as soon as it's in" (the button says Cancelling…) instead of being ignored
+        if (pending[tid] === 'call') { pendUndo[tid] = !pendUndo[tid]; drawAll(); return; }
+        if (pending[tid]) return;
+        // (0.3.41) a 🩹 med-out deal button: yours = End deal · a teammate's = who / how long (leaders can end it)
+        const md = moOn(tid);
+        if (md) {
+            if (md.pid === me.pid) return toastAct(`${RX} Your med-out deal with <b>${esc(md.tname)}</b> · ${moLeftMin(md)}m left.`, 'End deal', () => doMoEnd(), 'inf', 9000);
+            if (me.lead) return toastAct(`${RX} <b>${esc(md.name)}</b> has a med-out deal with <b>${esc(md.tname)}</b> · ${moLeftMin(md)}m left.`, 'End deal (leader)', () => doMoEnd(md.pid), 'inf', 9000);
+            return toast(`✚ ${md.name} has a med-out deal with ${md.tname} · ${moLeftMin(md)}m left.`, 'inf');
+        }
+        if (!live && !(await ensureLive(4000))) return toast('Reconnecting to the Hub - tap Call again in a moment.', 'err');
+        const c = callOf(tid, catRaw());
+        if (c && c.mine) return c.src === 'HB' ? doCancel() : catCancelOwn(tid, tname);
+        if (c && c.src === 'HB') return doJoin(tid, tname);           // (0.3.0) rally
+        if (c) return toast(`${tname} is called by ${c.name}${c.src === 'CAT' ? ' in CAT' : ''}.`, 'err');
+        const can = callable(tid, domSt);
+        if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.label.replace(' only', '') === 'Torn' ? 'in Torn' : 'in ' + can.label.replace(' only', '')} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
+        const sw = armed.tid === tid && Date.now() < armed.until; armed = { tid: 0, until: 0 };
+        pending[tid] = 'call'; delete pendUndo[tid]; drawAll();
+        const t0 = Date.now();
+        // [HB Suite] Hub API (calling) — CallRoom "call": first tap wins (the Hub decides)
+        const r = await ask({ t: 'call', tid, tname, tst: domSt || '', sw, name: me.name });
+        delete pending[tid];
+        const undo = pendUndo[tid]; delete pendUndo[tid];
+        if (r.ok) {
+            // (0.3.41) show it as yours right away (the Hub's update follows and replaces it)
+            Object.keys(S.calls).forEach(k => { if (num(S.calls[k].pid) === me.pid && num(k) !== tid) delete S.calls[k]; });
+            if (!S.calls[tid]) S.calls[tid] = { pid: me.pid, name: me.name, tname, at: Date.now() + S.offset, q: !!r.q };
+            if (undo) { drawAll(); return doCancel(false, tid); }           // tapped again while calling: release it now
+        }
+        if (r.ok) { const total = r.rtt != null ? r.rtt : Date.now() - t0, hubMs = num(r.pt);
+            addLog(`Your call on ${tname} confirmed${r.q ? ' (queued)' : ''}`, total, `network ${Math.max(0, total - hubMs)}ms · Hub ${hubMs}ms`);
+            if (!r.same) catMirror(tid, tname);
+            if (!r.same) termOnCall(tid, tname); }
+        else {
+            const MSG = { taken: `Couldn't call ${tname}: ${r.by} called them first.`, travel: `Can't call ${tname}: travelling.`,
+                loc: `Can't call ${tname}: they're ${r.tloc === 'Torn' ? 'in Torn' : 'in ' + r.tloc} and you're ${r.cloc === 'Torn' ? 'in Torn' : 'in ' + r.cloc}.`,
+                you: `You can't call while you're ${String(r.st || '').toLowerCase()}.`, cat: `Couldn't call ${tname}: called in CAT by ${r.by}.`, nowar: 'No ranked war right now.', gone: `Can't call ${tname}.`,
+                mo: `${tname} has a ✚ med-out deal with ${r.by}.`,
+                offline: 'Not live - try again in a moment.', timeout: 'The Hub didn\'t answer - try again.' };
+            if (r.why === 'have') { armed = { tid, until: Date.now() + 6000 }; toast(`You already have a call (${r.curName}). Tap Call on ${tname} again to switch.`, 'inf', 6000); }
+            else toast(MSG[r.why] || 'Couldn\'t call - try again.', 'err');   // (0.1.1) "notyet" only for Clear, below
+            if (r.why === 'taken') addLog(`You failed to call ${tname} (${r.by} first)`, r.rtt);
+        }
+        drawAll();
+    }
+    async function doCancel(quiet, tidHint) {
+        const t = myCall() || num(tidHint), tn = t && S.calls[t] ? S.calls[t].tname : '';
+        if (t && pending[t]) return;
+        if (!live && !(await ensureLive(4000))) { if (!quiet) toast('Reconnecting to the Hub - tap again in a moment.', 'err'); return; }
+        if (t) { pending[t] = 'cancel'; drawAll(); }                       // (0.3.41) "Cancelling…" until the Hub answers
+        // [HB Suite] Hub API (calling) — CallRoom "cancel": release your call
+        const r = await ask({ t: 'cancel' });
+        if (t) delete pending[t];
+        if (r.ok && t && S.calls[t] && num(S.calls[t].pid) === me.pid) delete S.calls[t];   // (0.3.41) free at once
+        if (!r.ok && !quiet) toast(r.why === 'timeout' ? 'The Hub didn\'t answer - tap again to cancel.' : r.why === 'offline' ? 'Not live - tap again in a moment.' : 'Couldn\'t cancel - try again.', 'err');
+        drawAll();
+        // (0.2.0) cancel it in CAT too (only when CAT's button on that row shows it as your call)
+        if (!quiet && r.ok && t && set.catMirror && catPress(t, 'my-call')) toast(`You cancelled ${tn}: cancelled in HB and CAT.`, 'inf');
+        // (0.3.41) CAT may still have been confirming it: check again shortly (catMirSync uncalls it if it shows up)
+        if (r.ok && t) { setTimeout(() => { try { catMirSync(); } catch (e) { /* */ } }, 1500); setTimeout(() => { try { catMirSync(); } catch (e) { /* */ } }, 4500); }
+    }
+    // (0.2.0) your own call made in CAT (not HB): tapping it presses CAT's button to cancel it there
+    function catCancelOwn(tid, tname) {
+        if (set.catMirror && catPress(tid, 'my-call')) return toast(`Cancelled your CAT call on ${tname}.`, 'inf');
+        toast(`That call on ${tname} was made in CAT - cancel it with CAT's button.`, 'inf');
+    }
+    // (0.3.0) RALLY: join / leave a teammate's live call
+    async function doJoin(tid, tname) {
+        const c = S.calls[tid]; if (!c) return;
+        // [HB Suite] Hub API (calling) — CallRoom "join": join / leave a teammate's call (rally)
+        const r = await ask({ t: 'join', tid, name: me.name });
+        if (r.ok) toast(r.on ? `🤝 Joined ${c.name} on ${tname} (+${r.n}). Tap again to leave.` : `Left the rally on ${tname}.`, r.on ? 'ok' : 'inf');
+        else toast({ you: `You can't join while you're ${String(r.st || '').toLowerCase()}.`, loc: `Can't join: ${tname} is ${r.tloc === 'Torn' ? 'in Torn' : 'in ' + r.tloc} and you're ${r.cloc === 'Torn' ? 'in Torn' : 'in ' + r.cloc}.`,
+            nocall: `${tname} isn't called any more.`, offline: 'Not live - try again in a moment.', timeout: 'The Hub didn\'t answer - try again.' }[r.why] || 'Couldn\'t join - try again.', 'err');
+        drawAll();
+    }
+    // (0.3.0) CHAIN BONUS: claim / drop the next bonus hit (kept by Chain Watch on the Hub)
+    async function doBonus(what) {
+        // [HB Suite] Hub API (calling) — CallRoom "bonus": claim / drop the next chain bonus hit (passed to Chain Watch)
+        const r = await ask({ t: 'bonus', do: what, name: me.name });
+        if (r.ok) toast(what === 'drop' ? 'Bonus hit released.' : `🏅 Bonus hit ${r.next || ''} is yours.`, 'ok');
+        else toast({ taken: `Bonus hit ${r.next || ''} is already taken by ${r.by}.`, notyours: `Only ${r.by} or a leader can remove that bonus.`,
+            nobonus: 'No bonus to claim right now.', chain: 'Chain Watch didn\'t answer - try again.', offline: 'Not live - try again in a moment.',
+            timeout: 'The Hub didn\'t answer - try again.' }[r.why] || 'Couldn\'t do that - try again.', 'err');
+    }
+    // the bonus line (same wording as the Suite's Chain Watch): '' when there's nothing to show
+    function bonusInfo() {
+        const B = S.chain; if (!B || !B.next || !B.cur) return null;
+        const inWarn = B.cur >= (B.warn || B.next), holder = num(B.pid), mine = holder && holder === me.pid, left = B.next - B.cur;
+        return { B, inWarn, holder, mine, left, last: left === 1 };
+    }
+    function bonusHtml(compact) {
+        const I = bonusInfo(); if (!I) return '';
+        const { B, inWarn, holder, mine, left, last } = I;
+        const btn = !holder ? '<button type="button" class="hbc-bb" data-bonus="claim">Claim</button>'
+            : mine ? '<button type="button" class="hbc-bb g" data-bonus="drop">Release</button>'
+            : me.lead ? '<button type="button" class="hbc-bb r" data-bonus="drop">Remove</button>' : '';
+        let t;
+        if (inWarn) t = `🎯 Bonus hit <b>${B.next}</b> in <b>${left}</b>${holder ? ` · taken by <b>${esc(mine ? 'you' : B.name)}</b>` : ''}${last && holder && !mine ? ' · <b>Hold - the bonus is theirs</b>' : ''}${last && mine ? ' · <b>Your hit is next!</b>' : ''}`;
+        else if (holder) t = `★ Bonus hit <b>${B.next}</b> → <b>${esc(mine ? 'you' : B.name)}</b>${compact ? '' : ` <span class="hbc-dim">(chain ${B.cur})</span>`}`;
+        else if (compact) return '';
+        else t = `🏅 Next bonus hit: <b>${B.next}</b> <span class="hbc-dim">(chain ${B.cur})</span>`;
+        return `<div class="hbc-bonus${inWarn ? ' warn' : ''}${last && holder && !mine ? ' hold' : ''}"><span>${t}</span>${btn}</div>`;
+    }
+    // alerts at the hit before the bonus (holder: toast + alert; others: "Hold"), once per bonus
+    let bonusSaid = '';
+    function bonusCheck() {
+        const I = bonusInfo(); if (!I || !I.holder) return;
+        const key = I.B.next + ':' + I.B.cur;
+        if (I.last && bonusSaid !== key) { bonusSaid = key;
+            if (I.mine) { toast(`🏅 Bonus hit ${I.B.next} is NEXT - it's yours, hit now!`, 'q', 9000); alertMe(); }
+            else toast(`✋ Hold - bonus hit ${I.B.next} is ${I.B.name}'s.`, 'inf', 7000); }
+        else if (I.mine && I.inWarn && I.B.cur === I.B.warn && bonusSaid !== key) { bonusSaid = key; toast(`🏅 Your bonus hit ${I.B.next} is ${I.left} hits away.`, 'q', 6000); }
+    }
+    // (0.3.0) NEXT TARGET - your "Your targets" first; else any free war target that's Okay now (easiest by the page's
+    // FFScouter estimate when there is one), else the one whose hospital timer ends first (user's rule)
+    function nextTarget() {
+        const b = bestTarget(); if (b) return { tid: b.tid, name: b.name, st: 'Okay' };
+        const cr = catRaw(), ids = new Set([...Object.keys(S.en), ...Object.keys(DOMEN)].map(num));
+        const free = [...ids].filter(t => t && !S.calls[t] && !cr[t]).map(t => ({ tid: t, e: enOf(t) })).filter(x => x.e && (x.e.loc || 'Torn') === myLoc());
+        const ok = free.filter(x => x.e.st === 'Okay' || x.e.st === 'Abroad');
+        if (ok.length) { ok.sort((a, b) => (num((DOMEN[a.tid] || {}).est) || 9e15) - (num((DOMEN[b.tid] || {}).est) || 9e15)); return { tid: ok[0].tid, name: ok[0].e.name || ('#' + ok[0].tid), st: 'Okay' }; }
+        const hosp = free.filter(x => (x.e.st === 'Hospital' || x.e.st === 'Jail') && x.e.until).sort((a, b) => a.e.until - b.e.until);
+        if (hosp.length) return { tid: hosp[0].tid, name: hosp[0].e.name || ('#' + hosp[0].tid), st: hosp[0].e.st, until: hosp[0].e.until };
+        return null;
+    }
+    function offerNext(wonOn) {
+        const n = nextTarget();
+        if (!n) return toast(`✔ Win on ${wonOn}, call released. No free target right now.`, 'ok', 7000);
+        const when = n.until ? ` <span class="hbc-dim">out in ${mmss(n.until - srvNow())}</span>` : '';
+        toastAct(`✔ Win on ${esc(wonOn)}, call released. Next: <b>${esc(n.name)}</b>${when}`, n.until ? 'Queue' : 'Call', () => doCall(n.tid, n.name, n.st), 'ok', 12000);
+    }
+    // (0.3.0) IDLE PROMPT: "still on X?" with Keep / Release for 60 s (the Hub releases it if there's no answer)
+    let askEl = null, askT = 0;
+    function askStill(e) {
+        closeAsk(); alertMe();
+        // (0.3.41) the leaders' answer time (was a fixed 60 s); hospital asks say so ("Being hospitalized should not clear
+        // your call ... after 5 minutes in hospital, give the same idle alert")
+        let left = num(e.ans) || num(S.cfg && S.cfg.answerSec) || 60;
+        const why = e.hosp ? `You've been in hospital ${e.idle} min.` : `Your last action was ${e.idle} min ago.`;
+        askEl = toastAct(`⏱ Still on <b>${esc(e.tname)}</b>? ${why} Released in <b data-left>${left}</b>s if you don't answer.`,
+            'Keep', () => { closeAsk(); ask({ t: 'keep' }).then(r => { if (r.ok) toast(`Kept ${e.tname}.`, 'ok'); }); }, 'q', left * 1000 + 1000,     // [HB Suite] Hub API (calling) — CallRoom "keep"
+            'Release', () => { closeAsk(); doCancel(); });
+        askT = setInterval(() => { left--; const b = askEl && askEl.querySelector('[data-left]'); if (b) b.textContent = Math.max(0, left); if (left <= 0) closeAsk(); }, 1000);
+    }
+    function closeAsk() { clearInterval(askT); if (askEl) { askEl.remove(); askEl = null; } }
+    // =====================================================================================================================
+    // 📋 ACTIVE CALLS for leaders (0.3.41). User: '"Leaders clear" should be available somewhere on the war page and suite.
+    // This should be a list of active calls, selecting one gives the option to clear it.' Leaders see a list of every live
+    // and queued call - caller → target, how long, queued / idle / rally - on the war page (under the filters) and on the
+    // Suite's War tab. Tap a call to select it; "Clear call" releases it (the caller gets the usual note). The list folds
+    // away with ▴ Hide / ▾ Show (remembered). Members never see it.
+    // =====================================================================================================================
+    let lcSel = 0;
+    function leadCallsHtml() {
+        if (!me.lead) return '';
+        const L = Object.entries(S.calls || {}).map(([k, c]) => Object.assign({ tid: num(k) }, c)).sort((a, b) => num(a.at) - num(b.at));
+        const min = !!store.get('lcMin', false);
+        const ago = c => { const m = Math.max(0, Math.floor((Date.now() + S.offset - num(c.at)) / 60000)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm'; };
+        if (lcSel && !L.some(c => c.tid === lcSel)) lcSel = 0;
+        const rows = L.map(c => `<div class="lc-r${c.tid === lcSel ? ' sel' : ''}" data-lc="${c.tid}" role="button"><span class="lc-w"><b>${esc(c.name || '?')}</b> → ${esc(c.tname || '#' + c.tid)}</span>
+            <span class="lc-t">${c.q ? '⏳ queued · ' : ''}${c.idle ? '⏱ idle ' + c.idle + 'm · ' : ''}${Object.keys(c.j || {}).length ? '🤝' + Object.keys(c.j).length + ' · ' : ''}${ago(c)}</span>
+            ${c.tid === lcSel ? `<button type="button" data-lcclr="${c.tid}">Clear call</button>` : ''}</div>`).join('');
+        return `<div class="hbc-lc${min ? ' min' : ''}"><div class="lc-h"><b>📋 Active calls</b><span class="lc-n">${L.length}</span><span class="lc-sp"></span><button type="button" class="lc-mn" data-lcmin>${min ? '▾ Show' : '▴ Hide'}</button></div>
+            ${min ? '' : (L.length ? `<div class="lc-l">${rows}</div><div class="lc-note">Tap a call, then Clear call. Leaders only.</div>` : '<div class="lc-note">No active calls.</div>')}</div>`;
+    }
+    function leadCallsBind(el) {
+        el.addEventListener('click', e => { const t = e.target;
+            const clr = t.closest('[data-lcclr]'); if (clr) { e.preventDefault(); e.stopPropagation(); const tid = num(clr.dataset.lcclr); lcSel = 0; doClear(tid); drawAll(); return; }
+            if (t.closest('[data-lcmin]')) { e.preventDefault(); store.set('lcMin', !store.get('lcMin', false)); drawAll(); return; }
+            const r = t.closest('[data-lc]'); if (r) { const tid = num(r.dataset.lc); lcSel = lcSel === tid ? 0 : tid; drawAll(); } });
+        tapify(el);
+    }
+    function leadCallsDraw(host, before) {
+        let el = document.getElementById(host === 'war' ? 'hbc-lcw' : 'hbc-lcs');
+        const html = leadCallsHtml();
+        if (!html || !before) { if (el) el.remove(); return; }
+        if (!el) { el = document.createElement('div'); el.id = host === 'war' ? 'hbc-lcw' : 'hbc-lcs'; leadCallsBind(el); }
+        if (el.parentNode !== before.parentNode || el.nextSibling !== before) before.parentNode.insertBefore(el, before);
+        if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+    }
+    async function doClear(tid) {
+        // [HB Suite] Hub API (calling) — CallRoom "clear": a leader releases someone's call
+        const r = await ask({ t: 'clear', tid: num(tid) });
+        if (!r.ok) toast(r.why === 'leaders' ? 'Leaders only.' : r.why === 'notyet' ? 'The Hub is still reading the member list - try again in a few seconds.' : 'Couldn\'t clear that call.', 'err');
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // ★ BEST FREE TARGET - first uncalled, hittable target from the Suite's "Your targets" list (your own FF range)
+    // ---------------------------------------------------------------------------------------------------------------
+    function bestTarget() {
+        const L = store.get('yt', null); if (!L || !Array.isArray(L.ids)) return null;
+        const cr = catRaw();                                // (0.2.0) targets called in CAT aren't free either
+        for (const x of L.ids) {
+            const tid = num(x[0]); if (!tid || S.calls[tid] || cr[tid]) continue;
+            const e = enOf(tid), st = (e && e.st) || x[2] || 'Okay';
+            if (st !== 'Okay' && st !== 'Abroad') continue;
+            if (((e && e.loc) || 'Torn') !== myLoc()) continue;
+            return { tid, name: x[1], ff: x[3] };
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // TORN'S WAR LIST (factions.php - the enemy side): a Call button in each row's Attack cell + status reports
+    // ---------------------------------------------------------------------------------------------------------------
+    // ---------------------------------------------------------------------------------------------------------------
+    // CAT (0.2.0) - reading and pressing CAT's buttons on Torn's war list. Never its login or its server.
+    // ---------------------------------------------------------------------------------------------------------------
+    const CAT = { on: false, since: 0, at: 0, local: {}, sent: '', sentAt: 0, everSeen: store.get('catSeen', false) };
+    const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const catBtn = li => li && li.querySelector('.call-button');
+    // what CAT's button says: {free, locked} | {mine, name} | {name} (someone else) - null when there's no CAT button.
+    // (0.2.1, from the user's saved war pages, CAT 1.9.174) data-call-state = "none" | "none:locked" (CAT allows ONE call
+    // per member: while you have one, every other CALL is disabled + .call-locked, tooltip "You already have an active
+    // call") | "my:<caller>:<call id>:" (+ .my-call, data-tooltip = caller) | someone else's call (.other-call).
+    function catRead(b) {
+        if (!b) return null;
+        const p = String(b.getAttribute('data-call-state') || '').split(':');
+        if (b.classList.contains('my-call') || p[0] === 'my') return { mine: true, name: p[1] || me.name || 'You' };
+        if (b.classList.contains('other-call') || (p[0] && p[0] !== 'none' && p[1])) {
+            let n = p[0] && p[0] !== 'none' && p[1] ? p[1] : String(b.getAttribute('data-tooltip') || '').trim().replace(/^called by:?\s*/i, '').replace(/\s*\(.*$/, '');
+            if (!n) n = String(b.textContent || '').trim();
+            return { mine: false, name: n.slice(0, 40) || '?' };
+        }
+        return { free: true, locked: !!(b.disabled || b.classList.contains('call-locked')) };
+    }
+    // (0.2.1) is this list too narrow for HB's own Call column next to CAT? CAT gives names / FF / status / Attack fixed
+    // widths, so the room needed is measured once in the two-column layout (names counted at 90px, + 40px for CAT's
+    // L.Act strip at the right edge) and reused while the list is in the compact layout.
+    function catNarrow(ul, li) {
+        const w = li.clientWidth; if (!w) return ul.classList.contains('hbc-compact');
+        if (!ul.classList.contains('hbc-compact')) {
+            let need = 0;
+            [...li.children].forEach(ch => { const cs = getComputedStyle(ch); if (cs.position === 'absolute' || cs.display === 'none') return;
+                const m = (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+                need += (/member/.test(ch.className) ? 90 : ch.getBoundingClientRect().width) + m; });
+            if (li.querySelector(':scope > .cat-la-col') && WF.cols.la !== 0) need += 40;
+            CAT.need = Math.ceil(need);
+        }
+        return !!CAT.need && w < CAT.need;
+    }
+    // (0.3.7) the war's member lists only - NOT the chain page's "Recent attacks" log (its rows are li.enemy too)
+    // (0.3.41, user: "Members are seeing the wrong members available to be called? This is on desktop." + screenshot: Call
+    // buttons on OUR members, none on the enemy) Torn's own "enemy" mark on the rows is relative to the page, not to you -
+    // on some views it lands on Heart Breakers' list. The enemy list is now the one whose members are in the war's ENEMY
+    // faction (the CallRoom's lists: S.en / S.ours, checked on up to 15 rows per list, kept 10 s); only while those lists
+    // aren't in yet does Torn's mark decide. Those rows carry the Suite's own mark .hbc-en - everything the Suite does on
+    // the war list (Call, rally, filters, sort, fitted columns) goes by it, and our own members never get it.
+    const WAR_ROWS = 'ul[class*="members-list"] > li.hbc-en';
+    // (0.3.41, user: "Wars that don't involve us still show "call" ... on their faction pages.") a page with someone
+    // else's war has NO enemy list: the war box title says so (SU.ourWarPage), else - title unknown - none of its lists
+    // holds a member of ours or of our enemy (once the CallRoom's lists are in). Kept 5 s.
+    // (0.3.41, user: "do not draw the termed war panel or the filters until it's confirmed that the war is ours") NOTHING
+    // is drawn on a war list until the page is CONFIRMED as our war: the war box title names our opponent
+    // (SU.ourWarPage() === true), or one of the page's lists holds a member of ours / of our enemy (the CallRoom's
+    // lists). Not confirmed (yet) = no enemy list. A "yes" is kept 5 s; a "no" is re-checked every second, so our own
+    // war shows as soon as the title or the lists are in.
+    let owC = { at: 0, v: false };
+    function ourWarHere() {
+        if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
+        let v = !!(SU.ourWarPage && SU.ourWarPage() === true);
+        if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
+            document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
+                [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || '');
+                    if (m && ((S.ours && S.ours[m[1]]) || (S.en && S.en[m[1]]))) v = true; }); }); }
+        owC = { at: Date.now(), v }; return v;
+    }
+    function ulSide(ul) {
+        if (!ourWarHere()) return 'none';                              // (0.3.41) not confirmed as our war: no enemy list here
+        const c = ul.__hbcSide; if (c && Date.now() - c.at < 10000 && c.n === ul.children.length) return c.v;
+        let en = 0, ou = 0;
+        [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
+            if (S.ours && S.ours[m[1]]) ou++; else if (S.en && S.en[m[1]]) en++; });
+        let v = ou > en ? 'ours' : en > ou ? 'en' : '';
+        if (!v) v = ul.querySelector(':scope > li.enemy') ? 'en' : 'ours';          // the Suite's lists aren't in yet: Torn's mark
+        ul.__hbcSide = { at: Date.now(), n: ul.children.length, v }; return v;
+    }
+    function warRows(extra) {
+        if (/war\/chain/.test(location.hash)) return [];
+        document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { const en = ulSide(ul) === 'en';
+            [...ul.children].forEach(li => { if (li.tagName !== 'LI') return;
+                if (li.classList.contains('hbc-en') !== en) li.classList.toggle('hbc-en', en);
+                // our own members never keep a Call / rally the Suite put there before it knew which list was which
+                if (!en && li.classList.contains('hbc-row')) { li.querySelectorAll('.hbc-col, .hbc-incell, .hbc-ra, .hbc-lac, .hbc-ffc').forEach(x => x.remove());
+                    li.classList.remove('hbc-row', 'hbc-cat', 'hbc-best', 'hbc-mine', 'hbc-hide', 'hbf-hide'); li.removeAttribute('data-hbo'); } }); });
+        return [...document.querySelectorAll(extra ? WAR_ROWS + extra : WAR_ROWS)];
+    }
+    function catRow(tid) { return warRows().find(li => { const r = rowInfo(li); return r && r.tid === tid; }) || null; }
+    // CAT calls as {tid: {name, tname, mine}}: this page's CAT buttons when they're here (freshest), else the Hub's copy
+    function catRaw() {
+        if (CAT.on && Date.now() - CAT.at < 15000) return CAT.local;
+        const o = {}; Object.entries(S.cat || {}).forEach(([t, v]) => { const a = Array.isArray(v) ? v : [v, '']; o[t] = { name: a[0], tname: a[1], mine: same(a[0], me.name) }; });
+        return o;
+    }
+    const catMap = () => set.catShow ? catRaw() : {};
+    const showTags = () => set.catShow && (CAT.on || CAT.everSeen || Object.keys(S.cat || {}).length > 0);
+    // one call per target as the buttons show it: HB first (an HB call copied into CAT is still HB), else CAT
+    function callOf(tid, cm) {
+        const h = S.calls[tid], c = (cm || catMap())[tid];
+        if (h) return { src: 'HB', name: h.name, pid: num(h.pid), mine: num(h.pid) === me.pid, q: h.q, also: c && !same(c.name, h.name) ? c.name : '',
+                        n: Object.keys(h.j || {}).length, joined: !!(h.j && h.j[me.pid]), idle: num(h.idle),                  // (0.3.0)
+                        gold: !!(S.chain && num(S.chain.pid) && num(S.chain.pid) === num(h.pid)) };
+        if (c) return { src: 'CAT', name: c.name, mine: !!c.mine, q: false, tname: c.tname };
+        return null;
+    }
+    function catPress(tid, need) { const b = catBtn(catRow(tid)); if (b && b.classList.contains(need)) { b.click(); return true; } return false; }
+    // after the Hub confirmed your HB call: press CAT's Call on the same row and watch what CAT says (up to 4 s)
+    async function catMirror(tid, tname) {
+        if (!set.catMirror) return;
+        const b0 = catBtn(catRow(tid));
+        if (!b0) { if (CAT.on || CAT.everSeen) toast(`Called ${tname} in HB. CAT isn't on this page, so CAT-only members won't see it.`, 'inf'); return; }
+        let s0 = catRead(b0);
+        if (s0.mine) { catMirAdd(tid); toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
+        if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
+        // (0.2.1) CAT allows one call per member and locks every other CALL while you have one: your old CAT call
+        // (your previous HB target, or one you made in CAT itself) is cancelled first, then wait for CAT to unlock this row
+        const old = warRows(' .call-button.my-call').find(x => { const r = rowInfo(x.closest('li.hbc-en')); return r && r.tid !== tid; });
+        if (old) old.click();                                                    // [HB Suite] CAT (calling) — uncall your old CAT call
+        if (old || s0.locked) {
+            const t1 = Date.now();
+            while (Date.now() - t1 < 3000) { await sleep(40); s0 = catRead(catBtn(catRow(tid))) || s0; if (!s0.free || !s0.locked) break; }
+            if (s0.mine) { catMirAdd(tid); toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); return; }
+            if (!s0.free) { await catConflict(tid, tname, s0.name); return; }
+            if (s0.locked) { toast(`Called ${tname} in HB. CAT still shows your other call, so it wasn't called in CAT.`, 'inf'); return; }
+        }
+        // [HB Suite] CAT (calling) — presses CAT's own Call button (CAT sends the call with its own login; HB never sees it)
+        const b1 = catBtn(catRow(tid)); if (!b1) return;
+        b1.click(); catMirAdd(tid);                                     // (0.3.41) remembered: if the Suite call ends, CAT's is ended too
+        const t0 = Date.now();
+        while (Date.now() - t0 < 4000) {
+            await sleep(40);                                                 // (0.2.3) was 150 ms - the log showed "151ms" every time
+            const s = catRead(catBtn(catRow(tid))); if (!s || s.free) continue;
+            if (s.mine) { toast(`✔ Called ${tname} in HB and CAT.`, 'ok'); addLog(`CAT confirmed your call on ${tname}`, Date.now() - t0, 'CAT button → CAT'); return; }
+            await catConflict(tid, tname, s.name); return;
+        }
+        toast(`Called ${tname} in HB. CAT didn't confirm in time - check CAT's button.`, 'inf');
+    }
+
+    // (0.3.41, user: "Calling targets and uncalling them sometimes leaves a CAT call active.") CAT confirms a call a moment
+    // after its button is pressed - uncall before that and the press found nothing to cancel, so CAT's call stayed; a
+    // call ended away from the war list (the strip, the attack page, a win / release) couldn't reach CAT's button at all.
+    // Now every CAT call the Suite made for you is remembered (catMir, on this device) and, whenever CAT's buttons are on
+    // screen, any of them that CAT still shows as yours while you no longer hold that Suite call is uncalled in CAT
+    // (one press per target every 3 s, until CAT shows it free). Calls you made in CAT yourself are never touched.
+    const catMir = store.get('catMir', null) || {};
+    const catMirSave = () => store.set('catMir', catMir);
+    function catMirAdd(tid) { catMir[tid] = Date.now(); catMirSave(); }
+    const catMirAt = {};
+    function catMirSync() {
+        if (!set.catMirror || !CAT.on || !visible()) return;
+        let ch = false;
+        Object.keys(catMir).forEach(k => {
+            const tid = num(k);
+            if (Date.now() - num(catMir[k]) > 6 * 3600e3) { delete catMir[k]; ch = true; return; }   // old - forget it
+            const b = catBtn(catRow(tid)); if (!b) return;
+            const c = catRead(b);
+            if (!c) return;
+            if (!c.mine) { if (myCall() !== tid && Date.now() - num(catMir[k]) > 5000) { delete catMir[k]; ch = true; } return; }   // CAT shows it free / someone else's: done
+            if (myCall() === tid || pending[tid]) return;                             // still your Suite call
+            if (Date.now() - num(catMirAt[tid]) < 3000) return;
+            catMirAt[tid] = Date.now();
+            b.click();                                                                  // [HB Suite] CAT (calling) — uncall the CAT copy of an ended Suite call
+            addLog(`Uncalled ${(S.calls[tid] && S.calls[tid].tname) || '#' + tid} in CAT (your Suite call had ended)`, null);
+        });
+        if (ch) catMirSave();
+    }
+    async function catConflict(tid, tname, by) {
+        if (myCall() === tid) await doCancel(true);
+        toast(`Couldn't call ${tname}: called in CAT by ${by}. Your HB call was cancelled.`, 'err', 6000);
+        addLog(`Your HB call on ${tname} lost to ${by} in CAT`, null);
+    }
+
+    const ST_OF = cl => /\bhospital\b/.test(cl) ? 'Hospital' : /\btraveling\b/.test(cl) ? 'Traveling' : /\babroad\b/.test(cl) ? 'Abroad'
+        : /\bfederal\b/.test(cl) ? 'Federal' : /\bjail\b/.test(cl) ? 'Jail' : /\bokay\b/.test(cl) ? 'Okay' : '';
+    const seen = {};                                    // tid -> last status this page showed (reports only real changes)
+    let repT = 0, repQ = {};
+    let rowPass = 0; const rowMemo = new WeakMap();                    // (0.3.41) rowInfo once per row per pass
+    function rowInfo(li) {
+        const mm = rowMemo.get(li); if (mm && mm.p === rowPass) return mm.r;
+        const r = rowInfoRead(li); rowMemo.set(li, { p: rowPass, r }); return r;
+    }
+    function rowInfoRead(li) {
+        const a = li.querySelector('a[href*="user2ID="]') || li.querySelector('a[href*="profiles.php?XID="]');
+        const m = a && /(?:user2ID|XID)=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return null;
+        const sc = li.querySelector('[class*="status"]');
+        const nameA = li.querySelector('a[href*="profiles.php?XID="]');
+        const nm = (nameA && (nameA.getAttribute('aria-label') || '').replace(/^View profile of /, '')) || (nameA && nameA.textContent.trim()) || ('#' + m[1]);
+        // (0.3.0) live from Torn's own war list: the hospital timer in the status cell and Torn's online marker
+        const tm = sc && /(\d{1,2}):(\d{2}):(\d{2})/.exec(sc.textContent || '');
+        const left = tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0;
+        const onEl = li.querySelector('[aria-label$=" is online"], [aria-label$=" is idle"], [aria-label$=" is offline"]');
+        const on = onEl ? (/ is (online|idle|offline)$/.exec(onEl.getAttribute('aria-label') || '') || [])[1] || '' : '';
+        return { tid: num(m[1]), name: nm, st: sc ? ST_OF(sc.className) : '', left, on, est: num(li.getAttribute('data-est-value')) };
+    }
+    // (0.3.41, user: "Add a Last action column" / "independent fallbacks for people not using CAT") our own L.Act cell
+    // at the row's end - only when CAT's .cat-la-col isn't on the row (CAT's wins; ours is removed). Online (Torn's own
+    // marker on the row, live) = "Now"; otherwise the time since the last action in the shared enemy roster (≤ 30 s old).
+    // data-m = minutes, for the Activity sort / Last action sort (wfLA). Written only when it changes.
+    const laTxt = m => m == null ? '–' : m < 1 ? 'Now' : m < 60 ? m + 'm' : m < 2880 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd';
+    function laCell(li, r, LAM) {
+        let c = li.querySelector(':scope > .hbc-lac');
+        if (li.querySelector(':scope > .cat-la-col')) { if (c) c.remove(); return; }
+        if (!c) { c = document.createElement('div'); c.className = 'hbc-lac'; li.insertBefore(c, li.querySelector(':scope > .clear')); }
+        const x = LAM[r.tid], m = r.on === 'online' ? 0 : x && x.lt ? Math.max(0, Math.floor((Date.now() / 1000 - x.lt) / 60)) : null;
+        const t = laTxt(m), k = r.on || (x && x.la ? x.la.toLowerCase() : '');
+        if (c.textContent !== t) c.textContent = t;
+        if (c.dataset.m !== String(m == null ? '' : m)) c.dataset.m = m == null ? '' : String(m);
+        if (c.dataset.on !== k) c.dataset.on = k;
+    }
+    // (0.3.41, user: "phase out the EST/IPS estimates from CAT and completely replace them with FFScouter reads.") our
+    // own FF / Est cell before Status: line 1 = your fair fight (FFScouter's colours: under 2.5 easy green, 2.5-3.5
+    // yellow, 3.5-4.5 orange, 4.5+ red), line 2 = estimated stats. CAT's EST/IPS column is always hidden (wfColsInline).
+    // (0.3.41, Chrome check of the war page) the FFScouter script's own war-list cell (.ffscouter-cell - it carries Torn's
+    // "level" class, so Torn hides it on narrow lists together with Level) is retired like CAT's EST/IPS (wfColsInline):
+    // ours always shows, with the same FFScouter numbers. data-src = a (your key) / b (the Hub). Written only on change.
+    function ffCell(li, r, FM) {
+        let c = li.querySelector(':scope > .hbc-ffc');
+        if (!c) { c = document.createElement('div'); c.className = 'hbc-ffc'; c.innerHTML = '<b class="f"><i class="fl">FF</i><span class="v"></span></b><i class="e"></i>';
+            // (0.3.41, user: "FF is in the wrong spot") where CAT's EST/IPS sat: right after the member (and level), before Score
+            li.insertBefore(c, li.querySelector(':scope > [class*="points"]') || li.querySelector(':scope > [class*="status"]') || li.querySelector(':scope > .hbc-col') || li.querySelector(':scope > .clear')); }
+        else if (c.nextElementSibling && !/points/.test(c.nextElementSibling.className) && li.querySelector(':scope > [class*="points"]')) li.insertBefore(c, li.querySelector(':scope > [class*="points"]'));   // moved from the old spot (before Status)
+        const f = FM[r.tid] || {}, ff = f.ff != null && isFinite(f.ff) ? Number(f.ff) : null;
+        const ft = ff == null ? '–' : ff >= 10 ? '9.9+' : ff.toFixed(2), d = ff == null ? '' : ff < 2.5 ? 'e' : ff < 3.5 ? 'm' : ff < 4.5 ? 'd' : 'i';
+        // (0.3.41, user: "add a small FF to the FF Score. smaller text") a small "FF" before the number (.fl)
+        if (!c.querySelector('.v')) c.innerHTML = '<b class="f"><i class="fl">FF</i><span class="v"></span></b><i class="e"></i>';
+        const F = c.querySelector('.v'), E = c.lastChild, et = f.est || '–';
+        if (F.textContent !== ft) F.textContent = ft;
+        if (E.textContent !== et) E.textContent = et;
+        if (c.dataset.d !== d) c.dataset.d = d;
+        if (c.dataset.src !== (f.src || '')) c.dataset.src = f.src || '';
+    }
+    // (0.3.41) no enemy list on this page (someone else's war): take away everything the Suite put around Torn's war list -
+    // filters panel (and the other scripts' filters it hid), leaders' active calls, our header labels / columns. Cheap
+    // when there's nothing to remove (one id lookup + one class check).
+    function warOff() {
+        const P = document.getElementById('hbf-panel');
+        if (!P && !document.body.classList.contains('hbf-on') && !document.getElementById('hbc-lcw')) return;
+        if (P) P.remove(); const lc = document.getElementById('hbc-lcw'); if (lc) lc.remove();
+        document.body.classList.remove('hbf-on');
+        document.querySelectorAll('.hbc-hl, .hbc-colh, .hbc-lach, .hbc-ffh').forEach(x => x.remove());
+        document.querySelectorAll('.hbc-row:not(li)').forEach(h => h.classList.remove('hbc-row', 'hbc-cat', 'hbc-compact', 'hbc-fit'));
+        document.querySelectorAll('ul.hbc-compact, ul.hbc-fit').forEach(u => u.classList.remove('hbc-compact', 'hbc-fit'));
+        document.querySelectorAll('li.hbc-ou').forEach(li => { li.classList.remove('hbc-ou', 'hbf-hide'); li.removeAttribute('data-hbo'); });   // (0.3.41) our list
+        document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); ['hbc-namew', 'hbc-namew-ou'].forEach(id => { const nw = document.getElementById(id); if (nw) nw.textContent = ''; }); nameSig = { en: '', ou: '' };
+        document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh').forEach(x => x.remove()); document.querySelectorAll('.hbc-ouh').forEach(h => h.classList.remove('hbc-ouh'));
+        document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
+        fitSig = ''; fitOn = false; wfSig = '';
+    }
+    function warListTick() {
+        if (!/factions\.php/.test(location.href)) return;
+        // (0.3.41) the 50 / 50 split only when Torn shows BOTH lists side by side (desktop); a phone's one-list-at-a-time
+        // view (TornPDA, narrow windows) is left alone. Written only when it changes.
+        { const fw = document.querySelector('.faction-war');
+            if (fw) { const T = [...fw.querySelectorAll(':scope > .tab-menu-cont')];
+                const two = !!(window.matchMedia && window.matchMedia('(min-width: 785px)').matches) && T.length === 2
+                    && T.every(t => t.offsetWidth > 0 && getComputedStyle(t).display !== 'none');   // (0.3.41) Torn's desktop breakpoint
+                if (fw.classList.contains('hbc-two') !== two) fw.classList.toggle('hbc-two', two); } }
+        rowPass++;                                                     // (0.3.41) fresh row readings for this pass
+        const rows = warRows();
+        if (!rows.length) { warOff(); return; }
+        const best = bestTarget();
+        // (0.2.0) CAT's buttons on this page (read only while you're looking at it)
+        const cLocal = {}; let cFound = 0;
+        rows.forEach(li => { const cb = catBtn(li); if (!cb) return; cFound++; const r = rowInfo(li); const c = r && catRead(cb);
+            if (c && !c.free) cLocal[r.tid] = { name: c.name, mine: c.mine, tname: r.name }; });
+        if (cFound && visible()) { if (!CAT.on) { CAT.on = true; CAT.since = Date.now();
+                setTimeout(() => { try { warListTick(); } catch (e) { /* */ } }, 3200); }       // first report right after the 3 s wait
+            CAT.at = Date.now(); CAT.local = cLocal;
+            if (!CAT.everSeen) { CAT.everSeen = true; store.set('catSeen', true); } }
+        else if (!cFound) CAT.on = false;
+        const cm = catMap(), cnt = { online: 0, idle: 0, offline: 0 }, LAM = SU.laMap ? SU.laMap() : {}, FMX = SU.ffMap ? SU.ffMap() : {};
+        rows.forEach(li => {
+            const r = rowInfo(li); if (!r) return;
+            // (0.3.0) live status / timer / online from Torn's own list (only while you're looking at it)
+            if (visible() && r.st) { const prevU = DOMEN[r.tid] && DOMEN[r.tid].st === r.st ? DOMEN[r.tid].until : 0;
+                DOMEN[r.tid] = { st: r.st, until: r.left ? srvNow() + r.left : (r.st === 'Hospital' ? prevU : 0), on: r.on, name: r.name, est: r.est, at: Date.now(),
+                    ff: wfFF(li, r.tid, FMX),                                  // (0.3.41) FFScouter only (A > the row's FFScouter > B)
+                    estTxt: (FMX[r.tid] || {}).est || '' }; }
+            if (r.on) { cnt[r.on]++; }
+            ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
+            // status change seen on this page -> the Hub (only while you're looking at it)
+            if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
+                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0]; }
+            // (0.1.1, user: "The UI is also kinda broken with the layout." - the button was squeezed into Torn's narrow
+            // Attack cell) its OWN "Call" column before Attack: the row becomes a flex row, Level / Score / Status /
+            // Attack get fixed widths and the member column gives up the space (see .hbc-row in css()).
+            let col = li.querySelector(':scope > .hbc-col'), b = col && col.querySelector('.hbc-cb');
+            if (!col) { col = document.createElement('div'); col.className = 'hbc-col';
+                b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-cb'; col.appendChild(b);
+                const atk = li.querySelector(':scope > [class*="attack"]'); if (atk) li.insertBefore(col, atk); else { const cl = li.querySelector(':scope > .clear'); li.insertBefore(col, cl || null); }
+                li.classList.add('hbc-row');
+                b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); tapify(b); }
+            paintBtn(b, r.tid, r.st, cm);
+            { const old = col.querySelector('.hbc-mo'); if (old) old.remove(); }   // (0.3.41) no 🩹 on Torn's war list (user)
+            rallyBtn(col, r.tid, r.name, b, li);                         // (0.3.41) 🤝 Rally (wide lists: next to Call)
+            laCell(li, r, LAM);                                          // (0.3.41) Last action without CAT
+            ffCell(li, r, FMX);                                          // (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS)
+            const c = callOf(r.tid, cm), other = c && !c.mine;
+            li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
+            li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
+            li.classList.toggle('hbc-mine', !!(c && !other));
+            // (0.2.1) CAT puts its CALL + rally buttons INSIDE Torn's Attack cell (.cat-has-call) and its L.Act column
+            // floats at the row's right edge (.cat-la-col, absolute). Those rows get a wider Attack cell + room for L.Act.
+            const atk = li.querySelector(':scope > [class*="attack"]'), cbtn = atk && atk.querySelector('.call-button');
+            // (0.3.41, user on PDA: "Clicking the attack buttons seems slow to respond.") Torn's ⚔ link goes to the attack
+            // page the moment the finger lifts (tapify) - not after the browser's own (late / sometimes lost) tap
+            { const al = atk && atk.querySelector(':scope > a[href]'); if (al && !al._hbTap) tapify(al); }
+            li.classList.toggle('hbc-cat', !!cbtn);
+            // (0.2.1, user picked "Option A") a second HB button that sits in CAT's CALL slot - shown only when the
+            // list is too narrow for HB's own column (.hbc-compact on the list), with CAT's CALL hidden there
+            let bi = atk && atk.querySelector(':scope > .hbc-incell');
+            if (cbtn && !bi) { bi = document.createElement('button'); bi.type = 'button'; bi.dataset.k = ' hbc-incell'; bi.className = 'hbc-cb hbc-incell';
+                atk.insertBefore(bi, cbtn);
+                bi.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = rowInfo(li); if (i) doCall(i.tid, i.name, i.st); }); tapify(bi); }
+            if (bi) paintBtn(bi, r.tid, r.st, cm);
+            if (bi) rallyBtn(atk, r.tid, r.name, bi, li);                // (0.3.41) 🤝 Rally (narrow / CAT lists: between Call and ⚔)
+        });
+        // (0.2.1) Option A: one list at a time - HB's own column when there's room, CAT's CALL slot when there isn't
+        // (or always, with "One Call column" on)
+        const ul0 = rows[0].closest('ul');
+        const compact = !!(cFound && ul0 && (set.catOne || catNarrow(ul0, [...rows].find(li => li.offsetWidth) || rows[0])));
+        if (ul0) ul0.classList.toggle('hbc-compact', compact);
+        // (0.3.41, user: "Resizing the middle divider ends up breaking the layout of the buttons/rows.") with CAT on the
+        // page the Suite fits the columns at EVERY width (.hbc-fit) - before, only narrow lists were fitted, and widening
+        // the list past CAT's split point handed the widths to CAT's own stylesheet (Members 90 px, Score 125, Status 159)
+        // and left the narrow header labels behind. Narrow vs wide now only changes where HB's Call sits (Option A).
+        const fitOn = !!(cFound && ul0);
+        if (ul0) ul0.classList.toggle('hbc-fit', fitOn);
+        // the list changes width without any DOM change (window resize, PDA rotation, CAT's split handle): re-check then
+        if (ul0 && cFound && !ul0.__hbcRO && window.ResizeObserver) { let rT = 0; ul0.__hbcRO = new ResizeObserver(() => { clearTimeout(rT); rT = setTimeout(() => { try { warListTick(); } catch (e) { /* */ } }, 150); }); ul0.__hbcRO.observe(ul0); }
+        // (0.2.1) the Attack cell is as wide as what's in it (CAT's or HB's Call + rally + Attack), measured, so the
+        // header and the rows line up
+        if (cFound) {
+            let w = 0;
+            warRows('.hbc-cat > [class*="attack"]').slice(0, 6).forEach(a => {
+                let sum = 0, n = 0; [...a.children].forEach(ch => { const cw = ch.offsetWidth; if (cw) { sum += cw; n++; } });
+                w = Math.max(w, sum + Math.max(0, n - 1) * 4 + 6); });
+            if (w > 30) { w = Math.min(140, Math.ceil(w)); if (CAT.atkW !== w) { CAT.atkW = w; document.documentElement.style.setProperty('--hbc-atk', w + 'px'); } }
+        }
+        // the header row above the enemy list gets the matching "Call" column (same flex layout as the rows)
+        const list = rows[0].closest('ul');
+        const head = list && list.previousElementSibling && !list.previousElementSibling.classList.contains('hbc-bar') ? list.previousElementSibling
+            : list && list.previousElementSibling && list.previousElementSibling.previousElementSibling;
+        if (head && !head.querySelector(':scope > .hbc-col') && head.querySelector(':scope > [class*="attack"]')) {
+            const hc = document.createElement('div'); hc.className = 'hbc-col hbc-colh'; hc.textContent = 'Call';
+            head.insertBefore(hc, head.querySelector(':scope > [class*="attack"]')); head.classList.add('hbc-row');
+        }
+        // (0.3.41) "FF / Est" header over our FFScouter cells (tap = the Suite's FF sort, twice = the other way)
+        if (head && head.classList.contains('hbc-row')) {
+            const ours = !!rows[0].querySelector(':scope > .hbc-ffc'); let fh = head.querySelector(':scope > .hbc-ffh');
+            if (ours && !fh) { fh = document.createElement('div'); fh.className = 'hbc-ffc hbc-ffh'; fh.innerHTML = '<b class="f">FF</b><i class="e">Est</i>'; fh.setAttribute('role', 'button'); tapify(fh);
+                fh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); fh.classList.add('hbc-hit'); setTimeout(() => fh.classList.remove('hbc-hit'), 250); wfHeadSort('ff'); });
+                head.insertBefore(fh, head.querySelector(':scope > [class*="points"]') || head.querySelector(':scope > [class*="status"]') || head.querySelector(':scope > .hbc-col') || null); }   // (0.3.41) before Score, like the rows
+            if (!ours && fh) fh.remove();
+        }
+        // (0.3.41) "LAct" header over our Last action cells (tap = the Suite's Last action sort)
+        if (head && head.classList.contains('hbc-row')) {
+            const ours = !!rows[0].querySelector(':scope > .hbc-lac'); let lh = head.querySelector(':scope > .hbc-lach');
+            if (ours && !lh) { lh = document.createElement('div'); lh.className = 'hbc-lac hbc-lach'; lh.textContent = 'LAct'; lh.setAttribute('role', 'button'); tapify(lh);
+                lh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); lh.classList.add('hbc-hit'); setTimeout(() => lh.classList.remove('hbc-hit'), 250); wfHeadSort('la'); });
+                head.insertBefore(lh, head.querySelector(':scope > .clear')); }
+            if (!ours && lh) lh.remove();
+        }
+        if (head && head.classList.contains('hbc-row')) {                    // (0.2.1) header matches CAT's row layout
+            head.classList.toggle('hbc-cat', cFound > 0);
+            head.classList.toggle('hbc-compact', compact);
+            head.classList.toggle('hbc-fit', !!(cFound && list));        // (0.3.41) fitted at every width with CAT
+        }
+        // (0.3.41, user: "All of the info in the screenshot can be removed. This is not needed.") the bar above the list
+        // (live state, online counts, Hide called, ★ note, CAT linked) is gone - Hide called is in ⚙ Settings → 📞 Calls.
+        // Only the chain bonus line still shows there, and only while a bonus is coming up.
+        {
+            const bl = (() => { const I = bonusInfo(); return I && (I.inWarn || I.mine) ? bonusHtml(false) : ''; })();
+            let bar = list && list.previousElementSibling && list.previousElementSibling.classList.contains('hbc-bar') ? list.previousElementSibling : null;
+            if (bl && list && !bar) { bar = document.createElement('div'); bar.className = 'hbc-bar';
+                list.parentNode.insertBefore(bar, list);
+                bar.addEventListener('click', e => { const b = e.target.closest('[data-bonus]'); if (b) doBonus(b.dataset.bonus); }); tapify(bar); }
+            if (bar) { if (!bl) bar.remove(); else if (bar.dataset.h !== bl) { bar.dataset.h = bl; bar.innerHTML = bl; } }
+        }
+        try { wfTick(rows, head); } catch (e) { console.warn(LOG, e); }      // (0.3.41) 🔎 the Suite's filters + sort
+        try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!(cFound && list)); } catch (e) { /* never breaks Torn's page */ }
+        try { nameGrip(head, list, 'en'); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, 'en'); } catch (e) { /* (0.3.41) ↔ name width */ }
+        if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
+            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};      // [tid, status, hospital until]
+            // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
+            send({ t: 'st', list: list2 }); }, 300); }
+        // (0.2.0, user "2. Yes") pass what CAT shows as called to the Hub - on a change, and every 30 s while anything
+        // is called (so it doesn't go stale). Waits 3 s after CAT appears so its first load isn't sent as "nobody".
+        try { catMirSync(); } catch (e) { /* */ }                          // (0.3.41) end CAT copies of ended Suite calls
+        if (CAT.on && visible() && live && Date.now() - CAT.since > 3000) {
+            const list3 = Object.entries(cLocal).map(([t, c]) => [num(t), c.mine ? '' : c.name, c.mine ? 1 : 0, c.tname]).sort((a, b) => a[0] - b[0]);
+            const key = JSON.stringify(list3);
+            if (key !== CAT.sent || (list3.length && Date.now() - CAT.sentAt > 30000)) { CAT.sent = key; CAT.sentAt = Date.now();
+                // [HB Suite] Hub API (calling) — CallRoom "cat": the calls CAT's buttons show on this war list
+                send({ t: 'cat', list: list3, name: me.name }); }
+        }
+    }
+
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // 🤝 RALLY BUTTON (0.3.41, user: "Add the Rally button back? Working with both the Suite and CAT rally systems?")
+    // One 🤝 per enemy on Torn's war list (CAT's own rally button stays hidden - this one drives both):
+    //   - a teammate's Suite call on them -> join / leave their rally (CallRoom "join", as tapping their call does), and
+    //     CAT's rally on the same row is pressed to match (on / off) when "Also call / cancel in CAT" is on;
+    //   - nobody's Suite call -> CAT's own rally (CAT lets you rally on any target) - pressed for you;
+    //   - your own call -> nothing to rally (greyed); no CAT and no call -> greyed.
+    // Lit green while you're in either rally; "+N" = how many joined the Suite call. One tap = one action, as always.
+    // ---------------------------------------------------------------------------------------------------------------
+    const catRally = li => li ? li.querySelector('.rally-button') : null;
+    const catRallyOn = b => !!b && (b.getAttribute('aria-pressed') === 'true' || b.classList.contains('active') || b.classList.contains('rallied'));
+    function rallyBtn(host, tid, tname, after, li) {
+        if (!host) return;
+        let b = host.querySelector(':scope > .hbc-ra');
+        if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-ra';
+            b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doRally(num(b.dataset.tid), b.dataset.tn || '', b.closest('li')); }); tapify(b);
+            if (after && after.parentNode === host) host.insertBefore(b, after.nextSibling); else host.appendChild(b); }
+        // (0.3.41) attributes are written only when they change: every write (even the same value) wakes the other
+        // scripts' page watchers - CAT re-laid its columns thousands of times a minute, which PDA felt (slow taps / sorting)
+        if (b.dataset.tid !== String(tid)) b.dataset.tid = tid; if (b.dataset.tn !== String(tname)) b.dataset.tn = tname;
+        const h = S.calls[tid], mine = !!(h && num(h.pid) === me.pid), joined = !!(h && h.j && h.j[me.pid]);
+        const cb = catRally(li), on = joined || catRallyOn(cb), n = h ? Object.keys(h.j || {}).length : 0;
+        const dis = mine || (!h && !cb);
+        const cls = 'hbc-ra' + (on ? ' on' : '') + (dis ? ' off' : '');
+        if (b.className !== cls) b.className = cls;
+        const t = '🤝' + (n ? n : '');
+        if (b.textContent !== t) b.textContent = t;
+        if (b.disabled !== dis) b.disabled = dis;
+        const al = on ? 'Leave the rally' : 'Rally'; if (b.getAttribute('aria-label') !== al) b.setAttribute('aria-label', al);
+    }
+    async function doRally(tid, tname, li) {
+        tid = num(tid); if (!tid) return;
+        const h = S.calls[tid], cb = catRally(li);
+        if (h && num(h.pid) !== me.pid) {
+            const was = !!(h.j && h.j[me.pid]);
+            await doJoin(tid, tname);                                    // the Suite's rally (toggles)
+            const now = !!(S.calls[tid] && S.calls[tid].j && S.calls[tid].j[me.pid]);
+            // [HB Suite] CAT (calling) — presses CAT's rally on this row so CAT-only members see you rallying too
+            if (cb && set.catMirror && now !== was && catRallyOn(cb) !== now) cb.click();
+            drawAll(); return;
+        }
+        if (h && num(h.pid) === me.pid) return toast(`${tname} is your call - teammates rally on you.`, 'inf');
+        // [HB Suite] CAT (calling) — CAT's own rally on an enemy nobody has called in the Suite
+        if (cb) { cb.click(); setTimeout(drawAll, 300); return; }
+        toast(`Nobody has called ${tname} yet - rally once a teammate calls them.`, 'inf');
+    }
+    // ---------------------------------------------------------------------------------------------------------------
+    // (0.3.41) FITTED WAR LIST (user, Dec 8 2026: "Each column should be resized to fit the information displayed.
+    // Score width can be slimmed down a lot." · "some headers are misaligned with their columns" · "Name columns can be
+    // sacrificed slightly to make more room." · "Status column needs adjusted to better show hospital timers" · "Attack
+    // button looks slightly misaligned" · picked "B" - Call + ⚔, "Remove the med out icon from torns war page." ·
+    // "EST/IPS sorting eventually disappears after clicking a few times.")
+    // Only on the narrow / CAT layout (the Call sits in CAT's slot inside the Attack cell). Every 1-2 s (and on Torn's /
+    // the other scripts' redraws) it:
+    //   - measures each column's widest content on the list and fixes that width on every row: Score (~26px), the
+    //     other scripts' columns (EST / IPS / FF... - found by class, whatever they're called this moment), Status
+    //     (at least 62px - hospital timers in full), the Attack cell = Call + ⚔ exactly; Members takes what's left;
+    //   - keeps 40px clear at the right for CAT's L.Act (it sits on top of the row) - as a margin on the Attack cell,
+    //     because CAT / FFScouter force `padding: 0 !important` on the rows themselves;
+    //   - hides CAT's rally button (tapping a teammate's call already joins their rally) and shows Torn's Attack as ⚔;
+    //   - HEADER: CAT keeps re-aligning Torn's header cells with forced inline margins, which fights any width change,
+    //     so those cells are hidden and our own labels sit exactly over each column (positions read from the first
+    //     row). A label mirrors its original's text (EST ↔ IPS, the sort arrow) and a tap is passed to the original
+    //     LOOKED UP AT TAP TIME - the other scripts replace their header cell when they re-sort, which is why a stored
+    //     reference stopped working after a few clicks.
+    // Styles go in one <style id="hbc-fit"> (rewritten only when a width changes); :not(#hbcx0):not(#hbcx1) lifts the
+    // rules above the other scripts' own !important rules.
+    // ---------------------------------------------------------------------------------------------------------------
+    const FIT_STD = /^(member|level|left|points|status|attack|clear|hbc-col|hbc-colh|cat-la-col|cat-la-header|cat-lo-col|cat-lo-header|hbc-hl|hbc-lac)$/;
+    const FX = ':not(#hbcx0):not(#hbcx1)';
+    // (0.3.41) how the Suite removes the other scripts' cells: out of the layout + invisible, using only properties CAT /
+    // FFScouter never set inline (they DO set display / width / flex with !important, every second or so)
+    const HB_GONE = 'position:absolute !important;visibility:hidden !important;pointer-events:none !important;left:0 !important;top:0 !important;height:0 !important;overflow:hidden !important;clip-path:inset(50%) !important;';
+    const colKey = el => { const c = String(el.className || '').split(/\s+/)[0] || ''; return c.replace(/___.*$/, ''); };
+    // =====================================================================================================================
+    // 🔎 WAR FILTERS (0.3.41). User, Dec 8 2026: "CAT and FFScouter both have their own filters and additional options for
+    // the war page. When using the Suite, can we override those controls and implement our own so that even when using
+    // multiple scripts, only the Suites filters show and work." -> TornTools' Ranked War Filter too ("Yes") · "Suite
+    // overrides all other sorting functions." · "Visible columns can be added to the Suite options, along with the compare
+    // function. Compare function should only exist if the user has FFScout installed." · picked "B and C" -> "Quick
+    // selections should be an option under the filters tab. These should collapse together." · "Remove Name filter.
+    // Remove level filter" · "Panels should also be centered" · "On desktop they should be centered in the war table
+    // space, not on the overall browser. On PDA they should just be centered."
+    // WHAT: one panel under the termed war card (the war table's own width), in place of CAT's ▶ FILTER, FFScouter's
+    // "Filter & Sort Controls" and TornTools' "Ranked War Filter" (hidden while the Suite runs: body.hbf-on). Only the
+    // ENEMY list is filtered / sorted.
+    //   Quick select: 🎯 Hittable now (Okay in Torn / abroad in your country, any FF) · 📏 My FF range · ⏱ Out of hosp <5m (Okay + hospital
+    //   ending in 5 min) · ⚖ Allowed by terms (termed wars only: offline / idle long enough) · 👥 All. Any change by hand
+    //   = "⚙ Custom".
+    //   Activity · Status · FF score · Stats (est.) · Sort · Show (CAT's EST / IPS cell: FF + stats / FF / stats / none) ·
+    //   Columns (the columns on the page: Score / Status / Est / IPS / Last action / Level) · ⇄ Compare activity (presses
+    //   FFScouter's own button - only when FFScouter is on the page) · Reset · ▴ Hide / ▾ Show (remembered).
+    // HOW: rows the filters drop get .hbf-hide; rows another script hid are shown again (the Suite decides). Sort = CSS
+    // `order` through data-hbo + one stylesheet rule per position (beats the other scripts' inline order) - no rows are
+    // moved, so Torn's page is never broken. Header taps (our labels and Torn's own cells) sort with the Suite.
+    // DATA: from the page only (CAT's EST / FF cell, FFScouter's cell, Torn's status / timer / online marker) + the
+    // Suite's own FFScouter numbers - no API calls.
+    // =====================================================================================================================
+    const WF_DEF = () => ({ preset: 'all', act: { online: 1, idle: 1, offline: 1 }, st: { Okay: 1, Hospital: 1, Traveling: 1, Abroad: 1, Jail: 1, Federal: 1 },
+        ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'torn', show: 'both', cols: {}, min: false });
+    let WF = (() => { const d = WF_DEF(), v = store.get('wf', null) || {};
+        return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}), cols: Object.assign({}, v.cols || {}) }); })();
+    const wfSave = () => store.set('wf', WF);
+    if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }   // (0.3.41) Hittable now no longer limits FF (saved older choice)
+    const WF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Out of hosp <5m'], ['terms', '⚖ Allowed by terms'], ['all', '👥 All']];
+    const WF_SORT = [['torn', 'Torn default'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
+        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['stat', 'Status (okay, then hosp time)'], ['la', 'Last action (recent first)']];
+    const WF_SHOW = [['both', 'FF + stats'], ['ff', 'FF only'], ['stats', 'Stats only'], ['none', 'None']];
+    const WF_ACT = [['online', 'Online'], ['idle', 'Idle'], ['offline', 'Offline']];
+    const WF_ST = [['Okay', 'Okay'], ['Hospital', 'Hosp'], ['Traveling', 'Travel'], ['Abroad', 'Abroad'], ['Jail', 'Jail'], ['Federal', 'Fed']];
+    // the columns the Columns chips can hide: [key, label, row-cell selector, header selector]
+    const WF_COLS = [['level', 'Level', '[class*="level___"]', '[class*="level___"]'], ['points', 'Score', '[class*="points___"]', '[class*="points___"], .hbc-hl[data-k="points"]'],
+        ['status', 'Status', '[class*="status___"]', '[class*="status___"], .hbc-hl[data-k="status"]'], ['est', 'FF / Est', '.hbc-ffc', '.hbc-ffh, .hbc-hl[data-k="hbc-ffc"]'],
+        ['la', 'Last action', '.cat-la-col, .hbc-lac', '.cat-la-header, .hbc-hl[data-k="la"], .hbc-lach']];
+    const wfNum = v => { const m = /([\d.]+)\s*([kmbt]?)/i.exec(String(v || '').replace(/,/g, '')); if (!m) return null;
+        return Number(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9, t: 1e12 }[m[2].toLowerCase()] || 1); };
+    // (0.3.41, user: "phase out the EST/IPS estimates from CAT and completely replace them with FFScouter reads.")
+    // FF: your own FFScouter key (A, exact) > the FFScouter script's own number on the row (also your key) > the Hub (B).
+    // Stats: the FFScouter estimate (A, else B) > the row's data-est-value. CAT's .ti-ff / .ti-value are no longer read.
+    const wfFF = (li, tid, FM) => { const f = FM[tid]; if (f && f.src === 'a' && f.ff != null) return Number(f.ff);
+        const b = li.querySelector('.ff-column'), n = b && /fair fight\s*([\d.]+)/i.exec(b.textContent); if (n) return Number(n[1]);
+        return f && f.ff != null ? Number(f.ff) : null; };
+    const wfStats = (li, tid, FM) => { const f = FM[tid]; const v = f && f.est ? wfNum(f.est) : null; if (v) return v;
+        const e = num(li.getAttribute('data-est-value')); return e > 0 ? e : null; };
+    const wfLevel = li => { const a = li.querySelector('[class*="level___"]'); const m = a ? /(\d+)/.exec(a.textContent) : /Lvl\s*(\d+)/.exec((li.querySelector('[class*="member"]') || li).textContent); return m ? num(m[1]) : null; };
+    const wfLA = li => { const o = li.querySelector(':scope > .hbc-lac'); if (o) return o.dataset.m === '' || o.dataset.m == null ? null : num(o.dataset.m);   // (0.3.41) ours (no CAT)
+        const a = li.querySelector('.cat-la-col'); if (!a) return null; const t = a.textContent.toLowerCase();
+        if (/now|online/.test(t)) return 0; const m = /(\d+)\s*(m|h|d)/.exec(t); return m ? num(m[1]) * ({ m: 1, h: 60, d: 1440 }[m[2]]) : null; };
+    const wfFFS = () => !!document.querySelector('[class*="_ff-filter-box"], .ff-column, .ffscouter-cell');
+    const wfVal = (k, lo) => { const v = String(WF[k] || '').trim(); if (!v) return null; return /s/.test(k) ? wfNum(v) : Number(v) || (v === '0' ? 0 : null); };
+    function wfPreset(k) {
+        const d = WF_DEF(), R = SU.ffRange ? SU.ffRange() : null;
+        Object.assign(WF, { preset: k, act: d.act, st: d.st, ffMin: '', ffMax: '', sMin: '', sMax: '' });
+        // (0.3.41, user: "Hittable Now filter should be all targets who are 'Okay' regardless of their FF. Let the user set
+        // FF manually if they want to, but the default targets should be anyone who is alive and in Torn (or same country
+        // as the user)") Hittable now = Okay in Torn, or abroad in the country you're in - no FF range (add one by hand)
+        if (k === 'ff' && R) { WF.ffMin = Number(R.lo).toFixed(2); WF.ffMax = Number(R.hi).toFixed(2); }
+        if (k === 'hit') WF.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 1, Jail: 0, Federal: 0 };
+        if (k === 'hosp5') WF.st = { Okay: 1, Hospital: 1, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        wfSave();
+    }
+    function wfMatch(li, r, FM) {
+        if (r.on && !WF.act[r.on]) return false;
+        const st = r.st || 'Okay'; if (WF.st[st] === 0) return false;
+        if (WF.preset === 'hosp5' && st === 'Hospital' && !(r.left > 0 && r.left <= 300)) return false;
+        // Hittable now: an "Okay" in Torn only while you're in Torn; abroad only when they're in your country
+        if (WF.preset === 'hit') { const e = enOf(r.tid), loc = e && e.loc ? e.loc : (st === 'Abroad' ? '?' : 'Torn');
+            if ((st === 'Okay' || st === 'Abroad') && loc !== myLoc()) return false; }
+        if (WF.preset === 'terms' && SU.termOn() && SU.termBad(r.tid, r.on)) return false;
+        const f0 = wfVal('ffMin'), f1 = wfVal('ffMax');
+        if (f0 != null || f1 != null) { const v = wfFF(li, r.tid, FM); if (v == null || (f0 != null && v < f0) || (f1 != null && v > f1)) return false; }
+        const s0 = wfVal('sMin'), s1 = wfVal('sMax');
+        if (s0 != null || s1 != null) { const v = wfStats(li, r.tid, FM); if (v == null || (s0 != null && v < s0) || (s1 != null && v > s1)) return false; }
+        return true;
+    }
+    // the sort value of a row (null = goes last)
+    function wfKey(li, r, FM, i) {
+        const k = WF.sort.replace(/_[ad]$/, ''), d = /_d$/.test(WF.sort) ? -1 : 1;
+        let v = null;
+        if (k === 'ff') v = wfFF(li, r.tid, FM); else if (k === 'st') v = wfStats(li, r.tid, FM); else if (k === 'lv') v = wfLevel(li);
+        else if (k === 'sc') v = wfNum((li.querySelector('[class*="points___"]') || {}).textContent);
+        else if (k === 'stat') { const st = r.st || 'Okay'; v = st === 'Okay' ? 0 : st === 'Hospital' ? 1 + (r.left || 99999) / 1e6 : 2; }
+        else if (k === 'la') { const a = { online: 0, idle: 1, offline: 2 }[r.on]; const m = wfLA(li); v = (a == null ? 3 : a) * 1e6 + (m == null ? 9e5 : m); }
+        return v == null ? null : v * d;
+    }
+    // header tap -> the Suite's sort (twice = the other direction); true = handled
+    // (0.3.41, user: "Sorting by EST/FF is not working on clicks.") a tap could arrive twice (the press-on-lift, then the
+    // browser's own click) - FF / stats flip direction on each, so they flipped straight back. The same sort asked again
+    // within 0.8 s is the same tap; a second tap after that flips the direction as before.
+    let hsLast = { k: '', at: 0 };
+    function wfHeadSort(k) {
+        k = String(k || '');
+        const base = /points|^\s*sc(ore)?\b/i.test(k) ? 'sc' : /status/i.test(k) ? 'stat' : /level|^\s*lvl\b/i.test(k) ? 'lv' : /^la$|cat-la|lact|l\.act|last/i.test(k) ? 'la'
+            : /^\s*ff\b|ff-|ffscout/i.test(k) ? 'ff' : /ti-|est|bs\b|bsp|ts-|^\s*ts\b|ips|stat/i.test(k) ? 'st' : /member/i.test(k) ? 'torn' : '';
+        if (!base) return false;
+        if (hsLast.k === base && Date.now() - hsLast.at < 800) return true;
+        hsLast = { k: base, at: Date.now() };
+        if (base === 'torn' || base === 'stat' || base === 'la') WF.sort = base;
+        else WF.sort = WF.sort === base + '_d' ? base + '_a' : base + '_d';
+        wfSave(); wfSig = ''; drawAll(); return true;
+    }
+    function wfKeyOfCell(c) {
+        const cl = String(c.className || ''), t = (c.textContent || '').trim();
+        if (/member/.test(cl)) return 'member'; if (/points/.test(cl)) return 'points'; if (/status/.test(cl)) return 'status';
+        if (/level/.test(cl) && !/ffscouter/.test(cl)) return 'level'; if (/cat-la|lact/i.test(cl) || /^L\.?Act/i.test(t)) return 'la';
+        if (/ff-/.test(cl) || /^FF/.test(t)) return 'ff'; if (/ti-|ts-|est|bs/.test(cl) || /EST|IPS/.test(t)) return 'ti-column';
+        return '';
+    }
+    let wfSig = '', wfOrdN = 0;
+    function wfTick(rows, head) {
+        const FM = SU.ffMap ? SU.ffMap() : {};
+        const termOn = !!SU.termOn();
+        if (WF.preset === 'terms' && !termOn) wfPreset('all');
+        if (!document.body.classList.contains('hbf-on')) document.body.classList.add('hbf-on');   // (0.3.41) no write when already set
+        wfCss();
+        // header taps on Torn's / the other scripts' own cells sort with the Suite (captured before their handlers)
+        if (head && !head.__hbfH) { head.__hbfH = true;
+            head.addEventListener('click', ev => { if (ev.target.closest('.hbc-hl, .hbc-ffh, .hbc-lach, .hbc-colh, .hbc-ngrip')) return;   // (0.3.41) ours sort by themselves
+                const c = [...head.children].find(x => x.contains(ev.target)); if (!c) return;
+                const k = wfKeyOfCell(c); if (!k) return;
+                ev.preventDefault(); ev.stopImmediatePropagation(); wfHeadSort(k); }, true); }
+        // (0.3.41, user: "add sorting by clicking the headers again") Torn's / CAT's / FFScouter's header cells press on
+        // the finger's lift too (PDA), like every other Suite button - the header listener above turns it into the sort
+        if (head) [...head.children].forEach(c => { if (!c._hbTap && !c.classList.contains('hbc-hl') && wfKeyOfCell(c) && wfKeyOfCell(c) !== 'member') tapify(c); });   // (0.3.41) not Members - its edge is the ↔ grip
+        // filter + sort
+        let shown = 0; const keyed = [];
+        rows.forEach((li, i) => {
+            const r = rowInfo(li); if (!r) return;
+            const ok = wfMatch(li, r, FM);
+            li.classList.toggle('hbf-hide', !ok);
+            if (ok && li.style.display === 'none') li.style.removeProperty('display');   // hidden by another script: the Suite decides
+            if (ok && !li.classList.contains('hbc-hide')) shown++;
+            keyed.push([li, WF.sort === 'torn' ? i : wfKey(li, r, FM, i), i]);
+        });
+        if (WF.sort !== 'torn') keyed.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
+        keyed.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
+        if (Math.max(keyed.length, document.querySelectorAll('li.hbc-ou').length) > wfOrdN) { wfOrdN = keyed.length + 20; const o = document.getElementById('hbf-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbf-ord' }));
+            let t = ''; for (let n = 1; n <= wfOrdN; n++) t += `ul[class*="members-list"] > li.hbc-en[data-hbo="${n}"]${FX}, ul[class*="members-list"] > li.hbc-ou[data-hbo="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }   // (0.3.41) + our list
+        // (0.3.41, user: "Filters/Sorting applied to the enemy side should also apply to our team. No buttons for
+        // attacking/calling/etc.") Heart Breakers' list gets the same Activity / Status filters and the same sort - only
+        // what applies to our own people: FF / stats ranges, Hittable now's location and Allowed by terms are about the
+        // enemy and are left out; an FF / stats sort keeps Torn's order there. Rows marked .hbc-ou (nothing is added).
+        try {
+            const ours = [...document.querySelectorAll('ul[class*="members-list"]')].filter(u => ulSide(u) === 'ours');
+            const kO = [];
+            // (0.3.41, user: "Sorting by FF Score doesn't work.") our rows' FF / estimate first (your FFScouter key, else
+            // the FFScouter script's numbers on the row) - the FF / stats sorts use them like on the enemy side
+            const OLi = []; ours.forEach(u => [...u.children].forEach(li => { if (li.tagName === 'LI') OLi.push(li); }));
+            const OIDS = OLi.map(li => { const r = rowInfo(li); return r ? r.tid : 0; }).filter(Boolean);
+            const OM0 = SU.ourFfMap ? SU.ourFfMap(OIDS) : {};
+            const humO = n => { n = num(n); return !n ? '' : n >= 1e12 ? (n / 1e12).toFixed(2) + 't' : n >= 1e9 ? (n / 1e9).toFixed(2) + 'b' : n >= 1e6 ? Math.round(n / 1e6) + 'm' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); };
+            const OF = {};                                               // tid -> {ff, est, src}
+            OLi.forEach(li => { const r = rowInfo(li); if (!r) return; const o = OM0[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
+                OF[r.tid] = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || humO(ev), src: 'a' }; });
+            ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
+                if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
+                const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
+                li.classList.toggle('hbf-hide', !ok);
+                kO.push([li, WF.sort === 'torn' ? i : wfKey(li, r, OF, i), i]); }));
+            if (WF.sort !== 'torn') kO.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
+            kO.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
+            // (0.3.41, user: "IPS column still exists on our team, it should be replaced with our FF column.") the Suite's
+            // FF / Est cell where CAT's IPS sat (before Score); CAT's IPS and FFScouter's cells are hidden. Numbers: your
+            // FFScouter key (SU.ourFfMap, once a day), else what the FFScouter script put on the row (data-ff-value / -est-).
+            kO.forEach(([li]) => { const r = rowInfo(li); if (!r) return;
+                const FMo = {}; FMo[r.tid] = OF[r.tid] || {}; ffCell(li, r, FMo);
+                // + CAT's energy / drug / cooldown icons (user: "remove CATs icons for drug cooldown/etc.") - CAT sets them
+                // inline with !important, so they're hidden on the element itself (a stylesheet can't beat that)
+                // (their cells - CAT's IPS, FFScouter's, CAT's icons - are removed by the stylesheet: HB_GONE in css())
+                });
+            ours.forEach(u => { const h = u.previousElementSibling; if (!h || h.tagName === 'UL') return;
+                if (!h.classList.contains('hbc-ouh')) h.classList.add('hbc-ouh');
+                if (!h.querySelector(':scope > .hbc-ffh')) { const fh = document.createElement('div'); fh.className = 'hbc-ffc hbc-ffh'; fh.innerHTML = '<b class="f">FF</b><i class="e">Est</i>';
+                    fh.setAttribute('role', 'button'); tapify(fh);
+                    fh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); wfHeadSort('ff'); });
+                    h.insertBefore(fh, h.querySelector(':scope > [class*="points"]') || null); }
+                // header taps on our list sort with the Suite too (both lists follow the same sort); on PDA they press on
+                // the finger's lift like every Suite button (not Members - its edge is the ↔ grip)
+                [...h.children].forEach(c => { if (!c._hbTap && !c.classList.contains('hbc-ffh') && wfKeyOfCell(c) && wfKeyOfCell(c) !== 'member') tapify(c); });
+                if (!h.__hbfH) { h.__hbfH = true;
+                    h.addEventListener('click', ev => { if (ev.target.closest('.hbc-ffh, .hbc-ngrip')) return;
+                        const c = [...h.children].find(x => x.contains(ev.target)); if (!c) return;
+                        const k = wfKeyOfCell(c); if (!k) return;
+                        ev.preventDefault(); ev.stopImmediatePropagation(); wfHeadSort(k); }, true); }
+                nameGrip(h, u, 'ou'); nameFit([...u.querySelectorAll(':scope > li.hbc-ou')].filter(li => !li.classList.contains('hbf-hide')), u, h, 'ou');
+                // (0.3.41) our header follows our rows: CAT lines its header cells up with the rows by margins it worked out
+                // BEFORE the Suite changed the rows (IPS gone, FF / Est in, icons gone) - so Score / Status sat 40 px off.
+                // Each visible header cell now gets its row cell's width and left edge (written only when they differ).
+                const r0 = [...u.querySelectorAll(':scope > li.hbc-ou')].find(li => li.offsetWidth && !li.classList.contains('hbf-hide'));
+                if (r0) [...h.children].forEach(hc => { if (!hc.offsetWidth) return;
+                    const k = colKey(hc), rk = k === 'cat-la-header' ? 'cat-la-col' : k;
+                    const rc = [...r0.children].find(c => colKey(c) === rk && c.offsetWidth); if (!rc) return;
+                    if (getComputedStyle(rc).position === 'absolute') return;            // CAT's L.Act floats - CAT places its header
+                    const w = Math.round(rc.getBoundingClientRect().width) + 'px';
+                    if (hc.style.width !== w) { ['flex-basis', 'width', 'max-width', 'min-width'].forEach(p => hc.style.setProperty(p, w, 'important')); hc.style.setProperty('flex-grow', '0', 'important'); hc.style.setProperty('flex-shrink', '0', 'important'); hc.style.setProperty('box-sizing', 'border-box', 'important'); }
+                    // the same left margin as its row cell (header and row cells come in the same order, so equal widths +
+                    // equal margins = lined up); CAT's own header margins were worked out for the old row
+                    const ml = getComputedStyle(rc).marginLeft;
+                    if (hc.style.marginLeft !== ml || hc.style.getPropertyPriority('margin-left') !== 'important') hc.style.setProperty('margin-left', ml, 'important'); }); });
+        } catch (e) { /* never breaks Torn's page */ }
+        wfColsInline(rows, head);
+        wfPanel(rows, shown, termOn);
+        { const wrap = rows[0] && rows[0].closest('.faction-war'); leadCallsDraw('war', wrap); }   // (0.3.41) 📋 leaders' active calls
+        dupOff(rows);
+    }
+    // =====================================================================================================================
+    // 🔕 DUPLICATES OFF (0.3.41). User: "Build #2 for CAT and FFScouter, these checks should run when CAT and FFScouter are
+    // detected running alongside the Suite and turned on." The Suite filters and sorts the war list now, so the same work
+    // in the other scripts only slows the page down (each re-does it on every update). On the war page, while it's
+    // visible, at most every 10 s:
+    //   - FFScouter: its "Turn off filtering" button shows while its filtering is ON -> pressed (it then says "Turn on
+    //     filtering"; the Suite never presses that one).
+    //   - CAT: "Sort the list automatically" (CAT's Settings tab - CAT itself says "Turn off if the page feels slow") ON
+    //     -> switched off with CAT's own switch. CAT only builds its Settings controls once that tab has been opened, so
+    //     when they aren't there yet and CAT is visibly sorting (its inline row order), the Suite opens CAT's Settings tab,
+    //     switches it off and closes the tab again - at most once per page view.
+    // Only CAT's / FFScouter's own buttons are pressed (the Suite never writes their saved settings). A short note says
+    // what was switched off.
+    // =====================================================================================================================
+    let dupAt = 0, dupCatTried = false, dupBusy = false;
+    async function dupOff(rows) {
+        if (dupBusy || !visible() || Date.now() - dupAt < 10000) return;
+        dupAt = Date.now(); dupBusy = true;
+        try {
+            // [HB Suite] FFScouter — presses its own "Turn off filtering" (the Suite filters the war list)
+            const ff = document.querySelector('[class*="_ff-filter-box__header"] button[title="Turn off filtering"]');
+            if (ff) { ff.click(); toast('🔕 FFScouter filtering turned off - the Suite filters the war list.', 'inf', 6000); }
+            // [HB Suite] CAT — its own "Sort the list automatically" switch (the Suite sorts the war list)
+            let sw = document.getElementById('tab-setting-auto-sort');
+            const catSorts = rows.some(li => li.style && li.style.order !== '');
+            // (0.3.41, user: "remove CATs icons for drug cooldown/etc.") CAT's own Energy / Drug CD / Med CD switches are
+            // turned off too (CAT then stops drawing the icons); the cells are also hidden on the page as a backup
+            const CD = ['tab-setting-cd-energy', 'tab-setting-cd-drug', 'tab-setting-cd-med'];
+            const cdOn = () => CD.map(id => document.getElementById(id)).filter(x => x && x.checked);
+            const cdCells = !!document.querySelector('ul[class*="members-list"] > li > .cd-column');
+            if ((!sw || (cdCells && !document.getElementById(CD[0]))) && (catSorts || cdCells) && !dupCatTried) {
+                dupCatTried = true;
+                const tb = [...document.querySelectorAll('#custom-tabs-menu button')].find(x => /^settings$/i.test(x.textContent.trim()));
+                if (tb) { const wasOpen = tb.classList.contains('active'); if (!wasOpen) tb.click();
+                    for (let i = 0; i < 20 && !(sw = document.getElementById('tab-setting-auto-sort')); i++) await new Promise(r => setTimeout(r, 100));
+                    if (sw && sw.checked) { sw.click(); toast('🔕 CAT "Sort the list automatically" turned off - the Suite sorts the war list.', 'inf', 6000); sw = null; }
+                    { const on = cdOn(); if (on.length) { on.forEach(x => x.click()); toast('🔕 CAT\'s energy / drug / med cooldown icons turned off on the war list.', 'inf', 6000); } }
+                    if (!wasOpen && tb.classList.contains('active')) tb.click(); }
+            }
+            { const on = cdOn(); if (on.length) { on.forEach(x => x.click()); toast('🔕 CAT\'s energy / drug / med cooldown icons turned off on the war list.', 'inf', 6000); } }
+            if (sw && sw.checked) { sw.click(); toast('🔕 CAT "Sort the list automatically" turned off - the Suite sorts the war list.', 'inf', 6000); }
+        } catch (e) { /* never breaks Torn's page */ }
+        dupBusy = false;
+    }
+    // (0.3.41, user: "Last action tab when hidden doesn't actually hide the time for each user row") CAT gives its L.Act
+    // cells an INLINE "display: inline-flex !important", which no stylesheet can beat - so a column the Suite hides gets
+    // the same inline treatment (display none !important; the old value kept in data-hbf-d and put back when shown again).
+    // Re-applied every pass, as CAT redraws its cells.
+    // (0.3.41, user: "There is a loadout icon with a tooltip that CAT displays, can we remove this also?" + the FFScouter
+    // estimate badge still showing on PDA) the enemy rows keep ONLY the columns the Suite uses - Torn's member / level /
+    // score / status / attack, the Suite's FF / Est, Call and LAct (CAT's own L.Act while CAT draws it). Every other
+    // column another script adds (FFScouter's estimate cell - drawn differently on PDA - CAT's EST/IPS, ...) is hidden
+    // whatever it's called, and CAT's loadout button in the name cell too. Same for the header.
+    const WF_KEEP_ROW = [':scope > [class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-col'];
+    const WF_KEEP_HEAD = ['[class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-header', '.hbc-hl'];
+    const wfKeep = (el, L) => L.some(q => { try { return el.matches(q.replace(':scope > ', '')); } catch (e) { return false; } });
+    // (0.3.41) "gone": out of the layout and invisible - by properties CAT / FFScouter never set inline (see css())
+    function wfHideInline(x, off) {
+        if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
+            else if (x.style.display !== 'none') { x.dataset.hbfD = x.dataset.hbfD || ''; x.style.setProperty('display', 'none', 'important'); } }
+        else if (x.dataset.hbfD != null) { const d = x.dataset.hbfD; delete x.dataset.hbfD; if (x.style.display === 'none') { if (d) x.style.setProperty('display', d, 'important'); else x.style.removeProperty('display'); } }
+    }
+    function wfColsInline(rows, head) {
+        const cells = [];
+        WF_COLS.forEach(c => { const off = WF.cols[c[0]] === 0;
+            rows.forEach(li => li.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])));
+            if (head) head.querySelectorAll(':scope > ' + c[3].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])); });
+        // (0.3.41, user: '"Show" filter does nothing.') CAT now gives its FF line (.ti-ff) an inline "display: block
+        // !important" too - Show hides CAT's stats / FF lines the same inline way
+        // (0.3.41, user: "phase out the EST/IPS estimates from CAT") CAT's EST/IPS column + header: always hidden now -
+        // the Suite's own FF / Est cell (FFScouter) replaces it. Show applies to our two lines (wfCss).
+        // (0.3.41) + the FFScouter script's war-list estimate cell and header, and CAT's IPS header (.bsp-header): the
+        // Suite's FF / Est column shows the same FFScouter numbers, once
+        // (0.3.41) the columns the Suite doesn't keep (and CAT's loadout icon) are removed by the stylesheet (wfCss, HB_GONE)
+        // - not inline: CAT re-sets its cells' inline styles every second, and hiding them inline made them flash
+        cells.forEach(([x, off]) => {
+            if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
+                else if (!x.style.display) x.style.setProperty('display', 'none', 'important'), x.dataset.hbfD = x.dataset.hbfD || ''; }
+            else if (x.dataset.hbfD != null) { const d = x.dataset.hbfD; delete x.dataset.hbfD;
+                if (x.style.display === 'none') { if (d) x.style.setProperty('display', d, 'important'); else x.style.removeProperty('display'); } }
+        });
+    }
+    function wfCss() {
+        let st = document.getElementById('hbf-css');
+        const off = WF_COLS.filter(c => WF.cols[c[0]] === 0);
+        const sig = JSON.stringify([off.map(c => c[0]), WF.show]);
+        if (st && st.dataset.sig === sig) return;
+        if (!st) { st = document.createElement('style'); st.id = 'hbf-css'; document.head.appendChild(st); }
+        st.dataset.sig = sig;
+        const L = `body.hbf-on ul[class*="members-list"] > li.hbc-en`, LO = `body.hbf-on ul[class*="members-list"] > li.hbc-ou`;   // (0.3.41) LO = our list
+        st.textContent = `
+body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-container.tt-filter, body.hbf-on [class*="_ff-filter-box"]{display:none !important;}
+${L}.hbf-hide${FX}, body.hbf-on ul[class*="members-list"] > li.hbc-ou.hbf-hide${FX}{display:none !important;}   /* (0.3.41) + our list */
+${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
+${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
+${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}, body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{${HB_GONE}}
+html.hbc-fitted .hbc-row.hbc-fit > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-fit > .hbc-lach${FX}{display:none !important;}
+${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, ${LO} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}, .hbc-ouh > .hbc-ffh .e${FX}{display:none !important;}` : ''}
+${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, ${LO} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}, .hbc-ouh > .hbc-ffh .f${FX}{display:none !important;}` : ''}
+${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, ${LO} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}, .hbc-ouh > .hbc-ffh${FX}{display:none !important;}` : ''}
+${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i', '#ff5a5a']].map(([d, c]) => `${L} > .hbc-ffc[data-d="${d}"] .f${FX}, ${LO} > .hbc-ffc[data-d="${d}"] .f${FX}{color:${c} !important;}`).join('') : ''}
+#hbf-panel{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
+.hbf{background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:7px 9px;color:#e6e6e6;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
+.hbf .hd{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;} .hbf .nm{font-weight:bold;color:#fff;font-size:13px;}
+.hbf .ct{color:#9aa0a8;font-size:11px;white-space:nowrap;} .hbf .ct b{color:#FFB454;}
+.hbf .btn{background:#FFB454;color:#2a1c00;border:0;border-radius:6px;font:bold 11px/18px Arial,sans-serif;padding:1px 8px;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
+.hbf .gh{background:transparent;color:#FFB454;border:1px solid #FFB454;} .hbf .bl{background:transparent;color:#8fb0ff;border:1px solid #8fb0ff;}
+.hbf .row{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;}
+.hbf .ch{display:inline-flex;align-items:center;gap:4px;border:1px solid #444;background:#26292e;color:#cfd3d8;border-radius:12px;padding:2px 8px;font:11px/16px Arial,sans-serif;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
+.hbf .ch.on{background:rgba(255,180,84,.16);border-color:#FFB454;color:#ffd9a6;} .hbf .ch.off{opacity:.45;text-decoration:line-through;}
+.hbf .ps .ch{border-radius:7px;padding:3px 9px;font-weight:bold;}
+.hbf .sec{background:#16181b;border:1px solid #2c3036;border-radius:7px;padding:5px 6px;min-width:0;}
+.hbf .t{font:bold 10px Arial,sans-serif;color:#9aa0a8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;}
+.hbf .qs{margin-top:7px;} .hbf .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:7px;} .hbf .wide{grid-column:span 2;}
+.hbf select,.hbf input{background:#121417;border:1px solid #3a3f47;color:#e6e6e6;border-radius:5px;font:12px Arial,sans-serif;padding:2px 4px;text-align:center;max-width:100%;}
+.hbf input{width:58px;}
+.hbf.min .bd{display:none;}
+@container (max-width:560px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media (max-width:600px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }`;
+    }
+    function wfHtml(shown, all, termOn, cols, ffs) {
+        const pl = WF.preset === 'custom' ? '⚙ Custom' : (WF_PRE.find(x => x[0] === WF.preset) || WF_PRE[4])[1];
+        const ch = (grp, k, l, on) => `<button type="button" class="ch ${on ? 'on' : 'off'}" data-wf="${grp}:${k}">${esc(l)}</button>`;
+        const opt = (L, v) => L.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+        const inp = (k, ph) => `<input type="text" inputmode="decimal" autocomplete="off" data-wfi="${k}" placeholder="${ph}" value="${esc(WF[k] || '')}">`;
+        const pre = WF_PRE.filter(x => x[0] !== 'terms' || termOn);
+        return `<div class="hbf${WF.min ? ' min' : ''}"><div class="hd"><span class="nm">🔎 Filters</span><span class="ct"><b class="hbf-n">${shown}</b> / ${all} shown · ${esc(pl)}</span>
+            <button type="button" class="btn gh" data-wfa="reset">Reset</button><button type="button" class="btn" data-wfa="min">${WF.min ? '▾ Show' : '▴ Hide'}</button></div>
+            <div class="bd"><div class="sec qs"><div class="t">Quick select</div><div class="row ps">${pre.map(([k, l]) => `<button type="button" class="ch${WF.preset === k ? ' on' : ''}" data-wfp="${k}">${esc(l)}</button>`).join('')}</div></div>
+            <div class="g">
+              <div class="sec"><div class="t">Activity</div><div class="row">${WF_ACT.map(([k, l]) => ch('act', k, l, WF.act[k] !== 0)).join('')}</div></div>
+              <div class="sec"><div class="t">Status</div><div class="row">${WF_ST.map(([k, l]) => ch('st', k, l, WF.st[k] !== 0)).join('')}</div></div>
+              <div class="sec"><div class="t">FF score</div><div class="row">${inp('ffMin', 'Min')} – ${inp('ffMax', 'Max')}</div></div>
+              <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min')} – ${inp('sMax', 'Max')}</div></div>
+              <div class="sec"><div class="t">Sort</div><select data-wfs="sort">${opt(WF_SORT, WF.sort)}</select></div>
+              <div class="sec"><div class="t">Show</div><select data-wfs="show">${opt(WF_SHOW, WF.show)}</select></div>
+              ${cols.length ? `<div class="sec wide"><div class="t">Columns</div><div class="row">${cols.map(c => ch('col', c[0], c[1] + (WF.cols[c[0]] !== 0 && nameStep.has(c[0] === 'la' ? 'hbc-lac' : c[0]) ? ' · no room' : ''), WF.cols[c[0]] !== 0)).join('')}</div></div>` : ''}
+            </div></div></div>`;
+    }
+    function wfPanel(rows, shown, termOn) {
+        const wrap = rows[0] && rows[0].closest('.faction-war'), host = wrap && wrap.parentNode; if (!host) return;
+        let P = document.getElementById('hbf-panel');
+        if (!P) { P = document.createElement('div'); P.id = 'hbf-panel';
+            P.addEventListener('click', ev => {
+                const b = ev.target.closest('[data-wf], [data-wfp], [data-wfa]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
+                if (b.dataset.wfp) wfPreset(b.dataset.wfp);
+                else if (b.dataset.wfa === 'min') WF.min = !WF.min;
+                else if (b.dataset.wfa === 'reset') { const keep = { sort: WF.sort, show: WF.show, cols: WF.cols, min: WF.min }; WF = Object.assign(WF_DEF(), keep); }   // Reset = the filters (sort / show / columns stay)
+                else if (b.dataset.wfa === 'cmp') { const f = [...document.querySelectorAll('button')].find(x => /Compare Activity/i.test(x.textContent) && !x.closest('#hbf-panel'));
+                    // [HB Suite] FFScouter — presses FFScouter's own "Compare Activity" (it opens its comparison page)
+                    if (f) f.click(); else toast('FFScouter\'s Compare activity isn\'t on this page.', 'inf'); return; }
+                else { const [g, k] = b.dataset.wf.split(':'); const o = g === 'act' ? WF.act : g === 'st' ? WF.st : WF.cols;
+                    o[k] = o[k] === 0 ? 1 : 0; if (g !== 'col') WF.preset = 'custom'; }
+                wfSave(); wfSig = ''; drawAll(); });
+            P.addEventListener('change', ev => { const t = ev.target;
+                if (t.dataset.wfi) { WF[t.dataset.wfi] = t.value.trim(); WF.preset = 'custom'; }
+                else if (t.dataset.wfs) WF[t.dataset.wfs] = t.value; else return;
+                wfSave(); wfSig = ''; drawAll(); });
+            tapify(P); }
+        // (0.3.41, user: "Clicking dropdowns for filters, they disappear almost instantly.") the Filters panel and the
+        // leaders' Active calls (#hbc-lcw) both wanted to sit right above the war list, so every pass (twice a second)
+        // they swapped places - and moving the panel closes an open dropdown. Now the order is fixed: Filters, Active
+        // calls, the war list; the panel only moves when it's really out of place.
+        const lcw = document.getElementById('hbc-lcw'), before = lcw && lcw.parentNode === host ? lcw : wrap;
+        if (P.parentNode !== host || P.nextSibling !== before) host.insertBefore(P, before);
+        // the columns on this page (hidden by the Suite still listed so they can come back)
+        const r0 = rows.find(li => li.offsetWidth) || rows[0];
+        const cols = WF_COLS.filter(c => WF.cols[c[0]] === 0 || nameStep.has(c[0] === 'la' ? 'hbc-lac' : c[0]) || [...r0.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > '))].some(x => x.offsetWidth > 0));
+        const ffs = wfFFS();
+        const sig = JSON.stringify([WF, rows.length, termOn, cols.map(c => c[0]), ffs, [...nameStep]]);
+        const act = document.activeElement;
+        if (sig !== wfSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { wfSig = sig; P.innerHTML = wfHtml(shown, rows.length, termOn, cols, ffs); }
+        const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
+    }
+    let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null, fitCols = '', fitAt = 0;
+    // =================================================================================================================
+    // ↔ NAME COLUMN WIDTH (0.3.41, user picked "B" - "Can columns be manually resizeable? mainly for things like the name
+    // bar."): a grip on the right edge of the enemy list's Members header - drag it to make the names wider (double-tap /
+    // double-click = back to automatic). Kept per device (store 'nameW'). Space comes from the other columns: while the
+    // wider name doesn't fit, columns STEP ASIDE in this order - Score, then LAct - and come back as soon as there's room
+    // again (narrower name, wider list, phone rotated). FF / Est, Status, Call / 🤝 / ⚔ always keep their full size; if
+    // the name still doesn't fit, it gets what's left. The Columns chip marks a stepped-aside column "no room".
+    // Works on both layouts (fitted with CAT, Torn's own without). Only the enemy list.
+    // =================================================================================================================
+    // (0.3.41, user: "Allow resizing names on our team as well.") the same grip on Heart Breakers' list (side 'ou'): its
+    // own saved width (store 'nameWOurs'); there Score steps aside (CAT's energy / cooldown icons are hidden for good).
+    const NAME_SIDE = {
+        en: { key: 'nameW', css: 'hbc-namew', L: 'ul[class*="members-list"] > li.hbc-en', H: '.hbc-row:not(li)', step: ['points', 'hbc-lac'] },
+        ou: { key: 'nameWOurs', css: 'hbc-namew-ou', L: 'ul[class*="members-list"] > li.hbc-ou', H: '.hbc-ouh', step: ['points'] } };   // (0.3.41) CAT's icons are gone
+    let nameStep = new Set(), nameColW = { en: {}, ou: {} }, nameSig = { en: '', ou: '' }, nameDrag = null;
+    function nameFit(rows, ul, head, side) {
+        side = side || 'en'; const D = NAME_SIDE[side];
+        // (0.3.41, user: "Remove column resizing on PDA, too unstable.") on TornPDA the names keep their automatic width
+        // (any width saved there is ignored) and no grip is drawn - desktop only
+        const want = isPDA() ? 0 : nameDrag && nameDrag.side === side ? nameDrag.w : num(store.get(D.key, 0));
+        let st = document.getElementById(D.css);
+        if (!want || !ul || !rows.length) { if (st && st.textContent) st.textContent = ''; if (side === 'en' && nameStep.size) { nameStep = new Set(); wfSig = ''; } nameSig[side] = ''; return; }
+        if (!st) { st = document.createElement('style'); st.id = D.css; document.head.appendChild(st); }
+        const r0 = rows.find(li => li.offsetWidth) || rows[0]; if (!r0 || !r0.offsetWidth) return;
+        // the other columns' widths - remembered while they're visible, so a stepped-aside column still counts
+        const CW = nameColW[side], was0 = side === 'en' ? nameStep : new Set((nameSig[side].split('|')[1] || '').split(',').filter(Boolean));
+        let total = 0; const have = new Set();
+        [...r0.children].forEach(c => { const k = colKey(c); if (!k || /member/.test(k) || k === 'clear') return;
+            const vis = c.offsetWidth > 0 && getComputedStyle(c).position !== 'absolute';
+            if (vis) CW[k] = c.offsetWidth;
+            if (vis || was0.has(k)) { have.add(k); total += CW[k] || 0; } });
+        let free = ul.clientWidth - total; const step = [];
+        for (const k of D.step) { if (want <= free) break; if (have.has(k) && (side !== 'en' || WF.cols[k === 'hbc-lac' ? 'la' : k] !== 0)) { free += CW[k] || 0; step.push(k); } }
+        const w = Math.max(60, Math.min(want, free));
+        const sig = w + '|' + step.join(',');
+        if (sig === nameSig[side]) return; nameSig[side] = sig;
+        if (side === 'en') { const was = [...nameStep].join(','); nameStep = new Set(step); if (was !== step.join(',')) wfSig = ''; }   // the Columns chips say "no room"
+        const L = D.L, H = D.H;
+        st.textContent = `${L} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;min-width:0 !important;}
+${H} > [class*="member"]${FX}{flex:0 0 ${w}px !important;width:${w}px !important;max-width:${w}px !important;}
+${step.map(k => `${L} > [class^="${k}"]${FX}, ${L} > [class*=" ${k}"]${FX}, ${H} > [class^="${k}"]${FX}, ${H} > [class*=" ${k}"]${FX}, ${H} > .hbc-hl[data-k="${k}"]${FX}`).join(', ')}${step.length ? `{display:none !important;}` : ''}
+${step.includes('hbc-lac') ? `${H} > .hbc-lach${FX}{display:none !important;}` : ''}`;
+    }
+    // the grip on a Members header (re-added when Torn redraws the header)
+    function nameGrip(head, ul, side) {
+        side = side || 'en'; const D = NAME_SIDE[side];
+        const hm = head && [...head.children].find(c => /member/.test(colKey(c))); if (!hm) return;
+        if (isPDA()) { const og = hm.querySelector(':scope > .hbc-ngrip'); if (og) og.remove(); return; }   // (0.3.41) no resizing on PDA
+        if (hm.querySelector(':scope > .hbc-ngrip')) return;
+        if (getComputedStyle(hm).position === 'static') hm.style.position = 'relative';
+        const g = document.createElement('div'); g.className = 'hbc-ngrip'; g.setAttribute('role', 'separator'); g.title = 'Drag to widen the names · double-tap = automatic';
+        hm.appendChild(g);
+        const rowsOf = () => [...ul.querySelectorAll(side === 'en' ? ':scope > li.hbc-en' : ':scope > li.hbc-ou')].filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide'));
+        let lastTap = 0;
+        g.addEventListener('pointerdown', ev => {
+            ev.preventDefault(); ev.stopPropagation();                  // not a header tap (no sort), not Torn's / CAT's own sort
+            const li = rowsOf()[0], m = li && li.querySelector(':scope > [class*="member"]');
+            const w0 = m ? m.getBoundingClientRect().width : hm.getBoundingClientRect().width;
+            nameDrag = { side, x: ev.clientX, w: Math.round(w0), w0, id: ev.pointerId, moved: false };
+            try { g.setPointerCapture(ev.pointerId); } catch (e) { /* */ }
+            g.classList.add('on');
+        });
+        g.addEventListener('pointermove', ev => { if (!nameDrag || ev.pointerId !== nameDrag.id) return;
+            const dx = ev.clientX - nameDrag.x; if (Math.abs(dx) > 3) nameDrag.moved = true;
+            nameDrag.w = Math.round(Math.max(60, Math.min(420, nameDrag.w0 + dx)));
+            try { nameFit(rowsOf(), ul, head, side); } catch (e) { /* */ } });
+        const end = ev => { if (!nameDrag || ev.pointerId !== nameDrag.id) return;
+            const d = nameDrag; nameDrag = null; g.classList.remove('on');
+            if (d.moved) store.set(D.key, d.w);
+            else { const now = Date.now(); if (now - lastTap < 450) { store.set(D.key, 0); toast('Names back to automatic width.', 'inf'); } lastTap = now; }   // double-tap = automatic
+            nameSig[side] = ''; drawAll(); };
+        g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+        g.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); }, true);
+    }
+    function fitWarList(rows, ul, head, compact, fit) {
+        let st = document.getElementById('hbc-fit');
+        if (!fit || !ul || !rows.length) { if (st) st.textContent = ''; fitSig = '';
+            if (fitOn) { fitOn = false; document.documentElement.classList.remove('hbc-fitted');
+                // (0.3.41) leaving the fitted layout: our header labels and the Members header's fixed width go too
+                if (head) { head.querySelectorAll(':scope > .hbc-hl').forEach(x => x.remove());
+                    const hm = [...head.children].find(c => /member/.test(colKey(c)));
+                    if (hm && hm.dataset.fw) { delete hm.dataset.fw; ['flex', 'width', 'max-width', 'min-width', 'box-sizing', 'margin'].forEach(p => hm.style.removeProperty(p)); } } }
+            return; }
+        fitOn = true; document.documentElement.classList.add('hbc-fitted');
+        if (!st) { st = document.createElement('style'); st.id = 'hbc-fit'; document.head.appendChild(st); }
+        // (0.3.41, user on PDA: "Clicking on PDA seems a bit delayed or laggy.") the widths were re-measured on every
+        // redraw and every 2 s, one cell at a time - each read forced the browser to lay the page out again (hundreds of
+        // times per pass on a 60-row list). Now: a cheap text signature first (no layout); only when the columns or their
+        // text change, ONE batch - widen all cells, read all, put them back (two layouts) - on the first 30 rows.
+        const vis = rows.slice(0, 30); if (!vis.length || !rows[0].offsetWidth) return;
+        const r0 = rows[0];
+        const colsAll = [...r0.children].filter(c => !/display:\s*none/.test(c.getAttribute('style') || '') && c.offsetWidth > 0);
+        const cols = colsAll.map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|hbc-col|cat-la-col|cat-lo-col)$/.test(k));   // (0.3.41) our hbc-lac is a normal column (gets its LAct label)
+        const meas = cols.filter(k => k !== 'attack' || !compact);   // (0.3.41) wide (CAT's own Call in the cell): the Attack cell is measured too
+        const txtSig = meas.join('|') + '#' + vis.map(li => meas.map(k => { const c = [...li.children].find(x => colKey(x) === k); return c ? (c.textContent || '').length : 0; }).join(',')).join(';');
+        let W = fitWidths;
+        // (0.3.41) the text signature changed on almost every pass (hospital timers, other scripts' hidden text) - each
+        // re-measure rewrote every cell's style, which CAT reacts to. Same columns: re-measure at most every 30 s.
+        const colSig = meas.join('|');
+        if (!W || colSig !== fitCols || (txtSig !== fitTxt && Date.now() - fitAt > 30000)) {
+            fitCols = colSig; fitAt = Date.now();
+            fitTxt = txtSig; W = {};
+            const cells = [];
+            vis.forEach(li => meas.forEach(k => { const c = [...li.children].find(x => colKey(x) === k); if (c) cells.push([k, c, c.style.cssText]); }));
+            cells.forEach(([, c]) => { c.style.setProperty('width', 'max-content', 'important'); c.style.setProperty('max-width', 'none', 'important'); c.style.setProperty('flex', '0 0 auto', 'important'); });
+            const ws = cells.map(([, c]) => c.scrollWidth);                         // one layout for all of them
+            cells.forEach(([, c, o]) => { c.style.cssText = o; });
+            cells.forEach(([k], n) => { W[k] = Math.max(W[k] || 0, ws[n]); });
+            Object.keys(W).forEach(k => { let mx = W[k];
+                if (k === 'points') mx = Math.max(34, Math.min(mx, 48));   // (0.3.41) "0.00" spilled out of 22 px
+                else if (k === 'status') mx = Math.max(62, Math.min(mx, 72));
+                else if (k === 'hbc-ffc') mx = Math.max(44, Math.min(mx, 56));   // (0.3.41) "4.05" / "1.05b" + the "FF/Est" label
+                else if (k === 'hbc-lac') mx = Math.max(34, Math.min(mx, 40));   // (0.3.41) "35m" + the "LAct" label
+                else if (k === 'attack') mx = Math.max(60, Math.min(mx, 150));   // (0.3.41) wide: CAT's CALL + rally + Attack
+                else mx = Math.min(mx, 64);
+                W[k] = Math.ceil(mx); });
+            fitWidths = W;
+        }
+        W = Object.assign({}, W);
+        if (compact) W.attack = 46 + 4 + 22 + 4 + 26 + 6;               // Call + 🤝 Rally + ⚔ + gaps + padding (wide: measured)
+        const la = !!r0.querySelector(':scope > .cat-la-col') && WF.cols.la !== 0;      // (0.3.41) hidden by the Suite's Columns = no room kept for it
+        const sig = JSON.stringify([W, la, cols, compact]);
+        if (sig !== fitSig) {
+            fitSig = sig;
+            const R = (k, css) => `ul.hbc-fit > li.hbc-en > [class^="${k}"]${FX}, ul.hbc-fit > li.hbc-en > [class*=" ${k}"]${FX}{${css}}`;
+            const fix = w => `flex:0 0 ${w}px !important;width:${w}px !important;min-width:0 !important;max-width:${w}px !important;overflow:hidden !important;white-space:nowrap;text-overflow:ellipsis;box-sizing:border-box !important;margin-left:0 !important;`;
+            let css = Object.entries(W).map(([k, w]) => R(k, fix(w) + (k === 'attack' ? `display:flex !important;align-items:center !important;justify-content:flex-start !important;gap:4px !important;padding:0 3px !important;overflow:visible !important;${la ? 'margin-right:40px !important;' : ''}` : ''))).join('\n');
+            css += `\nul.hbc-fit > li.hbc-en > [class*="member"]${FX}{flex:1 1 0 !important;width:0 !important;min-width:0 !important;max-width:none !important;}
+ul.hbc-fit:not(.hbc-compact) > li.hbc-en > .hbc-col${FX}{flex:0 0 94px !important;width:94px !important;max-width:94px !important;}   /* (0.3.41) wide: HB's Call + 🤝 column */
+ul.hbc-compact > li.hbc-en .rally-button${FX}{display:none !important;}   /* CAT's own - our 🤝 presses it for you */
+ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0 46px !important;width:46px !important;max-width:46px !important;height:22px;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
+  display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0;border-radius:3px;background:#1d2a3a;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;position:relative !important;padding:0 !important;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}  /* (0.3.41) centred over the whole button - Torn's hidden "Attack" text no longer shifts it */
+ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
+  display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444;border-radius:3px;background:transparent;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
+.hbc-row.hbc-fit${FX}{display:flex !important;flex-wrap:nowrap !important;align-items:center !important;padding-right:0 !important;}
+.hbc-row.hbc-fit > *:not([class*="member"]):not(.hbc-hl)${FX}{display:none !important;}
+.hbc-row.hbc-fit > .hbc-hl${FX}{display:flex !important;}`;
+            st.textContent = css;
+        }
+        // HEADER: our labels over each column (positions from the first row; text + tap from the live original)
+        if (!head) return;
+        // the original header cells (hidden by us - so "showing" = what the other scripts themselves don't hide: inline display)
+        const hcells = [...head.children].filter(c => !c.classList.contains('hbc-hl') && !/display:\s*none/.test(c.getAttribute('style') || ''));
+        const hm = hcells.find(c => /member/.test(colKey(c)));
+        const extrasH = hcells.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); });
+        // (0.3.41) a label over every visible column, in the row's order - HB's own Call column included (wide lists)
+        const labKeys = colsAll.map(c => colKey(c)).filter(k => k && !/^(member|level|left|clear|cat-la-col|cat-lo-col)$/.test(k));
+        const extrasR = labKeys.filter(k => !/^(points|status|attack|hbc-ffc|hbc-lac|hbc-col)$/.test(k));   // ours carry their own label text
+        const lab = labKeys.map(k => ({ k, text: k === 'points' ? 'Sc' : k === 'status' ? 'Status' : k === 'attack' ? 'Attack' : k === 'hbc-ffc' ? 'FF/Est' : k === 'hbc-lac' ? 'LAct' : k === 'hbc-col' ? 'Call' : '', idx: extrasR.indexOf(k) }));
+        let L = [...head.querySelectorAll(':scope > .hbc-hl')];
+        if (L.length !== lab.length || L.some((d, i) => d.dataset.k !== lab[i].k)) {
+            L.forEach(d => d.remove());
+            L = lab.map(x => { const d = document.createElement('div'); d.className = 'hbc-hl'; d.dataset.k = x.k; d.setAttribute('role', 'button'); tapify(d);
+                d.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation();
+                    const hc = [...head.children].filter(c => !c.classList.contains('hbc-hl') && !/display:\s*none/.test(c.getAttribute('style') || ''));   // looked up now - the original may have been replaced
+                    let o = null;
+                    if (x.k === 'points' || x.k === 'status' || x.k === 'attack') o = hc.find(c => colKey(c) === x.k);
+                    else o = hc.filter(c => { const k = colKey(c); return k && !FIT_STD.test(k); })[x.idx] || null;
+                    // (0.3.41) the Suite's sort, not CAT's - by the column's key, else by what the header says (CAT renames
+                    // its columns between versions: "sorting by FF/EST/IPS broke on PDA")
+                    d.classList.add('hbc-hit'); setTimeout(() => d.classList.remove('hbc-hit'), 250);   // (0.3.41) the tap landed
+                    if (wfHeadSort(x.k) || wfHeadSort(d.textContent || '')) return;
+                    if (o) o.click(); });
+                head.appendChild(d); return d; });
+        }
+        if (hm) { const mw = Math.round(([...r0.children].find(c => /member/.test(colKey(c))) || r0).getBoundingClientRect().width);
+            if (hm.dataset.fw !== String(mw)) { hm.dataset.fw = String(mw); ['flex', 'width', 'max-width', 'min-width'].forEach(p => hm.style.setProperty(p, p === 'flex' ? `0 0 ${mw}px` : mw + 'px', 'important'));
+                hm.style.setProperty('box-sizing', 'border-box', 'important'); hm.style.setProperty('margin', '0', 'important'); } }
+        L.forEach((d, i) => {
+            const x = lab[i], cell = [...r0.children].find(c => colKey(c) === x.k);
+            const w = cell ? Math.round(cell.getBoundingClientRect().width) : 0;
+            let t = x.text;
+            if (!t) { const o = extrasH[x.idx]; t = o ? String(o.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 8) : ''; }
+            if (d.textContent !== t) d.textContent = t;
+            if (d.dataset.w !== String(w)) { d.dataset.w = String(w); ['flex', 'width', 'max-width'].forEach(p => d.style.setProperty(p, p === 'flex' ? `0 0 ${w}px` : w + 'px', 'important')); }
+        });
+        // exact left edges (the other scripts add their own margins to the row cells)
+        L.forEach((d, i) => { const cell = [...r0.children].find(c => colKey(c) === lab[i].k); if (!cell) return;
+            const cur = parseFloat(d.style.marginLeft) || 0, diff = cell.getBoundingClientRect().left - d.getBoundingClientRect().left;
+            if (Math.abs(diff) >= 0.5) d.style.setProperty('margin-left', Math.round(cur + diff) + 'px', 'important'); });
+        let lh = head.querySelector(':scope > .hbc-lah');
+        if (la && !lh) { lh = document.createElement('div'); lh.className = 'hbc-hl hbc-lah'; lh.dataset.k = 'la'; lh.textContent = 'LAct'; lh.setAttribute('role', 'button'); tapify(lh);
+            lh.addEventListener('click', ev => { ev.preventDefault(); if (wfHeadSort('la')) return; const o = head.querySelector(':scope > .cat-la-header'); if (o) o.click(); }); head.appendChild(lh); }
+        if (!la && lh) lh.remove();
+        if (la && lh) { const c = r0.querySelector(':scope > .cat-la-col'), hr = head.getBoundingClientRect(), cr = c.getBoundingClientRect();
+            const r = Math.round(hr.right - cr.right) + 'px', w = Math.round(cr.width) + 'px';
+            if (lh.style.right !== r) lh.style.right = r; if (lh.style.width !== w) lh.style.width = w; }
+    }
+    // (0.2.2) shrink the caller's name until it fits the narrow button (9px down to 7px, then it ends in "…")
+    function fitName(b) {
+        const n = b.querySelector('.hbc-cn'); if (!n) return;
+        let fs = 9; n.style.fontSize = fs + 'px';
+        while (fs > 7 && n.scrollWidth > n.clientWidth + 0.5) { fs -= 0.5; n.style.fontSize = fs + 'px'; }
+        b.dataset.fit = '1';
+    }
+    function paintBtn(b, tid, domSt, cm) {
+        // (0.3.41, user picked "C" - "This should show while the med agreement is active. A med agreement call should
+        // never cancel, until the agreement ends or until the user cancels the agreement.") a live 🩹 med-out deal holds
+        // the enemy: the Call button shows who has it and the minutes left (purple = a teammate's, green = yours) for the
+        // whole deal, whatever happens to the target; the Hub refuses other calls on them meanwhile.
+        const md = !pending[tid] && moOn(tid);
+        if (md) {
+            const mine = md.pid === me.pid, two = (b.dataset.k || '').includes('incell');
+            const cls = 'hbc-cb' + (b.dataset.k || '') + ' hbc-modeal' + (mine ? ' me' : '') + (two ? ' hbc-two' : '');
+            const who = mine ? 'You' : md.name, html = two ? `<span class="hbc-cn">${RX} ${esc(who)}</span><i class="hbc-src2">${moLeftMin(md)}m</i>`
+                : `<span class="hbc-cn">${RX} ${esc(who)} · ${moLeftMin(md)}m</span>`;
+            if (b.className !== cls) b.className = cls;
+            if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; b.dataset.fit = ''; }
+            if (two && b.dataset.fit !== '1' && b.offsetWidth) fitName(b);
+            b.disabled = false; if (b.hasAttribute('title')) b.removeAttribute('title');
+            return;
+        }
+        const c = callOf(tid, cm), can = callable(tid, domSt);
+        let cls = 'hbc-cb' + (b.dataset.k || ''), txt = 'Call', dis = false, src = '';
+        if (pending[tid]) { cls += ' hbc-pend'; txt = pending[tid] === 'cancel' || pendUndo[tid] ? 'Cancelling…' : 'Calling…'; }
+        else if (c && c.mine) { cls += ' hbc-me'; txt = c.name || me.name || 'You'; src = c.src; }
+        else if (c) { cls += ' hbc-them'; txt = c.name; src = c.src; }
+        else if (!can.ok) { cls += ' hbc-no'; txt = can.label; dis = true; }
+        // (0.3.41) not live: Call stays tappable (the tap reconnects and is sent, see ensureLive)
+        // (0.2.2, user picked "C with the text shrinking of B when necessary") in CAT's narrow CALL slot a called
+        // button has two lines: the caller's name, then HB / CAT under it; the name's font shrinks (9px -> 7px) to fit
+        const two = !!(src && (showTags() || (c && (c.n || c.idle || c.gold))) && (b.dataset.k || '').includes('incell'));
+        if (two) cls += ' hbc-two';
+        // (0.3.0) rally: "+N" joined, a green ring when you joined; idle caller: faded + ⏱ minutes; bonus holder: gold ring
+        if (c && c.joined) cls += ' hbc-joined';
+        if (c && c.idle) cls += ' hbc-idle';
+        if (c && c.gold) cls += ' hbc-gold';
+        // (0.3.41, user: "Should teammates see that a call is on an online enemy during a termed war?" -> "Yes, a small
+        // 'online' tag") termed war: ⚖ online = the target is online / short-idle and the caller has no med-out deal on
+        // them; 🩹 = the caller's med-out deal is this target
+        const tt = c && c.src === 'HB' ? termTag(tid, c.pid) : '';
+        if (tt) cls += tt === RX ? ' hbc-tmo' : ' hbc-tbad';
+        const extra = c ? `${c.gold ? '🏅' : ''}${c.n ? ' +' + c.n : ''}${c.idle ? ' ⏱' + c.idle + 'm' : ''}${tt ? ' ' + tt : ''}` : '';
+        if (b.className !== cls) b.className = cls;
+        // (0.2.0) source label: HB (amber) = HB Calls / the Suite, CAT (blue) = CAT only
+        const html = two ? `<span class="hbc-cn">${esc(txt)}</span><i class="hbc-src2">${src}${extra ? ' ·' + extra : ''}</i>`
+            : `<span class="hbc-cn">${esc(txt)}</span>${src && showTags() ? `<b class="hbc-src hbc-s-${src.toLowerCase()}">${src}${extra}</b>` : extra ? `<b class="hbc-src hbc-s-hb">${extra.trim()}</b>` : ''}`;
+        if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; b.dataset.fit = ''; }
+        if (two && b.dataset.fit !== '1' && b.offsetWidth) fitName(b);        // only once it's on screen (measurable)
+        if (b.disabled !== dis) b.disabled = dis;                     // (0.3.41) only on change (see rallyBtn)
+        // (0.2.2, user: "Tooltips aren't disappearing, we don't need any tooltips honestly." - on PDA a title tooltip
+        // stays on screen after a tap) no tooltips on the buttons
+        if (b.hasAttribute('title')) b.removeAttribute('title');
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // THE SUITE'S WAR TAB (#hbs-panel): Call buttons on its target rows (added from outside - the Suite is unchanged),
+    // and the order of its "Your targets" list is remembered for ★ Best free target.
+    // ---------------------------------------------------------------------------------------------------------------
+    // (0.3.41, user: "Calling a target on the Suite opens their attack page. This is unintended.") a War tab tile IS the
+    // target's attack link, and its Call / 🤝 / ✚ buttons sit inside it: a tap that the page redrew under the finger (or
+    // landed between two buttons) reached the tile and opened the attack page. Now nothing in the tile's button row
+    // opens it except ⚔, and the tile ignores taps for a moment after one of its buttons was pressed.
+    let tileActAt = 0;
+    document.addEventListener('pointerdown', e => { const t = e.target; if (t && t.closest && t.closest('#hbs-panel .hbc-tact') && !t.closest('.hbc-tatk2')) tileActAt = Date.now(); }, true);
+    document.addEventListener('click', e => {
+        const t = e.target, a = t && t.closest && t.closest('#hbs-panel .hbs-wgrid a'); if (!a) return;
+        if ((t.closest('.hbc-tact') && !t.closest('.hbc-tatk2')) || Date.now() - tileActAt < 1200) e.preventDefault();   // no navigation; the button's own handler still runs
+    }, true);
+    function suiteTick() {
+        const P = document.getElementById('hbs-panel'); if (!P) return;
+        // "Your targets" = the Suite's normal rows (.hbs-wrow) or compact tiles (.hbs-wgrid a), in the order shown
+        const yt = [];
+        P.querySelectorAll('.hbs-wrow, .hbs-wgrid a').forEach(n => {
+            const a = n.matches('a') ? n : n.querySelector('a[href*="user2ID="]'); const m = a && /user2ID=(\d+)/.exec(a.getAttribute('href') || a.getAttribute('data-href') || ''); if (!m) return;   // "Not allowed" rows aren't hittable: not a best target
+            const nm = (n.querySelector('.n a, b') || {}).textContent || ('#' + m[1]);
+            const ff = /FF\s*([\d.]+)/.exec(n.textContent || ''); const st = /Hosp|Hospital/.test(n.textContent) ? 'Hospital' : /Travel/.test(n.textContent) ? 'Traveling' : 'Okay';
+            yt.push([num(m[1]), nm.trim(), st, ff ? ff[1] : '']);
+        });
+        if (yt.length) { const old = store.get('yt', null); if (!old || JSON.stringify(old.ids) !== JSON.stringify(yt)) store.set('yt', { at: Date.now(), ids: yt }); }
+        // (0.3.2) your call / rally / bonus line as a card above the War tab's Targets | Enemy Scout chips
+        // (Suite 0.3.41) at the Suite's own anchor (also there during a termed war, which has no chips) + the 🩹 list
+        const chipsWs = P.querySelector('[data-hbc-anchor]');
+        if (chipsWs) {
+            let ml = P.querySelector('.hbc-molist');
+            const mh = moListHtml();
+            if (mh) { if (!ml || ml.nextElementSibling !== chipsWs) { if (ml) ml.remove(); ml = document.createElement('div'); ml.className = 'hbc-molist';
+                    chipsWs.parentNode.insertBefore(ml, chipsWs);
+                    ml.addEventListener('click', e => { const b = e.target.closest('[data-moend]'); if (b) { e.preventDefault(); e.stopPropagation(); doMoEnd(num(b.dataset.moend)); } }); tapify(ml); }
+                if (ml.dataset.h !== mh) { ml.dataset.h = mh; ml.innerHTML = mh; } }
+            else if (ml) ml.remove();
+            let card = P.querySelector('.hbc-suitecall');
+            const at = P.querySelector('.hbc-molist') || chipsWs;
+            if (!card || card.nextElementSibling !== at) { if (card) card.remove(); card = document.createElement('div'); card.className = 'hbc-suitecall';
+                at.parentNode.insertBefore(card, at);
+                tapify(card); card.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation();
+                    if (b.dataset.sc != null) doCancel(); else if (b.dataset.sl) doJoin(num(b.dataset.sl), b.dataset.sn || ''); else if (b.dataset.cc) catCancelOwn(num(b.dataset.cc), b.dataset.sn || ''); else if (b.dataset.bonus) doBonus(b.dataset.bonus); }); }
+            const html = suiteCallHtml();
+            if (card.dataset.h !== html) { card.dataset.h = html; card.innerHTML = html; }
+            card.style.display = html ? '' : 'none';
+            leadCallsDraw('suite', card);                               // (0.3.41) 📋 leaders' active calls
+        }
+        const best = bestTarget(), cm = catMap();
+        // (0.3.41) + the termed war's "Not allowed" rows / tiles (data-tid): they can still be called - with a warning
+        P.querySelectorAll('.hbs-wrow, .hbs-prow, .hbs-wgrid a, .hbs-wgrid div[data-tid]').forEach(n => {
+            const a = n.matches('a') ? n : n.querySelector('a[href*="user2ID="]'); const m = a && /user2ID=(\d+)/.exec(a.getAttribute('href') || a.getAttribute('data-href') || '');
+            const tid = m ? num(m[1]) : num(n.dataset.tid); if (!tid) return;
+            let b = n.querySelector('.hbc-cb');
+            if (!b) {
+                b = document.createElement(n.matches('a') ? 'span' : 'button'); if (b.tagName === 'BUTTON') b.type = 'button';
+                const nmEl = n.querySelector('.n a, .a .n, b');
+                b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doCall(tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), ''); }); tapify(b);
+                // (0.3.41, user: "Update the suite war tab tiles for targets. Include Attack, Rally and Med Out buttons.")
+                // tiles get one action row: 📞 Call · 🤝 Rally · 🩹 Med-out (termed wars) · ⚔ Attack (the tile's own link)
+                if (n.matches('a, .hbs-wgrid div[data-tid]')) { const row = document.createElement('span'); row.className = 'hbc-tact'; row.appendChild(b); n.appendChild(row);
+                    if (n.matches('a')) { const at = document.createElement('span'); at.className = 'hbc-tatk2'; at.textContent = '⚔'; at.setAttribute('aria-label', 'Attack'); row.appendChild(at); } }
+                else { const atk = n.querySelector('a.hbs-btn[href*="user2ID="], .hbs-nallow') || a; atk.parentNode.insertBefore(b, atk); }
+            }
+            paintBtn(b, tid, '', cm);
+            if (b.parentNode && b.parentNode.classList.contains('hbc-tact')) { const nmEl = n.querySelector('.n a, .a .n, b'); rallyBtn(b.parentNode, tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), b, null); }
+            { const nmEl = n.querySelector('.n a, .a .n, b'); moBtn(b.parentNode, tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), b.parentNode.querySelector(':scope > .hbc-ra') || b); }   // (0.3.41) 🩹 (tiles: after 🤝)
+            n.classList.toggle('hbc-best', !!(best && best.tid === tid));
+            const c = callOf(tid, cm); n.classList.toggle('hbc-hide', !!(set.hide && c && !c.mine && !c.joined));
+            // (0.3.41, user picked #3 "called tint") tiles: green = your call, red = a teammate's, purple = a 🩹 med-out deal
+            if (n.matches('.hbs-wgrid a, .hbs-wgrid div[data-tid]')) { const md = moOn(tid);
+                n.classList.toggle('hbc-tmo', !!md); n.classList.toggle('hbc-tmine', !md && !!(c && c.mine)); n.classList.toggle('hbc-tthem', !md && !!(c && !c.mine)); }
+        });
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // TORN'S ATTACK PAGE - read the fight result (only while visible) -> "win" releases the call at once.
+    // (user Dec 3 2026: "Yes" to reading the result; "Any win, keep the call on a loss/stalemate/escape.")
+    // TO VERIFY ON THE FIRST REAL FIGHT: this reads Torn's result text ("You hospitalized X" / "You mugged X" /
+    // "You left X on the street"); the test log says "Fight result read: win" when it works.
+    // ---------------------------------------------------------------------------------------------------------------
+    let fightDone = false;
+    function attackWatch() {
+        const m = /sid=attack.*user2ID=(\d+)/.exec(location.href); if (!m) return;
+        const tid = num(m[1]);
+        let lookT = 0;
+        const look = () => {
+            if (fightDone || !visible()) return;
+            const parts = [...document.querySelectorAll('[class*="dialog"], [class*="result"], [class*="title"]')].map(n => n.textContent);
+            let txt = parts.join(' ').slice(0, 6000);
+            if (!/\bYou\b/.test(txt)) { const root = document.getElementById('react-root') || document.querySelector('.content-wrapper'); txt = root ? (root.innerText || '').slice(0, 20000) : ''; }
+            if (/\bYou (hospitali[sz]ed|mugged|left)\b/i.test(txt)) {
+                fightDone = true;
+                // [HB Suite] Hub API (calling) — CallRoom "win": your fight against this target ended in a win
+                send({ t: 'win', tid }); addLog('Fight result read: win', 0);
+            } else if (/\b(stalemate|you lost|escaped|took too long)\b/i.test(txt)) { fightDone = true; addLog('Fight result read: not a win - call kept', 0); }
+        };
+        new MutationObserver(() => { if (lookT) return; lookT = setTimeout(() => { lookT = 0; look(); }, 250); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // ALERTS - toast + short beep + vibration (PDA / phones), each optional
+    // ---------------------------------------------------------------------------------------------------------------
+    let audioCtx = null;
+    function alertMe() {
+        if (set.sound) { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.25); } catch (e) { /* */ } }
+        if (set.vib) { try { navigator.vibrate && navigator.vibrate([150, 80, 150]); } catch (e) { /* */ } }
+    }
+    let toastBox = null;
+    // (Suite 0.3.41) the test script's own update prompt is gone - the Suite has its own update banner
+    function updCheck() { /* the Suite's own */ }
+    function toast(text, kind, ms) {
+        if (!toastBox) { toastBox = document.createElement('div'); toastBox.id = 'hbc-toasts'; document.body.appendChild(toastBox); }
+        const t = document.createElement('div'); t.className = 'hbc-toast hbc-' + (kind || 'inf'); t.textContent = text;
+        toastBox.appendChild(tapify(t)); setTimeout(() => t.remove(), ms || 4500);
+        while (toastBox.children.length > 4) toastBox.firstChild.remove();
+    }
+    // (0.3.0) a toast with one or two buttons (next target, "still on it?") - html is built from escaped values only
+    function toastAct(html, label, fn, kind, ms, label2, fn2) {
+        if (!toastBox) { toastBox = document.createElement('div'); toastBox.id = 'hbc-toasts'; document.body.appendChild(toastBox); }
+        const t = document.createElement('div'); t.className = 'hbc-toast hbc-act hbc-' + (kind || 'inf');
+        t.innerHTML = `<span>${html}</span><span class="hbc-tb"><button type="button" data-a>${esc(label)}</button>${label2 ? `<button type="button" class="g" data-b>${esc(label2)}</button>` : ''}</span>`;
+        t.querySelector('[data-a]').addEventListener('click', () => { t.remove(); fn(); });
+        if (label2) t.querySelector('[data-b]').addEventListener('click', () => { t.remove(); fn2(); });
+        toastBox.appendChild(tapify(t)); setTimeout(() => t.remove(), ms || 9000);
+        while (toastBox.children.length > 4) toastBox.firstChild.remove();
+        return t;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // (0.3.0) MY CALL STRIP - on every Torn page while you have a call (or a rally): target, live status / timer,
+    // how long it's been called, Attack + Cancel. Drag it up / down by its ☰ grip (position remembered, kept on screen).
+    // ---------------------------------------------------------------------------------------------------------------
+    let strip = null;
+    function buildStrip() {
+        strip = document.createElement('div'); strip.id = 'hbc-strip';
+        document.body.appendChild(strip);
+        const y = store.get('stripY', 0); strip.style.top = clamp(num(y), 0, Math.max(0, window.innerHeight - 40)) + 'px';
+        let d = null;
+        strip.addEventListener('pointerdown', e => { if (!e.target.closest('[data-grip]')) return; d = { id: e.pointerId, dy: e.clientY - strip.getBoundingClientRect().top };
+            try { strip.setPointerCapture(e.pointerId); } catch (x) { /* */ } e.preventDefault(); });
+        strip.addEventListener('pointermove', e => { if (!d || e.pointerId !== d.id) return; e.preventDefault();
+            strip.style.top = clamp(e.clientY - d.dy, 0, window.innerHeight - strip.offsetHeight) + 'px'; });
+        const end = e => { if (!d || e.pointerId !== d.id) return; d = null; store.set('stripY', parseInt(strip.style.top, 10) || 0); };
+        strip.addEventListener('pointerup', end); strip.addEventListener('pointercancel', end);
+        tapify(strip); strip.addEventListener('click', e => {
+            const b = e.target.closest('button'); if (!b) return;
+            if (b.dataset.sc != null) doCancel();
+            else if (b.dataset.sl) doJoin(num(b.dataset.sl), b.dataset.sn || '');
+            else if (b.dataset.cc) catCancelOwn(num(b.dataset.cc), b.dataset.sn || '');
+            else if (b.dataset.bonus) doBonus(b.dataset.bonus);
+        });
+    }
+    // (0.3.2) the Suite War tab card: same content as the strip (your call / rally / CAT call + bonus line)
+    function suiteCallHtml() {
+        const mt = myCall(), jt = mt ? 0 : myJoin(), cr = catRaw();
+        const ct = mt || jt ? 0 : num(Object.keys(cr).find(t => cr[t].mine) || 0), tid = mt || jt || ct;
+        const bonus = bonusInfo(), bl = bonus && (bonus.inWarn || bonus.mine) ? bonusHtml(true) : '';
+        if (!tid) return bl ? `<div class="hbc-sc0">${bl}</div>` : '';
+        const c = S.calls[tid], tname = (c && c.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
+        const st = stripStatus(tid), okNow = /^(Okay|Abroad)/.test(st);
+        const since = c && c.at ? Math.max(0, Math.floor((Date.now() + S.offset - num(c.at)) / 1000)) : 0;
+        const what = mt ? `📞 <b>${esc(tname)}</b>` : jt ? `🤝 <b>${esc(tname)}</b> <span class="hbc-dim">rally · ${esc(c.name)}</span>` : `📞 <b>${esc(tname)}</b> <b class="hbc-src hbc-s-cat">CAT</b>`;
+        const info = `<span class="${okNow ? 'hbc-ok' : 'hbc-hos'}">${esc(st)}</span>${c && c.q ? ' <span class="hbc-dim">queued</span>' : ''}${since ? ` <span class="hbc-dim">· ${mmss(since)}</span>` : ''}${c && c.n ? ` <span class="hbc-dim">· +${c.n}</span>` : ''}`;
+        const btns = `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Attack</a>${mt ? '<button type="button" class="hbc-sb" data-sc>Cancel</button>' : jt ? `<button type="button" class="hbc-sb" data-sl="${tid}" data-sn="${esc(tname)}">Leave</button>` : CAT.on ? `<button type="button" class="hbc-sb" data-cc="${tid}" data-sn="${esc(tname)}">Cancel</button>` : ''}`;
+        return `<div class="hbc-sc"><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btns}</span></div>${bl}`;
+    }
+    function stripStatus(tid) {
+        const e = enOf(tid); if (!e) return 'Okay';
+        if ((e.st === 'Hospital' || e.st === 'Jail') && e.until) return `${e.st === 'Jail' ? 'Jail' : 'Hosp'} ${mmss(e.until - srvNow())}`;
+        return e.st === 'Abroad' ? 'Abroad · ' + e.loc : e.st;
+    }
+    function drawStrip() {
+        if (!strip) return;
+        const mt = myCall(), jt = mt ? 0 : myJoin(), cr = catRaw();
+        const ct = mt || jt ? 0 : num(Object.keys(cr).find(t => cr[t].mine) || 0);
+        const tid = mt || jt || ct;
+        if (!tid) { if (strip.dataset.h !== '' || strip.style.display !== 'none') { strip.dataset.h = ''; strip.innerHTML = ''; strip.style.display = 'none'; } return; }
+        const c = S.calls[tid], tname = (c && c.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
+        const st = stripStatus(tid), okNow = /^(Okay|Abroad)/.test(st);
+        const since = c && c.at ? Math.max(0, Math.floor((Date.now() + S.offset - num(c.at)) / 1000)) : 0;
+        const onAtk = new RegExp('sid=attack.*user2ID=' + tid + '(\\D|$)').test(location.href);
+        const what = mt ? `📞 <b>${esc(tname)}</b>` : jt ? `🤝 <b>${esc(tname)}</b> <span class="hbc-dim">rally · ${esc(c.name)}</span>` : `📞 <b>${esc(tname)}</b> <b class="hbc-src hbc-s-cat">CAT</b>`;
+        const info = `<span class="${okNow ? 'hbc-ok' : 'hbc-hos'}">${esc(st)}</span>${c && c.q ? ' <span class="hbc-dim">queued</span>' : ''}${since ? ` <span class="hbc-dim">· ${mmss(since)}</span>` : ''}${c && c.n ? ` <span class="hbc-dim">· +${c.n}</span>` : ''}${c && c.idle ? ` <span class="hbc-hos">· ⏱${c.idle}m</span>` : ''}`;
+        const btns = `${onAtk ? '' : `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Attack</a>`}${mt ? '<button type="button" class="hbc-sb" data-sc>Cancel</button>' : jt ? `<button type="button" class="hbc-sb" data-sl="${tid}" data-sn="${esc(tname)}">Leave</button>` : CAT.on ? `<button type="button" class="hbc-sb" data-cc="${tid}" data-sn="${esc(tname)}">Cancel</button>` : ''}`;
+        const bonus = bonusInfo(); const bl = bonus && (bonus.inWarn || bonus.mine) ? bonusHtml(true) : '';
+        // (0.3.1, user picked "D") PDA / narrow screens: a slim one-line bar inside the page (no grip, "Atk" + "✕")
+        const inl = stripInline();
+        const btnsI = `${onAtk ? '' : `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Atk</a>`}${mt ? '<button type="button" class="hbc-sb hbc-sx" data-sc aria-label="Cancel">✕</button>' : jt ? `<button type="button" class="hbc-sb hbc-sx" data-sl="${tid}" data-sn="${esc(tname)}" aria-label="Leave">✕</button>` : CAT.on ? `<button type="button" class="hbc-sb hbc-sx" data-cc="${tid}" data-sn="${esc(tname)}" aria-label="Cancel">✕</button>` : ''}`;
+        const h = inl ? `<div class="hbc-srow"><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btnsI}</span></div>${bl}`
+            : `<div class="hbc-srow"><span class="hbc-grip" data-grip aria-label="Drag">☰</span><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btns}</span></div>${bl}`;
+        placeStrip(inl);
+        // (0.3.41) termed war: your called target is online / short-idle and it isn't your med-out deal -> a red strip
+        const tb = mt && termBadFor(mt);
+        strip.classList.toggle('hbc-sbad', !!tb);
+        const h2 = tb ? h.replace('<span class="hbc-sw">', '<span class="hbc-sw"><b class="hbc-ttag">⚖ ' + (tb.kind === 'idle' ? 'idle' : 'online') + ' · outside the terms</b> ') : h;
+        if (strip.dataset.h !== h2) { strip.dataset.h = h2; strip.innerHTML = h2; }
+        strip.style.display = 'block';
+        if (!inl) strip.style.top = clamp(parseInt(strip.style.top, 10) || 0, 0, Math.max(0, window.innerHeight - strip.offsetHeight)) + 'px';
+    }
+    // (0.3.1) inline on TornPDA and narrow screens; pinned (draggable) on desktop
+    const stripInline = () => typeof PDA_httpPost === 'function' || window.innerWidth < 600;
+    // inline: inside the PIN - the first thing in Torn's content area (below the top navigation), put back if Torn redraws
+    // it away. (0.3.2) The pin also holds the attack page's warning + Need help, above the strip.
+    function ensurePin() {
+        const host = document.querySelector('.content-wrapper') || document.getElementById('mainContainer') || document.body;
+        let pin = document.getElementById('hbc-pin');
+        if (!pin) { pin = document.createElement('div'); pin.id = 'hbc-pin';
+            tapify(pin); pin.addEventListener('click', e => { const b = e.target.closest('button, a[data-back]'); if (!b) return;
+                if (b.dataset.back != null) { e.preventDefault(); if (history.length > 1) history.back(); else location.href = 'https://www.torn.com/factions.php?step=your#/war/rank'; }
+                else if (b.dataset.aj) doJoin(num(b.dataset.aj), b.dataset.an || '');
+                else if (b.dataset.help) doHelp(num(b.dataset.help), b.dataset.an || '');
+                else if (b.dataset.aclr) doClear(num(b.dataset.aclr)); }); }        // (0.3.41) leaders: clear a call (was the test panel's)
+        if (pin.parentElement !== host || host.firstElementChild !== pin) host.insertBefore(pin, host.firstElementChild);
+        return pin;
+    }
+    function placeStrip(inl) {
+        strip.classList.toggle('hbc-inline', inl);
+        if (!inl) { if (strip.parentElement !== document.body) document.body.appendChild(strip); return; }
+        const pin = ensurePin();
+        if (strip.parentElement !== pin || pin.lastElementChild !== strip) pin.appendChild(strip);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // (0.3.2) ATTACK PAGE: called-target warning + 🆘 Need help (any attack page)
+    // ---------------------------------------------------------------------------------------------------------------
+    const atkTid = () => { const m = /sid=attack.*user2ID=(\d+)/.exec(location.href); return m ? num(m[1]) : 0; };
+    let atkEl = null;
+    function drawAtk() {
+        const tid = atkTid(); if (!tid) return;
+        const pin = ensurePin();
+        if (!atkEl) { atkEl = document.createElement('div'); atkEl.id = 'hbc-atk'; }
+        if (atkEl.parentElement !== pin || pin.firstElementChild !== atkEl) pin.insertBefore(atkEl, pin.firstElementChild);
+        const cr = catRaw(), c = callOf(tid, set.catShow ? cr : cr), h = S.calls[tid];
+        const tname = (h && h.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
+        let warn = '';
+        if (c && !c.mine) {
+            if (c.src === 'HB' && c.joined) warn = `<div class="hbc-aw j">🤝 <span>You're in <b>${esc(c.name)}</b>'s rally on <b>${esc(tname)}</b>${c.n ? ` (+${c.n})` : ''}</span><span class="hbc-ab"><button type="button" class="o" data-aj="${tid}" data-an="${esc(tname)}">Leave rally</button></span></div>`;
+            else if (c.src === 'HB') warn = `<div class="hbc-aw">⚠ <span><b>${esc(c.name)}</b> called ${esc(tname)} (HB${c.n ? ' · +' + c.n : ''}${c.q ? ' · queued' : ''})</span><span class="hbc-ab">${me.lead ? `<button type="button" class="o" data-aclr="${tid}">Clear</button>` : ''}<button type="button" class="g" data-aj="${tid}" data-an="${esc(tname)}">Join rally</button><a href="#" class="o" data-back>Leave page</a></span></div>`;
+            else warn = `<div class="hbc-aw cat">⚠ <span><b>${esc(c.name)}</b> called ${esc(tname)} in CAT</span><span class="hbc-ab"><a href="#" class="o" data-back>Leave page</a></span></div>`;
+        }
+        const help = `<div class="hbc-ah"><span>${c && c.mine ? `📞 Your call on <b>${esc(tname)}</b>` : `Attacking <b>${esc(tname)}</b>`}</span><button type="button" class="hbc-help" data-help="${tid}" data-an="${esc(tname)}">🆘 Need help</button></div>`;
+        const html = live ? warn + help : warn;
+        if (atkEl.dataset.h !== html) { atkEl.dataset.h = html; atkEl.innerHTML = html; }
+    }
+    async function doHelp(tid, tname) {
+        // [HB Suite] Hub API (calling) — CallRoom "help": ask every tester to help on this target (once every 2 min)
+        const r = await ask({ t: 'help', tid, tname, name: me.name });
+        if (r.ok) toast(`🆘 Help request on ${tname} sent to everyone.`, 'ok');
+        else toast(r.why === 'wait' ? `You can ask for help again in ${r.s}s.` : r.why === 'offline' ? 'Not live - try again in a moment.' : 'Couldn\'t send that - try again.', 'err');
+    }
+
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // ⚖ TERMED WAR CALLING + 🩹 MED-OUT DEALS (Suite 0.3.41, Dec 8 2026). User: "During a termed war, online members
+    // should only be attacked when they agree too it, or during med-out deals. When calling a member outside of the
+    // termed agreement, or when a user comes online during an active call, alert the user and ensure they understand
+    // the target is online and outside of the normal term agreement. Per-enemy alerts, option to hide alerts for that
+    // enemy for 60 minutes" -> "Call, warn, allow the user to decide. If the call is cancelled, remove the call and
+    // allow the user to select a new target." · mid-call: "Alert, keep the call" · one shared med-out per enemy for
+    // every warning · teammates see a small tag · "An option to designate Med-Out targets, before calling/attacking.
+    // Should show the enemy and the members name who is initiating it." -> 🩹 on Torn's war list rows + the Suite's
+    // targets + a list on the War tab; the warnings stop only for the member who made the deal; "30 minutes for all
+    // med-outs and hidden alerts"; "These are initiated by members only. One med out agreement per member active at
+    // any given time." The deals live in the Hub's CallRoom (op "mo"), so every member sees "enemy ↔ member".
+    // The termed rules + enemy statuses come from the Suite (SU.termOn / SU.termBad): Torn's own war list marker first
+    // (freshest), else the Suite's shared enemy list with last-action times (idle minutes).
+    // ---------------------------------------------------------------------------------------------------------------
+    const moAll = () => { const now = Date.now() + S.offset; return Object.entries(S.mo || {}).map(([p, d]) => Object.assign({ pid: num(p) }, d)).filter(d => num(d.until) > now); };
+    const moMine = () => moAll().find(d => d.pid === me.pid) || null;
+    const moOn = tid => moAll().find(d => num(d.tid) === num(tid)) || null;      // (0.3.41) the live deal on an enemy
+    const moLeftMin = d => Math.max(1, Math.ceil((num(d.until) - Date.now() - S.offset) / 60000));
+    // ⚖ is this target outside the terms FOR ME right now? (null = fine / not a termed war / my own med-out deal)
+    function termBadFor(tid) {
+        if (!SU.termOn()) return null;
+        const mine = moMine(); if (mine && num(mine.tid) === num(tid)) return null;
+        return SU.termBad(tid, (DOMEN[tid] && Date.now() - DOMEN[tid].at < 60000) ? DOMEN[tid].on : '');
+    }
+    // a call's tag for everyone: 🩹 = the caller's med-out deal is this target; ⚖ online = outside the terms
+    function termTag(tid, callerPid) {
+        if (!SU.termOn()) return '';
+        const d = moAll().find(x => x.pid === num(callerPid));
+        if (d && num(d.tid) === num(tid)) return RX;
+        return SU.termBad(tid, (DOMEN[tid] && Date.now() - DOMEN[tid].at < 60000) ? DOMEN[tid].on : '') ? '⚖ online' : '';
+    }
+    let moArmed = { tid: 0, until: 0 };
+    async function doMo(tid, tname) {
+        tid = num(tid); if (!tid) return;
+        const mine = moMine();
+        if (mine && num(mine.tid) === tid) return doMoEnd();
+        if (!live) return toast('Not live - try again in a moment.', 'err');
+        if (mine && !(moArmed.tid === tid && Date.now() < moArmed.until)) {
+            moArmed = { tid, until: Date.now() + 6000 }; drawAll();
+            return toast(`You already have a med-out deal (${mine.tname}). Tap ✚ on ${tname} again to switch.`, 'inf', 6000);
+        }
+        moArmed = { tid: 0, until: 0 };
+        // [HB Suite] Hub API (calling) — CallRoom "mo": set YOUR med-out deal (one per member, 30 min)
+        const r = await ask({ t: 'mo', do: 'set', tid, tname, name: me.name });
+        if (r.ok) toast(`✚ Med-out deal with ${tname} for 30 min${r.replaced ? ` (replaces ${r.replaced})` : ''} - no termed warnings for you on them.`, 'ok', 6000);
+        else toast(r.why === 'nowar' ? 'No ranked war right now.' : r.why === 'offline' ? 'Not live - try again in a moment.'
+            : r.why === 'mo' ? `${tname} already has a med-out deal with ${r.by}.` : r.why === 'taken' ? `${tname} is called by ${r.by}.` : 'Couldn\'t set that - try again.', 'err');
+        drawAll();
+    }
+    async function doMoEnd(pid) {
+        // (0.3.41, user: "Leaders should have a way to override med agreements, mainly for if the users logout and the
+        // deal is no longer active, but still exists in the script.") pid = another member's deal (leaders only)
+        pid = num(pid); const other = !!(pid && pid !== me.pid);
+        const d = other ? moAll().find(x => x.pid === pid) : moMine(); if (!d) return;
+        // [HB Suite] Hub API (calling) — CallRoom "mo": end your med-out deal (or, leaders, a member's)
+        const r = await ask(other ? { t: 'mo', do: 'end', pid } : { t: 'mo', do: 'end' });
+        if (r.ok) toast(other ? `✚ Ended ${d.name}'s med-out deal with ${d.tname}.` : `✚ Med-out deal with ${d.tname} ended.`, 'inf');
+        else toast(r.why === 'leaders' ? 'Only leaders can end another member\'s deal.' : r.why === 'notyet' ? 'The Hub hasn\'t read the member list yet - try again in a moment.' : 'Couldn\'t end it - try again.', 'err');
+        drawAll();
+    }
+    // the 🩹 button (termed war only) next to a Call button: green = your deal, purple = a teammate's deal on them
+    function moBtn(host, tid, tname, after) {
+        let b = host && host.querySelector(':scope > .hbc-mo');
+        if (!SU.termOn()) { if (b) b.remove(); return; }
+        if (!host) return;
+        if (!b) { b = document.createElement(host.matches && host.matches('a') ? 'span' : 'button'); if (b.tagName === 'BUTTON') b.type = 'button'; b.className = 'hbc-mo';
+            b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doMo(num(b.dataset.tid), b.dataset.tn || ''); }); tapify(b);
+            if (after && after.parentNode === host) host.insertBefore(b, after.nextSibling); else host.appendChild(b); }
+        b.dataset.tid = tid; b.dataset.tn = tname;
+        const L = moAll().filter(d => num(d.tid) === num(tid)), mine = L.find(d => d.pid === me.pid);
+        const cls = 'hbc-mo' + (mine ? ' mine' : L.length ? ' on' : '') + (moArmed.tid === num(tid) && Date.now() < moArmed.until ? ' arm' : '');
+        if (b.className !== cls) b.className = cls;
+        const t = RX + (L.length > 1 || (L.length && !mine) ? (L.length > 1 ? L.length : '') : '');
+        if (b.dataset.h !== t) { b.dataset.h = t; b.innerHTML = t; }
+        b.setAttribute('aria-label', mine ? 'End your med-out deal' : 'Med-out deal');
+    }
+    // the war list bar: every live deal, "enemy ↔ member"
+    function moBarHtml() {
+        if (!SU.termOn()) return '';
+        const L = moAll(); if (!L.length) return '';
+        return `<div class="hbc-mobar">${RX} <b>Med-out deals</b> ${L.map(d => `<span>${esc(d.tname)} ↔ <b>${d.pid === me.pid ? 'you' : esc(d.name)}</b> · ${moLeftMin(d)}m${d.pid === me.pid || me.lead ? ` <button type="button" data-moend="${d.pid}">End</button>` : ''}</span>`).join('')}</div>`;
+    }
+    // the Suite's War tab list (termed war only)
+    function moListHtml() {
+        if (!SU.termOn()) return '';
+        const L = moAll().sort((x, y) => (y.pid === me.pid) - (x.pid === me.pid) || num(x.until) - num(y.until));
+        return `<div class="hbc-mh">${RX} Med-out deals<small>30 min · one per member</small></div>${L.length ? L.map(d => `<div class="hbc-mr"><span><b>${esc(d.tname)}</b> ↔ ${d.pid === me.pid ? '<b class="hbc-me2">you</b>' : `<b>${esc(d.name)}</b>`}</span>
+            <span class="hbc-mt" style="flex:0 0 auto">${moLeftMin(d)}m left</span>${d.pid === me.pid || me.lead ? `<button type="button" data-moend="${d.pid}"${d.pid === me.pid ? '' : ' title="Leader: end this deal"'}>End</button>` : ''}</div>`).join('')
+            : '<div class="hbc-mt">None. Tap ' + RX + ' on a target to record your deal - your termed warnings for that enemy stop for 30 min.</div>'}`;
+    }
+    // ⚖ the warning (right after a call, or when your called target comes online): Keep / 🩹 Med-out deal / Cancel
+    function toastBtns(html, btns, kind, ms) {
+        if (!toastBox) { toastBox = document.createElement('div'); toastBox.id = 'hbc-toasts'; document.body.appendChild(toastBox); }
+        const t = document.createElement('div'); t.className = 'hbc-toast hbc-act hbc-' + (kind || 'inf');
+        t.innerHTML = `<span>${html}</span><span class="hbc-tb n3">${btns.map((b, i) => `<button type="button" class="${b[2] || ''}" data-i="${i}">${esc(b[0])}</button>`).join('')}</span>`;
+        t.querySelectorAll('[data-i]').forEach(x => x.addEventListener('click', () => { t.remove(); btns[num(x.dataset.i)][1](); }));
+        toastBox.appendChild(tapify(t)); setTimeout(() => t.remove(), ms || 30000);
+        while (toastBox.children.length > 4) toastBox.firstChild.remove();
+        return t;
+    }
+    let tState = { tid: 0, bad: false };
+    function termWarnToast(tid, tname, bad, mid) {
+        const why = bad.kind === 'idle' ? `has only been idle ${bad.mins != null ? bad.mins + ' min' : 'a short time'} (offline after ${num(bad.idleMin) || 20} min)` : 'is ONLINE';
+        alertMe();
+        toastBtns(`⚖ <b>${esc(tname)}</b> ${mid ? 'just came online - ' : ''}${why} - outside the termed agreement. Only attack them if they agreed to it or with a med-out deal.`, [
+            ['Keep call', () => { /* the user decided - nothing changes */ }],
+            ['✚ Med-out deal', () => doMo(tid, tname), 'p'],
+            [mid ? 'Release' : 'Cancel call', async () => { await doCancel(); offerAfterCancel(tid); }, 'r']], 'err', 45000);
+    }
+    // "If the call is cancelled, remove the call and allow the user to select a new target."
+    function offerAfterCancel(was) {
+        const n = nextTarget();
+        if (!n || n.tid === num(was)) return toast('Call cancelled - pick a new target on the war list or the War tab.', 'inf', 6000);
+        const when = n.until ? ` <span class="hbc-dim">out in ${mmss(n.until - srvNow())}</span>` : '';
+        toastAct(`Call cancelled. Next: <b>${esc(n.name)}</b>${when}`, n.until ? 'Queue' : 'Call', () => doCall(n.tid, n.name, n.st), 'inf', 12000);
+    }
+    function termOnCall(tid, tname) {
+        const bad = termBadFor(tid);
+        tState = { tid: num(tid), bad: !!bad };
+        if (bad) termWarnToast(tid, tname, bad, false);
+    }
+    // every second: your called target going from fine to outside the terms -> the alert (once per change)
+    function termWatch() {
+        const mt = myCall();
+        if (!mt) { tState = { tid: 0, bad: false }; return; }
+        if (tState.tid !== mt) tState = { tid: mt, bad: false };
+        const bad = termBadFor(mt);
+        if (!bad) { tState.bad = false; return; }
+        if (tState.bad) return;
+        tState.bad = true;
+        termWarnToast(mt, (S.calls[mt] && S.calls[mt].tname) || ('#' + mt), bad, true);
+    }
+    function css() {
+        const s = document.createElement('style'); s.id = 'hbc-css';
+        s.textContent = `
+            border:1px solid #2a2f37;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.5);font:12px/1.4 Arial,Helvetica,sans-serif;}
+        .hbc-ok{color:#57d98a;} .hbc-bad{color:#ff7676;}
+            justify-content:center;cursor:pointer;touch-action:none;box-shadow:0 2px 8px rgba(0,0,0,.5);}
+        #hbc-toasts{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:999995;display:flex;flex-direction:column;gap:6px;width:min(340px,calc(100vw - 20px));pointer-events:none;}
+        .hbc-toast{background:#1b2130;border-left:3px solid #7fb3ff;color:#cfe0ff;padding:7px 9px;border-radius:0 7px 7px 0;font:12px/1.35 Arial,sans-serif;box-shadow:0 3px 10px rgba(0,0,0,.45);}
+        .hbc-toast.hbc-err{background:#241b1b;border-color:#ff7676;color:#f2c2c2;} .hbc-toast.hbc-ok{background:#1b2420;border-color:#57d98a;color:#bfe8cf;}
+        .hbc-toast.hbc-q{background:#221b2c;border-color:#c9a6ff;color:#e4d4ff;}
+        /* Torn's war list + the Suite's rows */
+        /* (0.1.1) Torn's war list: own Call column. The row is a flex row; fixed widths for Level / Score / Status /
+           Call / Attack, the member column shrinks; anything else other scripts add (TornTools' "Stats Estimate"
+           line etc.) wraps onto its own full-width line below, as before. */
+        /* (0.3.41, user: "Can we remove CATs divider? Not needed.") CAT's split handle between the two war lists is hidden and
+           its split value (--cat-war-split on <html>, which moves width from one list to the other) is held at 0 - the
+           lists keep Torn's own widths, whatever was dragged before */
+        @media (min-width:785px){ .cat-war-split-handle, .cat-war-split-grip{display:none !important;} html.cat-war-split{--cat-war-split:0px !important;} }
+        /* (0.3.41, user: "CAT keeps resizing our teams panel because of the icons with drug cooldowns etc.") the two war
+           lists are floated side by side and each was only as wide as its content - CAT's energy / cooldown icons on our
+           list grew it and squeezed the enemy's. Now each list is always half of the war box.
+           (0.3.41, user: "remove CATs icons for drug cooldown/etc. We have our own to replace it with if we want too at a
+           later date.") CAT's energy / drug / cooldown icons column (.cd-column) is hidden on every war list */
+        /* (0.3.41, user on PDA: "Only one side at a time displays on PDA") ONLY when both lists really sit side by side
+           (.hbc-two, set by warListTick) - on phones Torn shows one list at a time, full width, and halving it broke the view */
+        /* (0.3.41, still broken on PDA) + only on screens 785 px and wider - the breakpoint where Torn (and CAT's split) show
+           both lists side by side; below it Torn's own one-list view is untouched */
+        @media (min-width:785px){ .faction-war.hbc-two > .tab-menu-cont:not(#hbcx0):not(#hbcx1){width:calc(50% - 2px) !important;min-width:0 !important;max-width:none !important;box-sizing:border-box !important;} }
+        /* (0.3.41, user: "IPS still pops up constantly") CAT re-sets ITS cells' inline display / width / flex (all !important)
+           every second or so, and the Suite hid them again on its next pass - so they flashed. Now the other scripts' cells
+           are taken OUT OF THE LAYOUT and made invisible with properties CAT never sets inline (position / visibility /
+           clip) - CAT can rewrite its display all it likes, nothing moves or shows. Same for their headers, and for every
+           column the Suite doesn't keep on the enemy rows (wfCss) */
+        ul[class*="members-list"] > li > .ti-column:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li > .ffscouter-cell:not(#hbcx0):not(#hbcx1),
+        ul[class*="members-list"] > li > .ff-column:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li > .cd-column:not(#hbcx0):not(#hbcx1),
+        .faction-war .bsp-header:not(#hbcx0):not(#hbcx1), .faction-war .ffscouter-header:not(#hbcx0):not(#hbcx1), .faction-war [class*="ti-header"]:not(#hbcx0):not(#hbcx1),
+        .faction-war .ff-header:not(#hbcx0):not(#hbcx1), .faction-war [class*="cd-header"]:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] .cat-loadout-btn:not(#hbcx0):not(#hbcx1){${HB_GONE}}
+        .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
+        /* (0.3.41, Chrome check) a row grew to its contents' width (min-width:auto) and ran 10 px past the list's edge,
+           clipping LAct - rows are never wider than the list; the member column gives up the space */
+        ul[class*="members-list"] > li.hbc-row{min-width:0 !important;max-width:100% !important;box-sizing:border-box !important;}
+        .hbc-row > [class*="member"]{flex:1 1 0 !important;width:auto !important;min-width:0 !important;overflow:hidden;}
+        .hbc-row > [class*="level"]{flex:0 0 36px !important;width:36px !important;box-sizing:border-box;}
+        .hbc-row > [class*="points"]{flex:0 0 44px !important;width:44px !important;box-sizing:border-box;}
+        .hbc-row > [class*="status"]{flex:0 0 58px !important;width:58px !important;box-sizing:border-box;}
+        .hbc-row > [class*="attack"]{flex:0 0 46px !important;width:46px !important;box-sizing:border-box;}
+        .hbc-row > .hbc-col{flex:0 0 68px;width:68px;box-sizing:border-box;padding:0 3px;display:flex;align-items:center;justify-content:center;align-self:stretch;}
+        .hbc-row > .hbc-colh{font-weight:bold;}
+        .hbc-row > .clear{display:none !important;}
+        /* (0.2.1, user's saved war page with CAT 1.9.174) CAT's CALL + rally buttons live INSIDE Torn's Attack cell
+           (.cat-has-call), so with CAT that cell gets the measured width of its buttons (--hbc-atk), and CAT's L.Act
+           (absolute, right edge) gets 48px of room so nothing overlaps it. One Call column hides CAT's CALL button. */
+        .hbc-row.hbc-cat > [class*="attack"]{flex:0 0 var(--hbc-atk,96px) !important;width:var(--hbc-atk,96px) !important;overflow:hidden !important;}
+        /* (0.2.1) Option A: on a list too narrow for both (or with One Call column on), HB's Call takes CAT's CALL slot */
+        .hbc-cb.hbc-incell{display:none !important;}
+        ul.hbc-compact > li.hbc-en .hbc-cb.hbc-incell{display:inline-flex !important;flex:0 0 52px;width:52px;max-width:52px;height:22px;margin:0;}
+        ul.hbc-compact > li.hbc-en .hbc-cb.hbc-incell.hbc-two{flex-direction:column;justify-content:center;gap:0;height:28px;padding:0 2px;line-height:1.1;}
+        .hbc-cb.hbc-two .hbc-cn{display:block;width:100%;text-align:center;white-space:nowrap;font-size:9px;}
+        .hbc-cb.hbc-two .hbc-src2{font-style:normal;font-size:7.5px;font-weight:bold;opacity:.85;}
+        ul.hbc-compact > li.hbc-en > .hbc-col, .hbc-row.hbc-compact > .hbc-col{display:none !important;}
+        .desc-wrap ul.hbc-compact > li.hbc-en .call-button, ul.hbc-compact > li.hbc-en .call-button{display:none !important;}
+        .hbc-row > :not([class*="member"]):not([class*="level"]):not([class*="points"]):not([class*="status"]):not([class*="attack"]):not(.hbc-col):not(.clear):not([style*="flex: 0 0"]):not(.cat-la-col):not(.cat-la-header):not(.hbc-lac):not(.hbc-ffc){flex:0 0 100% !important;}
+        /* (0.3.41) ↔ the Members header's drag grip (16 px to grab, a thin amber line to see) */
+        /* (0.3.41, Chrome check: the grip straddled the column edge - its outer half was clipped and the next header label
+           sat on top, so a real mouse / finger hit the label) the grip now sits fully INSIDE the Members header, at its
+           right edge, above everything around it */
+        .hbc-ngrip{position:absolute;top:0;bottom:0;right:0;width:16px;cursor:col-resize;touch-action:none;z-index:20;}
+        .hbc-ngrip::after{content:"";position:absolute;top:20%;bottom:20%;right:2px;width:2px;border-radius:2px;background:#FFB454;opacity:.55;}
+        .hbc-ngrip:hover::after, .hbc-ngrip.on::after{opacity:1;top:5%;bottom:5%;}
+        /* (0.3.41) Last action without CAT - our own cell at the row's end */
+        .hbc-row > .hbc-lac{flex:0 0 38px !important;width:38px !important;box-sizing:border-box;padding:0 2px;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;color:#8a929c;align-self:center;}
+        .hbc-row > .hbc-lac[data-on="online"]{color:#5fd38a;font-weight:bold;} .hbc-row > .hbc-lac[data-on="idle"]{color:#e3a948;}
+        .hbc-row > .hbc-lach{font-weight:bold;color:inherit;cursor:pointer;touch-action:manipulation;} .hbc-row > .hbc-lach.hbc-hit{opacity:.5;}
+        /* (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS) - two short lines */
+        .hbc-row > .hbc-ffc{flex:0 0 46px !important;width:46px !important;box-sizing:border-box;padding:0 2px;display:flex !important;flex-direction:column;justify-content:center;align-items:center;
+          line-height:1.15;font-size:10.5px;white-space:nowrap;overflow:hidden;align-self:center;}
+        /* (0.3.41, user: "Estimated Stats/FF Score should follow the color code when shown by themselves. When both shown,
+           FF Score can be Grey/White, while Stats follow the color code.") the colour (FFScouter's difficulty for you, from
+           the FF) goes on the stats line; FF is white-grey - unless Show = FF only, then FF takes the colour (wfCss) */
+        .hbc-ffc .f{font-weight:bold;color:#d6d9de;} .hbc-ffc .f .fl{font-style:normal;font-weight:normal;font-size:7.5px;opacity:.75;margin-right:2px;vertical-align:1px;} .hbc-ffc .e{font-style:normal;font-size:9.5px;font-weight:bold;color:#8a929c;}
+        .hbc-ffc[data-d="e"] .e{color:#57d98a;} .hbc-ffc[data-d="m"] .e{color:#ffd454;} .hbc-ffc[data-d="d"] .e{color:#ff9646;} .hbc-ffc[data-d="i"] .e{color:#ff5a5a;}
+        ul[class*="members-list"] > li.hbc-ou > .hbc-ffc:not(#hbcx0):not(#hbcx1), .hbc-ouh > .hbc-ffh:not(#hbcx0):not(#hbcx1){flex:0 0 46px !important;width:46px !important;max-width:46px !important;box-sizing:border-box;padding:0 2px;
+          display:flex !important;flex-direction:column;justify-content:center;align-items:center;line-height:1.15;font-size:10.5px;white-space:nowrap;overflow:hidden;align-self:center;}
+        .hbc-ouh > .hbc-ffh{cursor:pointer;touch-action:manipulation;} .hbc-ouh > .hbc-ffh .f, .hbc-ouh > .hbc-ffh .e{color:inherit;font-weight:bold;font-size:10.5px;}
+        .hbc-row > .hbc-ffh{cursor:pointer;touch-action:manipulation;} .hbc-row > .hbc-ffh .f, .hbc-row > .hbc-ffh .e{color:inherit;font-weight:bold;font-size:10.5px;} .hbc-row > .hbc-ffh.hbc-hit{opacity:.5;}
+        .hbc-col .hbc-cb{width:100%;max-width:100%;padding:0 3px;font-size:10px;}
+        .hbc-cb{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
+            text-overflow:ellipsis;background:#444;border:1px solid #777;color:#eee;touch-action:manipulation;box-sizing:border-box;}
+        .hbc-cb .hbc-cn{overflow:hidden;text-overflow:ellipsis;min-width:0;}
+        .hbc-cb > *{pointer-events:none;}
+        .hbc-src{flex:0 0 auto;font:bold 8.5px/12px Arial,sans-serif;border-radius:3px;padding:0 3px;}
+        .hbc-s-hb{background:#FFB454;color:#2a1a00;} .hbc-s-cat{background:#8fb0ff;color:#0d1a3a;}
+        .hbc-cb.hbc-me{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-cb.hbc-them{background:#9a2a2a;border-color:#c44;color:#fff;}
+        .hbc-cb.hbc-modeal{background:#4a3270 !important;border-color:#b48cff !important;color:#fff !important;} .hbc-cb.hbc-modeal.me{background:#1f5a36 !important;border-color:#57d98a !important;}
+        .hbc-cb.hbc-pend{border-style:dashed;color:#cfd8e6;background:#3a3f47;} .hbc-cb.hbc-no{background:transparent;border-color:#555;color:#777;font-weight:normal;cursor:default;}
+        li.hbc-en.hbc-hide,.hbc-hide{display:none !important;}
+        li.hbc-en.hbc-best{box-shadow:inset 3px 0 0 #FFB454;}
+        .hbc-bar{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:4px 8px;font:11px Arial,sans-serif;color:#bbb;background:#262626;border-bottom:1px solid #3a3a3a;}
+        .hbc-bar label{display:flex;align-items:center;gap:4px;cursor:pointer;}
+        #hbs-panel .hbs-wgrid a .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
+        #hbs-panel .hbc-best{box-shadow:inset 3px 0 0 #FFB454;}
+        /* (0.3.41, user picked #7 ★ Best + #3 called tint) War tab tiles */
+        #hbs-panel .hbs-wgrid .hbc-best{position:relative;box-shadow:0 0 0 2px #FFB454 inset !important;overflow:visible !important;}
+        #hbs-panel .hbs-wgrid .hbc-best::after{content:'★ Best';position:absolute;top:-6px;right:-4px;background:#FFB454;color:#2a1c00;border-radius:8px;font:bold 9.5px/14px Arial,sans-serif;padding:0 5px;pointer-events:none;z-index:2;}
+        #hbs-panel .hbs-wgrid .hbc-tmine{background:linear-gradient(135deg,rgba(47,125,50,.35),var(--well) 70%) !important;border-color:#4caf50 !important;}
+        #hbs-panel .hbs-wgrid .hbc-tthem{background:linear-gradient(135deg,rgba(154,42,42,.35),var(--well) 70%) !important;border-color:#c44 !important;}
+        #hbs-panel .hbs-wgrid .hbc-tmo{background:linear-gradient(135deg,rgba(120,80,200,.35),var(--well) 70%) !important;border-color:#b48cff !important;}
+        #hbs-panel .hbs-wrow .hbc-cb,#hbs-panel .hbs-prow .hbc-cb{flex:0 0 auto;margin-right:4px;height:24px;line-height:22px;}
+        /* (0.3.0) rally / idle / bonus on the buttons */
+        .hbc-cb.hbc-joined{box-shadow:0 0 0 2px #57d98a;} .hbc-cb.hbc-idle{opacity:.55;} .hbc-cb.hbc-gold{box-shadow:0 0 0 2px #FFD54A;}
+        .hbc-cb.hbc-joined.hbc-gold{box-shadow:0 0 0 2px #FFD54A,0 0 0 4px #57d98a;}
+        /* (0.3.0) online dot from Torn's own marker, in the status cell */
+        li.hbc-en.hbc-la-online > [class*="status"]::before, li.hbc-en.hbc-la-idle > [class*="status"]::before, li.hbc-en.hbc-la-offline > [class*="status"]::before{
+            content:'';display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:3px;vertical-align:middle;}
+        li.hbc-en.hbc-la-online > [class*="status"]::before{background:#57d98a;} li.hbc-en.hbc-la-idle > [class*="status"]::before{background:#e8c547;}
+        li.hbc-en.hbc-la-offline > [class*="status"]::before{background:#666;}
+        .hbc-cnt{display:inline-flex;align-items:center;gap:3px;} .hbc-d{display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:4px;}
+        .hbc-d.on{background:#57d98a;} .hbc-d.idle{background:#e8c547;} .hbc-d.off{background:#666;}
+        .hbc-dim{color:#98a1ab;font-weight:normal;} .hbc-hos{color:#ff8a8a;}
+        /* (0.3.0) chain bonus line (war list bar, strip, panel) - Chain Watch's colours */
+        .hbc-bonus{flex:1 1 100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 8px;border-radius:6px;background:#2a2440;border:1px solid #4a3f6e;color:#d9ccff;font:11.5px Arial,sans-serif;}
+        .hbc-bonus.warn{background:#3a3215;border-color:#6b5a1f;color:#ffe9a8;} .hbc-bonus.hold{background:#4a1f1f;border-color:#a55;color:#ffd0d0;}
+        .hbc-bonus b{color:#fff;} .hbc-bb{margin-left:auto;background:none;border:1px solid #FFD54A;color:#FFD54A;border-radius:5px;padding:1px 8px;font:11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        .hbc-bb.g{border-color:#7a8b7d;color:#cfd8d0;} .hbc-bb.r{border-color:#a55;color:#ff9b9b;}
+        /* (0.3.0) toasts with buttons */
+        .hbc-toast.hbc-act{display:flex;align-items:center;gap:8px;pointer-events:auto;} .hbc-toast .hbc-tb{margin-left:auto;display:flex;gap:6px;flex:0 0 auto;}
+        .hbc-toast .hbc-tb button{background:#2a6fbf;border:1px solid #4d94e6;color:#fff;border-radius:5px;padding:4px 10px;font:bold 11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        .hbc-toast .hbc-tb button.g{background:transparent;border-color:#7a8b7d;color:#cfd8d0;}
+        /* (0.3.0) my call strip - every page while you have a call */
+        #hbc-strip{position:fixed;left:50%;transform:translateX(-50%);z-index:999986;width:min(520px,calc(100vw - 8px));background:#173a1e;border:1px solid #2e6b38;border-bottom:2px solid #4caf50;
+            border-radius:0 0 9px 9px;box-shadow:0 3px 10px rgba(0,0,0,.45);font:12px/1.3 Arial,sans-serif;color:#e8f5e9;display:none;}
+        #hbc-strip .hbc-srow{display:flex;align-items:center;gap:6px;padding:5px 6px;}
+        #hbc-strip .hbc-grip{cursor:ns-resize;touch-action:none;color:#9fd5a8;padding:0 4px;user-select:none;font-size:14px;}
+        #hbc-strip .hbc-sw{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #hbc-strip .hbc-sw b{color:#fff;}
+        #hbc-strip .hbc-sbtn{display:flex;gap:5px;flex:0 0 auto;}
+        #hbc-strip .hbc-sa{background:#2a6fbf;border:1px solid #4d94e6;color:#fff;border-radius:5px;padding:4px 11px;font:bold 11.5px Arial,sans-serif;text-decoration:none;}
+        #hbc-strip .hbc-sb{background:transparent;border:1px solid #7a8b7d;color:#cfd8d0;border-radius:5px;padding:4px 8px;font:11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        #hbc-strip .hbc-ok{color:#9be7ad;} #hbc-strip .hbc-bonus{margin:0 6px 6px;}
+        /* (0.3.1, user picked "D") PDA / narrow: one slim line inside the page, under Torn's top navigation */
+        #hbc-strip.hbc-inline{position:static;transform:none;left:auto;top:auto;width:auto;margin:4px 6px 6px;border:1px solid #4caf50;border-radius:6px;box-shadow:none;font-size:11px;z-index:auto;}
+        #hbc-strip.hbc-inline .hbc-srow{padding:2px 3px 2px 7px;gap:5px;min-height:22px;}
+        #hbc-strip.hbc-inline .hbc-sa{padding:2px 8px;font-size:11px;}
+        #hbc-strip.hbc-inline .hbc-sx{padding:1px 7px;font-size:12px;line-height:16px;}
+        #hbc-strip.hbc-inline .hbc-bonus{margin:0 3px 3px;padding:2px 6px;font-size:10.5px;}
+        #hbc-strip.hbc-inline .hbc-bb{padding:0 6px;font-size:10px;}
+        /* (0.3.2) the pin (top of Torn's content): attack page warning + Need help, then the inline strip */
+        #hbc-pin{display:block;margin:0;} #hbc-pin:empty{display:none;}
+        #hbc-atk .hbc-aw{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 6px;padding:5px 8px;border-radius:6px;background:#4a1f1f;border:1px solid #a55;color:#ffd0d0;font:12px/1.3 Arial,sans-serif;}
+        #hbc-atk .hbc-aw.cat{background:#1b2130;border-color:#5b7fc4;color:#cfe0ff;} #hbc-atk .hbc-aw.j{background:#173a1e;border-color:#4caf50;color:#e8f5e9;}
+        #hbc-atk .hbc-aw b,#hbc-atk .hbc-ah b{color:#fff;}
+        #hbc-atk .hbc-ab{margin-left:auto;display:flex;gap:5px;}
+        #hbc-atk .hbc-ab button,#hbc-atk .hbc-ab a{padding:3px 9px;border-radius:5px;font:bold 11px Arial,sans-serif;cursor:pointer;text-decoration:none;touch-action:manipulation;border:1px solid;}
+        #hbc-atk .hbc-ab .g{background:#2f7d32;border-color:#4caf50;color:#fff;} #hbc-atk .hbc-ab .o{background:transparent;border-color:#7a8b7d;color:#cfd8d0;}
+        #hbc-atk .hbc-ah{display:flex;align-items:center;gap:6px;margin:4px 6px;padding:4px 8px;border-radius:6px;background:#14171c;border:1px solid #2a2f37;color:#c9ced4;font:11.5px Arial,sans-serif;}
+        #hbc-atk .hbc-help{margin-left:auto;padding:3px 10px;border-radius:5px;background:#5a1f1f;border:1px solid #c44;color:#fff;font:bold 11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        /* (0.3.2) the Suite War tab card */
+        #hbs-panel .hbc-suitecall{margin:6px 0;border:1px solid #2e6b38;background:#173a1e;border-radius:9px;padding:6px 8px;color:#e8f5e9;font:12px/1.3 Arial,sans-serif;}
+        #hbs-panel .hbc-suitecall .hbc-sc{display:flex;align-items:center;gap:6px;flex-wrap:wrap;} #hbs-panel .hbc-suitecall .hbc-sw{flex:1;min-width:0;} #hbs-panel .hbc-suitecall b{color:#fff;}
+        #hbs-panel .hbc-suitecall .hbc-sbtn{display:flex;gap:5px;margin-left:auto;}
+        #hbs-panel .hbc-suitecall .hbc-sa{background:#2a6fbf;border:1px solid #4d94e6;color:#fff;border-radius:5px;padding:3px 10px;font:bold 11px Arial,sans-serif;text-decoration:none;}
+        #hbs-panel .hbc-suitecall .hbc-sb{background:transparent;border:1px solid #7a8b7d;color:#cfd8d0;border-radius:5px;padding:3px 8px;font:11px Arial,sans-serif;cursor:pointer;}
+        #hbs-panel .hbc-suitecall .hbc-ok{color:#9be7ad;} #hbs-panel .hbc-suitecall .hbc-bonus{margin-top:5px;}
+        #hbs-panel .hbc-suitecall:has(.hbc-sc0){background:none;border:0;padding:0;}
+        /* (Suite 0.3.41) termed war: ⚖ online / 🩹 med-out tags on calls, the 🩹 buttons, the med-out list, the red strip */
+        .hbc-cb.hbc-tbad{box-shadow:0 0 0 2px #ff3b3b;} .hbc-cb.hbc-tmo{box-shadow:0 0 0 2px #b48cff;}
+        .hbc-mo{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:22px;height:20px;padding:0 3px;margin:0 0 0 3px;border-radius:3px;border:1px solid #555;
+            background:transparent;color:#ccc;font:11px/18px Arial,sans-serif;cursor:pointer;touch-action:manipulation;box-sizing:border-box;filter:grayscale(.6);opacity:.75;}
+        .hbc-mo.on{filter:none;opacity:1;background:#3a2a5a;border-color:#b48cff;color:#fff;} .hbc-mo.mine{filter:none;opacity:1;background:#2f7d32;border-color:#4caf50;color:#fff;}
+        .hbc-mo.arm{border-style:dashed;border-color:#FFB454;}
+        .hbc-col .hbc-mo{min-width:20px;} .hbc-row > .hbc-col:has(.hbc-mo){flex-basis:92px !important;width:92px !important;}
+        .hbc-row > [class*="attack"] > .hbc-mo{display:none !important;} ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-mo{display:inline-flex !important;}
+        /* (0.3.41 test) the Suite's tile spans are display:block - keep 🩹 a small square next to Call */
+        #hbs-panel .hbs-wgrid a .hbc-mo,#hbs-panel .hbs-wgrid div[data-tid] .hbc-mo{display:inline-flex !important;width:auto !important;min-width:24px;height:22px;margin:3px 0 0 3px;vertical-align:top;font-size:12px;}
+        #hbs-panel .hbs-wgrid div[data-tid] .hbc-cb{display:flex;margin-top:3px;max-width:100%;}
+        #hbs-panel .hbs-wgrid a:has(.hbc-mo) .hbc-cb,#hbs-panel .hbs-wgrid div[data-tid]:has(.hbc-mo) .hbc-cb{display:inline-flex;max-width:calc(100% - 28px);}
+        /* (0.3.41) fitted war list: our header labels (see fitWarList) */
+        .hbc-hl{flex:0 0 auto;align-items:center;justify-content:center;font:bold 10.5px Arial,sans-serif;color:#ddd;cursor:pointer;white-space:nowrap;overflow:hidden;box-sizing:border-box;
+            align-self:stretch;min-height:26px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;border-radius:4px;}   /* (0.3.41) the full header height is the tap area */
+        .hbc-hl:active,.hbc-hl.hbc-hit{background:rgba(255,180,84,.22);color:#fff;}
+        .hbc-hl.hbc-sorted{color:#FFB454;}
+        .hbc-hl.hbc-lah{position:absolute;right:0;top:0;bottom:0;width:40px;}
+        /* (0.3.41) 🤝 Rally - same square as ⚔, green while you're in a rally (Suite or CAT) */
+        .hb-rx{display:inline-flex !important;align-items:center;justify-content:center;width:13px;height:13px;color:#e3242b !important;background:#fff;border-radius:3px;font:900 11px/1 Arial,sans-serif !important;vertical-align:-2px;margin:0 1px;flex:0 0 auto;text-decoration:none;pointer-events:none;}
+        /* (0.3.41) 📋 leaders' active calls */
+        .hbc-lc{margin:6px 0;background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:7px 9px;color:#e6e6e6;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
+        .hbc-lc .lc-h{display:flex;align-items:center;justify-content:center;gap:8px;} .hbc-lc .lc-h b{color:#fff;font-size:13px;} .hbc-lc .lc-sp{display:none;}
+        .hbc-lc .lc-n{background:#FFB454;color:#2a1c00;border-radius:8px;font:bold 10px/15px Arial,sans-serif;padding:0 6px;}
+        .hbc-lc .lc-mn{background:#FFB454;color:#2a1c00;border:0;border-radius:6px;font:bold 11px/18px Arial,sans-serif;padding:1px 8px;cursor:pointer;touch-action:manipulation;}
+        .hbc-lc .lc-l{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:6px;}
+        .hbc-lc .lc-r{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 8px;background:#16181b;border:1px solid #2c3036;border-radius:7px;padding:5px 7px;cursor:pointer;min-width:0;touch-action:manipulation;}
+        .hbc-lc .lc-r.sel{border-color:#ff6b6b;background:#2a1416;} .hbc-lc .lc-w{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;} .hbc-lc .lc-w b{color:#9be7ad;}
+        .hbc-lc .lc-t{font-size:10.5px;color:#9aa0a8;white-space:nowrap;}
+        .hbc-lc .lc-r button{flex:1 1 100%;margin-top:4px;background:#c0392b;color:#fff;border:0;border-radius:6px;font:bold 12px/24px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        .hbc-lc .lc-note{font-size:10.5px;color:#8a9099;margin-top:5px;}
+        @media (max-width:600px){ .hbc-lc .lc-l{grid-template-columns:minmax(0,1fr);} }
+        #hbs-panel .hbc-tact{display:flex !important;align-items:center;gap:3px;margin-top:4px;}
+        #hbs-panel .hbc-tact > .hbc-cb{flex:1 1 auto !important;max-width:none !important;margin:0 !important;min-width:0;}
+        #hbs-panel .hbc-tact > .hbc-ra,#hbs-panel .hbc-tact > .hbc-mo{flex:0 0 26px !important;width:26px !important;min-width:26px !important;height:22px !important;margin:0 !important;}
+        #hbs-panel .hbc-tact > .hbc-tatk2{display:inline-flex !important;align-items:center;justify-content:center;flex:0 0 26px;width:26px;height:22px;border-radius:3px;border:1px solid #3d6fb8;background:#1b2a40;color:#9cc4ff;font-size:13px;line-height:1;box-sizing:border-box;}
+        #hbs-panel .hbs-wgrid a.off .hbc-tatk2{border-color:#555;background:transparent;color:#888;}
+        .hbc-ra{display:inline-flex;align-items:center;justify-content:center;flex:0 0 22px;width:22px;min-width:22px;height:22px;padding:0;margin:0;border-radius:3px;border:1px solid #4a5568;
+            background:#22262c;color:#ddd;font:10px/1 Arial,sans-serif;cursor:pointer;touch-action:manipulation;box-sizing:border-box;white-space:nowrap;overflow:hidden;}
+        .hbc-ra.on{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-ra.off{opacity:.35;cursor:default;filter:grayscale(1);}
+        .hbc-col .hbc-ra{margin-left:3px;} .hbc-row > .hbc-col:has(.hbc-ra){flex-basis:94px !important;width:94px !important;}
+        .hbc-mobar{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:3px 8px;border-radius:6px;background:#2a2440;border:1px solid #4a3f6e;color:#e4d4ff;font:11px Arial,sans-serif;}
+        .hbc-mobar b{color:#fff;} .hbc-mobar button{background:none;border:1px solid #b48cff;color:#e4d4ff;border-radius:5px;padding:0 7px;font:10.5px Arial,sans-serif;cursor:pointer;}
+        #hbs-panel .hbc-molist{margin:6px 0;border:1px solid #4a3f6e;background:#211c33;border-radius:9px;padding:6px 8px;color:#e4d4ff;font:12px/1.35 Arial,sans-serif;}
+        #hbs-panel .hbc-molist .hbc-mh{display:flex;justify-content:space-between;align-items:center;font-weight:bold;color:#fff;margin-bottom:3px;} #hbs-panel .hbc-molist .hbc-mh small{font-weight:normal;color:#b9a9e0;}
+        #hbs-panel .hbc-molist .hbc-mr{display:flex;align-items:center;gap:6px;padding:3px 0;border-top:1px solid rgba(180,140,255,.18);} #hbs-panel .hbc-molist .hbc-mr:first-of-type{border-top:0;}
+        #hbs-panel .hbc-molist .hbc-mr span{flex:1;min-width:0;} #hbs-panel .hbc-molist b{color:#fff;} #hbs-panel .hbc-molist .hbc-me2{color:#9be7ad;}
+        #hbs-panel .hbc-molist button{background:none;border:1px solid #b48cff;color:#e4d4ff;border-radius:5px;padding:2px 8px;font:11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+        #hbs-panel .hbc-molist .hbc-mt{color:#b9a9e0;font-size:11px;}
+        #hbc-strip.hbc-sbad{background:#4a1616;border-color:#a33;border-bottom-color:#ff3b3b;} #hbc-strip.hbc-sbad.hbc-inline{border-color:#ff3b3b;}
+        #hbc-strip .hbc-ttag{color:#ff9b9b;margin-right:4px;}
+        .hbc-toast .hbc-tb.n3{flex-wrap:wrap;justify-content:flex-end;} .hbc-toast .hbc-tb button.r{background:#7a1f1f;border-color:#c44;}
+        .hbc-toast .hbc-tb button.p{background:#3a2a5a;border-color:#b48cff;}`;
+        document.head.appendChild(s);
+    }
+    // ---------------------------------------------------------------------------------------------------------------
+    // DRAWING
+    // ---------------------------------------------------------------------------------------------------------------
+    let drawT = 0;
+    function drawAll() { clearTimeout(drawT); drawT = setTimeout(() => { try { warListTick(); } catch (e) { console.warn(LOG, e); } try { suiteTick(); } catch (e) { console.warn(LOG, e); } drawPanel(); drawLauncher(); try { drawStrip(); drawAtk(); } catch (e) { console.warn(LOG, e); } }, 30); }
+    // (Suite 0.3.41) no panel / launcher of its own any more (the test script's) - these stay as no-ops
+    function drawLauncher() { /* */ }
+    function drawPanel() { /* */ }
+    const mmss = s => { s = Math.max(0, num(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+    function start() {
+        css(); buildStrip();
+        window.addEventListener('resize', () => { try { drawStrip(); } catch (e) { /* */ } fitSig = ''; setTimeout(() => { try { warListTick(); } catch (e) { /* */ } }, 150); });
+        // Torn's war list + the Suite's panel redraw often: re-attach the buttons soon after (throttled)
+        // (0.3.41, user: "How can we cut down the amount of refreshes from other scripts" -> "1. Implement this") it used to
+        // look at every single change record (thousands a second on the war page, each with up to 7 lookups) and to watch
+        // every class change on the page. Now it only notes "something changed" and runs one pass at most every ~0.5 s
+        // (the first 150 ms after a quiet spell), only while the page is visible; class-only changes are left to the
+        // 2 s timer. The pass itself only writes what actually changed, so it doesn't set the other scripts off again.
+        let obsT = 0, obsLast = 0;
+        const obsRun = () => { obsT = 0; if (!visible()) return; obsLast = Date.now(); try { warListTick(); } catch (e) { /* */ } try { suiteTick(); } catch (e) { /* */ } };
+        new MutationObserver(() => { if (!obsT) obsT = setTimeout(obsRun, Math.max(150, 500 - (Date.now() - obsLast))); })
+            .observe(document.body, { childList: true, subtree: true });
+        document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
+            if (visible() && polling && !lpBusy) { clearTimeout(pollT); pollRun(); }
+            drawAll(); });
+        setInterval(() => { if (visible() && (ws && ws.readyState === 1 || polling)) { helloT0 = Date.now(); send({ t: 'hello' }); } }, 5 * 60e3);   // full state now and then
+        setInterval(() => { try { drawStrip(); drawAtk(); termWatch(); } catch (e) { /* */ } }, 1000);   // countdowns + ⚖ termed check
+        setInterval(() => { if (visible()) { try { warListTick(); suiteTick(); } catch (e) { /* */ } } }, 10000);   // CAT report heartbeat + 🩹 minutes
+        setInterval(() => { if (visible() && document.documentElement.classList.contains('hbc-fitted')) { try { warListTick(); } catch (e) { /* */ } } }, 2000);   // (0.3.41) fitted list + header labels
+        attackWatch();
+        let tries = 0;
+        (function findMe() {
+            me.pid = pagePid();
+            if (!me.pid) { if (++tries < 30) setTimeout(findMe, 2000); return; }
+            connect();
+        })();
+    }
+    start();
+    return {
+        live: () => live,
+        set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
+        catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
+        ourWar: () => ourWarHere(),                                    // (0.3.41) this page's war confirmed as ours
+        moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
+        cfg: () => S.cfg, lead: () => !!me.lead,                       // (0.3.41) the leaders' caller timers
+        // (0.3.41, user: "Share information that's already available.") what Torn's war list shows right now, per enemy:
+        // {st, until (Torn time), on: online / idle / offline, ff, estTxt, at} - only rows seen in the last 90 s
+        pageInfo: () => { const o = {}, t = Date.now(); Object.keys(DOMEN).forEach(k => { const d = DOMEN[k]; if (d && t - d.at < 90000) o[k] = d; }); return o; },
+    };
+    }
+
+    // 📞 (0.3.41) start the calling module - unless HB Calls (Test) is still installed (its launcher / meta tag): then it
+    // keeps running on its own and the Suite's stays off, so nobody gets two sets of Call buttons. The test script is
+    // retired (no more updates) - testers remove it and the Suite's calling takes over on the next page load.
+    let HBC = null;
+    function callsTestScript() { const p = document.getElementById('hbc-panel'); return !!((p && !p.dataset.suite) || document.querySelector('meta[name="hb-script"][content="HB Calls (Test)"]')); }
+    function callsStart() {
+        if (HBC) return;
+        setTimeout(() => {
+            if (HBC || callsTestScript()) return;
+            try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
+                    // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
+                    ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
+                    laMap: () => laMap(),      // (0.3.41) Last action for the war list without CAT
+                    ourWarPage: () => warPageOurs(),
+                    ourFfMap: ids => ourFfMap(ids) });   // (0.3.41) FF / Est on our own list   // (0.3.41) nothing of ours on other factions' wars
+                // the old test script quits when it finds #hbc-panel - so a copy that loads later stays off
+                const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
+            } catch (e) { console.warn(LOG, 'calls:', e.message); }
+        }, 1500);
+    }
+    // =====================================================================================================================
+    // 👆 TAPS ON THE SUITE'S OWN UI (0.3.41). User on PDA: "Overall the script seems to be having trouble with clicking the
+    // UI. Opening the script from the dock, minimizing the dock, etc. all seems to have trouble on PDA." A phone browser
+    // only turns a tap into a click when the page stood still in between - Torn's and the scripts' redraws (and a busy
+    // page) swallow some taps. The war list's buttons already press on the finger lifting (tapify, which fixed calling);
+    // this does the same for the rest of the Suite: the panel, its launcher, the built-in Torn Dock (its tab, ⌃ / ⌄, ⚙ and
+    // every icon in it), the compact Chain Watch, the strips, toasts and the attack-page card.
+    // HOW: touch / pen only (a mouse is left alone). A finger that lifts within 12 px and 900 ms of where it went down
+    // presses the element under it right after the page's own pointer handlers ran (so drags, long-presses and the dock's
+    // reorder still win); the browser's own click that may follow is dropped, so nothing counts twice. If the browser's
+    // click already came, nothing extra happens. Form fields (inputs, dropdowns, labels) keep the browser's own tap, and
+    // the parts with their own tap handling (tapify / the termed card) are skipped.
+    // =====================================================================================================================
+    function suiteTaps() {
+        // (0.3.41, user: "Ensure all clickable fields that are manipulated by this script for PDA are using the same method")
+        // every element the Suite puts on a page counts: its panels / docks by id, plus anything carrying the Suite's own
+        // class or id prefixes (hbs- / hbc- / hbf- / torn-dock / data-hbs) - the OC page highlights, profile button, armory
+        // and crime-page buttons, the war list's header and button cells... Torn's own war rows (li / ul with our classes)
+        // are left to the browser; their buttons have their own press-on-lift (tapify).
+        // (0.3.41 test build 2, user on PDA: "clicking on torn UI elements seems to have the same issue ... the chat, clicking
+        // peoples names for the mini profile options, opening direct messages, etc all have issues") test build 1 also
+        // matched "any element whose class contains hbs- / hbc-" - and the Suite puts such classes on <html> (hbs-dock-run,
+        // hbc-fitted) and <body> (hbs-tw-on): so EVERY tap on EVERY Torn page was taken over (a script click instead of
+        // the browser's, the browser's own dropped) - Torn's chat / mini profiles / messages ignore script clicks.
+        // Now: only elements the Suite itself creates, by exact id / class - never <html>, <body> or Torn's own elements.
+        const ROOTS = '#hbs-panel, #hbs-launcher, #torn-dock, #torn-dock-settings, #hbs-compact, #hbs-annstrip, #hbs-toast, #hbs-full, #hbs-dmcover, #hbs-dmwarn, #hbs-tatk, '
+            + '#hbs-profbtn, #hbs-twcard, #hbf-panel, #hbc-lcw, #hbc-lcs, .hbc-hl, .hbc-tact, .hbc-col, .hbc-bar, .hbc-suitecall, .hbc-molist, .hbc-mobar';
+        let dn = null, last = null, skipUntil = 0, skipRoot = null;
+        const own = el => { for (let x = el; x && x !== document.body; x = x.parentElement) if (x._hbTap || x.id === 'hbs-twcard') return true; return false; };
+        document.addEventListener('pointerdown', e => {
+            if (e.pointerType === 'mouse' || e.button > 0) { dn = null; return; }
+            let root = e.target && e.target.closest && e.target.closest(ROOTS);
+            if (root === document.body || root === document.documentElement) root = null;     // never the whole page
+            dn = root && !own(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), root, clicked: false } : null;
+        }, true);
+        document.addEventListener('pointerup', e => {
+            const d = dn; if (!d || e.pointerId !== d.id) return; dn = null;
+            if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12 || Date.now() - d.t > 900) return;
+            last = d;
+            const x = e.clientX, y = e.clientY;
+            setTimeout(() => {                                     // after the page's own pointerup handlers (drags end there)
+                if (d.clicked) return;                             // the browser's click already came: nothing to do
+                let tg = document.elementFromPoint(x, y);
+                if (!tg || !d.root.isConnected || !d.root.contains(tg)) return;
+                if (tg.closest('input, select, textarea, label, option') || own(tg)) return;
+                // (0.3.41, user: "The docks minimize/show button is still lacking responsiveness on PDA.") the dock's
+                // tab / ⌃ / ⌄ / ⚙ are icon buttons: the finger lands on the SVG drawing inside them, and an SVG shape has
+                // no .click() - so the press silently did nothing. Press the button / link it belongs to; anything else
+                // gets a real bubbling click event.
+                tg = tg.closest('button, a, [role="button"], summary') || tg;
+                skipUntil = Date.now() + 1500; skipRoot = d.root;
+                try { if (typeof tg.click === 'function') tg.click(); else tg.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); } catch (_) { /* */ }
+            }, 0);
+        }, true);
+        document.addEventListener('click', e => {
+            if (!e.isTrusted) return;
+            if (last && last.root.contains(e.target)) last.clicked = true;                 // the browser's own click
+            if (Date.now() < skipUntil && skipRoot && skipRoot.contains(e.target)) { skipUntil = 0; skipRoot = null; e.preventDefault(); e.stopImmediatePropagation(); }
+        }, true);
+    }
+    // (0.3.41) War tab tiles: data-href -> the attack page on a tap of the tile itself or its ⚔ (never Call / 🤝 / ✚)
+    function tileGo() {
+        document.addEventListener('click', e => {
+            const t = e.target, a = t && t.closest && t.closest('#hbs-panel .hbs-wgrid a[data-href]'); if (!a) return;
+            if (t.closest('.hbc-tact') && !t.closest('.hbc-tatk2')) return;
+            if (e.defaultPrevented) return;                        // a button inside it took the tap
+            e.preventDefault(); location.href = a.getAttribute('data-href');
+        });
+    }
     function init() {
         if (document.getElementById('hbs-panel')) return;     // double-inject guard (the Hub script uses hbx-, so no clash)
     try { if (window.top !== window.self) return; } catch (e) { return; }   // (0.2.21) top page only - a copy in a frame would fight for the Chain Watch socket + alert tab
+        suiteTaps();                                          // (0.3.41) PDA: every tap on the Suite's own UI counts
+        tileGo();
         // SCRIPT DETECTION (v2.1.0): tell other suite scripts (and the Scripts tab) this one is installed + its version
         try { const mt = document.createElement('meta'); mt.name = 'hb-script'; mt.content = 'Heart Breakers Suite'; mt.dataset.version = VERSION;
               (document.head || document.documentElement).appendChild(mt); } catch (e) { /* no head yet */ }
@@ -10565,6 +13563,7 @@
             try { if (!me) setMe((await hub('whoami')).me); } catch (e) { return; }      // signed out
             refreshBadges(true); checkUpdate();
             if (modOn('chain')) cwWatch();
+            callsStart();                                        // 📞 (0.3.41) calling - built in (was HB Calls (Test))
             if (modOn('ocpage') && /factions\.php/.test(location.href)) ocPageWatch();
             if (/profiles\.php/i.test(location.href)) profBtnWatch();   // 🛡 HB button on Torn profiles (0.3.4)
             if (me.leader) loanPageWatch();
