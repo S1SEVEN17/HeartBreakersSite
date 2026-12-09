@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.4
+// @version      0.3.41.5
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.4';
+    const VERSION = '0.3.41.5';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2394,7 +2394,13 @@
         if (!key) return `<div class="hbs-card">${head}<div class="hbs-hint">Add your <b>FFScouter key</b> in ⚙ Settings to see the enemy members in your fair-fight range - the hits that pay the most respect. The key stays on this device.</div></div>`;
         head += !compact || cfOpen('warrange') ? inputs : '';
         if (!wt.mem) return `<div class="hbs-card">${head}<div class="hbs-hint">${wt.err ? esc(wt.err) : 'Reading the enemy faction…'}</div></div>`;
-        const all = wt.mem.map(x => Object.assign({ ff: (FM[x.pid] || {}).ff, est: (FM[x.pid] || {}).est || '' }, x));
+        const PI = HBC && HBC.pageInfo ? HBC.pageInfo() : {};
+        const all = wt.mem.map(x => { const y = Object.assign({ ff: (FM[x.pid] || {}).ff, est: (FM[x.pid] || {}).est || '' }, x), d = PI[x.pid];
+            if (d) { if (d.st) { y.state = d.st; if (d.st === 'Hospital' && d.until) y.until = d.until; }
+                if (d.on) { const la = d.on[0].toUpperCase() + d.on.slice(1); if (la !== String(y.la || '')) { y.la = la; if (d.on === 'online') y.lt = Math.floor(Date.now() / 1000); } }
+                if (y.ff == null && d.ff != null) y.ff = d.ff;
+                if (!y.est && d.estTxt) y.est = d.estTxt; }
+            return y; });
         const inR = all.filter(x => x.ff != null && x.ff >= R.lo - 1e-9 && x.ff <= R.hi + 1e-9), noFF = all.filter(x => x.ff == null).length;
         const ok = inR.filter(x => x.state === 'Okay').sort((a, b) => b.ff - a.ff);
         const off = inR.filter(x => x.state !== 'Okay').sort((a, b) => (a.until || 9e12) - (b.until || 9e12) || b.ff - a.ff);
@@ -9308,7 +9314,12 @@
         : /\bfederal\b/.test(cl) ? 'Federal' : /\bjail\b/.test(cl) ? 'Jail' : /\bokay\b/.test(cl) ? 'Okay' : '';
     const seen = {};
     let repT = 0, repQ = {};
+    let rowPass = 0; const rowMemo = new WeakMap();
     function rowInfo(li) {
+        const mm = rowMemo.get(li); if (mm && mm.p === rowPass) return mm.r;
+        const r = rowInfoRead(li); rowMemo.set(li, { p: rowPass, r }); return r;
+    }
+    function rowInfoRead(li) {
         const a = li.querySelector('a[href*="user2ID="]') || li.querySelector('a[href*="profiles.php?XID="]');
         const m = a && /(?:user2ID|XID)=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return null;
         const sc = li.querySelector('[class*="status"]');
@@ -9322,6 +9333,7 @@
     }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
+        rowPass++;
         const rows = warRows();
         if (!rows.length) return;
         const best = bestTarget();
@@ -9337,7 +9349,9 @@
         rows.forEach(li => {
             const r = rowInfo(li); if (!r) return;
             if (visible() && r.st) { const prevU = DOMEN[r.tid] && DOMEN[r.tid].st === r.st ? DOMEN[r.tid].until : 0;
-                DOMEN[r.tid] = { st: r.st, until: r.left ? srvNow() + r.left : (r.st === 'Hospital' ? prevU : 0), on: r.on, name: r.name, est: r.est, at: Date.now() }; }
+                DOMEN[r.tid] = { st: r.st, until: r.left ? srvNow() + r.left : (r.st === 'Hospital' ? prevU : 0), on: r.on, name: r.name, est: r.est, at: Date.now(),
+                    ff: (DOMEN[r.tid] && Date.now() - DOMEN[r.tid].at < 60000 && DOMEN[r.tid].ff != null) ? DOMEN[r.tid].ff : wfFF(li, r.tid, {}),
+                    estTxt: ((li.querySelector('.ti-value') || {}).textContent || '').trim() }; }
             if (r.on) { cnt[r.on]++; }
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
@@ -10273,10 +10287,10 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
     function start() {
         css(); buildStrip();
         window.addEventListener('resize', () => { try { drawStrip(); } catch (e) {   } fitSig = ''; setTimeout(() => { try { warListTick(); } catch (e) {   } }, 150); });
-        let obsT = 0; new MutationObserver(muts => {
-            if (muts.every(x => x.target.closest && (x.target.closest('.hbc-hl') || x.target.closest('.hbc-ra') || x.target.closest('.hbc-cb') || x.target.closest('.hbc-mo') || x.target.closest('#hbc-toasts') || x.target.closest('#hbc-strip') || x.target.closest('#hbc-pin') || x.target.closest('.hbc-molist') || x.target.closest('.hbc-suitecall')))) return;
-            clearTimeout(obsT); obsT = setTimeout(() => { try { warListTick(); } catch (e) {   } try { suiteTick(); } catch (e) {   } }, 120);
-        }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        let obsT = 0, obsLast = 0;
+        const obsRun = () => { obsT = 0; if (!visible()) return; obsLast = Date.now(); try { warListTick(); } catch (e) {   } try { suiteTick(); } catch (e) {   } };
+        new MutationObserver(() => { if (!obsT) obsT = setTimeout(obsRun, Math.max(150, 500 - (Date.now() - obsLast))); })
+            .observe(document.body, { childList: true, subtree: true });
         document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
             if (visible() && polling && !lpBusy) { clearTimeout(pollT); pollRun(); }
             drawAll(); });
@@ -10298,6 +10312,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
         moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
+        pageInfo: () => { const o = {}, t = Date.now(); Object.keys(DOMEN).forEach(k => { const d = DOMEN[k]; if (d && t - d.at < 90000) o[k] = d; }); return o; },
     };
     }
 

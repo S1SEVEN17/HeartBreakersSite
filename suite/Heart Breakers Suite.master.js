@@ -3168,7 +3168,16 @@
         if (!key) return `<div class="hbs-card">${head}<div class="hbs-hint">Add your <b>FFScouter key</b> in ⚙ Settings to see the enemy members in your fair-fight range - the hits that pay the most respect. The key stays on this device.</div></div>`;
         head += !compact || cfOpen('warrange') ? inputs : '';
         if (!wt.mem) return `<div class="hbs-card">${head}<div class="hbs-hint">${wt.err ? esc(wt.err) : 'Reading the enemy faction…'}</div></div>`;
-        const all = wt.mem.map(x => Object.assign({ ff: (FM[x.pid] || {}).ff, est: (FM[x.pid] || {}).est || '' }, x));
+        // (0.3.41, user: "Share information that's already available.") the War tab uses what Torn's war list showed in the
+        // last 90 s (status, hospital time, online / idle / offline, FF / stats from CAT or FFScouter) over the Suite's own
+        // older reads - fresher targets, and nothing read twice
+        const PI = HBC && HBC.pageInfo ? HBC.pageInfo() : {};
+        const all = wt.mem.map(x => { const y = Object.assign({ ff: (FM[x.pid] || {}).ff, est: (FM[x.pid] || {}).est || '' }, x), d = PI[x.pid];
+            if (d) { if (d.st) { y.state = d.st; if (d.st === 'Hospital' && d.until) y.until = d.until; }
+                if (d.on) { const la = d.on[0].toUpperCase() + d.on.slice(1); if (la !== String(y.la || '')) { y.la = la; if (d.on === 'online') y.lt = Math.floor(Date.now() / 1000); } }
+                if (y.ff == null && d.ff != null) y.ff = d.ff;
+                if (!y.est && d.estTxt) y.est = d.estTxt; }
+            return y; });
         const inR = all.filter(x => x.ff != null && x.ff >= R.lo - 1e-9 && x.ff <= R.hi + 1e-9), noFF = all.filter(x => x.ff == null).length;
         const ok = inR.filter(x => x.state === 'Okay').sort((a, b) => b.ff - a.ff);
         const off = inR.filter(x => x.state !== 'Okay').sort((a, b) => (a.until || 9e12) - (b.until || 9e12) || b.ff - a.ff);
@@ -11523,7 +11532,12 @@
         : /\bfederal\b/.test(cl) ? 'Federal' : /\bjail\b/.test(cl) ? 'Jail' : /\bokay\b/.test(cl) ? 'Okay' : '';
     const seen = {};                                    // tid -> last status this page showed (reports only real changes)
     let repT = 0, repQ = {};
+    let rowPass = 0; const rowMemo = new WeakMap();                    // (0.3.41) rowInfo once per row per pass
     function rowInfo(li) {
+        const mm = rowMemo.get(li); if (mm && mm.p === rowPass) return mm.r;
+        const r = rowInfoRead(li); rowMemo.set(li, { p: rowPass, r }); return r;
+    }
+    function rowInfoRead(li) {
         const a = li.querySelector('a[href*="user2ID="]') || li.querySelector('a[href*="profiles.php?XID="]');
         const m = a && /(?:user2ID|XID)=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return null;
         const sc = li.querySelector('[class*="status"]');
@@ -11538,6 +11552,7 @@
     }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
+        rowPass++;                                                     // (0.3.41) fresh row readings for this pass
         const rows = warRows();
         if (!rows.length) return;
         const best = bestTarget();
@@ -11555,7 +11570,9 @@
             const r = rowInfo(li); if (!r) return;
             // (0.3.0) live status / timer / online from Torn's own list (only while you're looking at it)
             if (visible() && r.st) { const prevU = DOMEN[r.tid] && DOMEN[r.tid].st === r.st ? DOMEN[r.tid].until : 0;
-                DOMEN[r.tid] = { st: r.st, until: r.left ? srvNow() + r.left : (r.st === 'Hospital' ? prevU : 0), on: r.on, name: r.name, est: r.est, at: Date.now() }; }
+                DOMEN[r.tid] = { st: r.st, until: r.left ? srvNow() + r.left : (r.st === 'Hospital' ? prevU : 0), on: r.on, name: r.name, est: r.est, at: Date.now(),
+                    ff: (DOMEN[r.tid] && Date.now() - DOMEN[r.tid].at < 60000 && DOMEN[r.tid].ff != null) ? DOMEN[r.tid].ff : wfFF(li, r.tid, {}),   // (0.3.41) CAT's / FFScouter's FF on the row
+                    estTxt: ((li.querySelector('.ti-value') || {}).textContent || '').trim() }; }
             if (r.on) { cnt[r.on]++; }
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             // status change seen on this page -> the Hub (only while you're looking at it)
@@ -12679,11 +12696,16 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
     function start() {
         css(); buildStrip();
         window.addEventListener('resize', () => { try { drawStrip(); } catch (e) { /* */ } fitSig = ''; setTimeout(() => { try { warListTick(); } catch (e) { /* */ } }, 150); });
-        // Torn's war list + the Suite's panel redraw often: re-attach the buttons right away (debounced)
-        let obsT = 0; new MutationObserver(muts => {
-            if (muts.every(x => x.target.closest && (x.target.closest('.hbc-hl') || x.target.closest('.hbc-ra') || x.target.closest('.hbc-cb') || x.target.closest('.hbc-mo') || x.target.closest('#hbc-toasts') || x.target.closest('#hbc-strip') || x.target.closest('#hbc-pin') || x.target.closest('.hbc-molist') || x.target.closest('.hbc-suitecall')))) return;
-            clearTimeout(obsT); obsT = setTimeout(() => { try { warListTick(); } catch (e) { /* */ } try { suiteTick(); } catch (e) { /* */ } }, 120);
-        }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        // Torn's war list + the Suite's panel redraw often: re-attach the buttons soon after (throttled)
+        // (0.3.41, user: "How can we cut down the amount of refreshes from other scripts" -> "1. Implement this") it used to
+        // look at every single change record (thousands a second on the war page, each with up to 7 lookups) and to watch
+        // every class change on the page. Now it only notes "something changed" and runs one pass at most every ~0.5 s
+        // (the first 150 ms after a quiet spell), only while the page is visible; class-only changes are left to the
+        // 2 s timer. The pass itself only writes what actually changed, so it doesn't set the other scripts off again.
+        let obsT = 0, obsLast = 0;
+        const obsRun = () => { obsT = 0; if (!visible()) return; obsLast = Date.now(); try { warListTick(); } catch (e) { /* */ } try { suiteTick(); } catch (e) { /* */ } };
+        new MutationObserver(() => { if (!obsT) obsT = setTimeout(obsRun, Math.max(150, 500 - (Date.now() - obsLast))); })
+            .observe(document.body, { childList: true, subtree: true });
         document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
             if (visible() && polling && !lpBusy) { clearTimeout(pollT); pollRun(); }
             drawAll(); });
@@ -12705,6 +12727,9 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
         moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
+        // (0.3.41, user: "Share information that's already available.") what Torn's war list shows right now, per enemy:
+        // {st, until (Torn time), on: online / idle / offline, ff, estTxt, at} - only rows seen in the last 90 s
+        pageInfo: () => { const o = {}, t = Date.now(); Object.keys(DOMEN).forEach(k => { const d = DOMEN[k]; if (d && t - d.at < 90000) o[k] = d; }); return o; },
     };
     }
 
