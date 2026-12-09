@@ -9761,11 +9761,13 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
                 b = document.createElement(n.matches('a') ? 'span' : 'button'); if (b.tagName === 'BUTTON') b.type = 'button';
                 const nmEl = n.querySelector('.n a, .a .n, b');
                 b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doCall(tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), ''); }); tapify(b);
-                if (n.matches('a, .hbs-wgrid div[data-tid]')) n.appendChild(b);
+                if (n.matches('a, .hbs-wgrid div[data-tid]')) { const row = document.createElement('span'); row.className = 'hbc-tact'; row.appendChild(b); n.appendChild(row);
+                    if (n.matches('a')) { const at = document.createElement('span'); at.className = 'hbc-tatk2'; at.textContent = '⚔'; at.setAttribute('aria-label', 'Attack'); row.appendChild(at); } }
                 else { const atk = n.querySelector('a.hbs-btn[href*="user2ID="], .hbs-nallow') || a; atk.parentNode.insertBefore(b, atk); }
             }
             paintBtn(b, tid, '', cm);
-            { const nmEl = n.querySelector('.n a, .a .n, b'); moBtn(b.parentNode, tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), b); }
+            if (b.parentNode && b.parentNode.classList.contains('hbc-tact')) { const nmEl = n.querySelector('.n a, .a .n, b'); rallyBtn(b.parentNode, tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), b, null); }
+            { const nmEl = n.querySelector('.n a, .a .n, b'); moBtn(b.parentNode, tid, (nmEl && nmEl.textContent.trim()) || ('#' + tid), b.parentNode.querySelector(':scope > .hbc-ra') || b); }
             n.classList.toggle('hbc-best', !!(best && best.tid === tid));
             const c = callOf(tid, cm); n.classList.toggle('hbc-hide', !!(set.hide && c && !c.mine && !c.joined));
         });
@@ -10158,6 +10160,11 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         .hbc-hl{flex:0 0 auto;align-items:center;justify-content:center;font:bold 10.5px Arial,sans-serif;color:#ddd;cursor:pointer;white-space:nowrap;overflow:hidden;box-sizing:border-box;}
         .hbc-hl.hbc-lah{position:absolute;right:0;top:0;bottom:0;width:40px;}
         /* (0.3.41) 🤝 Rally - same square as ⚔, green while you're in a rally (Suite or CAT) */
+        #hbs-panel .hbc-tact{display:flex !important;align-items:center;gap:3px;margin-top:4px;}
+        #hbs-panel .hbc-tact > .hbc-cb{flex:1 1 auto !important;max-width:none !important;margin:0 !important;min-width:0;}
+        #hbs-panel .hbc-tact > .hbc-ra,#hbs-panel .hbc-tact > .hbc-mo{flex:0 0 26px !important;width:26px !important;min-width:26px !important;height:22px !important;margin:0 !important;}
+        #hbs-panel .hbc-tact > .hbc-tatk2{display:inline-flex !important;align-items:center;justify-content:center;flex:0 0 26px;width:26px;height:22px;border-radius:3px;border:1px solid #3d6fb8;background:#1b2a40;color:#9cc4ff;font-size:13px;line-height:1;box-sizing:border-box;}
+        #hbs-panel .hbs-wgrid a.off .hbc-tatk2{border-color:#555;background:transparent;color:#888;}
         .hbc-ra{display:inline-flex;align-items:center;justify-content:center;flex:0 0 22px;width:22px;min-width:22px;height:22px;padding:0;margin:0;border-radius:3px;border:1px solid #4a5568;
             background:#22262c;color:#ddd;font:10px/1 Arial,sans-serif;cursor:pointer;touch-action:manipulation;box-sizing:border-box;white-space:nowrap;overflow:hidden;}
         .hbc-ra.on{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-ra.off{opacity:.35;cursor:default;filter:grayscale(1);}
