@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.47 (test) - no more freeze when the war page opens: names / places are fitted in ONE measuring step after each
+ *          pass (was: shrink-and-measure row by row, each measure re-laying Torn's whole page - 22 s measured), and the
+ *          Suite's own timers / names no longer start a war list pass every second.
  *  v0.3.47 (test) - Status timers: only changed digits redraw, re-drawn at once when Torn redraws the cell (no flash), steady
  *          (device clock corrected; a reading within 2 s keeps the running timer), tick while the tab isn't in focus;
  *          Abroad with no known place = one line. Faster start: our own faction page / the enemy's or our profile count
@@ -12017,9 +12020,11 @@
         if (!a) return;
         let n = a.querySelector(':scope > .hbc-nm');
         if (!n) { n = document.createElement('span'); n.className = 'hbc-nm';
-            n.innerHTML = '<i class="mk"><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1h10L6 7z"/></svg></i><b></b><small><span class="lv"></span><span class="rv"></span></small>'; a.appendChild(n); }
+            n.innerHTML = '<i class="mk"><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1h10L6 7z"/></svg></i><b><i class="nt"></i></b><small><span class="lv"></span><span class="rv"></span></small>'; a.appendChild(n); }
         const B = n.querySelector('b'), Lv = n.querySelector('.lv'), lv = wfLevel(li), lt = lv ? 'Lvl ' + lv : '';
-        if (B.textContent !== r.name) B.textContent = r.name;
+        // (0.3.47) the name sits in an inner <i class="nt"> - its own width is the text's full width (fitFlush measures it)
+        let NT = B.querySelector(':scope > .nt'); if (!NT) { B.textContent = ''; NT = document.createElement('i'); NT.className = 'nt'; B.appendChild(NT); }
+        if (NT.textContent !== r.name) { NT.textContent = r.name; fitDirty = true; }
         if (Lv.textContent !== lt) Lv.textContent = lt;
         // the FF marker (hidden while there's no FF for this player)
         const f = (FM && FM[r.tid]) || {}, ff = f.ff != null && isFinite(f.ff) ? Number(f.ff) : null, Mk = n.querySelector('.mk');
@@ -12031,13 +12036,7 @@
         if (Rv.dataset.k !== rk) { Rv.dataset.k = rk; Rv.innerHTML = cr ? cr.innerHTML : ''; Rv.title = cr ? 'Revives: ' + (cr.getAttribute('data-cat-rv') || '') : ''; }
         const on = r.on || '';
         if (n.dataset.on !== on) n.dataset.on = on;
-        // re-fit when the name or the space changes, or while it's still cut off above 9 px (fonts / other scripts' styles
-        // can settle after the first measure)
-        const w = B.clientWidth, k = r.name + '|' + w, cut = w && B.scrollWidth > w + 0.5 && parseFloat(B.style.fontSize) > 9;
-        if (w && (n.dataset.fit !== k || cut)) { n.dataset.fit = k;
-            // (inline !important: other war scripts force 11px on everything in the honor area with !important rules)
-            let fs = 13; B.style.setProperty('font-size', fs + 'px', 'important');
-            while (fs > 9 && B.scrollWidth > B.clientWidth + 0.5) { fs -= 0.5; B.style.setProperty('font-size', fs + 'px', 'important'); } }
+        // (0.3.47) sized to fit by fitFlush (after the pass, all rows at once)
     }
     // (0.3.47, user: "CAT's Statuses for travelling, abroad, etc, hospital timers, etc. How can we implement these into the
     // base Suite without CAT dependency?" -> "Both lists, ours and enemy." / "Style A would work best." / "Style A, full
@@ -12116,7 +12115,7 @@
         const s = stInfo(r, X); li.__hbst = s;
         if (!SC.classList.contains('hbc-stx')) SC.classList.add('hbc-stx');
         let d = SC.querySelector(':scope > .hbc-st');
-        if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"></span><span class="l2"><span class="t"></span><span class="est">est</span></span>'; SC.appendChild(d); }
+        if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"><i class="pf"></i></span><span class="l2"><span class="t"></span><span class="est">est</span></span>'; SC.appendChild(d); }
         const cls = 'hbc-st ' + s.k; if (d.className !== cls) d.className = cls;
         // (0.3.47) a timer only moves when it's really off: a new reading within 2 s of the running one is the same time
         // (whole-second page timers / reading moments), and a reading that's missing for a moment keeps the running one
@@ -12129,12 +12128,38 @@
         const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
         li.__hbX = X;                                                  // for the re-draw when Torn redraws the cell (stWatch)
         if (d.title !== s.tip) d.title = s.tip;
-        // first line: the full place when it fits, else the short code (re-checked when the text or the cell's width changes)
-        const L1 = d.firstChild, w = SC.clientWidth, k = s.l1 + '|' + w;
-        if (d.dataset.fit !== k) { d.dataset.fit = k; L1.textContent = s.l1;
-            if (s.l1s && L1.scrollWidth > L1.clientWidth + 0.5) L1.textContent = s.l1s; }
+        // first line: the full text now; fitFlush swaps in the short code where it doesn't fit (no measuring here)
+        const L1 = d.firstChild; let PF = L1.querySelector(':scope > .pf');
+        if (!PF) { L1.textContent = ''; PF = document.createElement('i'); PF.className = 'pf'; L1.appendChild(PF); L1.dataset.full = ''; }
+        if (L1.dataset.full !== s.l1) { L1.dataset.full = s.l1; L1.dataset.short = s.l1s || ''; L1.dataset.sh = ''; L1.dataset.fw = ''; PF.textContent = s.l1; fitDirty = true; }
         stLine2(d);
     }
+    // (0.3.47, user: "CAT loads originally, then the browser freezes while our rows eventually load in. This seems to take
+    // 3-5 seconds usually, if not longer.") FITTING WITHOUT FREEZING: names and places used to be fitted row by row -
+    // set a size, measure, shrink 0.5 px, measure again (up to 9 times a name) - and every measure right after a change
+    // makes the browser lay out Torn's whole page again: ~120 rows x several = seconds of frozen page (measured: 22 s on
+    // a test build). Now the pass only WRITES the text; fitFlush then READS every name / place width in one go (one
+    // layout for all) and WRITES the results. A name's size comes from one measure (text width grows with the font size:
+    // size = now x room / text width, 9-13 px); a place shows its short code when the full name is wider than the cell.
+    let fitDirty = true;
+    function fitFlush() {
+        const N = [...document.querySelectorAll('li.hbc-en .hbc-nm b > .nt, li.hbc-ou .hbc-nm b > .nt')];
+        const P = [...document.querySelectorAll('li.hbc-en .hbc-st .l1 > .pf, li.hbc-ou .hbc-st .l1 > .pf')];
+        // READ (one layout)
+        const RN = N.map(t => { const B = t.parentElement; return [B, B.clientWidth, t.offsetWidth]; });
+        const RP = P.map(t => { const L = t.parentElement; return [L, t, L.clientWidth, t.offsetWidth]; });
+        // WRITE
+        RN.forEach(([B, cw, iw]) => { if (!cw || !iw) return;
+            const fs = parseFloat(B.style.fontSize) || 13, want = Math.max(9, Math.min(13, Math.floor(fs * (cw - 1) / iw * 2) / 2));
+            if (Math.abs(want - fs) >= 0.5 || !B.style.fontSize) B.style.setProperty('font-size', want + 'px', 'important'); });
+        RP.forEach(([L, t, cw, iw]) => { if (!cw) return; const full = L.dataset.full || '', short = L.dataset.short || '';
+            if (L.dataset.sh === '1') { if (L.dataset.fw && num(L.dataset.fw) <= cw) { t.textContent = full; L.dataset.sh = ''; } return; }   // room again: the full name
+            if (iw) L.dataset.fw = String(Math.ceil(iw));
+            if (short && iw > cw + 0.5) { t.textContent = short; L.dataset.sh = '1'; } });
+        fitDirty = false;
+    }
+    // the Suite's own cells: changes inside them (timers, fitting) never start a war list pass / a re-draw by themselves
+    const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac')); };
     // (0.3.47) the countdowns tick every second - also while the tab isn't in focus (user: "keep updating even when the
     // page is not in focus"; only the Suite's own text from times it already has - nothing is read from the page)
     setInterval(() => {
@@ -12146,16 +12171,23 @@
         if (ul.__hbcStMO) return;
         ul.__hbcStMO = new MutationObserver(muts => {
             const L = new Set();
-            muts.forEach(m => { const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; const li = t && t.closest && t.closest('li.hbc-en, li.hbc-ou');
+            muts.forEach(m => { if (ownNode(m.target)) return;             // (0.3.47) the Suite's own timers / names: nothing to re-draw
+                const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; const li = t && t.closest && t.closest('li.hbc-en, li.hbc-ou');
                 if (li && li.parentElement === ul) L.add(li); });
             L.forEach(li => { const SC = li.querySelector(':scope > [class*="status"]'); if (!SC) return;
                 const lost = !SC.classList.contains('hbc-stx') || !SC.querySelector(':scope > .hbc-st'), d = SC.querySelector(':scope > .hbc-st');
                 const r = rowInfoRead(li); if (!r) return;
                 if (lost || (d && d.dataset.st !== r.st)) { try { statusCell(li, r, li.__hbX); } catch (e) { /* the next pass */ } } });
+            if (fitDirty) { try { fitFlush(); } catch (e) { /* the next pass */ } }
         });
         ul.__hbcStMO.observe(ul, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     }
+    // (0.3.47) a pass = all the writes (warListPass), then ONE measuring step for every name / place (fitFlush)
     function warListTick() {
+        warListPass();
+        if (document.querySelector('.hbc-nm, .hbc-st')) { try { fitFlush(); } catch (e) { /* never breaks Torn's page */ } }
+    }
+    function warListPass() {
         if (!/factions\.php/.test(location.href)) return;
         // (0.3.41) the 50 / 50 split only when Torn shows BOTH lists side by side (desktop); a phone's one-list-at-a-time
         // view (TornPDA, narrow windows) is left alone. Written only when it changes.
@@ -12206,7 +12238,7 @@
             laCell(li, r, LAM);                                          // (0.3.41) Last action without CAT
             ffCell(li, r, FMX);                                          // (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS)
             nameCell(li, r, FMX);                                        // (0.3.44) plain-text name + level, coloured by activity, FF marker
-            statusCell(li, r, LAM[r.tid]);                               // (0.3.47) travel / abroad / hospital / jail details
+            statusCell(li, r, LAM[r.tid]);                               // (0.3.47) travel / abroad / hospital / jail details (fitted in fitFlush)
             if (li.parentElement) stWatch(li.parentElement);             // (0.3.47) re-draws the cell the moment Torn does
             // (0.3.46, user: "Attacks should open in a new tab.") Torn's own ⚔ link in the row: new tab (set once)
             { const ta = li.querySelector(':scope > [class*="attack"] > a[href*="sid=attack"]'); if (ta && ta.getAttribute('target') !== '_blank') { ta.setAttribute('target', '_blank'); ta.setAttribute('rel', 'noopener'); } }
@@ -13520,7 +13552,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         ul[class*="members-list"] > li.hbc-en > .hbc-stx:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li.hbc-ou > .hbc-stx:not(#hbcx0):not(#hbcx1){display:flex !important;align-items:center !important;justify-content:center !important;font-size:0 !important;color:transparent !important;overflow:hidden !important;white-space:nowrap;}
         li.hbc-en > .hbc-stx > :not(.hbc-st):not(#hbcx0):not(#hbcx1), li.hbc-ou > .hbc-stx > :not(.hbc-st):not(#hbcx0):not(#hbcx1){display:none !important;}
         .hbc-st{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 1 auto;min-width:0;max-width:100%;line-height:1.15;font:bold 11px/1.15 Arial,sans-serif;text-transform:none;letter-spacing:0;text-align:center;}
-        .hbc-st .l1{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        .hbc-st .l1{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .hbc-st .l1 > .pf, .hbc-nm b > .nt{font-style:normal;font:inherit;}
         .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
         .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
         li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
@@ -13731,7 +13763,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         // 2 s timer. The pass itself only writes what actually changed, so it doesn't set the other scripts off again.
         let obsT = 0, obsLast = 0;
         const obsRun = () => { obsT = 0; if (!visible()) return; obsLast = Date.now(); try { warListTick(); } catch (e) { /* */ } try { suiteTick(); } catch (e) { /* */ } };
-        new MutationObserver(() => { if (!obsT) obsT = setTimeout(obsRun, Math.max(150, 500 - (Date.now() - obsLast))); })
+        // (0.3.47) changes inside the Suite's own cells (the 1 s timers, name fitting) don't start a pass - they set it off
+        // every second before (on top of CAT's own churn), keeping the page busy
+        new MutationObserver(ms => { if (obsT) return; for (const m of ms) { if (ownNode(m.target)) continue; obsT = setTimeout(obsRun, Math.max(150, 500 - (Date.now() - obsLast))); return; } })
             .observe(document.body, { childList: true, subtree: true });
         document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
             if (visible() && polling && !lpBusy) { clearTimeout(pollT); pollRun(); }
