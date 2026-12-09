@@ -538,6 +538,28 @@ export class CallRoom {
     S.speed[k] = { biz, at: now };
     const keys = Object.keys(S.speed); if (keys.length > 600) keys.sort((a, b) => S.speed[a].at - S.speed[b].at).slice(0, keys.length - 600).forEach(x => delete S.speed[x]);
   }
+  // (Dec 9 2026, user: "Add a hub check to verify this data. Monitor the current warring factions and their travel,
+  // monitor their plane icon type and their travel times and see if they match up. After running this for a few days we
+  // can check back to determine how accurate the assumption is. Continue as normal, following your assumption, for now")
+  // THE ASSUMPTION: Torn's status.plane_image_type says how someone travels - private_jet = private jet times,
+  // light_aircraft = airstrip times, airliner = standard (or business) times. Every landing with a known flight start is
+  // logged: plane type, the far end, direction, measured flight time, and where the start / landing times came from
+  // (a member's page "rep" = to the second, the Hub's 30 s read "hub" = up to ~30 s out). NO names or ids. Kept in this
+  // room's storage (last 1500) and mirrored to D1 oc_snap 'flight:log' for .github/workflows/flightcheck.yml, which
+  // prints counts only: for each plane type, which column (standard / airstrip / private / business) the times matched.
+  async flightLog(side, prev, row) {
+    try {
+      if (!prev.dep) return;
+      const f = travelOf(prev.desc), fr = flightRow(f.place); if (!fr) return;
+      const landAt = row.t || Date.now(), took = Math.round(landAt / 1000 - Number(prev.dep)); if (took <= 0 || took > 6 * 3600) return;
+      const e = { at: landAt, side, place: f.place, home: f.home ? 1 : 0, pt: String(prev.pt || ""), took,
+        mins: fr, depSrc: prev.ds || "", landSrc: row.src || "" };
+      if (!this.flog) this.flog = (await this.state.storage.get("flog")) || [];
+      this.flog.push(e); if (this.flog.length > 1500) this.flog = this.flog.slice(-1500);
+      await this.state.storage.put("flog", this.flog);
+      await this.shareSnap("flight:log", this.flog, Date.now());
+    } catch (e) { /* the check never gets in the way */ }
+  }
   // the travel speed shown for a flight: "biz" for an airliner flight of a player learnt to fly business
   stSp(side, id, row) {
     if (row.state !== "Traveling" || !isAirliner(row.pt)) return "";
@@ -546,7 +568,9 @@ export class CallRoom {
   stPut(side, id, row, out) {
     const S = this.s; S.stx = S.stx || { en: {}, ours: {} }; const T = S.stx[side] = S.stx[side] || {};
     const prev = T[id];
-    if (prev && prev.state === "Traveling" && row.state !== "Traveling") this.stLearn(side, id, prev, row.t || Date.now());   // landed
+    if (prev && prev.state === "Traveling" && row.state !== "Traveling") {   // landed
+      this.flightLog(side, prev, row);                                 // (Dec 9 2026) the plane-type check (see flightLog)
+      this.stLearn(side, id, prev, row.t || Date.now()); }
     row.sp = this.stSp(side, id, row);
     if (prev && this.stKey(prev) === this.stKey(row)) return;
     T[id] = row; (out[side] = out[side] || {})[id] = row;
@@ -565,7 +589,8 @@ export class CallRoom {
       const row = { state: r.state, until: r.until || 0, desc: r.desc || "", dep: r.dep || 0, pt: r.pt || "", la: r.la || "", lt: r.lt || 0, src: "hub",
         t: prev && prev.state === r.state ? prev.t || now : now };
       // a report's flight start (to the second) beats the read's estimate for the same flight
-      if (row.state === "Traveling" && prev && prev.state === "Traveling" && prev.dep && sameFlight(prev.desc, row.desc)) row.dep = prev.dep;
+      if (row.state === "Traveling" && prev && prev.state === "Traveling" && prev.dep && sameFlight(prev.desc, row.desc)) { row.dep = prev.dep; row.ds = prev.ds || ""; }
+      else if (row.state === "Traveling" && row.dep) row.ds = "hub";     // (Dec 9 2026) the read's own estimate
       this.stPut(side, r.pid, row, out); });
     this.stSend(out);
   }
@@ -580,7 +605,7 @@ export class CallRoom {
       if (prev && from != null && from !== "" && from !== prev.state) continue;   // the page was behind what's known
       const row = { state: st, until: 0, desc: "", dep: 0, pt: "", la: prev ? prev.la : "", lt: prev ? prev.lt : 0, src: "rep", t: now };
       if (st === "Hospital" || st === "Jail") row.until = Number(r[2]) || 0;
-      if (st === "Traveling") { row.dep = nowS;                             // left just now (to the second, this room's clock)
+      if (st === "Traveling") { row.dep = nowS; row.ds = "rep";             // left just now (to the second, this room's clock)
         const pl = prev && prev.state === "Abroad" ? /^In (?:the )?(.+)$/i.exec(prev.desc || "") : null;
         if (pl) row.desc = "Returning to Torn from " + pl[1];               // abroad -> flying: it's the flight home
       }
