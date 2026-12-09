@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.27
+// @version      0.3.41.28
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.27';
+    const VERSION = '0.3.41.28';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9851,6 +9851,7 @@ html.hbc-fitted .hbc-row.hbc-fit > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-f
 ${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}{display:none !important;}` : ''}
 ${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}{display:none !important;}` : ''}
 ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}{display:none !important;}` : ''}
+${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i', '#ff5a5a']].map(([d, c]) => `${L} > .hbc-ffc[data-d="${d}"] .f${FX}{color:${c} !important;}`).join('') : ''}
 #hbf-panel{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
 .hbf{background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:7px 9px;color:#e6e6e6;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
 .hbf .hd{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;} .hbf .nm{font-weight:bold;color:#fff;font-size:13px;}
@@ -10434,8 +10435,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         /* (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS) - two short lines */
         .hbc-row > .hbc-ffc{flex:0 0 46px !important;width:46px !important;box-sizing:border-box;padding:0 2px;display:flex !important;flex-direction:column;justify-content:center;align-items:center;
           line-height:1.15;font-size:10.5px;white-space:nowrap;overflow:hidden;align-self:center;}
-        .hbc-ffc .f{font-weight:bold;color:#9aa3ad;} .hbc-ffc .e{font-style:normal;font-size:9.5px;color:#8a929c;}
-        .hbc-ffc[data-d="e"] .f{color:#57d98a;} .hbc-ffc[data-d="m"] .f{color:#ffd454;} .hbc-ffc[data-d="d"] .f{color:#ff9646;} .hbc-ffc[data-d="i"] .f{color:#ff5a5a;}
+        /* (0.3.41, user: "Estimated Stats/FF Score should follow the color code when shown by themselves. When both shown,
+           FF Score can be Grey/White, while Stats follow the color code.") the colour (FFScouter's difficulty for you, from
+           the FF) goes on the stats line; FF is white-grey - unless Show = FF only, then FF takes the colour (wfCss) */
+        .hbc-ffc .f{font-weight:bold;color:#d6d9de;} .hbc-ffc .e{font-style:normal;font-size:9.5px;font-weight:bold;color:#8a929c;}
+        .hbc-ffc[data-d="e"] .e{color:#57d98a;} .hbc-ffc[data-d="m"] .e{color:#ffd454;} .hbc-ffc[data-d="d"] .e{color:#ff9646;} .hbc-ffc[data-d="i"] .e{color:#ff5a5a;}
         .hbc-row > .hbc-ffh{cursor:pointer;touch-action:manipulation;} .hbc-row > .hbc-ffh .f, .hbc-row > .hbc-ffh .e{color:inherit;font-weight:bold;font-size:10.5px;} .hbc-row > .hbc-ffh.hbc-hit{opacity:.5;}
         .hbc-col .hbc-cb{width:100%;max-width:100%;padding:0 3px;font-size:10px;}
         .hbc-cb{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 1 auto;min-width:0;max-width:86px;height:20px;padding:0 6px;margin:0;border-radius:3px;font:bold 10.5px/18px Arial,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;
