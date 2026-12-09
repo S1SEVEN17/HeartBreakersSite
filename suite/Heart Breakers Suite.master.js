@@ -1979,6 +1979,7 @@
             #hbs-tatk .b{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:9px;}
             #hbs-tatk .b button{background:#2a0b0b;color:#ffe3e3;border:1px solid #ff6b6b;border-radius:7px;padding:7px 12px;min-height:34px;font:600 12px Arial,sans-serif;font-size:min(12px,4.4cqw);cursor:pointer;touch-action:manipulation;line-height:1.15;}
             .hb-rx{display:inline-flex !important;align-items:center;justify-content:center;width:13px;height:13px;color:#e3242b !important;background:#fff;border-radius:3px;font:900 11px/1 Arial,sans-serif !important;vertical-align:-2px;margin:0 1px;flex:0 0 auto;text-decoration:none;pointer-events:none;}
+            #hbs-panel button svg,#hbs-panel button svg *,#hbs-launcher svg,#hbs-launcher svg *,#hbs-compact button svg,#hbs-compact button svg *{pointer-events:none;}   /* (0.3.41) PDA: taps land on the button, not its icon */
             #hbs-tatk .b button small{display:block;font-weight:400;font-size:.85em;opacity:.85;}
             #hbs-tatk .hbs-tpill{pointer-events:auto;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;background:#2a1a08;border:1px solid #e08a2e;
                 color:#ffd7a8;border-radius:8px;padding:5px 9px;font:12px Arial,sans-serif;font-size:min(12px,4.2cqw);}
