@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.28
+// @version      0.3.41.29
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.28';
+    const VERSION = '0.3.41.29';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9509,12 +9509,13 @@
     }
     function ffCell(li, r, FM) {
         let c = li.querySelector(':scope > .hbc-ffc');
-        if (!c) { c = document.createElement('div'); c.className = 'hbc-ffc'; c.innerHTML = '<b class="f"></b><i class="e"></i>';
+        if (!c) { c = document.createElement('div'); c.className = 'hbc-ffc'; c.innerHTML = '<b class="f"><i class="fl">FF</i><span class="v"></span></b><i class="e"></i>';
             li.insertBefore(c, li.querySelector(':scope > [class*="points"]') || li.querySelector(':scope > [class*="status"]') || li.querySelector(':scope > .hbc-col') || li.querySelector(':scope > .clear')); }
         else if (c.nextElementSibling && !/points/.test(c.nextElementSibling.className) && li.querySelector(':scope > [class*="points"]')) li.insertBefore(c, li.querySelector(':scope > [class*="points"]'));
         const f = FM[r.tid] || {}, ff = f.ff != null && isFinite(f.ff) ? Number(f.ff) : null;
         const ft = ff == null ? '–' : ff >= 10 ? '9.9+' : ff.toFixed(2), d = ff == null ? '' : ff < 2.5 ? 'e' : ff < 3.5 ? 'm' : ff < 4.5 ? 'd' : 'i';
-        const F = c.firstChild, E = c.lastChild, et = f.est || '–';
+        if (!c.querySelector('.v')) c.innerHTML = '<b class="f"><i class="fl">FF</i><span class="v"></span></b><i class="e"></i>';
+        const F = c.querySelector('.v'), E = c.lastChild, et = f.est || '–';
         if (F.textContent !== ft) F.textContent = ft;
         if (E.textContent !== et) E.textContent = et;
         if (c.dataset.d !== d) c.dataset.d = d;
@@ -10438,7 +10439,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         /* (0.3.41, user: "Estimated Stats/FF Score should follow the color code when shown by themselves. When both shown,
            FF Score can be Grey/White, while Stats follow the color code.") the colour (FFScouter's difficulty for you, from
            the FF) goes on the stats line; FF is white-grey - unless Show = FF only, then FF takes the colour (wfCss) */
-        .hbc-ffc .f{font-weight:bold;color:#d6d9de;} .hbc-ffc .e{font-style:normal;font-size:9.5px;font-weight:bold;color:#8a929c;}
+        .hbc-ffc .f{font-weight:bold;color:#d6d9de;} .hbc-ffc .f .fl{font-style:normal;font-weight:normal;font-size:7.5px;opacity:.75;margin-right:2px;vertical-align:1px;} .hbc-ffc .e{font-style:normal;font-size:9.5px;font-weight:bold;color:#8a929c;}
         .hbc-ffc[data-d="e"] .e{color:#57d98a;} .hbc-ffc[data-d="m"] .e{color:#ffd454;} .hbc-ffc[data-d="d"] .e{color:#ff9646;} .hbc-ffc[data-d="i"] .e{color:#ff5a5a;}
         .hbc-row > .hbc-ffh{cursor:pointer;touch-action:manipulation;} .hbc-row > .hbc-ffh .f, .hbc-row > .hbc-ffh .e{color:inherit;font-weight:bold;font-size:10.5px;} .hbc-row > .hbc-ffh.hbc-hit{opacity:.5;}
         .hbc-col .hbc-cb{width:100%;max-width:100%;padding:0 3px;font-size:10px;}
