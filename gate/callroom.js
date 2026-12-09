@@ -79,7 +79,9 @@ const IDLE_ANSWER_MS = 60e3;                // (0.3.0) no answer within this -> 
 // above are now the DEFAULTS; leaders set them in the Suite (⚙ Settings -> 📞 Calls) or the Hub (calls.html), saved in
 // D1 oc_config 'calls' {offMin, idleMin, answerSec} (with who / when). The room reads it at most once a minute, and at
 // once when a leader saves (POST /config from the worker). Every script gets them in its state (cfg).
-export const CALLS_DEFAULT_CONFIG = { offMin: OFFLINE_RELEASE_MS / 60e3, idleMin: IDLE_ASK_MS / 60e3, answerSec: IDLE_ANSWER_MS / 1e3 };
+// (0.3.41) idleMin = AWAY: offline or idle this long -> "still on it?" (offline no longer has its own timer)
+// (0.3.41) hospMin = a caller in hospital this long -> "still on it?" (hospital no longer releases the call at once)
+export const CALLS_DEFAULT_CONFIG = { idleMin: IDLE_ASK_MS / 60e3, hospMin: 5, answerSec: IDLE_ANSWER_MS / 1e3 };
 export async function callsConfigPushed(env) { try { return (await (await stub(env).fetch("https://do/config", { method: "POST" })).json()).ok === true; } catch (e) { return false; } }
 // (Dec 4 2026, user: "Allow multiple connections instead of replacing them for the calling script.") A member may keep
 // several live connections (two browsers, PDA + PC, several tabs). Only past this many is their OLDEST one closed
@@ -175,8 +177,8 @@ export class CallRoom {
     return this.cfgV;
   }
   cfgMs() { const c = this.cfgV || CALLS_DEFAULT_CONFIG;
-    return { off: Math.max(1, Number(c.offMin) || 5) * 60e3, ask: Math.max(2, Number(c.idleMin) || 10) * 60e3, ans: Math.max(15, Number(c.answerSec) || 60) * 1e3 }; }
-  cfgOut() { const c = this.cfgV || CALLS_DEFAULT_CONFIG; return { offMin: c.offMin, idleMin: c.idleMin, answerSec: c.answerSec, by: c.set_by || "", at: c.set_at || 0 }; }
+    return { ask: Math.max(1, Number(c.idleMin) || 10) * 60e3, hosp: Math.max(1, Number(c.hospMin) || 5) * 60e3, ans: Math.max(15, Number(c.answerSec) || 60) * 1e3 }; }
+  cfgOut() { const c = this.cfgV || CALLS_DEFAULT_CONFIG; return { idleMin: c.idleMin, hospMin: c.hospMin != null ? c.hospMin : 5, answerSec: c.answerSec, by: c.set_by || "", at: c.set_at || 0 }; }
   // (0.1.1, user picked "#3") allowUnconfirmed: replies / pushes go out without waiting for the write to be confirmed
   async save() { await this.state.storage.put("s", this.s, { allowUnconfirmed: true }); }
 
@@ -610,20 +612,36 @@ export class CallRoom {
   checkCallers(now) {
     const S = this.s; this.pending = this.pending || [];
     const T = this.cfgMs();                                  // (Suite 0.3.41) the leaders' timers
-    const gone = o => !AVAIL.has(o.st) || (o.off && now - o.off * 1000 >= T.off);
+    // (Suite 0.3.41, user: "Offline and Idle should be considered the same time and trigger the alert, then clear if not
+    // answered.") AWAY = offline OR idle: one timer from the member's last action. Away that long -> "still on it?";
+    // no Keep within the answer time -> released ("c_idle"). Offline no longer releases on its own.
+    const lastMs = o => (o.act ? o.act * 1000 : 0) || (o.off ? o.off * 1000 : 0);
+    const gone = o => !AVAIL.has(o.st) || (lastMs(o) && now - lastMs(o) >= T.ask + T.ans);   // rally joiners: away + answer time
     Object.keys(S.calls).forEach(k => {
       const c = S.calls[k], o = S.ours[c.pid]; if (!o) return;
       // (0.3.0) rally joiners who became unavailable drop off (same rules as a caller)
       Object.keys(c.j || {}).forEach(jp => { const oj = S.ours[jp]; if (oj && gone(oj)) { const nm = c.j[jp]; delete c.j[jp];
         this.pending.push({ k: "join", tid: Number(k), tname: c.tname, by: nm, byPid: Number(jp), on: false, auto: true, owner: c.name, ownerPid: c.pid, n: Object.keys(c.j).length, at: now }); } });
+      if (o.st === "Hospital") {
+        // (Suite 0.3.41) HOSPITAL keeps the call: after hospMin in hospital (since the room first saw it) the caller gets
+        // the same "still on it?" - Keep holds it another hospMin, no answer within the answer time -> released
+        if (!c.hosp) c.hosp = now;
+        const inMs = now - c.hosp, kept = c.keep && now - c.keep < T.hosp;
+        if (inMs >= T.hosp && !kept) {
+          c.idle = Math.floor(inMs / 60000);
+          if (!c.ask) { c.ask = now; this.pending.push({ k: "ask", tid: Number(k), tname: c.tname, owner: c.name, ownerPid: c.pid, idle: c.idle, hosp: true, ans: Math.round(T.ans / 1000), at: now }); }
+          else if (now - c.ask >= T.ans) this.pending.push(this.release(Number(k), "c_hospital", 0, now));
+        }
+        return;
+      }
+      if (c.hosp) { delete c.hosp; delete c.ask; delete c.idle; }   // out of hospital: back to the normal rules
       if (!AVAIL.has(o.st)) this.pending.push(this.release(Number(k), "c_" + o.st.toLowerCase(), 0, now));
-      else if (o.off && now - o.off * 1000 >= T.off) this.pending.push(this.release(Number(k), "c_offline", 0, now));
-      else if (o.act) {
-        // (0.3.0) IDLE: last action 10+ min ago -> ask the caller; no "keep" within 60 s -> released
-        const idleMs = now - o.act * 1000, kept = c.keep && now - c.keep < T.ask;
+      else if (lastMs(o)) {
+        // (0.3.0) AWAY (idle or offline): last action X min ago -> ask the caller; no "keep" within the answer time -> released
+        const idleMs = now - lastMs(o), kept = c.keep && now - c.keep < T.ask;
         if (idleMs >= T.ask && !kept) {
           c.idle = Math.floor(idleMs / 60000);
-          if (!c.ask) { c.ask = now; this.pending.push({ k: "ask", tid: Number(k), tname: c.tname, owner: c.name, ownerPid: c.pid, idle: c.idle, at: now }); }
+          if (!c.ask) { c.ask = now; this.pending.push({ k: "ask", tid: Number(k), tname: c.tname, owner: c.name, ownerPid: c.pid, idle: c.idle, ans: Math.round(T.ans / 1000), at: now }); }
           else if (now - c.ask >= T.ans) this.pending.push(this.release(Number(k), "c_idle", 0, now));
         } else if (idleMs < T.ask) { delete c.idle; delete c.ask; if (c.keep && !kept) delete c.keep; }
       }

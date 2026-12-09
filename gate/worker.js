@@ -5347,8 +5347,9 @@ async function cwLeaderRoute(env, req, who, sub) {
 // ======================================================================================================
 // 📞 CALLS - leaders' caller timers (Suite 0.3.41, user: "These timers should be adjustable by leadership in the suite
 // and hub."). GET /l/calls/config.json -> {config, defaults}; POST /l/calls/config {offMin, idleMin, answerSec}
-//   offMin    - a caller offline this many minutes loses the call (1-60, default 5)
-//   idleMin   - a caller idle this many minutes is asked "still on it?" (2-120, default 10)
+//   idleMin   - AWAY: a caller offline or idle this many minutes is asked "still on it?" (1-120, default 10)
+//               (0.3.41, user: "Offline and Idle should be considered the same time") - no separate offline timer
+//   hospMin   - a caller in hospital this many minutes is asked "still on it?" (1-60, default 5; hospital keeps the call)
 //   answerSec - no answer to "still on it?" within this many seconds -> call released (15-600, default 60)
 // Saved to D1 oc_config (env 'prod', k 'calls', by = the leader) and pushed to the CallRoom at once. No Torn call.
 // ======================================================================================================
@@ -5363,9 +5364,9 @@ async function callsLeaderRoute(env, req, who, sub) {
   if (req.method === "POST" && sub === "config") {
     let b; try { b = await req.json(); } catch (e) { return Response.json({ok: false, error: "bad request"}, {status: 400}); }
     const n = (x, lo, hi) => { const v = Math.round(Number(x)); return Number.isFinite(v) && v >= lo && v <= hi ? v : null; };
-    const v = {offMin: n(b.offMin, 1, 60), idleMin: n(b.idleMin, 2, 120), answerSec: n(b.answerSec, 15, 600)};
-    if (v.offMin == null) return Response.json({ok: false, error: "offline time must be 1-60 minutes"}, {status: 400});
-    if (v.idleMin == null) return Response.json({ok: false, error: "idle time must be 2-120 minutes"}, {status: 400});
+    const v = {idleMin: n(b.idleMin, 1, 120), hospMin: n(b.hospMin != null ? b.hospMin : 5, 1, 60), answerSec: n(b.answerSec, 15, 600)};
+    if (v.idleMin == null) return Response.json({ok: false, error: "away time must be 1-120 minutes"}, {status: 400});
+    if (v.hospMin == null) return Response.json({ok: false, error: "hospital time must be 1-60 minutes"}, {status: 400});
     if (v.answerSec == null) return Response.json({ok: false, error: "answer time must be 15-600 seconds"}, {status: 400});
     const by = `${who.name} [${who.id}]`, ts = Date.now();
     await env.OC_DB.prepare("INSERT INTO oc_config (env, k, v, ts, by) VALUES ('prod', 'calls', ?, ?, ?) " +
