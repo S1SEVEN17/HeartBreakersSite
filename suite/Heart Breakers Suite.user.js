@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.38
+// @version      0.3.41.39
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.38';
+    const VERSION = '0.3.41.39';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2863,7 +2863,7 @@
         {
             const R0 = D.record || [], H = D.hitters || {}, U = D.us, C = D.chains || {}, ph = C.pace || {}, po = C.ours || {}, wins = R0.filter(r => r.win).length;
             const vs = (u, sfx) => u != null ? `us ${int(u)}${sfx || ''}` : '';
-            out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">⚠ Threats</span><span class="hbs-chip">vs ${esc(D.name || W.opponent || '?')}</span></div>
+            out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">⚠ Threats</span><span class="hbs-chip">vs ${esc(D.name || W.opponent || '?')}</span>${ffsSeen() ? '<button type="button" class="hbs-btn hbs-mini hbs-ghost" data-ffcmp>⇄ Compare activity</button>' : ''}</div>
                 ${D.summary ? `<div style="text-align:left;line-height:1.45">${esc(D.summary)}</div>` : ''}
                 <div class="hbs-sct4">${tiles([[R0.length ? `${wins}–${R0.length - wins}` : '-', 'Last ' + (R0.length || 10), 'W–L'],
                     [H.active != null ? int(H.active) : '-', 'Active hitters', vs(U && U.active)],
@@ -2951,6 +2951,7 @@
         bodyEl.querySelectorAll('[data-prsave]').forEach(b => b.addEventListener('click', () => prSend(Number(b.dataset.prsave), prDraft.trim())));
         bodyEl.querySelectorAll('[data-prclear]').forEach(b => b.addEventListener('click', () => prSend(Number(b.dataset.prclear), '')));
         bodyEl.querySelectorAll('[data-scmore]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.scmore; scMore[k] = (scMore[k] || Number(b.dataset.scstart) || 5) + 5; render(true); }));
+        bodyEl.querySelectorAll('[data-ffcmp]').forEach(b => b.addEventListener('click', ffCompare));
         bodyEl.querySelectorAll('[data-scless]').forEach(b => b.addEventListener('click', () => { delete scMore[b.dataset.scless]; render(true); }));
         bodyEl.querySelectorAll('[data-scw]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.scw); scSel = scSel === i ? null : i; render(true); }));
         bodyEl.querySelectorAll('[data-schr]').forEach(b => b.addEventListener('click', () => { const h = Number(b.dataset.schr); scHr = scHr === h ? null : h; render(true); }));
@@ -3545,11 +3546,19 @@
         return `<div class="hbs-tw${min ? ' min' : ''}${o.started && o.halt ? ' stop' : ''}"><div class="r1"><span class="nm"><b>⚖ Termed war</b> <span class="vs">vs ${en}</span></span>
             <span class="ex"><small>Expected final</small>${F ? `<span class="rows"><span class="them">${en}</span><b>${ap}${int(F.them)}</b><span class="us">${OUR}</span><b>${ap}${int(F.us)}</b></span>` : exp}</span>
             <span class="rt"><span class="bd ${o.win ? 'w' : 'l'}">${o.win ? 'TERMED WIN' : 'TERMED LOSS'}</span><button type="button" class="mn" data-twmin>${min ? '▾ Show' : '▴ Hide'}</button></span></div>
+            ${ffsSeen() ? '<div class="cmp"><button type="button" class="cp" data-twcmp>⇄ Compare activity</button></div>' : ''}
             <div class="now"><small>Right now</small><b>${esc(termLine(o))}</b><div class="xf">Expected final: ${exp}</div></div>
             <div class="tl">${tl}</div>
             ${chips.length ? `<div class="tm">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}${mo}</div>`;
     }
     let twSeen = { on: false, at: 0 };
+    const ffsSeen = () => { if (store.get('hbs_ffs_seen', 0)) return true;
+        if (document.querySelector('[class*="_ff-filter-box"], .ff-column, .ffscouter-cell, .ffscouter-header')) { store.set('hbs_ffs_seen', 1); return true; } return false; };
+    function ffCompare() {
+        const f = [...document.querySelectorAll('button')].find(x => /Compare Activity/i.test(x.textContent) && !x.closest('#hbs-panel, #hbs-twcard, #hbf-panel'));
+        // [HB Suite] FFScouter — presses FFScouter's own "Compare Activity" (FFScouter does the rest)
+        if (f) f.click(); else toast("FFScouter's Compare activity is on Torn's war page - open the war list, then tap it again.", true);
+    }
     const warNorm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
     function warPageOurs() {
         const W = warNow(); if (!W) return nowData || store.get(K.annCache, null) ? false : null;
@@ -3578,7 +3587,9 @@
             .hbs-tw .bd{display:inline-block;font:700 10px/1.7 Arial,sans-serif;border-radius:4px;padding:0 7px;letter-spacing:.04em;background:#2f6fd0;color:#fff;} .hbs-tw .bd.l{background:#8a4fd0;}
             .hbs-tw .mn *{pointer-events:none;} .hbs-tw .mn{display:inline-flex;align-items:center;gap:4px;background:#FFB454;border:0;color:#1a1206;border-radius:6px;padding:2px 9px;font:bold 11px/18px Arial,sans-serif;margin-left:8px;cursor:pointer;touch-action:manipulation;}
             .hbs-tw .ex{display:none;flex-direction:column;align-items:center;gap:3px;font-size:12px;min-width:0;}
-            .hbs-tw.min .ex{display:flex;flex:1 1 100%;} .hbs-tw.min .nm{display:none;} .hbs-tw.min > :not(.r1){display:none !important;}
+            .hbs-tw.min .ex{display:flex;flex:1 1 100%;} .hbs-tw.min .nm{display:none;} .hbs-tw.min > :not(.r1):not(.cmp){display:none !important;}
+            .hbs-tw .cmp{display:flex;justify-content:center;margin-top:6px;}   /* (0.3.41) ⇄ Compare activity - under the top line, minimized too */
+            .hbs-tw .cmp .cp{background:transparent;color:#8fb0ff;border:1px solid #8fb0ff;border-radius:6px;font:bold 11px/18px Arial,sans-serif;padding:1px 10px;cursor:pointer;touch-action:manipulation;}
             .hbs-tw.min .rt{flex:1 1 100%;justify-content:center;margin-top:4px;}
             /* (0.3.41, user: "Each team and score should have its own row.") minimized: one row per faction - name, then score */
             .hbs-tw .ex .rows{display:grid;grid-template-columns:auto auto;column-gap:14px;row-gap:2px;align-items:baseline;}
@@ -3609,12 +3620,13 @@
         if (!box) { box = document.createElement('div'); box.id = 'hbs-twcard';
             const toggle = () => { store.set(TW_MIN, !store.get(TW_MIN, false)); box.dataset.sig = ''; termWarCardDraw(); };
             let dn = null, skip = 0;
-            box.addEventListener('pointerdown', ev => { dn = ev.pointerType === 'mouse' ? null : { x: ev.clientX, y: ev.clientY, t: Date.now(), on: !!ev.target.closest('[data-twmin]') }; }, { passive: true });
+            const act = el => el.closest('[data-twmin]') ? toggle : el.closest('[data-twcmp]') ? ffCompare : null;
+            box.addEventListener('pointerdown', ev => { dn = ev.pointerType === 'mouse' ? null : { x: ev.clientX, y: ev.clientY, t: Date.now(), on: act(ev.target) }; }, { passive: true });
             box.addEventListener('pointerup', ev => { const d = dn; dn = null; if (!d || !d.on) return;
                 if (Math.abs(ev.clientX - d.x) > 12 || Math.abs(ev.clientY - d.y) > 12 || Date.now() - d.t > 900) return;
-                skip = Date.now() + 1500; toggle(); });
-            box.addEventListener('click', ev => { const b = ev.target.closest('[data-twmin]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
-                if (Date.now() < skip) { skip = 0; return; } toggle(); }); }
+                skip = Date.now() + 1500; d.on(); });
+            box.addEventListener('click', ev => { const f = act(ev.target); if (!f) return; ev.preventDefault(); ev.stopPropagation();
+                if (Date.now() < skip) { skip = 0; return; } f(); }); }
         const ttl = host.querySelector(':scope > [class*="descTitle___"]');
         if (ttl ? ttl.nextSibling !== box : host.lastChild !== box) host.insertBefore(box, ttl ? ttl.nextSibling : null);
         if (!document.body.classList.contains('hbs-tw-on')) document.body.classList.add('hbs-tw-on');
@@ -9972,7 +9984,7 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
         const inp = (k, ph) => `<input type="text" inputmode="decimal" autocomplete="off" data-wfi="${k}" placeholder="${ph}" value="${esc(WF[k] || '')}">`;
         const pre = WF_PRE.filter(x => x[0] !== 'terms' || termOn);
         return `<div class="hbf${WF.min ? ' min' : ''}"><div class="hd"><span class="nm">🔎 Filters</span><span class="ct"><b class="hbf-n">${shown}</b> / ${all} shown · ${esc(pl)}</span>
-            ${ffs ? '<button type="button" class="btn bl" data-wfa="cmp">⇄ Compare activity</button>' : ''}<button type="button" class="btn gh" data-wfa="reset">Reset</button><button type="button" class="btn" data-wfa="min">${WF.min ? '▾ Show' : '▴ Hide'}</button></div>
+            <button type="button" class="btn gh" data-wfa="reset">Reset</button><button type="button" class="btn" data-wfa="min">${WF.min ? '▾ Show' : '▴ Hide'}</button></div>
             <div class="bd"><div class="sec qs"><div class="t">Quick select</div><div class="row ps">${pre.map(([k, l]) => `<button type="button" class="ch${WF.preset === k ? ' on' : ''}" data-wfp="${k}">${esc(l)}</button>`).join('')}</div></div>
             <div class="g">
               <div class="sec"><div class="t">Activity</div><div class="row">${WF_ACT.map(([k, l]) => ch('act', k, l, WF.act[k] !== 0)).join('')}</div></div>
