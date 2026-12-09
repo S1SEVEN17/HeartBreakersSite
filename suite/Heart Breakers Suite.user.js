@@ -9735,6 +9735,12 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         if (b.hasAttribute('title')) b.removeAttribute('title');
     }
 
+    let tileActAt = 0;
+    document.addEventListener('pointerdown', e => { const t = e.target; if (t && t.closest && t.closest('#hbs-panel .hbc-tact') && !t.closest('.hbc-tatk2')) tileActAt = Date.now(); }, true);
+    document.addEventListener('click', e => {
+        const t = e.target, a = t && t.closest && t.closest('#hbs-panel .hbs-wgrid a'); if (!a) return;
+        if ((t.closest('.hbc-tact') && !t.closest('.hbc-tatk2')) || Date.now() - tileActAt < 1200) e.preventDefault();
+    }, true);
     function suiteTick() {
         const P = document.getElementById('hbs-panel'); if (!P) return;
         const yt = [];

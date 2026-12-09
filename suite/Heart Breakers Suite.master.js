@@ -12044,6 +12044,16 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
     // THE SUITE'S WAR TAB (#hbs-panel): Call buttons on its target rows (added from outside - the Suite is unchanged),
     // and the order of its "Your targets" list is remembered for ★ Best free target.
     // ---------------------------------------------------------------------------------------------------------------
+    // (0.3.41, user: "Calling a target on the Suite opens their attack page. This is unintended.") a War tab tile IS the
+    // target's attack link, and its Call / 🤝 / ✚ buttons sit inside it: a tap that the page redrew under the finger (or
+    // landed between two buttons) reached the tile and opened the attack page. Now nothing in the tile's button row
+    // opens it except ⚔, and the tile ignores taps for a moment after one of its buttons was pressed.
+    let tileActAt = 0;
+    document.addEventListener('pointerdown', e => { const t = e.target; if (t && t.closest && t.closest('#hbs-panel .hbc-tact') && !t.closest('.hbc-tatk2')) tileActAt = Date.now(); }, true);
+    document.addEventListener('click', e => {
+        const t = e.target, a = t && t.closest && t.closest('#hbs-panel .hbs-wgrid a'); if (!a) return;
+        if ((t.closest('.hbc-tact') && !t.closest('.hbc-tatk2')) || Date.now() - tileActAt < 1200) e.preventDefault();   // no navigation; the button's own handler still runs
+    }, true);
     function suiteTick() {
         const P = document.getElementById('hbs-panel'); if (!P) return;
         // "Your targets" = the Suite's normal rows (.hbs-wrow) or compact tiles (.hbs-wgrid a), in the order shown
