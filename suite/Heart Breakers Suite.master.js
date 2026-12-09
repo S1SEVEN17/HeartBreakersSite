@@ -25,6 +25,12 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.48 (test) - LIVE STATUSES through the Hub: the call room keeps one status table per list, filled by its 30 s reads AND
+ *          by every member's war page (each change reported once, with what it changed from - a lagging page can't undo
+ *          a newer change; times on the Hub's clock); only the rows that change are pushed to every connected Suite, in
+ *          order (a gap = the full table again). While pushes are live the Suite doesn't poll the war feed (fallback
+ *          when the live connection is down). Our list's changes are reported too. Return flights show "✈ Torn" for
+ *          any wording ("... to Torn from Mexico"), with Mexico as the far end.
  *  v0.3.47 (test) - no more freeze when the war page opens: names / places are fitted in ONE measuring step after each
  *          pass (was: shrink-and-measure row by row, each measure re-laying Torn's whole page - 22 s measured), and the
  *          Suite's own timers / names no longer start a war list pass every second.
@@ -3177,6 +3183,7 @@
         if (document.visibilityState !== 'visible' || !/factions\.php/.test(location.href)) return;
         const fid = num(W.opponent_id); if (!fid) return;
         if (laF.fid === fid && Date.now() - laF.at < 30000) return;
+        if (laF.fid === fid && stLiveNow()) return;                     // (0.3.48) the call room's pushes keep it up to date
         laF.busy = true; laF.at = Date.now();                           // also the retry gap after a failed read
         try { const mem = await warRosterRead(fid);
             // (0.3.41) the War tab's roster too - and your own FFScouter numbers (A) for this war, so the war list has them
@@ -3187,7 +3194,22 @@
     }
     function laMap() { laFeed(); const W = warNow(); return W && num(W.opponent_id) === laF.fid ? laF.m : {}; }
     // (0.3.47) our members' statuses from the same reading (only while under 3 min old - else Torn's own status text)
-    function ourStMap() { laFeed(); return laF.o && Date.now() - num(laF.oAt) < 180e3 ? laF.o : {}; }
+    // (0.3.48) or while the call room's live pushes are on (rows only come when they change, so their age says nothing)
+    function ourStMap() { laFeed(); return laF.o && (stLiveNow() || Date.now() - num(laF.oAt) < 180e3) ? laF.o : {}; }
+    // (0.3.48, user: "Build 1-3." - push / live reports / Suites keeping each other up to date through the Hub) the call
+    // room sends its live status table: in full when the connection starts ("snap"), then only the rows that changed
+    // ("stx"). They land in the same maps the war feed fills (enemy: laF.m, ours: laF.o); while they're live
+    // (stLiveNow: the room's live connection is up and its table has come in) the 30 s war feed isn't asked at all.
+    const stLiveNow = () => { try { return !!(HBC && HBC.stLive && HBC.stLive()); } catch (e) { return false; } };   // (try: HBC may not exist yet while the Suite starts)
+    function stPush(fid, en, ours, full) {
+        const row = x => ({ lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') });
+        fid = num(fid);
+        if (fid && (full || laF.fid !== fid)) { laF.m = {}; laF.fid = fid; }
+        Object.entries(en || {}).forEach(([id, x]) => { laF.m[num(id)] = row(x); });
+        if (full) laF.o = {}; laF.o = laF.o || {};
+        Object.entries(ours || {}).forEach(([id, x]) => { laF.o[num(id)] = row(x); });
+        laF.at = laF.oAt = laF.push = Date.now();
+    }
     // (0.3.41, user: "A + B. The hub will always have an FFScouter key." + "phase out the EST/IPS estimates from CAT and
     // completely replace them with FFScouter reads.") FF + estimated stats for the war list / filters / War tab tiles:
     //   A = your own FFScouter key (K.warFF, read once per war on this device) - exact FF against YOU
@@ -11454,7 +11476,17 @@
                 if (m.cfg) S.cfg = m.cfg;                                          // (0.3.41) the leaders' caller timers
                 if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }   // null = the Hub hasn't read the member list yet
             }
+            // (0.3.48) the whole live status table
+            if (m.stx) { S.sseq = num(m.stx.sseq); S.stxAt = Date.now(); try { SU.stPush && SU.stPush(m.stx.fid, m.stx.en, m.stx.ours, true); } catch (e) { /* */ } }
             setLive(true); return;
+        }
+        // (0.3.48) only the status rows that changed - in order (sseq); a gap = ask for the whole table again
+        if (m.t === 'stx') {
+            const q = num(m.sseq); if (q <= num(S.sseq)) return;
+            const gap = S.sseq && q > num(S.sseq) + 1; S.sseq = q; S.stxAt = Date.now();
+            try { SU.stPush && SU.stPush(m.fid, m.en, m.ours, false); } catch (e) { /* */ }
+            if (gap) { helloT0 = Date.now(); send({ t: 'hello' }); }
+            drawAll(); return;
         }
         if (m.t === 'up') {
             if (num(m.seq) <= S.seq) return;                         // older than what we have
@@ -11920,7 +11952,8 @@
     const ST_OF = cl => /\bhospital\b/.test(cl) ? 'Hospital' : /\btraveling\b/.test(cl) ? 'Traveling' : /\babroad\b/.test(cl) ? 'Abroad'
         : /\bfederal\b/.test(cl) ? 'Federal' : /\bjail\b/.test(cl) ? 'Jail' : /\bokay\b/.test(cl) ? 'Okay' : '';
     const seen = {};                                    // tid -> last status this page showed (reports only real changes)
-    let repT = 0, repQ = {};
+    let repT = 0, repQ = {}, repO = {};
+    const seenO = {};                                   // (0.3.48) our list: tid -> last status this page showed
     let rowPass = 0; const rowMemo = new WeakMap();                    // (0.3.41) rowInfo once per row per pass
     function rowInfo(li) {
         const mm = rowMemo.get(li); if (mm && mm.p === rowPass) return mm.r;
@@ -12082,7 +12115,12 @@
                 tip: end ? (st === 'Hospital' ? 'Out of hospital' : 'Out of jail') + ' when this reaches 0:00 (exact)' : st + ' - release time not known yet' };
         }
         if (st === 'Traveling') {
-            const d = same ? X.desc : '', home = /^Returning to Torn/i.test(d), p = stPlace(d), fl = p ? stFlight(p, X.pt) : 0;
+            // (0.3.48, user: "The player is flying FROM Mexico TO Torn. The plane indicator should indicate Torn for return
+            // flights.") a flight home is any wording that ends in Torn ("Returning to Torn from Mexico", "Traveling to
+            // Torn from Mexico"...); the place is the far end of the flight (from X on the way home, to X on the way out)
+            const d = same ? X.desc : '', home = /\breturning\b|\bto torn\b/i.test(d);
+            const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
+            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt) : 0;
             const end = same && X.dep && fl ? X.dep + fl : 0;
             return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3,
                 back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,   // flying out = landing + the flight back
@@ -12222,7 +12260,7 @@
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             // status change seen on this page -> the Hub (only while you're looking at it)
             if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
-                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0]; }
+                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }   // (0.3.48) + what it changed from
             // (0.1.1, user: "The UI is also kinda broken with the layout." - the button was squeezed into Torn's narrow
             // Attack cell) its OWN "Call" column before Attack: the row becomes a flex row, Level / Score / Status /
             // Attack get fixed widths and the member column gives up the space (see .hbc-row in css()).
@@ -12330,10 +12368,11 @@
         try { wfTick(rows, head); } catch (e) { console.warn(LOG, e); }      // (0.3.41) 🔎 the Suite's filters + sort
         try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!list); } catch (e) { /* never breaks Torn's page */ }
         try { nameGrip(head, list, 'en'); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, 'en'); } catch (e) { /* (0.3.41) ↔ name width */ }
-        if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
-            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};      // [tid, status, hospital until]
+        if ((Object.keys(repQ).length || Object.keys(repO).length) && live) { clearTimeout(repT); repT = setTimeout(() => {
+            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repQ = {};      // [tid, status, hospital until, changed from]
+            const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repO = {};      // (0.3.48) our list, the same
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
-            send({ t: 'st', list: list2 }); }, 300); }
+            send({ t: 'st', list: list2, ours: listO }); }, 300); }
         // (0.2.0, user "2. Yes") pass what CAT shows as called to the Hub - on a change, and every 30 s while anything
         // is called (so it doesn't go stale). Waits 3 s after CAT appears so its first load isn't sent as "nobody".
         try { catMirSync(); } catch (e) { /* */ }                          // (0.3.41) end CAT copies of ended Suite calls
@@ -12601,6 +12640,9 @@
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
                 statusCell(li, r, OST[r.tid]);                           // (0.3.47) travel / abroad / hospital / jail details
+                // (0.3.48) a change on our list seen on this page -> the Hub's live table (only while you're looking at it)
+                if (r.st && visible() && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
+                    if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
                 stWatch(u);                                              // (0.3.47) re-draws the cell the moment Torn does
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
@@ -13788,6 +13830,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
         ourWar: () => ourWarHere(),                                    // (0.3.41) this page's war confirmed as ours
+        stLive: () => !!(ws && ws.readyState === 1 && !polling && S.stxAt),   // (0.3.48) the live status table is coming in
         // (0.3.47) our own faction page, or the enemy's / our faction profile (the saved war): ours without any check
         ourWarUrl: () => { const W = warNow(); if (!W) return false; const u = location.href;
             if (/factions\.php\?step=your/i.test(u)) return true;
@@ -13816,6 +13859,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
                     laMap: () => laMap(),      // (0.3.41) Last action for the war list without CAT
                     ourStMap: () => ourStMap(),   // (0.3.47) our list's Status column (travel / abroad / hospital / jail)
+                    stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),   // (0.3.48) the call room's live status table
                     ourWarPage: () => warPageOurs(),
                     ourFfMap: ids => ourFfMap(ids) });   // (0.3.41) FF / Est on our own list   // (0.3.41) nothing of ours on other factions' wars
                 // the old test script quits when it finds #hbc-panel - so a copy that loads later stays off

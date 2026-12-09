@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.59
+// @version      0.3.46.60
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.59';
+    const VERSION = '0.3.46.60';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2366,6 +2366,7 @@
         if (document.visibilityState !== 'visible' || !/factions\.php/.test(location.href)) return;
         const fid = num(W.opponent_id); if (!fid) return;
         if (laF.fid === fid && Date.now() - laF.at < 30000) return;
+        if (laF.fid === fid && stLiveNow()) return;
         laF.busy = true; laF.at = Date.now();
         try { const mem = await warRosterRead(fid);
             if (mem && mem.length) { if (wt.fid !== fid) wt.fid = fid; wt.mem = mem; wt.memAt = Date.now(); warFF(); } }
@@ -2373,7 +2374,17 @@
         laF.busy = false;
     }
     function laMap() { laFeed(); const W = warNow(); return W && num(W.opponent_id) === laF.fid ? laF.m : {}; }
-    function ourStMap() { laFeed(); return laF.o && Date.now() - num(laF.oAt) < 180e3 ? laF.o : {}; }
+    function ourStMap() { laFeed(); return laF.o && (stLiveNow() || Date.now() - num(laF.oAt) < 180e3) ? laF.o : {}; }
+    const stLiveNow = () => { try { return !!(HBC && HBC.stLive && HBC.stLive()); } catch (e) { return false; } };
+    function stPush(fid, en, ours, full) {
+        const row = x => ({ lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') });
+        fid = num(fid);
+        if (fid && (full || laF.fid !== fid)) { laF.m = {}; laF.fid = fid; }
+        Object.entries(en || {}).forEach(([id, x]) => { laF.m[num(id)] = row(x); });
+        if (full) laF.o = {}; laF.o = laF.o || {};
+        Object.entries(ours || {}).forEach(([id, x]) => { laF.o[num(id)] = row(x); });
+        laF.at = laF.oAt = laF.push = Date.now();
+    }
     const wfB = { at: 0, d: null, busy: false };
     async function warFfHub() {
         const W = warNow(); if (!W || wfB.busy || !me || !getKey() || document.visibilityState !== 'visible') return;
@@ -9153,7 +9164,15 @@
                 if (m.cfg) S.cfg = m.cfg;
                 if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }
             }
+            if (m.stx) { S.sseq = num(m.stx.sseq); S.stxAt = Date.now(); try { SU.stPush && SU.stPush(m.stx.fid, m.stx.en, m.stx.ours, true); } catch (e) {   } }
             setLive(true); return;
+        }
+        if (m.t === 'stx') {
+            const q = num(m.sseq); if (q <= num(S.sseq)) return;
+            const gap = S.sseq && q > num(S.sseq) + 1; S.sseq = q; S.stxAt = Date.now();
+            try { SU.stPush && SU.stPush(m.fid, m.en, m.ours, false); } catch (e) {   }
+            if (gap) { helloT0 = Date.now(); send({ t: 'hello' }); }
+            drawAll(); return;
         }
         if (m.t === 'up') {
             if (num(m.seq) <= S.seq) return;
@@ -9546,7 +9565,8 @@
     const ST_OF = cl => /\bhospital\b/.test(cl) ? 'Hospital' : /\btraveling\b/.test(cl) ? 'Traveling' : /\babroad\b/.test(cl) ? 'Abroad'
         : /\bfederal\b/.test(cl) ? 'Federal' : /\bjail\b/.test(cl) ? 'Jail' : /\bokay\b/.test(cl) ? 'Okay' : '';
     const seen = {};
-    let repT = 0, repQ = {};
+    let repT = 0, repQ = {}, repO = {};
+    const seenO = {};
     let rowPass = 0; const rowMemo = new WeakMap();
     function rowInfo(li) {
         const mm = rowMemo.get(li); if (mm && mm.p === rowPass) return mm.r;
@@ -9652,7 +9672,9 @@
                 tip: end ? (st === 'Hospital' ? 'Out of hospital' : 'Out of jail') + ' when this reaches 0:00 (exact)' : st + ' - release time not known yet' };
         }
         if (st === 'Traveling') {
-            const d = same ? X.desc : '', home = /^Returning to Torn/i.test(d), p = stPlace(d), fl = p ? stFlight(p, X.pt) : 0;
+            const d = same ? X.desc : '', home = /\breturning\b|\bto torn\b/i.test(d);
+            const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
+            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt) : 0;
             const end = same && X.dep && fl ? X.dep + fl : 0;
             return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3,
                 back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,
@@ -9763,7 +9785,7 @@
             if (r.on) { cnt[r.on]++; }
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
-                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0]; }
+                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
             let col = li.querySelector(':scope > .hbc-col'), b = col && col.querySelector('.hbc-cb');
             if (!col) { col = document.createElement('div'); col.className = 'hbc-col';
                 b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-cb'; col.appendChild(b);
@@ -9843,10 +9865,11 @@
         try { wfTick(rows, head); } catch (e) { console.warn(LOG, e); }
         try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!list); } catch (e) {   }
         try { nameGrip(head, list, 'en'); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, 'en'); } catch (e) {   }
-        if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
-            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};
+        if ((Object.keys(repQ).length || Object.keys(repO).length) && live) { clearTimeout(repT); repT = setTimeout(() => {
+            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repQ = {};
+            const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repO = {};
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
-            send({ t: 'st', list: list2 }); }, 300); }
+            send({ t: 'st', list: list2, ours: listO }); }, 300); }
         try { catMirSync(); } catch (e) {   }
         if (CAT.on && visible() && live && Date.now() - CAT.since > 3000) {
             const list3 = Object.entries(cLocal).map(([t, c]) => [num(t), c.mine ? '' : c.name, c.mine ? 1 : 0, c.tname]).sort((a, b) => a[0] - b[0]);
@@ -10020,6 +10043,8 @@
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
                 statusCell(li, r, OST[r.tid]);
+                if (r.st && visible() && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
+                    if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
                 stWatch(u);
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
@@ -11027,6 +11052,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
         ourWar: () => ourWarHere(),
+        stLive: () => !!(ws && ws.readyState === 1 && !polling && S.stxAt),
         ourWarUrl: () => { const W = warNow(); if (!W) return false; const u = location.href;
             if (/factions\.php\?step=your/i.test(u)) return true;
             const m = /factions\.php\?step=profile&ID=(\d+)/i.exec(u); return !!(m && (num(m[1]) === num(W.opponent_id) || num(m[1]) === FACTION_ID)); },
@@ -11046,6 +11072,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     ffRange: () => warRange(), ffMap: () => ffMerged(),
                     laMap: () => laMap(),
                     ourStMap: () => ourStMap(),
+                    stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),
                     ourWarPage: () => warPageOurs(),
                     ourFfMap: ids => ourFfMap(ids) });
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
