@@ -2061,7 +2061,7 @@
             #hbs-panel .hbs-wrow .hbs-btn{flex:0 0 auto;text-decoration:none;} #hbs-panel .hbs-wrow.off{opacity:.5;}
             #hbs-panel .hbs-wst{font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap;background:#2f5f3a;color:#b6f0c4;} #hbs-panel .hbs-wst.no{background:#5f2f2f;color:#ffbcbc;} #hbs-panel .hbs-wst.aw{background:#2b2f37;color:#cfd3da;}
             #hbs-panel .hbs-wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px;}
-            #hbs-panel .hbs-wgrid a{display:block;text-decoration:none;text-align:left;padding:5px 7px;border-radius:7px;background:var(--well);border:1px solid var(--edge);min-width:0;}
+            #hbs-panel .hbs-wgrid a{display:block;cursor:pointer;text-decoration:none;text-align:left;padding:5px 7px;border-radius:7px;background:var(--well);border:1px solid var(--edge);min-width:0;}
             #hbs-panel .hbs-wgrid a b{display:block;font-size:12px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} #hbs-panel .hbs-wgrid a span{display:block;font-size:10.5px;color:#bbb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
             #hbs-panel .hbs-wgrid .hbs-tr,#hbs-panel .hbs-wgrid a .hbs-tr{display:flex;align-items:baseline;gap:6px;min-width:0;} #hbs-panel .hbs-wgrid .hbs-tr b{flex:1 1 auto;min-width:0;}
             #hbs-panel .hbs-wgrid .hbs-tla{flex:0 0 auto;font:bold 10px Monaco,Menlo,monospace;font-style:normal;color:#9aa0a8;} #hbs-panel .hbs-wgrid .hbs-tla.on{color:#57d98a;} #hbs-panel .hbs-wgrid .hbs-tla.idle{color:#ffd454;}
@@ -3186,7 +3186,10 @@
             const top = `<span class="hbs-tr"><b>${esc(x.name)}</b>${laTxt ? `<em class="hbs-tla${la === 'online' ? ' on' : la === 'idle' ? ' idle' : ''}">${laTxt}</em>` : ''}</span>`;
             const est = x.est ? `<em class="hbs-test">${esc(String(x.est))}</em>` : '';
             if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>Not allowed</i>${est}</span>${ffTag(x.ff, true)}</div>`;
-            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" href="${atk(x.pid)}">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
+            // (0.3.41, user: "Still opening the attack page on PDA.") the tile is no longer a real link (data-href, no href):
+            // on PDA a link under the finger opened the attack page even when its Call / 🤝 / ✚ buttons took the tap.
+            // A tap on the tile itself (name / FF part) or its ⚔ opens the attack page (tileGo, below).
+            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" data-href="${atk(x.pid)}" role="link" tabindex="0">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
         else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}" data-tid="${x.pid}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
             <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
@@ -12059,7 +12062,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         // "Your targets" = the Suite's normal rows (.hbs-wrow) or compact tiles (.hbs-wgrid a), in the order shown
         const yt = [];
         P.querySelectorAll('.hbs-wrow, .hbs-wgrid a').forEach(n => {
-            const a = n.matches('a') ? n : n.querySelector('a[href*="user2ID="]'); const m = a && /user2ID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;   // "Not allowed" rows aren't hittable: not a best target
+            const a = n.matches('a') ? n : n.querySelector('a[href*="user2ID="]'); const m = a && /user2ID=(\d+)/.exec(a.getAttribute('href') || a.getAttribute('data-href') || ''); if (!m) return;   // "Not allowed" rows aren't hittable: not a best target
             const nm = (n.querySelector('.n a, b') || {}).textContent || ('#' + m[1]);
             const ff = /FF\s*([\d.]+)/.exec(n.textContent || ''); const st = /Hosp|Hospital/.test(n.textContent) ? 'Hospital' : /Travel/.test(n.textContent) ? 'Traveling' : 'Okay';
             yt.push([num(m[1]), nm.trim(), st, ff ? ff[1] : '']);
@@ -12089,7 +12092,7 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
         const best = bestTarget(), cm = catMap();
         // (0.3.41) + the termed war's "Not allowed" rows / tiles (data-tid): they can still be called - with a warning
         P.querySelectorAll('.hbs-wrow, .hbs-prow, .hbs-wgrid a, .hbs-wgrid div[data-tid]').forEach(n => {
-            const a = n.matches('a') ? n : n.querySelector('a[href*="user2ID="]'); const m = a && /user2ID=(\d+)/.exec(a.getAttribute('href') || '');
+            const a = n.matches('a') ? n : n.querySelector('a[href*="user2ID="]'); const m = a && /user2ID=(\d+)/.exec(a.getAttribute('href') || a.getAttribute('data-href') || '');
             const tid = m ? num(m[1]) : num(n.dataset.tid); if (!tid) return;
             let b = n.querySelector('.hbc-cb');
             if (!b) {
@@ -12685,10 +12688,20 @@ ul.hbc-compact > li.enemy > [class*="attack"] > span:not(.hbc-mo)${FX}::before{c
             if (Date.now() < skipUntil && skipRoot && skipRoot.contains(e.target)) { skipUntil = 0; skipRoot = null; e.preventDefault(); e.stopImmediatePropagation(); }
         }, true);
     }
+    // (0.3.41) War tab tiles: data-href -> the attack page on a tap of the tile itself or its ⚔ (never Call / 🤝 / ✚)
+    function tileGo() {
+        document.addEventListener('click', e => {
+            const t = e.target, a = t && t.closest && t.closest('#hbs-panel .hbs-wgrid a[data-href]'); if (!a) return;
+            if (t.closest('.hbc-tact') && !t.closest('.hbc-tatk2')) return;
+            if (e.defaultPrevented) return;                        // a button inside it took the tap
+            e.preventDefault(); location.href = a.getAttribute('data-href');
+        });
+    }
     function init() {
         if (document.getElementById('hbs-panel')) return;     // double-inject guard (the Hub script uses hbx-, so no clash)
     try { if (window.top !== window.self) return; } catch (e) { return; }   // (0.2.21) top page only - a copy in a frame would fight for the Chain Watch socket + alert tab
         suiteTaps();                                          // (0.3.41) PDA: every tap on the Suite's own UI counts
+        tileGo();
         // SCRIPT DETECTION (v2.1.0): tell other suite scripts (and the Scripts tab) this one is installed + its version
         try { const mt = document.createElement('meta'); mt.name = 'hb-script'; mt.content = 'Heart Breakers Suite'; mt.dataset.version = VERSION;
               (document.head || document.documentElement).appendChild(mt); } catch (e) { /* no head yet */ }
