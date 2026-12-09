@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.45
+// @version      0.3.46
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.46 (test) - the Suite's war-list overrides only apply on our own war: other factions' wars keep CAT's IPS / cooldown
+ *  v0.3.46 (Dec 9 2026) - the Suite's war-list overrides only apply on our own war: other factions' wars keep CAT's IPS / cooldown
  *          columns, FFScouter's and TornTools' cells, CAT's loadout icon, CAT's divider and Torn's own list widths; and the
  *          Suite no longer switches off CAT's auto-sort / cooldown icons or FFScouter's filtering (their own saved settings,
  *          which every war uses). Test builds check the test channel 1 s after each page load, every minute in view and on coming back
@@ -628,7 +628,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.45';
+    const VERSION = '0.3.46';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
