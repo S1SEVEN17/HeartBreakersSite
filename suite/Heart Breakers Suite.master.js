@@ -26,7 +26,9 @@
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
  *  v0.3.44 (Dec 9 2026) - hotfix: the Level column really starts hidden now (0.3.43's one-time switch never ran);
- *          the enemy faction icon in each enemy row's name cell is hidden.
+ *          the enemy faction icon in each enemy row's name cell is hidden. Enemy names are plain text (no honor bars), sized
+ *          to fit, with "Lvl N" under them, coloured green online / yellow idle / grey offline; the online icon on the left
+ *          is gone and the dot by the status always shows.
  *  v0.3.43 (Dec 9 2026) - hotfix: war list without CAT fitted like with it (Call · ⚔ · 🤝 in one cell, measured
  *          columns); the Level column starts hidden (the level is under each name); enemy names never get narrower than
  *          90 px - Score, then LAct step aside on their own ("· no room" on their Columns chips).
@@ -11931,6 +11933,27 @@
         document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
         fitSig = ''; fitOn = false; wfSig = '';
     }
+    // (0.3.44, user: "Use Plain text names instead of honor bars, resize to fit the space available for names. Remove the
+    // status indicator on the left. ... Color the names the same as their status, green for online, yellow idle, grey
+    // offline.") each enemy row's name cell: Torn's honor bar (an image), the online icon on the left and the faction
+    // badge are hidden; the Suite's own name (Torn's name for the row, as text) + a small "Lvl 83" under it go inside
+    // Torn's profile link (a tap still opens the profile). The name shrinks (13 px down to 9 px) to fit the space, then
+    // ends in "…". Colour from Torn's own online / idle / offline marker on the row (data-on). Written only on change.
+    function nameCell(li, r) {
+        const hw = li.querySelector(':scope > [class*="member"] [class*="honorWrap"]'), a = hw && hw.querySelector('a');
+        if (!a) return;
+        let n = a.querySelector(':scope > .hbc-nm');
+        if (!n) { n = document.createElement('span'); n.className = 'hbc-nm'; n.innerHTML = '<b></b><small></small>'; a.appendChild(n); }
+        const B = n.firstChild, Sm = n.lastChild, lv = wfLevel(li), lt = lv ? 'Lvl ' + lv : '';
+        if (B.textContent !== r.name) B.textContent = r.name;
+        if (Sm.textContent !== lt) Sm.textContent = lt;
+        const on = r.on || '';
+        if (n.dataset.on !== on) n.dataset.on = on;
+        const w = B.clientWidth, k = r.name + '|' + w;
+        if (w && n.dataset.fit !== k) { n.dataset.fit = k;
+            let fs = 13; B.style.fontSize = fs + 'px';
+            while (fs > 9 && B.scrollWidth > B.clientWidth + 0.5) { fs -= 0.5; B.style.fontSize = fs + 'px'; } }
+    }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
         // (0.3.41) the 50 / 50 split only when Torn shows BOTH lists side by side (desktop); a phone's one-list-at-a-time
@@ -11980,6 +12003,7 @@
             rallyBtn(col, r.tid, r.name, b, li);                         // (0.3.41) 🤝 Rally (wide lists: next to Call)
             laCell(li, r, LAM);                                          // (0.3.41) Last action without CAT
             ffCell(li, r, FMX);                                          // (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS)
+            nameCell(li, r);                                             // (0.3.44) plain-text name + level, coloured by activity
             const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
@@ -13233,6 +13257,25 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         .faction-war .ff-header:not(#hbcx0):not(#hbcx1), .faction-war [class*="cd-header"]:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] .cat-loadout-btn:not(#hbcx0):not(#hbcx1){${HB_GONE}}
         /* (0.3.44, user: "Hide the enemy faction icon also, that's not needed.") the faction badge in each enemy row's name cell */
         ul[class*="members-list"] > li.hbc-en [class*="factionWrap"]:not(#hbcx0):not(#hbcx1){display:none !important;}
+        /* (0.3.44) plain-text names: Torn's honor bar, the online icon on the left (the dot by the status stays) and CAT's
+           level tag are hidden; the honor area takes the whole name cell */
+        ul[class*="members-list"] > li.hbc-en [class*="userStatusWrap"]:not(#hbcx0):not(#hbcx1),
+        ul[class*="members-list"] > li.hbc-en [class*="honorWrap"] .honor-text-wrap:not(#hbcx0):not(#hbcx1){display:none !important;}
+        /* CAT sets its level tag to display:block !important inline, so it's removed the HB_GONE way */
+        ul[class*="members-list"] > li.hbc-en .cat-level-indicator:not(#hbcx0):not(#hbcx1){${HB_GONE}}
+        ul[class*="members-list"] > li.hbc-en > [class*="member"] [class*="userInfoBox"]:not(#hbcx0):not(#hbcx1){width:100% !important;min-width:0 !important;}
+        ul[class*="members-list"] > li.hbc-en [class*="honorWrap"]:not(#hbcx0):not(#hbcx1){flex:1 1 auto !important;min-width:0 !important;width:auto !important;max-width:none !important;justify-content:flex-start !important;}
+        ul[class*="members-list"] > li.hbc-en [class*="honorWrap"] > a:not(#hbcx0):not(#hbcx1){width:100% !important;min-width:0 !important;justify-content:flex-start !important;text-decoration:none !important;}
+        .hbc-nm{display:flex;flex-direction:column;min-width:0;width:100%;line-height:1.15;text-align:left;}
+        .hbc-nm b{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:bold;}
+        .hbc-nm small{display:block;font-size:9.5px;white-space:nowrap;}
+        /* colours beat Torn's own link colour (white) - grey offline, green online, yellow idle */
+        li.hbc-en .hbc-nm b:not(#hbcx0):not(#hbcx1){color:#80868e !important;} li.hbc-en .hbc-nm small:not(#hbcx0):not(#hbcx1){color:#7d848c !important;}
+        li.hbc-en .hbc-nm[data-on="online"] b:not(#hbcx0):not(#hbcx1){color:#57d98a !important;} li.hbc-en .hbc-nm[data-on="idle"] b:not(#hbcx0):not(#hbcx1){color:#e8c547 !important;}
+        /* (0.3.44, user: "Ensure the status indicator next to their status is always visible.") the dot never gets cut off:
+           the status cell lays the dot and the text side by side, the dot never shrinks */
+        ul[class*="members-list"] > li.hbc-en > [class*="status"]:not(#hbcx0):not(#hbcx1){display:flex !important;align-items:center;white-space:nowrap;overflow:hidden;}
+        li.hbc-en > [class*="status"]::before{flex:none;}
         .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
         /* (0.3.41, Chrome check) a row grew to its contents' width (min-width:auto) and ran 10 px past the list's edge,
            clipping LAct - rows are never wider than the list; the member column gives up the space */
