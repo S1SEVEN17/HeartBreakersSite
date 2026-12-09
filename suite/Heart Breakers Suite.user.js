@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.41.34
+// @version      0.3.41.35
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.41.34';
+    const VERSION = '0.3.41.35';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9708,6 +9708,7 @@
     }
     const FIT_STD = /^(member|level|left|points|status|attack|clear|hbc-col|hbc-colh|cat-la-col|cat-la-header|cat-lo-col|cat-lo-header|hbc-hl|hbc-lac)$/;
     const FX = ':not(#hbcx0):not(#hbcx1)';
+    const HB_GONE = 'position:absolute !important;visibility:hidden !important;pointer-events:none !important;left:0 !important;top:0 !important;height:0 !important;overflow:hidden !important;clip-path:inset(50%) !important;';
     const colKey = el => { const c = String(el.className || '').split(/\s+/)[0] || ''; return c.replace(/___.*$/, ''); };
     const WF_DEF = () => ({ preset: 'all', act: { online: 1, idle: 1, offline: 1 }, st: { Okay: 1, Hospital: 1, Traveling: 1, Abroad: 1, Jail: 1, Federal: 1 },
         ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'torn', show: 'both', cols: {}, min: false });
@@ -9830,10 +9831,9 @@
                 const o = OM[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
                 const f = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || hum(ev) };
                 const FMo = {}; FMo[r.tid] = f; ffCell(li, r, FMo);
-                li.querySelectorAll(':scope > .ti-column, :scope > .ffscouter-cell, :scope > .ff-column, :scope > .cd-column').forEach(x => wfHideInline(x, true)); });
+                });
             ours.forEach(u => { const h = u.previousElementSibling; if (!h || h.tagName === 'UL') return;
                 if (!h.classList.contains('hbc-ouh')) h.classList.add('hbc-ouh');
-                h.querySelectorAll(':scope > .bsp-header, :scope > .ffscouter-header, :scope > [class*="ti-header"], :scope > .ff-header').forEach(x => wfHideInline(x, true));
                 if (!h.querySelector(':scope > .hbc-ffh')) { const fh = document.createElement('div'); fh.className = 'hbc-ffc hbc-ffh'; fh.innerHTML = '<b class="f">FF</b><i class="e">Est</i>';
                     fh.setAttribute('role', 'button'); tapify(fh);
                     fh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); wfHeadSort('ff'); });
@@ -9900,9 +9900,6 @@
         WF_COLS.forEach(c => { const off = WF.cols[c[0]] === 0;
             rows.forEach(li => li.querySelectorAll(':scope > ' + c[2].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])));
             if (head) head.querySelectorAll(':scope > ' + c[3].split(',').join(', :scope > ')).forEach(x => cells.push([x, off])); });
-        rows.forEach(li => { [...li.children].forEach(x => { if (!wfKeep(x, WF_KEEP_ROW)) cells.push([x, true]); });
-            li.querySelectorAll('.cat-loadout-btn').forEach(x => cells.push([x, true])); });
-        if (head) [...head.children].forEach(x => { if (!wfKeep(x, WF_KEEP_HEAD)) cells.push([x, true]); });
         cells.forEach(([x, off]) => {
             if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
                 else if (!x.style.display) x.style.setProperty('display', 'none', 'important'), x.dataset.hbfD = x.dataset.hbfD || ''; }
@@ -9923,8 +9920,7 @@ body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-conta
 ${L}.hbf-hide${FX}, body.hbf-on ul[class*="members-list"] > li.hbc-ou.hbf-hide${FX}{display:none !important;}   /* (0.3.41) + our list */
 ${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
 ${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
-${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}{display:none !important;}
-body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{display:none !important;}
+${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}, body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{${HB_GONE}}
 html.hbc-fitted .hbc-row.hbc-fit > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-fit > .hbc-lach${FX}{display:none !important;}
 ${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, ${LO} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}, .hbc-ouh > .hbc-ffh .e${FX}{display:none !important;}` : ''}
 ${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, ${LO} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}, .hbc-ouh > .hbc-ffh .f${FX}{display:none !important;}` : ''}
@@ -10550,7 +10546,15 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            (0.3.41, user: "remove CATs icons for drug cooldown/etc. We have our own to replace it with if we want too at a
            later date.") CAT's energy / drug / cooldown icons column (.cd-column) is hidden on every war list */
         .faction-war > .tab-menu-cont:not(#hbcx0):not(#hbcx1){width:calc(50% - 2px) !important;min-width:0 !important;max-width:none !important;box-sizing:border-box !important;}
-        ul[class*="members-list"] > li > .cd-column:not(#hbcx0):not(#hbcx1), .faction-war [class*="cd-header"]:not(#hbcx0):not(#hbcx1){display:none !important;}
+        /* (0.3.41, user: "IPS still pops up constantly") CAT re-sets ITS cells' inline display / width / flex (all !important)
+           every second or so, and the Suite hid them again on its next pass - so they flashed. Now the other scripts' cells
+           are taken OUT OF THE LAYOUT and made invisible with properties CAT never sets inline (position / visibility /
+           clip) - CAT can rewrite its display all it likes, nothing moves or shows. Same for their headers, and for every
+           column the Suite doesn't keep on the enemy rows (wfCss) */
+        ul[class*="members-list"] > li > .ti-column:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li > .ffscouter-cell:not(#hbcx0):not(#hbcx1),
+        ul[class*="members-list"] > li > .ff-column:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li > .cd-column:not(#hbcx0):not(#hbcx1),
+        .faction-war .bsp-header:not(#hbcx0):not(#hbcx1), .faction-war .ffscouter-header:not(#hbcx0):not(#hbcx1), .faction-war [class*="ti-header"]:not(#hbcx0):not(#hbcx1),
+        .faction-war .ff-header:not(#hbcx0):not(#hbcx1), .faction-war [class*="cd-header"]:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] .cat-loadout-btn:not(#hbcx0):not(#hbcx1){${HB_GONE}}
         .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
         /* (0.3.41, Chrome check) a row grew to its contents' width (min-width:auto) and ran 10 px past the list's edge,
            clipping LAct - rows are never wider than the list; the member column gives up the space */
