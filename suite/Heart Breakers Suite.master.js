@@ -4560,10 +4560,24 @@
     // its server before it does - seconds on PDA). Now it goes straight into Torn's war info box (.faction-war-info - there
     // as soon as Torn shows the war) from the saved war (no network wait); CAT's bar is hidden the moment it appears.
     // So it also shows without CAT.
+    // (0.3.41, user: "Wars that don't involve us still show "call" and our termed war agreements on their faction
+    // pages. This is unintended.") Is the war shown on this faction page OUR war? Torn's war box title reads
+    // "<one faction> vs <the other>" - ours when it names our current opponent (one ranked war at a time, so a war that
+    // names them is the one against us, from either side's page). true / false; null = can't tell yet (our war info
+    // not loaded, or no title on the page) - the calls module then decides by whose members are on the lists.
+    const warNorm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    function warPageOurs() {
+        if (!nowData) return null;
+        const W = warNow(); if (!W) return false;                      // we have no war right now
+        const host = twAnchor(), ttl = host && host.querySelector(':scope > [class*="descTitle___"]');
+        const t = warNorm(ttl && ttl.textContent), opp = warNorm(W.opponent);
+        if (!t || !opp || opp === '?') return null;
+        return t.includes(opp);
+    }
     const twAnchor = () => { const cat = document.getElementById('cat-war-status-bar'); return cat ? cat.parentNode : document.querySelector('.faction-war-info, [class*="factionWarInfo___"]'); };
     function termWarCardDraw() {
         const host = /factions\.php/.test(location.href) ? twAnchor() : null;
-        const W = me && host ? termWarAny() : null, o = W ? termState(W) : null;
+        const W = me && host && warPageOurs() !== false ? termWarAny() : null, o = W ? termState(W) : null;   // (0.3.41) not on other factions' wars
         let box = document.getElementById('hbs-twcard');
         twSeen = { on: !!(o && host), at: me && host ? Date.now() : 0 };   // (0.3.41) for the page watcher below (not signed in yet / no box yet = keep checking)
         if (!o || !host) { if (box) box.remove(); document.body.classList.remove('hbs-tw-on'); return; }
@@ -11628,7 +11642,24 @@
     // aren't in yet does Torn's mark decide. Those rows carry the Suite's own mark .hbc-en - everything the Suite does on
     // the war list (Call, rally, filters, sort, fitted columns) goes by it, and our own members never get it.
     const WAR_ROWS = 'ul[class*="members-list"] > li.hbc-en';
+    // (0.3.41, user: "Wars that don't involve us still show "call" ... on their faction pages.") a page with someone
+    // else's war has NO enemy list: the war box title says so (SU.ourWarPage), else - title unknown - none of its lists
+    // holds a member of ours or of our enemy (once the CallRoom's lists are in). Kept 5 s.
+    let owC = { at: 0, v: true };
+    function ourWarHere() {
+        if (Date.now() - owC.at < 5000) return owC.v;
+        let v = SU.ourWarPage ? SU.ourWarPage() : null;
+        if (v == null) {
+            const have = Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length;
+            if (!have) v = true;                                        // lists not in yet: Torn's own mark decides (as before)
+            else { v = false; document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
+                [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || '');
+                    if (m && ((S.ours && S.ours[m[1]]) || (S.en && S.en[m[1]]))) v = true; }); }); }
+        }
+        owC = { at: Date.now(), v: !!v }; return owC.v;
+    }
     function ulSide(ul) {
+        if (!ourWarHere()) return 'none';                              // (0.3.41) someone else's war: no enemy list here
         const c = ul.__hbcSide; if (c && Date.now() - c.at < 10000 && c.n === ul.children.length) return c.v;
         let en = 0, ou = 0;
         [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
@@ -11787,11 +11818,25 @@
         if (c.dataset.d !== d) c.dataset.d = d;
         if (c.dataset.src !== (f.src || '')) c.dataset.src = f.src || '';
     }
+    // (0.3.41) no enemy list on this page (someone else's war): take away everything the Suite put around Torn's war list -
+    // filters panel (and the other scripts' filters it hid), leaders' active calls, our header labels / columns. Cheap
+    // when there's nothing to remove (one id lookup + one class check).
+    function warOff() {
+        const P = document.getElementById('hbf-panel');
+        if (!P && !document.body.classList.contains('hbf-on') && !document.getElementById('hbc-lcw')) return;
+        if (P) P.remove(); const lc = document.getElementById('hbc-lcw'); if (lc) lc.remove();
+        document.body.classList.remove('hbf-on');
+        document.querySelectorAll('.hbc-hl, .hbc-colh, .hbc-lach, .hbc-ffh').forEach(x => x.remove());
+        document.querySelectorAll('.hbc-row:not(li)').forEach(h => h.classList.remove('hbc-row', 'hbc-cat', 'hbc-compact'));
+        document.querySelectorAll('ul.hbc-compact').forEach(u => u.classList.remove('hbc-compact'));
+        document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
+        fitSig = ''; fitOn = false; wfSig = '';
+    }
     function warListTick() {
         if (!/factions\.php/.test(location.href)) return;
         rowPass++;                                                     // (0.3.41) fresh row readings for this pass
         const rows = warRows();
-        if (!rows.length) return;
+        if (!rows.length) { warOff(); return; }
         const best = bestTarget();
         // (0.2.0) CAT's buttons on this page (read only while you're looking at it)
         const cLocal = {}; let cFound = 0;
@@ -13069,7 +13114,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
-                    laMap: () => laMap() });   // (0.3.41) Last action for the war list without CAT
+                    laMap: () => laMap(),      // (0.3.41) Last action for the war list without CAT
+                    ourWarPage: () => warPageOurs() });   // (0.3.41) nothing of ours on other factions' wars
                 // the old test script quits when it finds #hbc-panel - so a copy that loads later stays off
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
