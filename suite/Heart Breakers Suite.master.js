@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.45
+// @version      0.3.46
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,13 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.46 (Dec 9 2026) - the Suite's war-list overrides only apply on our own war: other factions' wars keep CAT's IPS / cooldown
+ *          columns, FFScouter's and TornTools' cells, CAT's loadout icon, CAT's divider and Torn's own list widths; and the
+ *          Suite no longer switches off CAT's auto-sort / cooldown icons or FFScouter's filtering (their own saved settings,
+ *          which every war uses). Test builds check the test channel 1 s after each page load, every minute in view and on coming back
+ *          into view (was 10 s, then every 30 min), and their banner only ever offers the test channel's build (the published
+ *          version could pair with an old test link). Attacks open in a new tab: the war list's ⚔, the War tab's Attack buttons and tiles, the call strip's
+ *          Attack and the 🆘 help toast's Attack (same tab only where the browser blocks new tabs).
  *  v0.3.45 (Dec 9 2026) - hotfix: sorting works without CAT - the Suite makes the war lists a flex column itself (CAT
  *          used to; without it the sort order was ignored).
  *  v0.3.44 (Dec 9 2026) - hotfix: the Level column really starts hidden now (0.3.43's one-time switch never ran);
@@ -621,7 +628,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.45';
+    const VERSION = '0.3.46';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -725,6 +732,7 @@
         annDismiss: 'hbs_ann_dismiss',         // id of the announcement this device dismissed (0.2.66); 0.3.35: a list of ids (newest 20)
         annCache: 'hbs_ann_cache',             // (0.3.35) {at, list} - the last announcements, so a new Torn page shows its strips at once
         upd: 'hbs_update',                     // update check {at, ver, url, dismissed}
+        updT: 'hbs_update_test',               // (0.3.46) test channel: when test_version.txt was last read (shared by tabs)
         layout: 'hbs_layout',                  // ⚙ Layout: {order, bar, hide, home, homeOff} (0.2.0)
         meC: 'hbs_me',                         // your Hub identity {me, exp} (same life as the Hub session)
         cwq: 'hbs_cw_queued',                  // in the Chain Watch queue (reconnect after a page load to keep alerts)
@@ -3320,7 +3328,7 @@
         const list = ok.concat(off), show = prAll ? list : list.slice(0, 5);
         const row = x => { const s = warStat(x), note = NOTES[x.pid], ed = lead && prEdit === x.pid;
             return `<div class="hbs-prow${x.state === 'Okay' ? '' : ' off'}"><div class="a"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" class="n" title="Torn profile">${esc(x.name)}</a><span class="hbs-psc" title="Threat score">${x.sc}</span>
-                ${lead ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-prnote="${x.pid}" title="Note for every member">✎</button>` : ''}${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>
+                ${lead ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-prnote="${x.pid}" title="Note for every member">✎</button>` : ''}${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}" target="_blank" rel="noopener">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>
                 ${x.tags.length ? `<div class="hbs-ptags">${x.tags.join('')}</div>` : ''}
                 <div class="hbs-pmeta"><span class="hbs-wst ${s[0]}">${s[1]}</span>${ffTag(x.ff)}${x.ff != null ? `<span>FF ${x.ff.toFixed(2)}</span>` : ''}${x.est ? `<span>est ${esc(x.est)}</span>` : ''}${x.la && !/^online$/i.test(x.la) ? `<span>${esc(x.la.toLowerCase())}</span>` : ''}</div>
                 ${ed ? `<input type="text" class="hbs-input hbs-pin" data-prin maxlength="80" placeholder="Short note for every member" value="${esc(prDraft)}">
@@ -3374,7 +3382,7 @@
             return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" data-href="${atk(x.pid)}" role="link" tabindex="0">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
         else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}" data-tid="${x.pid}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
-            <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
+            <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}" target="_blank" rel="noopener">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
         // (0.3.40, user: "Remove the text in the screenshots") the termed-war line and the "Higher FF = more respect per
         // hit · N in range · N hittable now · checked" line are gone. "Enemy Scout" and "High Priority" targets can be
         // removed during a termed war -> no 🚨 High priority card while a termed war is set.
@@ -6987,33 +6995,43 @@
             reject(new Error('no request'));
         });
     }
-    let testUpdAt = 0;
+    // (0.3.46, user: "The update banner on the test suite should check for updates sooner than 10 seconds. It also
+    // doesn't seem to update reliably and might go to the wrong address?") checked 1 s after every page load, every
+    // minute while the tab is in view, and when the tab comes back into view - at most once a minute across all tabs
+    // (K.updT). Before: 10 s after start, then only once every 30 min, and a hidden tab skipped it.
+    const TEST_EVERY = 60e3;
+    let testBusy = false;
     async function testUpdCheck() {
-        if (!isTestBuild() || Date.now() - testUpdAt < 30 * 60e3 || document.visibilityState !== 'visible') return;
-        testUpdAt = Date.now();
+        if (!isTestBuild() || testBusy || document.visibilityState !== 'visible') return;
+        if (Date.now() - num(store.get(K.updT, 0)) < TEST_EVERY) return;
+        testBusy = true; store.set(K.updT, Date.now());
         try {
             // [HB Suite] GitHub (test channel) — suite-test/suite/test_version.txt: the newest test build's version
             // "<version> <commit>": (0.3.41, user: "The update notification on the test version linked me to a text version
             // of the .js file, not a download.") the link must END in .user.js for Tampermonkey to offer the install - a
             // "?v=" after it made it plain text. The build's own commit gives a link that ends right and is never cached old.
-            const parts = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Math.floor(Date.now() / 60000))).trim().split(/\s+/);
+            const parts = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Date.now())).trim().split(/\s+/);
             const v = parts[0] || '', sha = /^[0-9a-f]{7,40}$/.test(parts[1] || '') ? parts[1] : '';
             if (!/^\d+(\.\d+){2,3}$/.test(v) || cmpVer(v, VERSION) <= 0) return;
             const U = store.get(K.upd, {}) || {};
             const url = sha ? `https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/${sha}/suite/Heart%20Breakers%20Suite.user.js` : TEST_INSTALL;
             if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === url) return;
             Object.assign(U, { at: Date.now(), ver: v, url }); store.set(K.upd, U); drawUpdate();
-        } catch (e) { /* next time */ }
+        } catch (e) { store.set(K.updT, 0); /* next time - not held back a minute by a failed read */ }
+        finally { testBusy = false; }
     }
-    if (isTestBuild()) { setTimeout(testUpdCheck, 10000); setInterval(testUpdCheck, 5 * 60e3); }
+    if (isTestBuild()) { setTimeout(testUpdCheck, 1000); setInterval(testUpdCheck, TEST_EVERY);
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') testUpdCheck(); }); }
     async function checkUpdate() {
         const U = store.get(K.upd, {}) || {};
         if (!U.at || Date.now() - num(U.at) > 30 * 60e3) {   // (0.2.39) fallback only - the Hub pushes the version (updFromHub)
             try { const d = await live('scripts');                     // [HB Suite] Hub API — op live "scripts" (the Scripts directory)
                 const x = (d.scripts || []).find(s => /heart breakers suite/i.test(s.name || ''));
                 const U2 = store.get(K.upd, {}) || {}, v = x ? String(x.version || '') : '';
-                // (0.3.41) a test build keeps its test install link (the published one would take a tester off the test channel)
-                Object.assign(U2, { at: Date.now(), ver: U2.ver && (!v || cmpVer(v, U2.ver) < 0) ? U2.ver : v, url: isTestBuild() ? (U2.url || TEST_INSTALL) : ((x && x.install_url) || U2.url || '') }); store.set(K.upd, U2);
+                // (0.3.46) a test build takes nothing from the published list: its banner is the test channel's only (a
+                // published version + the test link made "v0.3.46 is out" install an older test build - the wrong address)
+                if (isTestBuild()) { U2.at = Date.now(); store.set(K.upd, U2); }
+                else Object.assign(U2, { at: Date.now(), ver: U2.ver && (!v || cmpVer(v, U2.ver) < 0) ? U2.ver : v, url: (x && x.install_url) || U2.url || '' }), store.set(K.upd, U2);
             } catch (e) { /* next time */ }
         }
         drawUpdate();
@@ -7024,6 +7042,8 @@
     function updFromHub(sv) {
         const U = store.get(K.upd, {}) || {}, lat = String(sv.latest || ''), req = String(sv.required || '');
         if (!/^\d+(\.\d+)*$/.test(lat) || (req && !/^\d+(\.\d+)*$/.test(req))) return;
+        // (0.3.46) a test build takes only "required" from the Hub - its version + link come from the test channel alone
+        if (isTestBuild()) { if ((U.req || '') !== req) { U.req = req; store.set(K.upd, U); drawUpdate(); } return; }
         if (U.ver === lat && (U.req || '') === req && U.url) return;
         if (U.ver && cmpVer(lat, U.ver) < 0 && (U.req || '') === req) return;      // never step back to an older "latest"
         Object.assign(U, { at: Date.now(), ver: U.ver && cmpVer(lat, U.ver) < 0 ? U.ver : lat, req, url: U.url || SUITE_INSTALL }); store.set(K.upd, U);
@@ -11450,7 +11470,7 @@
             if (num(e.byPid) === me.pid) return;
             addLog(`${e.by} asked for help on ${e.tname}`, ms, 'Hub → you');
             const c = S.calls[e.tid], where = e.st ? ` (${e.st}${e.loc && e.loc !== 'Torn' ? ' · ' + e.loc : ''})` : '';
-            const atk = () => { location.href = 'https://www.torn.com/page.php?sid=attack&user2ID=' + num(e.tid); };
+            const atk = () => { const u = 'https://www.torn.com/page.php?sid=attack&user2ID=' + num(e.tid), w = window.open(u, '_blank'); if (w) { try { w.opener = null; } catch (er) { /* */ } } else location.href = u; };   // (0.3.46) new tab
             if (c && num(c.pid) === me.pid) toast(`🆘 ${e.by} needs help on ${e.tname}, your call.`, 'err', 12000);
             else if (c && !(c.j && c.j[me.pid])) toastAct(`🆘 <b>${esc(e.by)}</b> needs help on <b>${esc(e.tname)}</b>${esc(where)}`, 'Join', () => doJoin(num(e.tid), e.tname), 'err', 15000);
             else toastAct(`🆘 <b>${esc(e.by)}</b> needs help on <b>${esc(e.tname)}</b>${esc(where)}`, 'Attack', atk, 'err', 15000);
@@ -11988,7 +12008,8 @@
         // view (TornPDA, narrow windows) is left alone. Written only when it changes.
         { const fw = document.querySelector('.faction-war');
             if (fw) { const T = [...fw.querySelectorAll(':scope > .tab-menu-cont')];
-                const two = !!(window.matchMedia && window.matchMedia('(min-width: 785px)').matches) && T.length === 2
+                // (0.3.46, user: "Our overrides should only work on our war page.") + only on a war confirmed as ours
+                const two = ourWarHere() && !!(window.matchMedia && window.matchMedia('(min-width: 785px)').matches) && T.length === 2
                     && T.every(t => t.offsetWidth > 0 && getComputedStyle(t).display !== 'none');   // (0.3.41) Torn's desktop breakpoint
                 if (fw.classList.contains('hbc-two') !== two) fw.classList.toggle('hbc-two', two); } }
         rowPass++;                                                     // (0.3.41) fresh row readings for this pass
@@ -12032,6 +12053,8 @@
             laCell(li, r, LAM);                                          // (0.3.41) Last action without CAT
             ffCell(li, r, FMX);                                          // (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS)
             nameCell(li, r, FMX);                                        // (0.3.44) plain-text name + level, coloured by activity, FF marker
+            // (0.3.46, user: "Attacks should open in a new tab.") Torn's own ⚔ link in the row: new tab (set once)
+            { const ta = li.querySelector(':scope > [class*="attack"] > a[href*="sid=attack"]'); if (ta && ta.getAttribute('target') !== '_blank') { ta.setAttribute('target', '_blank'); ta.setAttribute('rel', 'noopener'); } }
             const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
             li.classList.toggle('hbc-best', !!(best && best.tid === r.tid));
@@ -12431,7 +12454,11 @@
         wfColsInline(rows, head);
         wfPanel(rows, shown, termOn);
         { const wrap = rows[0] && rows[0].closest('.faction-war'); leadCallsDraw('war', wrap); }   // (0.3.41) 📋 leaders' active calls
-        dupOff(rows);
+        // (0.3.46, user: "Our overrides should only work on our war page.") dupOff no longer runs: switching FFScouter's
+        // filtering, CAT's auto-sort and CAT's cooldown icons off changed those scripts' own saved settings, so other
+        // factions' wars lost them too. On our war page the Suite's own CSS does the same job without touching them:
+        // its row order beats CAT's (CAT's inline "order" has no !important), its rows stay shown whatever FFScouter's
+        // filter hides, and CAT's cooldown column is hidden (body.hbf-on rules).
     }
     // =====================================================================================================================
     // 🔕 DUPLICATES OFF (0.3.41). User: "Build #2 for CAT and FFScouter, these checks should run when CAT and FFScouter are
@@ -12447,6 +12474,8 @@
     // Only CAT's / FFScouter's own buttons are pressed (the Suite never writes their saved settings). A short note says
     // what was switched off.
     // =====================================================================================================================
+    // (0.3.46) NOT RUN any more (see warListTick): it changed CAT's / FFScouter's own saved settings, which every war uses.
+    // Kept for reference only.
     let dupAt = 0, dupCatTried = false, dupBusy = false;
     async function dupOff(rows) {
         if (dupBusy || !visible() || Date.now() - dupAt < 10000) return;
@@ -13030,7 +13059,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const since = c && c.at ? Math.max(0, Math.floor((Date.now() + S.offset - num(c.at)) / 1000)) : 0;
         const what = mt ? `📞 <b>${esc(tname)}</b>` : jt ? `🤝 <b>${esc(tname)}</b> <span class="hbc-dim">rally · ${esc(c.name)}</span>` : `📞 <b>${esc(tname)}</b> <b class="hbc-src hbc-s-cat">CAT</b>`;
         const info = `<span class="${okNow ? 'hbc-ok' : 'hbc-hos'}">${esc(st)}</span>${c && c.q ? ' <span class="hbc-dim">queued</span>' : ''}${since ? ` <span class="hbc-dim">· ${mmss(since)}</span>` : ''}${c && c.n ? ` <span class="hbc-dim">· +${c.n}</span>` : ''}`;
-        const btns = `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Attack</a>${mt ? '<button type="button" class="hbc-sb" data-sc>Cancel</button>' : jt ? `<button type="button" class="hbc-sb" data-sl="${tid}" data-sn="${esc(tname)}">Leave</button>` : CAT.on ? `<button type="button" class="hbc-sb" data-cc="${tid}" data-sn="${esc(tname)}">Cancel</button>` : ''}`;
+        const btns = `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}" target="_blank" rel="noopener">Attack</a>${mt ? '<button type="button" class="hbc-sb" data-sc>Cancel</button>' : jt ? `<button type="button" class="hbc-sb" data-sl="${tid}" data-sn="${esc(tname)}">Leave</button>` : CAT.on ? `<button type="button" class="hbc-sb" data-cc="${tid}" data-sn="${esc(tname)}">Cancel</button>` : ''}`;
         return `<div class="hbc-sc"><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btns}</span></div>${bl}`;
     }
     function stripStatus(tid) {
@@ -13050,11 +13079,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const onAtk = new RegExp('sid=attack.*user2ID=' + tid + '(\\D|$)').test(location.href);
         const what = mt ? `📞 <b>${esc(tname)}</b>` : jt ? `🤝 <b>${esc(tname)}</b> <span class="hbc-dim">rally · ${esc(c.name)}</span>` : `📞 <b>${esc(tname)}</b> <b class="hbc-src hbc-s-cat">CAT</b>`;
         const info = `<span class="${okNow ? 'hbc-ok' : 'hbc-hos'}">${esc(st)}</span>${c && c.q ? ' <span class="hbc-dim">queued</span>' : ''}${since ? ` <span class="hbc-dim">· ${mmss(since)}</span>` : ''}${c && c.n ? ` <span class="hbc-dim">· +${c.n}</span>` : ''}${c && c.idle ? ` <span class="hbc-hos">· ⏱${c.idle}m</span>` : ''}`;
-        const btns = `${onAtk ? '' : `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Attack</a>`}${mt ? '<button type="button" class="hbc-sb" data-sc>Cancel</button>' : jt ? `<button type="button" class="hbc-sb" data-sl="${tid}" data-sn="${esc(tname)}">Leave</button>` : CAT.on ? `<button type="button" class="hbc-sb" data-cc="${tid}" data-sn="${esc(tname)}">Cancel</button>` : ''}`;
+        const btns = `${onAtk ? '' : `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}" target="_blank" rel="noopener">Attack</a>`}${mt ? '<button type="button" class="hbc-sb" data-sc>Cancel</button>' : jt ? `<button type="button" class="hbc-sb" data-sl="${tid}" data-sn="${esc(tname)}">Leave</button>` : CAT.on ? `<button type="button" class="hbc-sb" data-cc="${tid}" data-sn="${esc(tname)}">Cancel</button>` : ''}`;
         const bonus = bonusInfo(); const bl = bonus && (bonus.inWarn || bonus.mine) ? bonusHtml(true) : '';
         // (0.3.1, user picked "D") PDA / narrow screens: a slim one-line bar inside the page (no grip, "Atk" + "✕")
         const inl = stripInline();
-        const btnsI = `${onAtk ? '' : `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}">Atk</a>`}${mt ? '<button type="button" class="hbc-sb hbc-sx" data-sc aria-label="Cancel">✕</button>' : jt ? `<button type="button" class="hbc-sb hbc-sx" data-sl="${tid}" data-sn="${esc(tname)}" aria-label="Leave">✕</button>` : CAT.on ? `<button type="button" class="hbc-sb hbc-sx" data-cc="${tid}" data-sn="${esc(tname)}" aria-label="Cancel">✕</button>` : ''}`;
+        const btnsI = `${onAtk ? '' : `<a class="hbc-sa" href="https://www.torn.com/page.php?sid=attack&user2ID=${tid}" target="_blank" rel="noopener">Atk</a>`}${mt ? '<button type="button" class="hbc-sb hbc-sx" data-sc aria-label="Cancel">✕</button>' : jt ? `<button type="button" class="hbc-sb hbc-sx" data-sl="${tid}" data-sn="${esc(tname)}" aria-label="Leave">✕</button>` : CAT.on ? `<button type="button" class="hbc-sb hbc-sx" data-cc="${tid}" data-sn="${esc(tname)}" aria-label="Cancel">✕</button>` : ''}`;
         const h = inl ? `<div class="hbc-srow"><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btnsI}</span></div>${bl}`
             : `<div class="hbc-srow"><span class="hbc-grip" data-grip aria-label="Drag">☰</span><span class="hbc-sw">${what} ${info}</span><span class="hbc-sbtn">${btns}</span></div>${bl}`;
         placeStrip(inl);
@@ -13269,7 +13298,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         /* (0.3.41, user: "Can we remove CATs divider? Not needed.") CAT's split handle between the two war lists is hidden and
            its split value (--cat-war-split on <html>, which moves width from one list to the other) is held at 0 - the
            lists keep Torn's own widths, whatever was dragged before */
-        @media (min-width:785px){ .cat-war-split-handle, .cat-war-split-grip{display:none !important;} html.cat-war-split{--cat-war-split:0px !important;} }
+        /* (0.3.46, user: "Our overrides should only work on our war page.") only while body.hbf-on (= a war confirmed as ours;
+           warOff takes it away) - other factions' wars keep CAT's divider */
+        @media (min-width:785px){ body.hbf-on .cat-war-split-handle, body.hbf-on .cat-war-split-grip{display:none !important;} html.cat-war-split body.hbf-on{--cat-war-split:0px !important;} }
         /* (0.3.41, user: "CAT keeps resizing our teams panel because of the icons with drug cooldowns etc.") the two war
            lists are floated side by side and each was only as wide as its content - CAT's energy / cooldown icons on our
            list grew it and squeezed the enemy's. Now each list is always half of the war box.
@@ -13285,10 +13316,12 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            are taken OUT OF THE LAYOUT and made invisible with properties CAT never sets inline (position / visibility /
            clip) - CAT can rewrite its display all it likes, nothing moves or shows. Same for their headers, and for every
            column the Suite doesn't keep on the enemy rows (wfCss) */
-        ul[class*="members-list"] > li > .ti-column:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li > .ffscouter-cell:not(#hbcx0):not(#hbcx1),
-        ul[class*="members-list"] > li > .ff-column:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li > .cd-column:not(#hbcx0):not(#hbcx1),
-        .faction-war .bsp-header:not(#hbcx0):not(#hbcx1), .faction-war .ffscouter-header:not(#hbcx0):not(#hbcx1), .faction-war [class*="ti-header"]:not(#hbcx0):not(#hbcx1),
-        .faction-war .ff-header:not(#hbcx0):not(#hbcx1), .faction-war [class*="cd-header"]:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] .cat-loadout-btn:not(#hbcx0):not(#hbcx1){${HB_GONE}}
+        /* (0.3.46, user: "Hiding CATs IPS column is happening on other wars" / "For other wars, no columns or info should be
+           hidden") all of these only while body.hbf-on - a war confirmed as ours; other factions' wars show them as usual */
+        body.hbf-on ul[class*="members-list"] > li > .ti-column:not(#hbcx0):not(#hbcx1), body.hbf-on ul[class*="members-list"] > li > .ffscouter-cell:not(#hbcx0):not(#hbcx1),
+        body.hbf-on ul[class*="members-list"] > li > .ff-column:not(#hbcx0):not(#hbcx1), body.hbf-on ul[class*="members-list"] > li > .cd-column:not(#hbcx0):not(#hbcx1),
+        body.hbf-on .faction-war .bsp-header:not(#hbcx0):not(#hbcx1), body.hbf-on .faction-war .ffscouter-header:not(#hbcx0):not(#hbcx1), body.hbf-on .faction-war [class*="ti-header"]:not(#hbcx0):not(#hbcx1),
+        body.hbf-on .faction-war .ff-header:not(#hbcx0):not(#hbcx1), body.hbf-on .faction-war [class*="cd-header"]:not(#hbcx0):not(#hbcx1), body.hbf-on ul[class*="members-list"] .cat-loadout-btn:not(#hbcx0):not(#hbcx1){${HB_GONE}}
         /* (0.3.44, user: "Hide the enemy faction icon also, that's not needed.") the faction badge in each enemy row's name cell */
         ul[class*="members-list"] > li.hbc-en [class*="factionWrap"]:not(#hbcx0):not(#hbcx1){display:none !important;}
         /* (0.3.44) plain-text names (enemy list + our list, user: "same name bar for our faction" - option A): Torn's honor
@@ -13638,7 +13671,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             const t = e.target, a = t && t.closest && t.closest('#hbs-panel .hbs-wgrid a[data-href]'); if (!a) return;
             if (t.closest('.hbc-tact') && !t.closest('.hbc-tatk2')) return;
             if (e.defaultPrevented) return;                        // a button inside it took the tap
-            e.preventDefault(); location.href = a.getAttribute('data-href');
+            // (0.3.46, user: "Attacks should open in a new tab.") new tab; same tab only where the browser blocks it
+            e.preventDefault(); const u = a.getAttribute('data-href'), w = window.open(u, '_blank'); if (w) { try { w.opener = null; } catch (er) { /* */ } } else location.href = u;
         });
     }
     function init() {
