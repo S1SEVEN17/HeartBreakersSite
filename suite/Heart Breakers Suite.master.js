@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.47
+// @version      0.3.48
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,9 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.48 (test) - the backup war feed now matches the live one: the Hub writes it from its live table (business class,
+ *  v0.3.48 (Dec 10 2026, hotfix) - the backup war feed now matches the live one: the Hub writes it from its live table (business class,
  *          flight starts to the second, members' fresher page reports, revive setting), and the Suite uses all of it.
- *  v0.3.48 (test) - business-class ETAs stay on business: the war feed used as a fallback (no live connection yet, a
+ *  v0.3.48 (Dec 10 2026, hotfix) - business-class ETAs stay on business: the war feed used as a fallback (no live connection yet, a
  *          reconnect) no longer wipes the Hub's "biz" markers - it leaves the live table alone while that's up and keeps
  *          what it knew for the same flight - and each device remembers who flies business for the current war, so a row
  *          without the marker still uses business times.
@@ -697,7 +697,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.47';
+    const VERSION = '0.3.48';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
