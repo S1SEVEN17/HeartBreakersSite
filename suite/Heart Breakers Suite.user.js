@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.48.83
+// @version      0.3.48.84
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.48.83';
+    const VERSION = '0.3.48.84';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -11516,17 +11516,23 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         }
         /* (0.3.49) war page rows: the request's colour glows on the row; ⚔ + 🤝 give way to one ASSIST button */
         ul[class*="members-list"] > li.hbc-en.hbc-as:not(#hbcx0):not(#hbcx1){box-shadow:inset 3px 0 0 var(--hbas),inset 0 0 14px var(--hbas2) !important;background-image:linear-gradient(var(--hbas3),var(--hbas3)) !important;}
+        /* (0.3.49 test 4) Torn redraws the row's class list now and then (hbc-as is gone until the Suite's next pass, up to ~2 s):
+           the same rules keyed on the ASSIST link itself (:has - separate rules, so a browser without :has keeps the ones above) */
+        ul[class*="members-list"] > li.hbc-en:has(> [class*="attack"] > a.hbc-asb):not(#hbcx0):not(#hbcx1){box-shadow:inset 3px 0 0 var(--hbas),inset 0 0 14px var(--hbas2) !important;background-image:linear-gradient(var(--hbas3),var(--hbas3)) !important;}
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"]:has(> a.hbc-asb) > :not(.hbc-incell):not(.hbc-asb):not(#hbcx0):not(#hbcx1):not(#hbcx2){display:none !important;}
+        ul[class*="members-list"] > li.hbc-en:has(> [class*="attack"] > a.hbc-asb) > .hbc-col > .hbc-ra:not(#hbcx0):not(#hbcx1):not(#hbcx2){display:none !important;}
         /* (0.3.49 test 3, user: "Buttons did not merge correctly." - the fitted list's own ⚔ rules (ul.hbc-compact ... > a, two
            :not(#id)) out-ranked these and squeezed the ASSIST link into a 26 px ⚔ box) - three :not(#id) here, and every
-           property those ⚔ rules set is set back for the ASSIST link */
+           property those ⚔ rules set is set back for the ASSIST link (test 4, user: "the design is a bit off" - the ⚔ rules'
+           align-items:center shrank the coloured ASSIST strip to its text: stretched to the full width again) */
         ul[class*="members-list"] > li.hbc-en.hbc-as > [class*="attack"] > :not(.hbc-incell):not(.hbc-asb):not(#hbcx0):not(#hbcx1):not(#hbcx2),
         ul[class*="members-list"] > li.hbc-en.hbc-as > .hbc-col > .hbc-ra:not(#hbcx0):not(#hbcx1):not(#hbcx2){display:none !important;}
-        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0):not(#hbcx1):not(#hbcx2){display:inline-flex !important;flex-direction:column !important;flex:0 0 54px !important;width:54px !important;min-width:54px !important;max-width:54px !important;
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0):not(#hbcx1):not(#hbcx2){display:inline-flex !important;flex-direction:column !important;align-items:stretch !important;justify-content:flex-start !important;flex:0 0 54px !important;width:54px !important;min-width:54px !important;max-width:54px !important;
             height:28px !important;box-sizing:border-box !important;margin:0 !important;padding:0 !important;order:2 !important;align-self:center !important;position:relative !important;
             border-radius:4px;background:#151517 !important;border:1px solid var(--c) !important;overflow:hidden !important;text-decoration:none !important;font-size:12px !important;color:#fff !important;opacity:1 !important;touch-action:manipulation;-webkit-font-smoothing:antialiased;}
         ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0):not(#hbcx1):not(#hbcx2)::before{content:none !important;display:none !important;}
-        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .s{display:block !important;flex:0 0 9px;height:9px;background:var(--s);color:#fff;font:bold 8px/9px Arial,sans-serif !important;letter-spacing:1px;text-align:center;text-shadow:0 1px 0 rgba(0,0,0,.55);}
-        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x{flex:1 1 auto;display:flex !important;align-items:center;justify-content:center;text-align:center;color:#fff;font:bold 10px/10px Arial,sans-serif !important;padding:0 1px;white-space:normal;}
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .s{display:block !important;flex:0 0 9px;height:9px;width:100%;box-sizing:border-box;background:var(--s);color:#fff;font:bold 8px/9px Arial,sans-serif !important;letter-spacing:1px;text-align:center;text-shadow:0 1px 0 rgba(0,0,0,.55);}
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x{flex:1 1 auto;width:100%;box-sizing:border-box;display:flex !important;align-items:center;justify-content:center;text-align:center;color:#fff;font:bold 10px/10px Arial,sans-serif !important;padding:0 1px;white-space:normal;}
         ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x.two{font:bold 9px/9px Arial,sans-serif !important;}`;
         document.head.appendChild(s);
     }
