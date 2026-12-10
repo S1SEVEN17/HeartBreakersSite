@@ -49,7 +49,7 @@ import {ocPlan} from "./oc_planner.js";   // shared OC team planner (also inline
 import {SUITE_LATEST} from "./suite_version.js";   // the published Suite version (OC Management Sharing tab: who is behind)
 import {cwRoute, cwStub, CW_DEFAULT_CONFIG, CW_ROLES, CW_MAX_HOURS, CW_MAX_SHIFTS, CW_AHEAD_S, cwShiftRows, cwStatsFor, cwShiftAdd, cwShiftDelete} from "./chainroom.js";   // Faction Chain Watch room (Durable Object)
 export {ChainRoom} from "./chainroom.js";   // the Durable Object class (wrangler.toml CHAINROOM binding)
-import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed, feedRow, travelDep} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
+import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed, callsWake, feedRow, travelDep} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
 export {CallRoom} from "./callroom.js";     // the Durable Object class (wrangler.toml CALLROOM binding)
 
 const COOKIE = "hb_s";
@@ -3654,7 +3654,7 @@ async function ocFeedPull(env) {
   const fail = (step, e) => errs.push(step + ": " + String((e && e.message) || e).slice(0, 60));
   const put = (ds, data) => { const txt = JSON.stringify(data); ENVS.forEach(e => ops.push(ocSnapPut(env, e, ds, now, txt, "hub"))); mark(ds); };
 
-  let newHist = false, crimesNow = null, newPrices = false, rosterNow = false, rosterSeen = false, liveMembers = null, warWins = null;   // warWins: ⚔ war windows (Nov 29 2026)
+  let newHist = false, crimesNow = null, newPrices = false, rosterNow = false, rosterSeen = false, liveMembers = null, warWins = null, wakeCalls = false;   // warWins: ⚔ war windows (Nov 29 2026); wakeCalls: Dec 10 2026
   // PRICE SCAN (Nov 19 2026, user: "Correct this."): reward item ids of the crimes stored THIS run - the prices step
   // prices just these instead of re-reading the whole history; histFull = history came in another way (backfill)
   const newItemIds = new Set(); let histFull = false;
@@ -3705,6 +3705,10 @@ async function ocFeedPull(env) {
     }
     if (!d) d = await ocTorn(env, "faction?selections=chain,wars");
     ops.push(ocSnapPut(env, "hub", "now", now, JSON.stringify({chain: d.chain || null, wars: d.wars || null}), "hub"));
+    // (Dec 10 2026) a ranked war announced or running -> wake the war room once this run's writes are saved, so its reads
+    // (15 s before the start, 10 s during) begin at the announcement, with or without anyone connected (callsWake)
+    { let rw = d.wars && d.wars.ranked; if (Array.isArray(rw)) rw = rw[0];
+      if (rw && (rw.war_id || rw.id) && !(rw.end && rw.end <= Math.floor(now / 1000))) wakeCalls = true; }
     try { warWins = await warWinUpdate(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("war-win", e); }   // ⚔
     try { await rwTemplatesRefresh(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("rw-templates", e); }   // 📜
     try { await scoutUpdate(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("scout", e); }                  // 🔎
@@ -3835,6 +3839,7 @@ async function ocFeedPull(env) {
     }
   } catch (e) { fail("prices", e); }
   await env.OC_DB.batch(ops);
+  if (wakeCalls) await callsWake(env);                   // (Dec 10 2026) the war room's reads run from the announcement
   // summaries (payout stats + member rates) - AFTER the writes above (they use the new roster + history): whenever
   // history or the roster changed, or none are stored yet
   try {

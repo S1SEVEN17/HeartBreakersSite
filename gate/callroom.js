@@ -66,8 +66,15 @@ import { verifyToken, leaderPos, cwStub } from "./chainroom.js";
 import { CALLS_LATEST } from "./calls_version.js";   // (Dec 4 2026) the published HB Calls version -> its update prompt
 
 const TORN_COMMENT = "HB Calls";
-const READ_EVERY_MS = 30e3;                 // the Hub's backup read (enemy + our members) while needed
-const IDLE_READ_EVERY_MS = 120e3;           // before the war starts with nobody calling: every 2 min
+// (Dec 10 2026, user: "Hub cadence is fine how you suggested it" - "15 s pre-war, 10 s during the war, from war announcement
+// until the end") the Hub's reads (enemy + our members, 2 Torn calls) run the WHOLE war window - from the moment the war
+// is announced (the worker's "Right now" run sees it and wakes this room, callsWake) until it ends - whether or not anyone
+// is connected or calling. Every read carries Torn's `timestamp` (tornGet), which skips Torn's ~30 s response cache:
+// the Dec 2026 cache check showed both member lists change 5 s apart with it (no global cache), so each read is current.
+// (This replaces the old 30 s / 2 min reads AND the Suite 0.3.48 "landing checks" - with a read at least every 15 s, a
+// separate read at each traveller's landing time adds nothing.)
+const READ_WAR_MS = 10e3;                   // once the war has started
+const READ_PREWAR_MS = 15e3;                // announced, not started yet
 const OFFLINE_RELEASE_MS = 5 * 60e3;        // caller Offline for this long -> call released
 const CLIENT_TRUST_MS = 60e3;               // a tester's fresh status report beats an older-looking Hub read for this long
 const REVIVE_EARLY_S = 60;                  // out of hospital this much before the timer = "revived"
@@ -82,6 +89,9 @@ const IDLE_ANSWER_MS = 60e3;                // (0.3.0) no answer within this -> 
 // (0.3.41) idleMin = AWAY: offline or idle this long -> "still on it?" (offline no longer has its own timer)
 // (0.3.41) hospMin = a caller in hospital this long -> "still on it?" (hospital no longer releases the call at once)
 export const CALLS_DEFAULT_CONFIG = { idleMin: IDLE_ASK_MS / 60e3, hospMin: 5, answerSec: IDLE_ANSWER_MS / 1e3 };
+// (Dec 10 2026) the worker's "Right now" run calls this whenever a ranked war is announced or running, so the room's
+// reads start at the announcement even if nobody has opened Torn yet (and pick up again after a Worker restart)
+export async function callsWake(env) { try { if (env.CALLROOM) await stub(env).fetch("https://do/wake", { method: "POST" }); } catch (e) { /* next run */ } }
 export async function callsConfigPushed(env) { try { return (await (await stub(env).fetch("https://do/config", { method: "POST" })).json()).ok === true; } catch (e) { return false; } }
 // (Dec 4 2026, user: "Allow multiple connections instead of replacing them for the calling script.") A member may keep
 // several live connections (two browsers, PDA + PC, several tabs). Only past this many is their OLDEST one closed
@@ -242,6 +252,11 @@ export class CallRoom {
       try { pair[1].serializeAttachment({ at: Date.now() }); } catch (e) { /* */ }
       await this.ensureAlarm();
       return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    if (url.pathname === "/wake") {                       // (Dec 10 2026) the worker saw a ranked war: make sure the reads run
+      this.ctxAt = 0; await this.warCtx();
+      if (this.s.wid && this.s.fid) await this.ensureAlarm();
+      return Response.json({ ok: true, war: !!this.s.wid });
     }
     if (url.pathname === "/config") {                     // (Suite 0.3.41) a leader saved the caller timers
       await this.cfgLoad(true); this.s.seq++; await this.save(); this.broadcastState();
@@ -703,44 +718,20 @@ export class CallRoom {
     const cur = await this.state.storage.getAlarm();
     if (!cur) await this.state.storage.setAlarm(Date.now() + 5000);
   }
-  // (Suite 0.3.48, user: "VMOZ has landed, but in the war tab it still shows him as flying. How can we get this to update
-  // more frequently to better show members who have landed sooner.") LANDING CHECKS: besides the normal reads (30 s / 2 min
-  // before the war), the room reads again right when the next traveller on either list should land - their flight start +
-  // the flight time for their plane (business when learnt) + 5 s; a flight already due but still "Traveling" is looked at
-  // again 15 s after the last read, then once a minute, for 10 min at most. Never more often than every 15 s (2 Torn
-  // calls a read). Worked out from the status table each time (nothing held in memory between alarms).
-  nextLanding(now) {
-    let best = 0; const S = this.s, lastRead = Math.min(S.enAt || 0, S.oursAt || 0);
-    const T = this.s.stx || {};
-    for (const side of ["en", "ours"]) for (const r of Object.values(T[side] || {})) {
-      if (!r || r.state !== "Traveling" || !r.dep) continue;
-      const f = travelOf(r.desc), fr = flightRow(f.place); if (!fr) continue;
-      const col = /private/i.test(r.pt || "") ? 2 : /light/i.test(r.pt || "") ? 1 : r.sp === "biz" ? 3 : 0;
-      let at = (Number(r.dep) + fr[col] * 60) * 1000 + 5000;
-      if (at <= now) { if (now - at > 10 * 60e3) continue; at = Math.max(at, lastRead + (now - at < 60e3 ? 15e3 : 60e3)); }   // due: look again
-      if (!best || at < best) best = at;
-    }
-    return best;
-  }
   async alarm() {
     await this.load(); await this.warCtx(); await this.cfgLoad();
     const S = this.s, now = Date.now();
-    const recentSync = Object.values(this.syncAt || {}).some(t => now - t < 30e3);
-    const live = this.state.getWebSockets().length > 0 || recentSync, hasCalls = Object.keys(S.calls).length > 0;
-    if (!S.wid || !S.fid || (!live && !hasCalls)) { await this.save(); return; }       // nothing to watch: stop
+    // (Dec 10 2026) no war announced (or it ended): stop. A war = reads until it ends, connected or not (READ_WAR_MS).
+    if (!S.wid || !S.fid) { await this.save(); return; }
     // (0.2.0) nobody with CAT has reported for 2 min: drop the CAT calls (they'd be out of date)
     if (Object.keys(S.cat || {}).length && !this.catFresh(now)) {
       const ev = Object.keys(S.cat).map(k => ({ k: "cat", tid: Number(k), tname: S.cat[k][1], by: S.cat[k][0], on: false, rp: 0, stale: true, at: now }));
       S.cat = {}; await this.commit(ev);
     }
     const started = S.start && S.start <= Math.floor(now / 1000);
-    // (0.1.1) every 30 s while any tester is connected or a call is open (taps never wait for Torn any more)
-    // (Dec 9 2026, user: "Some of these calls are replicated.") before the war starts, a connected Suite alone no longer
-    // means 30 s reads - every 2 min until the war starts, unless someone has a call or a live med-out deal
-    const moLive = Object.values(S.mo || {}).some(d => d && d.until > now);
-    const every = hasCalls || started || moLive ? READ_EVERY_MS : IDLE_READ_EVERY_MS;
-    const nl0 = this.nextLanding(now), landDue = !!nl0 && nl0 <= now + 1000 && now - Math.min(S.enAt || 0, S.oursAt || 0) >= 15e3;   // (Suite 0.3.48) a landing check
-    if (now - Math.min(S.enAt || 0, S.oursAt || 0) >= every - 2000 || landDue) {
+    // (Dec 10 2026) 10 s once the war has started, 15 s from the announcement until then (see READ_WAR_MS)
+    const every = started ? READ_WAR_MS : READ_PREWAR_MS;
+    if (now - Math.min(S.enAt || 0, S.oursAt || 0) >= every - 1500) {
       this.pending = [];
       await this.readEnemy(now);
       await this.readOurs(now);
@@ -749,18 +740,18 @@ export class CallRoom {
       if (ev.length) await this.commit(ev);
       else { S.seq++; await this.save(); this.broadcastState(); }                  // new statuses / locations
     }
-    // (Suite 0.3.48) the next alarm: the normal read, or a landing check if one comes first (>= 15 s after the last read)
-    const nl = this.nextLanding(Date.now()), lastRead = Math.min(S.enAt || 0, S.oursAt || 0);
-    let next = Date.now() + every;
-    if (nl && nl < next) next = Math.max(nl, lastRead + 15e3, Date.now() + 5e3);
-    await this.state.storage.setAlarm(next);
+    // the next read `every` after the last one (anchored to the read, so the gap doesn't creep by the read's own time)
+    const lastRead = Math.min(S.enAt || 0, S.oursAt || 0);
+    await this.state.storage.setAlarm(Math.max(Date.now() + 2000, lastRead + every));
   }
   async tornGet(path) {
-    // API: Heart Breakers Hub - HB Calls (faction/{enemy}/members, faction/members) - every 30 s only while needed
+    // API: Heart Breakers Hub - HB Calls (faction/{enemy}/members, faction/members) - every 15 s from the war's
+    // announcement, every 10 s once it starts, until it ends. `timestamp` = now (s): skips Torn's ~30 s response cache
+    // so every read is current (Dec 10 2026 - see READ_WAR_MS).
     const key = this.env.HUB_TORN_KEY; if (!key) return null;
     const base = this.env.TORN_API_BASE || "https://api.torn.com", sep = path.includes("?") ? "&" : "?";
     try {
-      const r = await fetch(`${base}/v2/${path}${sep}comment=${encodeURIComponent(TORN_COMMENT)}`,
+      const r = await fetch(`${base}/v2/${path}${sep}timestamp=${Math.floor(Date.now() / 1000)}&comment=${encodeURIComponent(TORN_COMMENT)}`,
         { headers: { Authorization: "ApiKey " + String(key).trim(), Accept: "application/json" } });
       const d = await r.json(); return d && !d.error ? d : null;
     } catch (e) { return null; }
