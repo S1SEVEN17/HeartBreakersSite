@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.89
+// @version      0.3.49.90
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.89';
+    const VERSION = '0.3.49.90';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2451,7 +2451,7 @@
             && (Date.now() - num(C.at) > 24 * 3600e3 || ids.some(id => !m[id]))) ourFfLoad(ids);
         return m;
     }
-    const owfx = { busy: false, tried: 0, err: '', okAt: 0 };
+    const owfx = { busy: false, tried: 0, err: '', okAt: 0, ask: 0, back: 0, ffn: 0 };
     async function owFfLoad(ids) {
         const key = ffKey(); if (!key || owfx.busy || !ids.length) return;
         owfx.busy = true; owfx.tried = Date.now();
@@ -2460,10 +2460,14 @@
             // [HB Suite] FFScouter API — other factions' war lists: fair fight + estimate (your FFScouter key, this device)
             const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ask.join(',')}`));
             if (Array.isArray(rows)) {
-                rows.forEach(r => { if (r && r.player_id != null) m[r.player_id] = { ff: r.fair_fight != null ? Number(r.fair_fight) : null, est: r.bs_estimate_human || '', at }; });
-                ask.forEach(p => { if (!m[p]) m[p] = { ff: null, est: '', at }; });
+                const want = new Set(ask.map(String)); let back = 0, ffn = 0;
+                rows.forEach(r => { if (!r || r.player_id == null || !want.has(String(r.player_id))) return; back++;
+                    const ff = r.fair_fight != null && isFinite(Number(r.fair_fight)) ? Number(r.fair_fight) : null; if (ff != null) ffn++;
+                    m[r.player_id] = { ff, est: r.bs_estimate_human || '', at }; });
+                owfx.ask = ask.length; owfx.back = back; owfx.ffn = ffn;
                 const keep = Object.keys(m).sort((a, b) => num(m[b].at) - num(m[a].at)).slice(0, 600), o = {};
-                keep.forEach(k => { o[k] = m[k]; }); store.set(K.owFF, { at, m: o }); owfx.err = ''; owfx.okAt = at; }
+                keep.forEach(k => { o[k] = m[k]; }); store.set(K.owFF, { at, m: o });
+                if (!back) owfx.err = `sent back no players (asked ${ask.length})`; else { owfx.err = ''; owfx.okAt = at; } }
             else owfx.err = String((rows && (rows.error || rows.message)) || (rows && rows.code != null ? 'error code ' + rows.code : 'an answer it couldn\'t read')).slice(0, 80);
         } catch (e) { owfx.err = String((e && e.message) || 'no answer').slice(0, 80); }
         owfx.busy = false;
@@ -2471,7 +2475,8 @@
     function owFfMap(ids) {
         const C = store.get(K.owFF, null) || {}, m = C.m || {};
         if (ffKey() && !owfx.busy && Array.isArray(ids) && ids.length && Date.now() - owfx.tried > 60e3 && document.visibilityState === 'visible') {
-            const need = ids.filter(id => !m[id] || Date.now() - num(m[id].at) > 6 * 3600e3);
+            const need = ids.filter(id => !m[id] || Date.now() - num(m[id].at) > (m[id].ff == null ? 30 * 60e3 : 6 * 3600e3));
+            owfx.saved = !need.length;
             if (need.length) owFfLoad(need); }
         return m;
     }
@@ -10648,7 +10653,8 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         const I = SU.ffOthersInfo ? SU.ffOthersInfo() : null, f = owFfStat || {}; if (!I) return '';
         const parts = [];
         if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
-        const key = !I.key ? 'no FFScouter key in ⚙ on this device' : I.err ? `FFScouter answered: ${esc(I.err)}` : I.busy ? 'reading FFScouter…' : I.okAt ? '' : 'waiting for FFScouter';
+        const key = !I.key ? 'no FFScouter key in ⚙ on this device' : I.err ? `FFScouter answered: ${esc(I.err)}` : I.busy ? 'reading FFScouter…'
+            : I.okAt ? (I.ask ? `FFScouter: asked ${I.ask} · sent ${I.back} · with FF ${I.ffn}` : '') : I.saved ? 'FFScouter: saved readings' : 'waiting for FFScouter';
         return `<div class="ffl">FF / Est: ${parts.join(' · ') || '–'}${key ? ` <span class="${I.err ? 'bad' : ''}">(${key})</span>` : ''}</div>`;
     }
     function owPanel(fw, L, shown, all, nums) {
@@ -11870,7 +11876,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     ffRange: () => warRange(), ffMap: () => ffMerged(),
                     ffOthers: ids => owFfMap(ids),
-                    ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy }),
+                    ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved }),
                     laMap: () => laMap(),
                     ourStMap: () => ourStMap(),
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),
