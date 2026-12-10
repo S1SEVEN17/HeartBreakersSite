@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - Other factions' wars: FFScouter difficulty marker on names; Attack as the ⚔ button; without CAT: rows
+ *          get CAT's online / idle tint, no Torn cell dividers, hospital times + travel places from the same faction read
+ *          as jail times (only for a new stay / flight the read doesn't cover, at most once a minute per faction).
  *  v0.3.50 (test) - Another faction's war no longer turns into "our war" (Calls, filters): only players from the Hub's own
  *          read of the enemy faction count as enemies, and only those are reported (Hub: reports of anyone else ignored,
  *          strays dropped on its next read).
@@ -3496,16 +3499,27 @@
         owjx.busy = true; const F = owjx.f[fid] = owjx.f[fid] || { at: 0, m: {} }; F.at = Date.now();
         try {
             // [HB Suite] Torn API — other factions' war lists: jail release times of that faction's members (your key, at most once a minute per faction)
-            const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`), m = {}, la = {};
+            const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`), m = {}, la = {}, sx = {};
             Object.entries((d && d.members) || {}).forEach(([pid, x]) => { const st = x && x.status || {}; if (st.state === 'Jail' && num(st.until)) m[pid] = num(st.until);
-                const ts = num(((x && x.last_action) || {}).timestamp); if (ts) la[pid] = ts; });   // (test 12) + last action (the same answer)
-            F.m = m; F.la = la; F.laAt = Date.now();
+                const ts = num(((x && x.last_action) || {}).timestamp); if (ts) la[pid] = ts;   // (test 12) + last action (the same answer)
+                // (test 14) + hospital release / where a traveller is going (the same answer) - for pages without CAT
+                if (/^(Hospital|Jail|Traveling|Abroad)$/.test(st.state || '')) sx[pid] = { st: st.state, until: num(st.until), desc: String(st.description || '').slice(0, 60) }; });
+            F.m = m; F.la = la; F.laAt = Date.now(); F.s = sx;
         } catch (e) { /* the next try in a minute */ }
         owjx.busy = false;
     }
     // (0.3.49 test 9, user: "only pull timers if needed when a change in status is noticed") a player the page shows going
     // INTO jail (another state before) drops their kept time, so the next pass reads it fresh (the old one is a past stay)
-    function owJailDrop(pid) { Object.keys(owjx.f).forEach(id => { delete owjx.f[id].m[pid]; }); }
+    function owJailDrop(pid) { Object.keys(owjx.f).forEach(id => { delete owjx.f[id].m[pid]; if (owjx.f[id].s) delete owjx.f[id].s[pid]; }); }
+    // (0.3.49 test 14, user: "Without CAT, Hospital timers (and I assume jail timers) go back to just saying Hospital/Jail.")
+    // without CAT, Torn's war list shows only the word (no time, no country): the same faction read as jail times gives the
+    // hospital release time and where a traveller is going / is - read only for a faction with such a row the read doesn't
+    // cover yet (a new stay, a new flight), at most once a minute per faction. {player id: {st, until, desc}}
+    function owStMap(fids, need) {
+        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+            const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
+        const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].s || {})); return o;
+    }
     // (0.3.49 test 12, user: "Last Action is still breaking." - on Chrome CAT's Last action column showed "?" on EVERY row
     // of one list from the moment the page opened: CAT only keeps the side it treats as the enemy) the players of a list
     // CAT has no reading for get their last action from Torn with your key - the same faction read as the jail times
@@ -12625,7 +12639,7 @@
     setInterval(() => {
         document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); });
         // (0.3.49 test 8) other factions' wars: jail timers (Torn's release time) count down between passes, like hospital
-        document.querySelectorAll('li.hbo-fmt > .hbo-st.jail[data-end] > .l2').forEach(t => { const d = t.parentElement;
+        document.querySelectorAll('li.hbo-fmt > .hbo-st.jail[data-end] > .l2, li.hbo-fmt > .hbo-st.hosp[data-end] > .l2').forEach(t => { const d = t.parentElement;   // (test 14) + hospital (no CAT)
             const v = owClock(num(d.dataset.end) - Date.now() / 1000); if (t.textContent !== v) { t.textContent = v; d.dataset.h = ''; } }); }, 1000);
     // (0.3.47, user: "Hospital timers flash when they update") Torn redraws a row's Status cell (its own timer, a new
     // state) and that wiped the Suite's text until the next pass (up to 2 s) - it flashed. A watcher on each war list puts
@@ -13444,19 +13458,22 @@ ${WF_PANEL_CSS}`;
     function owStatus(r) {
         const t = String(r.stTxt || '').replace(/\s+/g, ' '), st = r.st || 'Okay';
         const tm = /(\d{1,2}):(\d{2}):(\d{2})/.exec(t), left = r.left || (tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0);
-        if (st === 'Hospital') return { k: 'hosp', l1: 'Hospital', l2: left ? owClock(left) : '', g: 3, v: left };
+        if (st === 'Hospital') { const hl = left || (r.hUntil ? Math.max(0, Math.round(r.hUntil - Date.now() / 1000)) : 0);   // (test 14) Torn's release time (no CAT)
+            return { k: 'hosp', l1: 'Hospital', l2: hl ? owClock(hl) : '', end: !left && r.hUntil ? r.hUntil : 0, g: 3, v: hl || 9e6 }; }
         if (st === 'Jail') { const jl = r.jUntil ? Math.max(0, Math.round(r.jUntil - Date.now() / 1000)) : left;   // (test 8) Torn's release time
             return { k: 'jail', l1: 'Jail', l2: jl ? owClock(jl) : '', end: r.jUntil || 0, g: 4, v: jl || 9e6 }; }
         if (st === 'Federal') return { k: 'oth', l1: 'Federal', g: 6, v: 0 };
         if (st === 'Traveling') {
             // CAT: "➤ Argentina ETA ~01:32" / "➤ Torn" + "ETA ~49min" (two spans - read as "➤ TornETA ~49min"; Torn alone:
             // "Traveling" - no place, no ETA). The place is what comes before "ETA".
-            const pl = t.replace(/ETA.*$/i, ''), home = /\btorn\b/i.test(pl), p = OW_PL.find(x => x[0].test(pl));
+            // (test 14) no CAT: Torn's description ("Traveling to Mexico" / "Returning to Torn from Mexico") from the faction read
+            const ad = String(r.apiDesc || ''), adHome = /returning|\bto torn\b/i.test(ad), adTo = !adHome && /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(ad);
+            const pl = t.replace(/ETA.*$/i, '') + ' ' + (adHome ? 'torn' : adTo ? adTo[1] : ''), home = /\btorn\b/i.test(pl), p = OW_PL.find(x => x[0].test(pl));
             const eta = /ETA\s*~?\s*(\d+):(\d{2})/i.exec(t), mins = /ETA\s*~?\s*(\d+)\s*MIN/i.exec(t);
             const sec = eta ? num(eta[1]) * 3600 + num(eta[2]) * 60 : mins ? num(mins[1]) * 60 : 0;
-            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : 'Traveling'), l2: sec ? '~' + Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') : 'ETA ?', est: !!sec, g: 1, v: sec || 9e6 };
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : 'Trav'), l2: sec ? '~' + Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') : 'ETA ?', est: !!sec, g: 1, v: sec || 9e6 };
         }
-        if (st === 'Abroad') { const p = OW_PL.find(x => x[0].test(t)); return { k: 'abr', l1: '📍 ' + (p ? p[2] : 'Abroad'), l2: p ? 'abroad' : '', g: 2, v: 0 }; }
+        if (st === 'Abroad') { const p = OW_PL.find(x => x[0].test(t + ' ' + String(r.apiDesc || ''))); return { k: 'abr', l1: '📍 ' + (p ? p[2] : 'Abroad'), l2: p ? 'abroad' : '', g: 2, v: 0 }; }
         return { k: 'ok', l1: 'Okay', g: 0, v: 0 };
     }
     // FF + estimate for one row: your key (src a) > the FFScouter script's fair fight > CAT's FF; estimate: your key >
@@ -13493,7 +13510,12 @@ ${WF_PANEL_CSS}`;
         const set = (c, h) => { if (c.dataset.h !== h) { c.dataset.h = h; c.innerHTML = h; } };
         const on = r.on || 'offline', lv = wfLevel(li);
         const nm = cell('hbo-nm', 'a'); const href = '/profiles.php?XID=' + r.tid; if (nm.getAttribute('href') !== href) nm.setAttribute('href', href);
-        set(nm, `<b>${esc(r.name)}</b><small>${lv != null ? 'Lvl ' + lv : ''}</small>`); if (nm.dataset.on !== on) nm.dataset.on = on;
+        // (0.3.49 test 14, user: "Difficulty icons on namebars are not showing up any more.") the FFScouter difficulty marker on
+        // the name, the same one as our own war's names (ffBand / ffHue - place along the name and colour by FF)
+        const ff0 = f && f.ff != null && isFinite(f.ff) ? Number(f.ff) : null;
+        const mkH = ff0 == null ? '' : `<i class="mk" style="--b:${ffBand(ff0).toFixed(1)};--c:${ffHue(ff0)}" title="Fair fight ${ff0 >= 10 ? '9.9+' : ff0.toFixed(2)}"><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1h10L6 7z"/></svg></i>`;
+        set(nm, `${mkH}<b>${esc(r.name)}</b><small>${lv != null ? 'Lvl ' + lv : ''}</small>`); if (nm.dataset.on !== on) nm.dataset.on = on;
+        if (li.dataset.hboOn !== on) li.dataset.hboOn = on;          // (test 14) the row's activity tint without CAT
         const ff = f && f.ff != null && isFinite(f.ff) ? Number(f.ff) : null, d = ff == null ? '' : ff < 2.5 ? 'e' : ff < 3.5 ? 'm' : ff < 4.5 ? 'd' : 'i';
         const fc = cell('hbo-ff'); set(fc, `<b class="f"><i class="fl">FF</i><span class="v">${ff == null ? '–' : ff >= 10 ? '9.9+' : ff.toFixed(2)}</span></b><i class="e">${esc((f && f.est) || '–')}</i>`);
         if (fc.dataset.d !== d) fc.dataset.d = d; const src = f ? f.src : ''; if (fc.dataset.src !== src) fc.dataset.src = src;
@@ -13575,6 +13597,22 @@ ${Object.entries({ 'hbo-ff': 46, 'points': 46, 'hbo-st': 74, 'attack': 50, 'hbo-
     return `body.hbo-on .hbo-nar > ul[class*="members-list"] > li.hbo-r.hbo-fmt > ${q}${FX}, body.hbo-on .hbo-nar > .white-grad.hbo-fmth > ${q}${FX}{flex:0 1 ${NARW[w]}px !important;width:${NARW[w]}px !important;}`; }).join('\n')}
 body.hbo-on .hbo-nar > .white-grad.hbo-fmth > .hbo-fh${FX}{flex:0 1 40px !important;width:40px !important;} body.hbo-on .hbo-nar > .white-grad.hbo-fmth > .hbo-lh${FX}{flex:0 1 32px !important;width:32px !important;}
 ${R} > .hbo-nm${FX}, ${H} > [class*="member"]${FX}{min-width:64px !important;}
+/* (0.3.49 test 14, user: "Without CAT, the styling of rows changes. Fix this back to match the style with CAT.") without CAT
+   (no body.cat-row-c) the rows get CAT's activity tint (online green, idle amber) and Torn's cell dividers go */
+body.hbo-on:not(.cat-row-c) ul[class*="members-list"] > li.hbo-r.hbo-fmt[data-hbo-on="online"]${FX}{background-image:linear-gradient(rgba(76,175,80,.22),rgba(76,175,80,.22)) !important;}
+body.hbo-on:not(.cat-row-c) ul[class*="members-list"] > li.hbo-r.hbo-fmt[data-hbo-on="idle"]${FX}{background-image:linear-gradient(rgba(240,165,40,.18),rgba(240,165,40,.18)) !important;}
+${R} > [class*="points"]${FX}, ${R} > [class*="attack"]${FX}, ${H} > *${FX}{border-left:0 !important;border-right:0 !important;}
+/* (test 14) the name's difficulty marker (as on our war's names) */
+${R} > .hbo-nm${FX}{position:relative !important;}
+${R} > .hbo-nm .mk${FX}{position:absolute;top:0;left:calc(6px + var(--b,0) * (100% - 12px) / 100);transform:translateX(-50%);line-height:0;z-index:1;}
+${R} > .hbo-nm .mk svg${FX}{display:block;width:12px;height:8px;}
+${R} > .hbo-nm .mk path${FX}{fill:var(--c,#888) !important;stroke:#111 !important;stroke-width:1 !important;stroke-linejoin:round;}
+/* (test 14, user: "Attack buttons on outside-war pages can be changed back to the button, instead of text.") Torn's Attack link
+   (or CAT's "Atk") as the same ⚔ button our own war list uses; not attackable (Torn's grey text) = a dimmed ⚔ */
+${R} > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;margin:0 !important;display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0 !important;border-radius:3px;background:#1d2a3a !important;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;position:relative !important;padding:0 !important;}
+${R} > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
+${R} > [class*="attack"] > span${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;margin:0 !important;display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444 !important;border-radius:3px;background:transparent !important;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
+${R} > [class*="attack"] > span${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
 ${R} > :not(.hbo-k):not([class*="points"]):not([class*="attack"])${FX}{${HB_GONE}}
 ${R} > .hbo-nm${FX}{${fix}${name}order:0 !important;display:flex !important;flex-direction:column !important;justify-content:center;padding:0 4px 0 8px !important;line-height:1.15;text-align:left;text-decoration:none !important;}
 ${R} > .hbo-nm b${FX}{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:bold 13px/1.15 Arial,sans-serif !important;color:#80868e !important;}
@@ -13623,7 +13661,8 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         // (0.3.49 test 8) jail release times: read from Torn only for the faction of a jailed player without a time (the
         // row's own faction link - Torn puts one on every member row)
         const JMp = SU.owJail ? SU.owJail([], false) || {} : {}; const jFids = [];
-        const LAp = SU.owLa ? SU.owLa([], false) || {} : {}; const laFids = [];   // (test 12) Torn's last action (unix s) per player
+        const LAp = SU.owLa ? SU.owLa([], false) || {} : {}; const laFids = [];
+        const STp = SU.owSt ? SU.owSt([], false) || {} : {}; const stFids = [];   // (test 14) Torn's hospital times / travel places   // (test 12) Torn's last action (unix s) per player
         const FM = {};
         let shown = 0, all = 0, nums = false; const keyed = [];
         L.forEach(({ ul, key }) => {
@@ -13632,11 +13671,19 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             [...ul.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
                 FM[r.tid] = owFfRow(li, r.tid, KM);
-                { const pv = owPrevSt.get(r.tid); owPrevSt.set(r.tid, r.st);     // (test 9) status change seen -> a jail time is read again
-                    if (r.st === 'Jail' && pv && pv !== 'Jail' && SU.owJailDrop) { SU.owJailDrop(r.tid); delete JMp[r.tid]; } }
+                const pvSt = owPrevSt.get(r.tid);
+                { const pv = pvSt; owPrevSt.set(r.tid, r.st);     // (test 9) status change seen -> a jail time is read again
+                    if (r.st !== pv && pv && /^(Jail|Hospital|Traveling|Abroad)$/.test(r.st) && SU.owJailDrop) { SU.owJailDrop(r.tid); delete JMp[r.tid]; delete STp[r.tid]; } }   // (test 14) any new stay / flight
                 if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;   // (test 8) no time (or past it) = read that faction
                     else { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                         if (fid && !jFids.includes(fid)) jFids.push(fid); } }
+                // (test 14) no time / no place on the row (no CAT): Torn's reading, if it's for this same stay / flight
+                if (/^(Hospital|Traveling|Abroad)$/.test(r.st || '')) { const t = String(r.stTxt || ''), x = STp[r.tid], nowS = Date.now() / 1000;
+                    const has = r.st === 'Hospital' ? !!r.left || /\d{1,2}:\d{2}:\d{2}/.test(t) : OW_PL.some(p => p[0].test(t.replace(/ETA.*$/i, ''))) || /\btorn\b/i.test(t.replace(/ETA.*$/i, ''));
+                    if (!has) { const fresh = x && x.st === r.st && (r.st !== 'Hospital' || x.until > nowS);
+                        if (fresh) { if (r.st === 'Hospital') r.hUntil = x.until; else r.apiDesc = x.desc; }
+                        if (!fresh || (pvSt !== undefined && pvSt !== r.st)) { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+                            if (fid && !stFids.includes(fid)) stFids.push(fid); } } }
                 // (test 12) CAT has no last action for this row (no column, "?") and Torn doesn't show them online: Torn's reading
                 { const ct = ((li.querySelector('.cat-la-col') || {}).textContent || '').toLowerCase();
                     if (!/\d|now|online/.test(ct) && r.on !== 'online') { if (LAp[r.tid]) r.laTs = num(LAp[r.tid]);
@@ -13661,6 +13708,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         owFfStat = fs;
         if (jFids.length && SU.owJail) SU.owJail(jFids, true);           // (test 8) at most once a minute per faction
         if (laFids.length && SU.owLa) SU.owLa(laFids, true);             // (test 12) at most once every 2 min per faction
+        if (stFids.length && SU.owSt) SU.owSt(stFids, true);             // (test 14) at most once a minute per faction
         L.forEach(({ ul }) => { const h = ul.previousElementSibling; if (h && /white-grad/.test(h.className)) owHead(h, ul);   // (0.3.49 test)
             // (0.3.49 test 2) the width you can actually see of this list (PDA: it can run past the screen's edge) + narrow
             const box = ul.parentElement; if (!box) return; const rc = ul.getBoundingClientRect(); if (!rc.width) return;
@@ -15182,6 +15230,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
                     owJail: (fids, need) => owJailMap(fids, need),
+                    owSt: (fids, need) => owStMap(fids, need),              // (0.3.49 test 14) other wars without CAT: hospital times + travel places
                     owLa: (fids, need) => owLaMap(fids, need),              // (0.3.49 test 12) other wars: last action from Torn when CAT has none
                     owJailDrop: pid => owJailDrop(pid),                     // (0.3.49 test 9) a new jail stay seen on the page          // (0.3.49 test 8) other wars: jail release times (Torn, your key)
                     ffOthers: ids => owFfMap(ids),                          // (0.3.49 test) other factions' war pages: your FFScouter key
