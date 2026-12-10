@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.47.77
+// @version      0.3.47.78
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.47.77';
+    const VERSION = '0.3.47.78';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2355,7 +2355,7 @@
     }
     function spKeep(prev, row) {
         if (prev && prev.state === row.state && (prev.desc || '') === (row.desc || '')) {
-            if (prev.sp) row.sp = prev.sp; if (prev.t) row.t = prev.t; if (prev.rv) row.rv = prev.rv; if (!row.dep && prev.dep) row.dep = prev.dep; }
+            if (row.sp == null && prev.sp) row.sp = prev.sp; if (!row.t && prev.t) row.t = prev.t; if (!row.rv && prev.rv) row.rv = prev.rv; if (!row.dep && prev.dep) row.dep = prev.dep; }
         return row;
     }
     const spMemo = { fid: 0, m: {} };
@@ -2380,12 +2380,17 @@
         }
         const live = stLiveNow();
         if (mem && mem.length && !(live && laF.fid === fid)) { const m = {}, old = laF.fid === fid ? laF.m || {} : {};
-            mem.forEach(x => { m[num(x.pid)] = spKeep(old[num(x.pid)], { lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until),
-                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }); });
+            mem.forEach(x => { const id = num(x.pid), row = { lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') };
+                if (x.sp != null) { row.sp = String(x.sp || ''); spNote('en', id, x); } if (num(x.t)) row.t = num(x.t); if (x.rv) row.rv = String(x.rv);
+                m[id] = spKeep(old[id], row); });
             laF.fid = fid; laF.m = m; laF.at = Date.now(); }
         else if (mem && mem.length) laF.at = Date.now();
-        if (!live && r && r.ours && Array.isArray(r.ours.members)) { const o = {}, old = laF.o || {}; r.ours.members.forEach(x => { o[num(x.pid)] = spKeep(old[num(x.pid)], { state: String(x.state || ''), until: num(x.until),
-                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }); }); laF.o = o; laF.oAt = num(r.ours.at) || Date.now(); }
+        if (!live && r && r.ours && Array.isArray(r.ours.members)) { const o = {}, old = laF.o || {}; r.ours.members.forEach(x => { const id = num(x.pid), row = { state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') };
+                if (x.sp != null) { row.sp = String(x.sp || ''); spNote('ours', id, x); } if (num(x.t)) row.t = num(x.t); if (x.rv) row.rv = String(x.rv);
+                if (x.la) row.la = String(x.la); if (num(x.lt)) row.lt = num(x.lt);
+                o[id] = spKeep(old[id], row); }); laF.o = o; laF.oAt = num(r.ours.at) || Date.now(); }
         return mem;
     }
     const laF = { fid: 0, m: {}, at: 0, busy: false };

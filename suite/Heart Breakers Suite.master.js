@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.48 (test) - the backup war feed now matches the live one: the Hub writes it from its live table (business class,
+ *          flight starts to the second, members' fresher page reports, revive setting), and the Suite uses all of it.
  *  v0.3.48 (test) - business-class ETAs stay on business: the war feed used as a fallback (no live connection yet, a
  *          reconnect) no longer wipes the Hub's "biz" markers - it leaves the live table alone while that's up and keeps
  *          what it knew for the same flight - and each device remembers who flies business for the current war, so a row
@@ -3223,7 +3225,8 @@
     // (0.3.48) a feed row for the same state / flight as the row the live table had keeps the live table's extras
     function spKeep(prev, row) {
         if (prev && prev.state === row.state && (prev.desc || '') === (row.desc || '')) {
-            if (prev.sp) row.sp = prev.sp; if (prev.t) row.t = prev.t; if (prev.rv) row.rv = prev.rv; if (!row.dep && prev.dep) row.dep = prev.dep; }
+            // only what the new row doesn't say itself (a feed row from the Hub's live table says it all)
+            if (row.sp == null && prev.sp) row.sp = prev.sp; if (!row.t && prev.t) row.t = prev.t; if (!row.rv && prev.rv) row.rv = prev.rv; if (!row.dep && prev.dep) row.dep = prev.dep; }
         return row;
     }
     // (0.3.48) BUSINESS CLASS, REMEMBERED ON THIS DEVICE for the current war: every live-table row for an airliner flight
@@ -3262,12 +3265,20 @@
         // state keeps what the live table knew (spKeep).
         const live = stLiveNow();
         if (mem && mem.length && !(live && laF.fid === fid)) { const m = {}, old = laF.fid === fid ? laF.m || {} : {};
-            mem.forEach(x => { m[num(x.pid)] = spKeep(old[num(x.pid)], { lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until),
-                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }); });
+            // (0.3.48, user: "the backup should show the same data as the live feed when possible") the Hub now writes the
+            // feed from its live table, so its rows carry business class (sp), when the state began (t) and the revive
+            // setting (rv) too - taken as they come (a row without them keeps what this device had - spKeep)
+            mem.forEach(x => { const id = num(x.pid), row = { lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') };
+                if (x.sp != null) { row.sp = String(x.sp || ''); spNote('en', id, x); } if (num(x.t)) row.t = num(x.t); if (x.rv) row.rv = String(x.rv);
+                m[id] = spKeep(old[id], row); });
             laF.fid = fid; laF.m = m; laF.at = Date.now(); }
         else if (mem && mem.length) laF.at = Date.now();
-        if (!live && r && r.ours && Array.isArray(r.ours.members)) { const o = {}, old = laF.o || {}; r.ours.members.forEach(x => { o[num(x.pid)] = spKeep(old[num(x.pid)], { state: String(x.state || ''), until: num(x.until),
-                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }); }); laF.o = o; laF.oAt = num(r.ours.at) || Date.now(); }
+        if (!live && r && r.ours && Array.isArray(r.ours.members)) { const o = {}, old = laF.o || {}; r.ours.members.forEach(x => { const id = num(x.pid), row = { state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') };
+                if (x.sp != null) { row.sp = String(x.sp || ''); spNote('ours', id, x); } if (num(x.t)) row.t = num(x.t); if (x.rv) row.rv = String(x.rv);   // (0.3.48) live-table extras
+                if (x.la) row.la = String(x.la); if (num(x.lt)) row.lt = num(x.lt);
+                o[id] = spKeep(old[id], row); }); laF.o = o; laF.oAt = num(r.ours.at) || Date.now(); }
         return mem;
     }
     // (0.3.41, user: "Add a Last action column" for members without CAT - "I want to begin creating independent
