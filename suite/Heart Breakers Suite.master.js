@@ -25,6 +25,11 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.48 (test) - CHAIN WATCH READS (with the Hub rework, Dec 10 2026): the Hub now reads the chain itself at least every
+ *          10 s (faster when the timer is low or has run out), so your Suite no longer reads the chain with your key on
+ *          a timer - only as a BACKUP while the Hub says its own reads are failing (hub_ok false), and those reads skip
+ *          Torn's 30 s cache. A fight you win (the attack page's result) asks the Hub for one quick chain read so the
+ *          new count shows sooner. "Chain timer" no longer listed under how you share (the opt-in was removed).
  *  v0.3.48 (test) - no hover tooltips on the Status cells.
  *  v0.3.48 (test) - OUT ALERTS for your called target: when they can be hit (out of hospital / jail, back in Torn) and 30 s
  *          before a hospital / jail release - toast, sound,
@@ -2985,7 +2990,7 @@
         // how they share (v2.5.0) - leaders (any profile) and yourself (Me), when the Hub has it
         const via = pv && pv.optin && pv.optin.via;
         if (via && Object.values(via).some(v => v && v.length)) {
-            const K2 = [['bs', '💪 Battle stats'], ['ws', '🧰 Work stats'], ['oc', '🕵️ OC pass rates'], ['cw', '⛓️ Chain timer']];
+            const K2 = [['bs', '💪 Battle stats'], ['ws', '🧰 Work stats'], ['oc', '🕵️ OC pass rates']];   // (0.3.48) chain timer opt-in removed
             out += part('via', '🔗 How ' + (own ? 'you share' : 'they share'), '', K2.filter(([k]) => (via[k] || []).length)
                 .map(([k, l]) => `<div class="hbs-li"><span>${l}</span><b style="font-weight:normal">${srcNames(via[k])}</b></div>`).join(''));
         }
@@ -5467,17 +5472,23 @@
     }
     setInterval(() => { if ((cw.ws || cw.syncT) && cw.queued) cwStats(false); }, 10000);   // queued: as fresh as the 30 s cache allows (4.20.6)
     // chain readings: while queued, or while the timer is under the 1st alert - once per 30 s at this device's phase offset
+    // (0.3.48, Dec 10 2026 Hub rework - user: "The hub should always run chain watch reads at least every 10 seconds,
+    // regardless of state") ONLY AS A BACKUP: the Hub reads the chain itself at least every 10 s, so this device reads
+    // with its own key only while the Hub says its own reads are failing (state hub_ok === false). A Hub from before the
+    // rework sends no hub_ok - then the old behaviour stays. The reads carry Torn's `timestamp` (skips the ~30 s cache).
     function cwReadPlan() {
         clearTimeout(cw.readT);
         const S = cw.state || {}, c = S.chain || {}, cfg = S.config || {};
         if (!getKey() || !(c.current > 0)) return;
+        if (S.hub_ok === true) return;                          // the Hub's own reads are working - nothing to do here
         const left = (num(c.expires_at) - cwNow()) / 1000;
         if (!cw.queued && !(left > 0 && left <= num(cfg.topAlertSeconds || 90))) return;
         const phase = num((S.me || {}).phase_ms) % 30000, wait = (30000 - ((cwNow() - phase) % 30000) + 30000) % 30000 || 30000;
         cw.readT = setTimeout(async () => {
             try {
-                // [HB Suite] Torn API — v2 faction/chain (the reading is sent to the Hub; the key stays here)
-                const d = await tornGet('https://api.torn.com/v2/faction/chain');
+                // [HB Suite] Torn API — v2 faction/chain, BACKUP only (the Hub's reads are failing - see above); the reading
+                // is sent to the Hub, the key stays here. `timestamp` = now: skips Torn's ~30 s response cache.
+                const d = await tornGet('https://api.torn.com/v2/faction/chain?timestamp=' + Math.floor(Date.now() / 1000));
                 const ch = (d && d.chain) || {};
                 if (num(ch.current) > 0) cwSend({ t: 'chain', current: num(ch.current), max: num(ch.max), timeout: num(ch.timeout), cooldown: num(ch.cooldown),
                                                   modifier: ch.modifier, start: num(ch.start), end: num(ch.end) });
@@ -13374,6 +13385,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                 fightDone = true;
                 // [HB Suite] Hub API (calling) — CallRoom "win": your fight against this target ended in a win
                 send({ t: 'win', tid }); addLog('Fight result read: win', 0);
+                // (0.3.48, Dec 10 2026) a won fight is a chain hit: Chain Watch's Hub reads the chain ~3 s later
+                try { if (SU.chainHit) SU.chainHit(); } catch (e) { /* Chain Watch not running */ }
             } else if (/\b(stalemate|you lost|escaped|took too long)\b/i.test(txt)) { fightDone = true; addLog('Fight result read: not a win - call kept', 0); }
         };
         new MutationObserver(() => { if (lookT) return; lookT = setTimeout(() => { lookT = 0; look(); }, 250); }).observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -14014,7 +14027,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     ourStMap: () => ourStMap(),   // (0.3.47) our list's Status column (travel / abroad / hospital / jail)
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),   // (0.3.48) the call room's live status table
                     ourWarPage: () => warPageOurs(),
-                    ourFfMap: ids => ourFfMap(ids) });   // (0.3.41) FF / Est on our own list   // (0.3.41) nothing of ours on other factions' wars
+                    ourFfMap: ids => ourFfMap(ids),
+                    // (0.3.48) your fight ended in a win -> the Chain Watch Hub reads the chain ~3 s later (only while connected)
+                    chainHit: () => { if (cw.ws || cw.syncT) cwSend({ t: 'landed' }); } });   // (0.3.41) FF / Est on our own list   // (0.3.41) nothing of ours on other factions' wars
                 // the old test script quits when it finds #hbc-panel - so a copy that loads later stays off
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
             } catch (e) { console.warn(LOG, 'calls:', e.message); }

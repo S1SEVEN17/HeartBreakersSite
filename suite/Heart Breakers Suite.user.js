@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.68
+// @version      0.3.46.69
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.68';
+    const VERSION = '0.3.46.69';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2203,7 +2203,7 @@
         }
         const via = pv && pv.optin && pv.optin.via;
         if (via && Object.values(via).some(v => v && v.length)) {
-            const K2 = [['bs', '💪 Battle stats'], ['ws', '🧰 Work stats'], ['oc', '🕵️ OC pass rates'], ['cw', '⛓️ Chain timer']];
+            const K2 = [['bs', '💪 Battle stats'], ['ws', '🧰 Work stats'], ['oc', '🕵️ OC pass rates']];
             out += part('via', '🔗 How ' + (own ? 'you share' : 'they share'), '', K2.filter(([k]) => (via[k] || []).length)
                 .map(([k, l]) => `<div class="hbs-li"><span>${l}</span><b style="font-weight:normal">${srcNames(via[k])}</b></div>`).join(''));
         }
@@ -4201,13 +4201,14 @@
         clearTimeout(cw.readT);
         const S = cw.state || {}, c = S.chain || {}, cfg = S.config || {};
         if (!getKey() || !(c.current > 0)) return;
+        if (S.hub_ok === true) return;
         const left = (num(c.expires_at) - cwNow()) / 1000;
         if (!cw.queued && !(left > 0 && left <= num(cfg.topAlertSeconds || 90))) return;
         const phase = num((S.me || {}).phase_ms) % 30000, wait = (30000 - ((cwNow() - phase) % 30000) + 30000) % 30000 || 30000;
         cw.readT = setTimeout(async () => {
             try {
-                // [HB Suite] Torn API — v2 faction/chain (the reading is sent to the Hub; the key stays here)
-                const d = await tornGet('https://api.torn.com/v2/faction/chain');
+                // [HB Suite] Torn API — v2 faction/chain, BACKUP only (the Hub's reads are failing - see above); the reading
+                const d = await tornGet('https://api.torn.com/v2/faction/chain?timestamp=' + Math.floor(Date.now() / 1000));
                 const ch = (d && d.chain) || {};
                 if (num(ch.current) > 0) cwSend({ t: 'chain', current: num(ch.current), max: num(ch.max), timeout: num(ch.timeout), cooldown: num(ch.cooldown),
                                                   modifier: ch.modifier, start: num(ch.start), end: num(ch.end) });
@@ -10585,6 +10586,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                 fightDone = true;
                 // [HB Suite] Hub API (calling) — CallRoom "win": your fight against this target ended in a win
                 send({ t: 'win', tid }); addLog('Fight result read: win', 0);
+                try { if (SU.chainHit) SU.chainHit(); } catch (e) {   }
             } else if (/\b(stalemate|you lost|escaped|took too long)\b/i.test(txt)) { fightDone = true; addLog('Fight result read: not a win - call kept', 0); }
         };
         new MutationObserver(() => { if (lookT) return; lookT = setTimeout(() => { lookT = 0; look(); }, 250); }).observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -11161,7 +11163,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     ourStMap: () => ourStMap(),
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),
                     ourWarPage: () => warPageOurs(),
-                    ourFfMap: ids => ourFfMap(ids) });
+                    ourFfMap: ids => ourFfMap(ids),
+                    chainHit: () => { if (cw.ws || cw.syncT) cwSend({ t: 'landed' }); } });
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
         }, 150);
