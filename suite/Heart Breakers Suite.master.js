@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49
+// @version      0.3.50
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,48 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (Dec 10 2026) - PUBLISHED (user: "Publish to the main build.") - every test change below (test builds 0.3.49.86 - 0.3.49.104).
+ *  v0.3.50 - Assist requests + rallies work on the enlisted war's enemies from the moment the war is matched (not
+ *          only once it starts) - "non-war" = anyone outside that war.
+ *  v0.3.50 - War pages look the same everywhere (with or without CAT, desktop and PDA): our own list on our war page
+ *          is Members | FF/Est | Score | Status | LAct in one row (it wrapped without CAT; header labels lined up), TornTools'
+ *          estimate line no longer leaves gaps, rows tinted by activity without CAT; other wars' headers line up.
+ *  v0.3.50 - 🤝 THE SUITE'S OWN RALLY (works without CAT): tap 🤝 on any enemy in our war to rally (others tap to
+ *          join; a teammate's call is still joined as before). Ends when the target is hospitalized / jailed / flies or
+ *          everyone has left. 🤝N + names on hover, the row glows green. With CAT on the page CAT's rally is pressed too.
+ *  v0.3.50 - Other factions' wars: FFScouter difficulty marker on names; Attack as the ⚔ button; without CAT: rows
+ *          get CAT's online / idle tint, no Torn cell dividers, hospital times + travel places from the same faction read
+ *          as jail times (only for a new stay / flight the read doesn't cover, at most once a minute per faction).
+ *  v0.3.50 - Another faction's war no longer turns into "our war" (Calls, filters): only players from the Hub's own
+ *          read of the enemy faction count as enemies, and only those are reported (Hub: reports of anyone else ignored,
+ *          strays dropped on its next read).
+ *  v0.3.50 - Other factions' wars: LAct for a list CAT shows "?" on (CAT only keeps the side it treats as the enemy)
+ *          comes from Torn with your key - the same faction read as jail times, at most once every 2 min per faction.
+ *  v0.3.50 - Other factions' wars: LAct keeps CAT's last reading (aged) when CAT's column shows "?" for a while.
+ *  v0.3.50 - Other factions' wars: with both lists side by side each takes half the width (no black gap between).
+ *  v0.3.50 - War pages: CAT's "Resizable war tables" is kept OFF (it made CAT re-measure the whole war list every
+ *          ~0.6 s on other factions' wars - the stutter); switched off whenever a war page is open and CAT has it on.
+ *  v0.3.50 - Sorting: Status and Last action flip direction on a second tap too (and in the Sort list); other
+ *          wars: a player the page shows going into jail gets their jail time read fresh.
+ *  v0.3.50 - Other factions' wars: jail timers. Torn's list shows only "Jail" (no time), so the release time is read
+ *          from Torn with your key (one faction call, at most once a minute per faction, only while a jailed player
+ *          without a time is on screen) and counts down every second like hospital; Status sort uses it.
+ *  v0.3.50 - War pages: the FFScouter script's sort-arrow style rule is switched off (it slowed every row change the
+ *          same way); the Suite's sort is the only one.
+ *  v0.3.50 - War pages: the stutter fix - one assist-button style rule (:has) made every change to any war row cost
+ *          ~80 ms of browser style work; replaced with a "~" rule (ASSIST link first in the attack cell), ~1 ms.
+ *  v0.3.50 - Other wars: FF from your FFScouter key now reaches the rows on TornPDA (its answer is kept in memory,
+ *          and in a backup store when TornPDA's saved copy doesn't read back).
+ *  v0.3.50 - Other wars: the FF line also shows FFScouter's last answer (asked · sent · with FF); players FFScouter
+ *          didn't send back are asked again next minute, players with no FF after 30 min (was 6 h).
+ *  v0.3.50 - 🐱 when CAT runs too, the CAT settings the Suite reads are kept on once a day (Ultra light off; War list
+ *          enhancements, Rally, Travel ETA, IPS in faction member lists, enemy last action on) - a toast says what changed.
+ *          Other wars: FF from CAT's own saved FFScouter numbers when your key isn't there / isn't answering, and a line
+ *          on the Filters panel saying where FF / Est came from (+ FFScouter's error for your key). Other wars on phones: narrower columns, and a list that runs past the screen's edge is held to what you see.
+ *  v0.3.50 - 🧱 OTHER FACTIONS' WARS IN OUR ROW FORMAT: Members (online colours, level, profile link) | FF / Est (your
+ *          FFScouter key, else the FFScouter / CAT numbers on the row) | Score | Status (CAT's / Torn's text converted:
+ *          Hospital 2:12, ✈ Torn ~1:05 est, 📍 SAF abroad) | Attack (Torn's own) | LAct (CAT's, else Now / –). No Call /
+ *          rally. Header taps sort (one setting with the Filters panel's Sort), name-width grip on Members (desktop).
  *  v0.3.49 (Dec 10 2026) - PUBLISHED (user: "Publish to the main branch") - every test change below (test builds 0.3.48.80 - 0.3.48.85).
  *  v0.3.49 (Dec 10 2026) - 🆘 ASSIST REQUESTS replace "Need help". Attack page: a box above the enemy's fight panel - Smoke, Tear Gas,
  *          Pepper Spray, Flash Grenade, Help; your request shows who's joining, the fight's time left and ✕ End request; a
@@ -708,10 +750,31 @@
     'use strict';
 
     // ---------------------------------------------------------------------
+    // (0.3.49 test 6, user: "Occasionally there's a small lag/stutter when on the war page. Can you detect and diagnose
+    // this?") PERFORMANCE PROBE - off unless localStorage "hb_perf" is "1" on this device (set by hand / by Claude for a
+    // test; nothing in the panel turns it on). When on, every timer, animation frame and page watcher the Suite starts is
+    // timed (wall time, so the browser's style / layout work it forces counts too), keyed by the line that started it.
+    // Every 3 s the totals go out as a page event "hbperf" (detail = JSON {line: [runs, ms, max ms]}) and are reset.
+    // Off: these are the browser's own functions, unchanged. Nothing is sent anywhere.
+    // ---------------------------------------------------------------------
+    const PF = (() => { let on = false; try { on = localStorage.getItem('hb_perf') === '1'; } catch (e) { /* off */ } return { on, s: {} }; })();
+    const PF_G = typeof globalThis !== 'undefined' ? globalThis : window;
+    const pfKey = () => { const st = String(new Error().stack || '').split('\n').slice(3, 4).join(''); const m = /:(\d+):\d+\)?\s*$/.exec(st); return m ? 'L' + m[1] : 'L?'; };
+    const pfWrap = (k, fn) => function () { const t = performance.now(); try { return fn.apply(this, arguments); }
+        finally { const d = performance.now() - t, x = PF.s[k] || (PF.s[k] = [0, 0, 0]); x[0]++; x[1] += d; if (d > x[2]) x[2] = d; } };
+    const setTimeout = !PF.on ? PF_G.setTimeout.bind(PF_G) : (fn, ms, ...a) => PF_G.setTimeout(typeof fn === 'function' ? pfWrap(pfKey(), fn) : fn, ms, ...a);
+    const setInterval = !PF.on ? PF_G.setInterval.bind(PF_G) : (fn, ms, ...a) => PF_G.setInterval(typeof fn === 'function' ? pfWrap(pfKey(), fn) : fn, ms, ...a);
+    const requestAnimationFrame = !PF.on ? PF_G.requestAnimationFrame.bind(PF_G) : fn => PF_G.requestAnimationFrame(pfWrap(pfKey(), fn));
+    const MutationObserver = !PF.on ? PF_G.MutationObserver : class extends PF_G.MutationObserver { constructor(cb) { super(pfWrap(pfKey(), cb)); } };
+    if (PF.on) PF_G.setInterval(() => { const o = PF.s; PF.s = {};
+        const out = {}; Object.keys(o).sort((a, b) => o[b][1] - o[a][1]).slice(0, 25).forEach(k => { out[k] = [o[k][0], Math.round(o[k][1]), Math.round(o[k][2])]; });
+        try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) { /* */ } }, 3000);
+
+    // ---------------------------------------------------------------------
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49';
+    const VERSION = '0.3.50';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -777,6 +840,7 @@
         schTz: 'hbs_sch_tz',                   // schedule clock: tct | local
         setTab: 'hbs_set_tab',                 // (0.3.41) ⚙ Settings sub-tab last open: account | display | calls | sharing
         ourFF: 'hbs_our_ff',                   // (0.3.41) FFScouter FF / estimate of our own members (your key), {at, m: {id: {ff, est}}}
+        owFF: 'hbs_ow_ff',                     // (0.3.49 test) FFScouter FF / estimate of players on OTHER factions' war pages (your key), {at, m: {id: {ff, est, at}}}
         schHr: 'hbs_sch_hr',                   // schedule clock: 24 | 12
         view: 'hbs_view',                      // 💾 panel view {pid, back, open, set, scroll:{viewKey: px}} (0.2.4)
         armTabs: 'hbs_arm_tabs',               // (0.2.91) item id -> armoury tab (sub=...), from the Hub
@@ -3376,6 +3440,108 @@
         if (ffKey() && !ofx.busy && Array.isArray(ids) && ids.length && Date.now() - ofx.tried > 60e3
             && (Date.now() - num(C.at) > 24 * 3600e3 || ids.some(id => !m[id]))) ourFfLoad(ids);
         return m;
+    }
+    // (0.3.49 test, user: "Every War page should follow our row formats ... For FF/Stats, use the users supplied FFScout
+    // key to find these and use our format.") OTHER FACTIONS' WARS: FF + estimate of the players on that page with YOUR
+    // FFScouter key (this device; the key never leaves it). One get-stats call (<= 200 ids) at most once a minute, only for
+    // players not read in the last 6 h, only while the page is in view. Kept: newest 600 players (K.owFF). No key = the
+    // war list falls back to the CAT / FFScouter numbers already on the rows (user: "Fallback to CAT or FFScouter").
+    // (0.3.49 test 3, user: "I've added my FFScouter key, but still the same result." - on PDA) the last answer is kept
+    // (err = FFScouter's own message / no answer, okAt = last good read) and shown on the other-wars Filters panel
+    // (0.3.49 test 4, user: "Still not showing some results on PDA." - the panel read "row numbers 141 · no FF 36" with no
+    // error: FFScouter answered, but none of its rows gave an FF) the last answer's counts are kept (ask / back / ff) for the
+    // panel line, a player FFScouter didn't send back is NOT marked as read (asked again next minute), a player it sent back
+    // without an FF is asked again after 30 min (was 6 h), and an answer with no players at all counts as an error
+    const owfx = { busy: false, tried: 0, err: '', okAt: 0, ask: 0, back: 0, ffn: 0, mem: null, saveBad: false };
+    // (0.3.49 test 5, user's PDA panel: "FFScouter: asked 177 · sent 177 · with FF 177" yet every row still "row numbers" -
+    // FFScouter's answer was read but the saved copy never read back on TornPDA, so the rows never saw it) the readings are
+    // also kept in memory for this page, and if the saved copy doesn't read back as {at, m} it goes to localStorage as JSON
+    // (hbs_ow_ff_ls, player numbers only - no key). owfx.mem / owfx.saveBad
+    function owFfGet() {
+        if (owfx.mem) return owfx.mem;
+        const v = store.get(K.owFF, null); if (v && typeof v === 'object' && v.m && typeof v.m === 'object') return (owfx.mem = v);
+        try { const j = JSON.parse(localStorage.getItem(K.owFF + '_ls') || 'null'); if (j && j.m && typeof j.m === 'object') return (owfx.mem = j); } catch (e) { /* */ }
+        return null;
+    }
+    function owFfSet(v) {
+        owfx.mem = v; store.set(K.owFF, v);
+        const b = store.get(K.owFF, null), ok = !!(b && typeof b === 'object' && b.m && typeof b.m === 'object');
+        owfx.saveBad = !ok;
+        if (!ok) { try { localStorage.setItem(K.owFF + '_ls', JSON.stringify(v)); } catch (e) { /* memory only */ } }
+    }
+    async function owFfLoad(ids) {
+        const key = ffKey(); if (!key || owfx.busy || !ids.length) return;
+        owfx.busy = true; owfx.tried = Date.now();
+        try {
+            const C = owFfGet() || {}, m = Object.assign({}, C.m || {}), at = Date.now(), ask = ids.slice(0, 200);
+            // [HB Suite] FFScouter API — other factions' war lists: fair fight + estimate (your FFScouter key, this device)
+            const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ask.join(',')}`));
+            if (Array.isArray(rows)) {
+                const want = new Set(ask.map(String)); let back = 0, ffn = 0;
+                rows.forEach(r => { if (!r || r.player_id == null || !want.has(String(r.player_id))) return; back++;
+                    const ff = r.fair_fight != null && isFinite(Number(r.fair_fight)) ? Number(r.fair_fight) : null; if (ff != null) ffn++;
+                    m[r.player_id] = { ff, est: r.bs_estimate_human || '', at }; });
+                owfx.ask = ask.length; owfx.back = back; owfx.ffn = ffn;
+                const keep = Object.keys(m).sort((a, b) => num(m[b].at) - num(m[a].at)).slice(0, 600), o = {};
+                keep.forEach(k => { o[k] = m[k]; }); owFfSet({ at, m: o });
+                if (!back) owfx.err = `sent back no players (asked ${ask.length})`; else { owfx.err = ''; owfx.okAt = at; } }
+            else owfx.err = String((rows && (rows.error || rows.message)) || (rows && rows.code != null ? 'error code ' + rows.code : 'an answer it couldn\'t read')).slice(0, 80);
+        } catch (e) { owfx.err = String((e && e.message) || 'no answer').slice(0, 80); }   // the next try in a minute
+        owfx.busy = false;
+    }
+    function owFfMap(ids) {
+        const C = owFfGet() || {}, m = C.m || {};
+        if (ffKey() && !owfx.busy && Array.isArray(ids) && ids.length && Date.now() - owfx.tried > 60e3 && document.visibilityState === 'visible') {
+            const need = ids.filter(id => !m[id] || Date.now() - num(m[id].at) > (m[id].ff == null ? 30 * 60e3 : 6 * 3600e3));   // (test 4) no FF: 30 min
+            owfx.saved = !need.length;                       // (test 4) every player on the page already read (panel line)
+            if (need.length) owFfLoad(need); }
+        return m;
+    }
+    // (0.3.49 test 8, user: "Jail timers also need to be shown, like the Hospital timers.") OTHER FACTIONS' WARS: Torn's
+    // war list shows the hospital time but only "Jail" for jail (checked on Chrome - no time anywhere on the row), so the
+    // release time comes from Torn: ONE faction call (faction/<id>?selections=basic, your key) per faction on the page, at
+    // most once a minute per faction, only while a jailed player without a known time is on screen and the page is in
+    // view. Jail times are exact, so one read covers that player until they're out (a bust / longer stay = read again).
+    // Kept in memory only (this page): {fid: {at, m: {player id: until (unix s)}}}. No key (desktop, none in ⚙) = no read.
+    const owjx = { f: {}, busy: false };
+    async function owJailLoad(fid) {
+        owjx.busy = true; const F = owjx.f[fid] = owjx.f[fid] || { at: 0, m: {} }; F.at = Date.now();
+        try {
+            // [HB Suite] Torn API — other factions' war lists: jail release times of that faction's members (your key, at most once a minute per faction)
+            const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`), m = {}, la = {}, sx = {};
+            Object.entries((d && d.members) || {}).forEach(([pid, x]) => { const st = x && x.status || {}; if (st.state === 'Jail' && num(st.until)) m[pid] = num(st.until);
+                const ts = num(((x && x.last_action) || {}).timestamp); if (ts) la[pid] = ts;   // (test 12) + last action (the same answer)
+                // (test 14) + hospital release / where a traveller is going (the same answer) - for pages without CAT
+                if (/^(Hospital|Jail|Traveling|Abroad)$/.test(st.state || '')) sx[pid] = { st: st.state, until: num(st.until), desc: String(st.description || '').slice(0, 60) }; });
+            F.m = m; F.la = la; F.laAt = Date.now(); F.s = sx;
+        } catch (e) { /* the next try in a minute */ }
+        owjx.busy = false;
+    }
+    // (0.3.49 test 9, user: "only pull timers if needed when a change in status is noticed") a player the page shows going
+    // INTO jail (another state before) drops their kept time, so the next pass reads it fresh (the old one is a past stay)
+    function owJailDrop(pid) { Object.keys(owjx.f).forEach(id => { delete owjx.f[id].m[pid]; if (owjx.f[id].s) delete owjx.f[id].s[pid]; }); }
+    // (0.3.49 test 14, user: "Without CAT, Hospital timers (and I assume jail timers) go back to just saying Hospital/Jail.")
+    // without CAT, Torn's war list shows only the word (no time, no country): the same faction read as jail times gives the
+    // hospital release time and where a traveller is going / is - read only for a faction with such a row the read doesn't
+    // cover yet (a new stay, a new flight), at most once a minute per faction. {player id: {st, until, desc}}
+    function owStMap(fids, need) {
+        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+            const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
+        const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].s || {})); return o;
+    }
+    // (0.3.49 test 12, user: "Last Action is still breaking." - on Chrome CAT's Last action column showed "?" on EVERY row
+    // of one list from the moment the page opened: CAT only keeps the side it treats as the enemy) the players of a list
+    // CAT has no reading for get their last action from Torn with your key - the same faction read as the jail times
+    // (one call answers both), at most once every 2 min per faction, only while such a list is on screen
+    function owLaMap(fids, need) {
+        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+            const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).laAt) > 120e3 && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
+        const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].la || {})); return o;
+    }
+    function owJailMap(fids, need) {
+        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+            const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
+        const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].m)); return o;
     }
     let ffmSig = '', ffmV = {};
     function ffMerged() {
@@ -11532,7 +11698,7 @@
     // ---------------------------------------------------------------------------------------------------------------
     // STATE (from the Hub) + the local test log
     // ---------------------------------------------------------------------------------------------------------------
-    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, cat: {}, en: {}, ours: {}, testers: 0, offset: 0, chain: null, mo: {}, cfg: null, as: {} };   // mo = (0.3.41) 🩹 med-out deals · as = (0.3.49) assist requests
+    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, cat: {}, en: {}, ours: {}, testers: 0, offset: 0, chain: null, mo: {}, cfg: null, as: {}, ra: {} };   // ra = (0.3.50 test) the Suite's own rallies   // mo = (0.3.41) 🩹 med-out deals · as = (0.3.49) assist requests
     // (0.3.0) what Torn's own war list shows right now: tid -> {st, until (epoch s), on: online|idle|offline, name, est, at}
     const DOMEN = {};
     const srvNow = () => Math.floor((Date.now() + S.offset) / 1000);
@@ -11713,7 +11879,7 @@
             // clock offset only from a quick answer (a held long poll would skew it)
             const t1 = Date.now(); if (helloT0 && t1 - helloT0 < 3000) S.offset = num(m.now) - (helloT0 + t1) / 2; helloT0 = 0;
             if (num(m.seq) >= S.seq || !S.seq) {
-                Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, cat: m.cat || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers), mo: m.mo || {}, as: m.as || {} });
+                Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, cat: m.cat || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers), mo: m.mo || {}, as: m.as || {}, ra: m.ra || {} });
                 if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
                 if (m.latest) { S.latest = String(m.latest); updCheck(); }          // (0.3.8) update prompt
                 if (m.cfg) S.cfg = m.cfg;                                          // (0.3.41) the leaders' caller timers
@@ -11734,7 +11900,7 @@
         if (m.t === 'up') {
             if (num(m.seq) <= S.seq) return;                         // older than what we have
             const gap = num(m.seq) > S.seq + 1 && S.seq;
-            S.seq = num(m.seq); S.calls = m.calls || {}; if (m.cat) S.cat = m.cat; if (m.mo) S.mo = m.mo; if (m.cfg) S.cfg = m.cfg; if (m.as) S.as = m.as;
+            S.seq = num(m.seq); S.calls = m.calls || {}; if (m.cat) S.cat = m.cat; if (m.mo) S.mo = m.mo; if (m.cfg) S.cfg = m.cfg; if (m.as) S.as = m.as; if (m.ra) S.ra = m.ra;
             if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
             (m.ev || []).forEach(onEvent);
             if (gap) { helloT0 = Date.now(); send({ t: 'hello' }); }  // missed something: full state again
@@ -12074,6 +12240,10 @@
     // (SU.ourWarPage() === true), or one of the page's lists holds a member of ours / of our enemy (the CallRoom's
     // lists). Not confirmed (yet) = no enemy list. A "yes" is kept 5 s; a "no" is re-checked every second, so our own
     // war shows as soon as the title or the lists are in.
+    // (0.3.49 test 13, user: "Why is this happening? This is not my faction or my war." - VANTREX vs MAHABHARATA showed
+    // Calls) the Hub had taken players from that page's rows into its enemy list (any reported row used to be added); only
+    // players from the Hub's own read of the enemy faction count - those carry a name ([state, place, until, NAME])
+    const enReal = id => { const e = S.en && S.en[id]; return !!(e && (Array.isArray(e) ? e[3] : e.name)); };
     let owC = { at: 0, v: false };
     function ourWarHere() {
         if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
@@ -12085,7 +12255,7 @@
         if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
             document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
                 [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || '');
-                    if (m && ((S.ours && S.ours[m[1]]) || (S.en && S.en[m[1]]))) v = true; }); }); }
+                    if (m && ((S.ours && S.ours[m[1]]) || enReal(m[1]))) v = true; }); }); }
         owC = { at: Date.now(), v }; return v;
     }
     function ulSide(ul) {
@@ -12093,7 +12263,7 @@
         const c = ul.__hbcSide; if (c && Date.now() - c.at < 10000 && c.n === ul.children.length) return c.v;
         let en = 0, ou = 0;
         [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
-            if (S.ours && S.ours[m[1]]) ou++; else if (S.en && S.en[m[1]]) en++; });
+            if (S.ours && S.ours[m[1]]) ou++; else if (enReal(m[1])) en++; });
         let v = ou > en ? 'ours' : en > ou ? 'en' : '';
         if (!v) v = ul.querySelector(':scope > li.enemy') ? 'en' : 'ours';          // the Suite's lists aren't in yet: Torn's mark
         ul.__hbcSide = { at: Date.now(), n: ul.children.length, v }; return v;
@@ -12472,11 +12642,14 @@
         fitDirty = false;
     }
     // the Suite's own cells: changes inside them (timers, fitting) never start a war list pass / a re-draw by themselves
-    const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac, .hbc-asl, .hbc-asx, .hbc-asb')); };
+    const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac, .hbc-asl, .hbc-asx, .hbc-asb, .hbo-k')); };
     // (0.3.47) the countdowns tick every second - also while the tab isn't in focus (user: "keep updating even when the
     // page is not in focus"; only the Suite's own text from times it already has - nothing is read from the page)
     setInterval(() => {
-        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); }); }, 1000);
+        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); });
+        // (0.3.49 test 8) other factions' wars: jail timers (Torn's release time) count down between passes, like hospital
+        document.querySelectorAll('li.hbo-fmt > .hbo-st.jail[data-end] > .l2, li.hbo-fmt > .hbo-st.hosp[data-end] > .l2').forEach(t => { const d = t.parentElement;   // (test 14) + hospital (no CAT)
+            const v = owClock(num(d.dataset.end) - Date.now() / 1000); if (t.textContent !== v) { t.textContent = v; d.dataset.h = ''; } }); }, 1000);
     // (0.3.47, user: "Hospital timers flash when they update") Torn redraws a row's Status cell (its own timer, a new
     // state) and that wiped the Suite's text until the next pass (up to 2 s) - it flashed. A watcher on each war list puts
     // it back straight away (before the screen is drawn), and a state change on Torn's row (Okay -> Hospital) shows at once.
@@ -12593,7 +12766,8 @@
             if (r.on) { cnt[r.on]++; }
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             // status change seen on this page -> the Hub (only while you're looking at it)
-            if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
+            // (0.3.49 test 13) reported to the Hub only for players on its enemy list (its own read)
+            if (r.st && visible() && enReal(r.tid) && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
                 const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }   // (0.3.48) + what it changed from
             // (0.1.1, user: "The UI is also kinda broken with the layout." - the button was squeezed into Torn's narrow
             // Attack cell) its OWN "Call" column before Attack: the row becomes a flex row, Level / Score / Status /
@@ -12635,6 +12809,8 @@
             if (bi) paintBtn(bi, r.tid, r.st, cm);
             if (bi) rallyBtn(atk, r.tid, r.name, bi, li);                // (0.3.41) 🤝 Rally (narrow / CAT lists: between Call and ⚔)
             asRow(li, r.tid, atk);                                       // (0.3.49) assist request: red row + ⚔ and 🤝 become one "ASSIST" button
+            { const rl = !!(raOf(r.tid) || (S.calls[r.tid] && Object.keys(S.calls[r.tid].j || {}).length));   // (0.3.50 test) a rally on them: the row glows
+                if (li.classList.contains('hbc-rly') !== rl) li.classList.toggle('hbc-rly', rl); }
         });
         // (0.2.1) Option A: one list at a time - HB's own column when there's room, CAT's CALL slot when there isn't
         // (or always, with "One Call column" on)
@@ -12730,8 +12906,18 @@
     //   - your own call -> nothing to rally (greyed); no CAT and no call -> greyed.
     // Lit green while you're in either rally; "+N" = how many joined the Suite call. One tap = one action, as always.
     // ---------------------------------------------------------------------------------------------------------------
+    // (0.3.50 test, user: "Rally button doesn't work when CAT is disabled. Create our own Rally system. Include Rally call on
+    // CAT when available." - picked: anyone can rally ANY enemy; it ends when the target is hospitalized / jailed / flies or
+    // when everyone has left; count + names on the button and a glow on the row; with CAT on the page your tap also presses
+    // CAT's rally on that row.) THE SUITE'S OWN RALLY (CallRoom "ra", S.ra = {tid: {tname, by, j: {pid: name}}}):
+    //   - a teammate's Suite call on the target -> join / leave their call, as before (the call IS the rally);
+    //   - otherwise -> join / leave the Suite's rally on that target (started by the first tap) - war only, enemies only,
+    //     one rally per member (joining another leaves the first);
+    //   - CAT on the page + "Also call / cancel in CAT" on -> CAT's rally on the row is pressed to match.
+    // 🤝N = how many are in it (names on hover). Your own call -> nothing to rally (greyed).
     const catRally = li => li ? li.querySelector('.rally-button') : null;
     const catRallyOn = b => !!b && (b.getAttribute('aria-pressed') === 'true' || b.classList.contains('active') || b.classList.contains('rallied'));
+    const raOf = tid => { const r = S.ra && S.ra[tid]; return r && r.j && Object.keys(r.j).length ? r : null; };
     function rallyBtn(host, tid, tname, after, li) {
         if (!host) return;
         let b = host.querySelector(':scope > .hbc-ra');
@@ -12741,31 +12927,42 @@
         // (0.3.41) attributes are written only when they change: every write (even the same value) wakes the other
         // scripts' page watchers - CAT re-laid its columns thousands of times a minute, which PDA felt (slow taps / sorting)
         if (b.dataset.tid !== String(tid)) b.dataset.tid = tid; if (b.dataset.tn !== String(tname)) b.dataset.tn = tname;
-        const h = S.calls[tid], mine = !!(h && num(h.pid) === me.pid), joined = !!(h && h.j && h.j[me.pid]);
-        const cb = catRally(li), on = joined || catRallyOn(cb), n = h ? Object.keys(h.j || {}).length : 0;
-        const dis = mine || (!h && !cb);
+        const h = S.calls[tid], mine = !!(h && num(h.pid) === me.pid), R = !h ? raOf(tid) : null;
+        const joined = h ? !!(h.j && h.j[me.pid]) : !!(R && R.j[me.pid]);
+        const cb = catRally(li), on = joined || (!h && !R && catRallyOn(cb));
+        const names = h ? Object.values(h.j || {}) : R ? Object.values(R.j) : [], n = names.length;
+        const dis = mine;
         const cls = 'hbc-ra' + (on ? ' on' : '') + (dis ? ' off' : '');
         if (b.className !== cls) b.className = cls;
         const t = '🤝' + (n ? n : '');
         if (b.textContent !== t) b.textContent = t;
         if (b.disabled !== dis) b.disabled = dis;
         const al = on ? 'Leave the rally' : 'Rally'; if (b.getAttribute('aria-label') !== al) b.setAttribute('aria-label', al);
+        const tt = n ? (h ? `With ${h.name}: ` : 'Rallying: ') + names.join(', ') : ''; if ((b.getAttribute('title') || '') !== tt) b.setAttribute('title', tt);
     }
     async function doRally(tid, tname, li) {
         tid = num(tid); if (!tid) return;
         const h = S.calls[tid], cb = catRally(li);
-        if (h && num(h.pid) !== me.pid) {
-            const was = !!(h.j && h.j[me.pid]);
-            await doJoin(tid, tname);                                    // the Suite's rally (toggles)
-            const now = !!(S.calls[tid] && S.calls[tid].j && S.calls[tid].j[me.pid]);
-            // [HB Suite] CAT (calling) — presses CAT's rally on this row so CAT-only members see you rallying too
-            if (cb && set.catMirror && now !== was && catRallyOn(cb) !== now) cb.click();
-            drawAll(); return;
-        }
         if (h && num(h.pid) === me.pid) return toast(`${tname} is your call - teammates rally on you.`, 'inf');
-        // [HB Suite] CAT (calling) — CAT's own rally on an enemy nobody has called in the Suite
-        if (cb) { cb.click(); setTimeout(drawAll, 300); return; }
-        toast(`Nobody has called ${tname} yet - rally once a teammate calls them.`, 'inf');
+        let was, now;
+        if (h) {
+            was = !!(h.j && h.j[me.pid]);
+            await doJoin(tid, tname);                                    // a teammate's call: their rally (toggles)
+            now = !!(S.calls[tid] && S.calls[tid].j && S.calls[tid].j[me.pid]);
+        } else {
+            if (!asWarOk(tid)) return toast('Rallies are for enemies in our ranked war.', 'err');
+            if (!(await ensureLive(4000))) return toast('Not live - try again in a moment.', 'err');
+            const R = raOf(tid); was = !!(R && R.j[me.pid]);
+            // [HB Suite] Hub API (calling) — CallRoom "ra" tog: join / leave the Suite's rally on this enemy
+            const r = await ask({ t: 'ra', do: 'tog', tid, tname, name: me.name });
+            if (r.ok) { now = !!r.on; toast(r.on ? `🤝 Rallying on ${tname}${r.n > 1 ? ` (${r.n} in)` : ''}. Tap again to leave.` : `Left the rally on ${tname}.`, r.on ? 'ok' : 'inf'); }
+            else { now = was; toast({ nowar: 'Rallies are for enemies in our ranked war.', notenemy: 'Rallies are for enemies in our ranked war.',
+                down: `${tname} is ${String(r.st || 'not available').toLowerCase()} - no rally right now.`, offline: 'Not live - try again in a moment.',
+                timeout: 'The Hub didn\'t answer - try again.' }[r.why] || 'Couldn\'t rally - try again.', 'err'); }
+        }
+        // [HB Suite] CAT (calling) — presses CAT's rally on this row so CAT users see you rallying too
+        if (cb && set.catMirror && now !== was && catRallyOn(cb) !== now) cb.click();
+        drawAll();
     }
     // ---------------------------------------------------------------------------------------------------------------
     // (0.3.41) FITTED WAR LIST (user, Dec 8 2026: "Each column should be resized to fit the information displayed.
@@ -12833,7 +13030,8 @@
     if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }   // (0.3.41) Hittable now no longer limits FF (saved older choice)
     const WF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Out of hosp <5m'], ['terms', '⚖ Allowed by terms'], ['all', '👥 All']];
     const WF_SORT = [['torn', 'Torn default'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
-        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['stat', 'Status (okay, then hosp time)'], ['la', 'Last action (recent first)']];
+        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['stat', 'Status (okay, then hosp time)'], ['stat_d', 'Status (longest wait first)'],
+        ['la', 'Last action (recent first)'], ['la_d', 'Last action (oldest first)']];   // (0.3.49 test 9) + the other direction of Status / Last action
     const WF_SHOW = [['both', 'FF + stats'], ['ff', 'FF only'], ['stats', 'Stats only'], ['none', 'None']];
     const WF_ACT = [['online', 'Online'], ['idle', 'Idle'], ['offline', 'Offline']];
     const WF_ST = [['Okay', 'Okay'], ['Hospital', 'Hosp'], ['Traveling', 'Travel'], ['Abroad', 'Abroad'], ['Jail', 'Jail'], ['Federal', 'Fed']];
@@ -12852,7 +13050,7 @@
     const wfStats = (li, tid, FM) => { const f = FM[tid]; const v = f && f.est ? wfNum(f.est) : null; if (v) return v;
         const e = num(li.getAttribute('data-est-value')); return e > 0 ? e : null; };
     const wfLevel = li => { const a = li.querySelector('[class*="level___"]'); const m = a ? /(\d+)/.exec(a.textContent) : /Lvl\s*(\d+)/.exec((li.querySelector('[class*="member"]') || li).textContent); return m ? num(m[1]) : null; };
-    const wfLA = li => { const o = li.querySelector(':scope > .hbc-lac'); if (o) return o.dataset.m === '' || o.dataset.m == null ? null : num(o.dataset.m);   // (0.3.41) ours (no CAT)
+    const wfLA = li => { const o = li.querySelector(':scope > .hbc-lac, :scope > .hbo-la'); if (o) return o.dataset.m === '' || o.dataset.m == null ? null : num(o.dataset.m);   // (0.3.41) ours (no CAT) · (0.3.49) + other wars
         const a = li.querySelector('.cat-la-col'); if (!a) return null; const t = a.textContent.toLowerCase();
         if (/now|online/.test(t)) return 0; const m = /(\d+)\s*(m|h|d)/.exec(t); return m ? num(m[1]) * ({ m: 1, h: 60, d: 1440 }[m[2]]) : null; };
     const wfFFS = () => !!document.querySelector('[class*="_ff-filter-box"], .ff-column, .ffscouter-cell');
@@ -12892,6 +13090,7 @@
         // etc. When sorting by status, the priority should always [be] available targets now, and the soonest available.")
         // Okay -> hospital / jail / travel by the time until available (flying out = landing + the flight back; travel
         // times estimated) -> abroad (shortest flight home first) -> travelling with no ETA -> anything else
+        else if (k === 'stat' && li.__hbost) { const s0 = li.__hbost; v = s0.g * 1e7 + Math.min(9.99e6, s0.v || 0); }   // (0.3.49 test) other wars: our converted status
         else if (k === 'stat') { const s0 = li.__hbst || stInfo(r, null), now = Date.now() / 1000;   // (li.__hbst: set by statusCell on each pass)
             const left = s0.g === 1 && s0.end ? Math.max(0, s0.end - now) + (s0.back || 0) : (s0.v || 0);   // worked out now - the timers run between passes
             v = s0.g * 1e7 + Math.min(9.99e6, left); }
@@ -12910,7 +13109,10 @@
         if (!base) return false;
         if (hsLast.k === base && Date.now() - hsLast.at < 800) return true;
         hsLast = { k: base, at: Date.now() };
-        if (base === 'torn' || base === 'stat' || base === 'la') WF.sort = base;
+        // (0.3.49 test 9, user: "Sometimes it allows sorting, but only one way ... status ... Same for Last Action.") Status and
+        // Last action now flip too: first tap = soonest available / most recent first, again = the other way (stat_d / la_d)
+        if (base === 'torn') WF.sort = base;
+        else if (base === 'stat' || base === 'la') WF.sort = WF.sort === base ? base + '_d' : base;
         else WF.sort = WF.sort === base + '_d' ? base + '_a' : base + '_d';
         wfSave(); wfSig = ''; drawAll(); return true;
     }
@@ -12974,9 +13176,10 @@
             const OST = SU.ourStMap ? SU.ourStMap() : {};               // (0.3.47) our members' status details (the Hub's 30 s reading)
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
+                ['online', 'idle', 'offline'].forEach(k => { if (li.classList.contains('hbc-la-' + k) !== (r.on === k)) li.classList.toggle('hbc-la-' + k, r.on === k); });   // (0.3.50 test) the row tint
                 statusCell(li, r, OST[r.tid]);                           // (0.3.47) travel / abroad / hospital / jail details
                 // (0.3.48) a change on our list seen on this page -> the Hub's live table (only while you're looking at it)
-                if (r.st && visible() && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
+                if (r.st && visible() && S.ours && S.ours[r.tid] && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];   // (test 13) our members only
                     if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
                 stWatch(u);                                              // (0.3.47) re-draws the cell the moment Torn does
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
@@ -13244,7 +13447,9 @@ ${WF_PANEL_CSS}`;
     const owSave = () => store.set('wfOther', OW);
     const OW_PRE = [['hit', '🎯 Hittable now'], ['hosp5', '⏱ Out of hosp <5m'], ['all', '👥 All']];
     const OW_SORT = WF_SORT;                                         // the same sorts (Last action uses CAT's L.Act where CAT draws it)
-    let owSig = '', owOrdN = 0;
+    let owSig = '', owOrdN = 0, owFfStat = null;
+    const owLaMem = new Map();                                         // (0.3.49 test 11) player id -> {m: minutes, at} - CAT's last reading
+    const owPrevSt = new Map();                                        // (0.3.49 test 9) player id -> the state the page last showed
     // the war's two lists: [{ul, key ('ene' = the opponent, 'you' = this page's faction), name}]
     function owLists(fw) {
         const nm = q => { const e = document.querySelector(q); return e ? e.textContent.trim().slice(0, 40) : ''; };
@@ -13261,19 +13466,266 @@ ${WF_PANEL_CSS}`;
         if (k === 'hosp5') OW.st = { Okay: 1, Hospital: 1, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
         owSave();
     }
+    // =================================================================================================================
+    // 🧱 OTHER WARS IN OUR ROW FORMAT (0.3.49 test). User: "Every War page should follow our row formats. Outside wars
+    // should not draw the call/rally/etc buttons. They should only show Names, FF/Stats, Score, Status, Last Action. For
+    // FF/Stats, use the users supplied FFScout key to find these and use our format. For status, convert the CAT reading
+    // for travelling/landing/etc." -> mockups on Chrome, then: "1. Keep the default attack button 2. Use CAT where
+    // available. 3. Fallback to CAT or FFScouter if they're available." + "Sorting still needs to work, along with resizing
+    // the name column."
+    // Each row: Members (name coloured online / idle / offline, level; links to the profile) | FF / Est (your FFScouter
+    // key - SU.ffOthers - else the FFScouter script's / CAT's numbers on the row) | Score (Torn's) | Status (Torn's state,
+    // CAT's / Torn's text converted: "Hospital 2:12", "✈ Torn ~1:05 est", "📍 SAF abroad") | Attack (Torn's own link) |
+    // LAct (CAT's last action where CAT has one; online = Now; else "–"). Every other cell (CAT's IPS, the FFScouter
+    // column, Level...) is put away with HB_GONE (CSS - CAT re-sets its cells' inline display every second).
+    // Header taps sort with the Filters panel's Sort (one setting): Members = Torn default, FF / Est and Score = high ->
+    // low (again = low -> high), Status = available soonest, LAct = most recent. The Members header has the name-width
+    // grip (desktop; kept in the other-wars settings, OW.nw; double-click = automatic). Cells are written only on change.
+    // =================================================================================================================
+    const OW_PL = [[/mexic/i, 'Mexico', 'MEX'], [/cayman/i, 'Cayman', 'CAY'], [/canad/i, 'Canada', 'CAN'], [/hawai/i, 'Hawaii', 'HAW'],
+        [/united kingdom|\buk\b|british/i, 'UK', 'UK'], [/argentin/i, 'Argentina', 'ARG'], [/switz|swiss/i, 'Switzerland', 'SWI'], [/japan/i, 'Japan', 'JPN'],
+        [/china|chinese/i, 'China', 'CHN'], [/\buae\b|emirat/i, 'UAE', 'UAE'], [/south africa/i, 'South Africa', 'SAF']];
+    const owClock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+        return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
+    // the row's status in our words - Torn's state (r.st) + the text on the cell (CAT's when CAT draws it, else Torn's)
+    function owStatus(r) {
+        const t = String(r.stTxt || '').replace(/\s+/g, ' '), st = r.st || 'Okay';
+        const tm = /(\d{1,2}):(\d{2}):(\d{2})/.exec(t), left = r.left || (tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0);
+        if (st === 'Hospital') { const hl = left || (r.hUntil ? Math.max(0, Math.round(r.hUntil - Date.now() / 1000)) : 0);   // (test 14) Torn's release time (no CAT)
+            return { k: 'hosp', l1: 'Hospital', l2: hl ? owClock(hl) : '', end: !left && r.hUntil ? r.hUntil : 0, g: 3, v: hl || 9e6 }; }
+        if (st === 'Jail') { const jl = r.jUntil ? Math.max(0, Math.round(r.jUntil - Date.now() / 1000)) : left;   // (test 8) Torn's release time
+            return { k: 'jail', l1: 'Jail', l2: jl ? owClock(jl) : '', end: r.jUntil || 0, g: 4, v: jl || 9e6 }; }
+        if (st === 'Federal') return { k: 'oth', l1: 'Federal', g: 6, v: 0 };
+        if (st === 'Traveling') {
+            // CAT: "➤ Argentina ETA ~01:32" / "➤ Torn" + "ETA ~49min" (two spans - read as "➤ TornETA ~49min"; Torn alone:
+            // "Traveling" - no place, no ETA). The place is what comes before "ETA".
+            // (test 14) no CAT: Torn's description ("Traveling to Mexico" / "Returning to Torn from Mexico") from the faction read
+            const ad = String(r.apiDesc || ''), adHome = /returning|\bto torn\b/i.test(ad), adTo = !adHome && /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(ad);
+            const pl = t.replace(/ETA.*$/i, '') + ' ' + (adHome ? 'torn' : adTo ? adTo[1] : ''), home = /\btorn\b/i.test(pl), p = OW_PL.find(x => x[0].test(pl));
+            const eta = /ETA\s*~?\s*(\d+):(\d{2})/i.exec(t), mins = /ETA\s*~?\s*(\d+)\s*MIN/i.exec(t);
+            const sec = eta ? num(eta[1]) * 3600 + num(eta[2]) * 60 : mins ? num(mins[1]) * 60 : 0;
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : 'Trav'), l2: sec ? '~' + Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') : 'ETA ?', est: !!sec, g: 1, v: sec || 9e6 };
+        }
+        if (st === 'Abroad') { const p = OW_PL.find(x => x[0].test(t + ' ' + String(r.apiDesc || ''))); return { k: 'abr', l1: '📍 ' + (p ? p[2] : 'Abroad'), l2: p ? 'abroad' : '', g: 2, v: 0 }; }
+        return { k: 'ok', l1: 'Okay', g: 0, v: 0 };
+    }
+    // FF + estimate for one row: your key (src a) > the FFScouter script's fair fight > CAT's FF; estimate: your key >
+    // FFScouter's cell > the row's data-est-value > CAT's EST/IPS number
+    // (0.3.49 test 3) CAT's own saved FFScouter numbers (cat_ffs_member_<id> - {data: {ff, bs}}): CAT reads every player
+    // it shows from FFScouter, but its IPS column puts "FF x" on only some rows (a build tag on the rest). Only these saved
+    // player numbers are read - never CAT's key or login. Re-read at most every 30 s per player.
+    const owCatMemo = new Map();
+    function owCatFf(tid) {
+        const c = owCatMemo.get(tid); if (c && Date.now() - c.at < 30e3) return c.v;
+        let v = null; try { const o = JSON.parse(localStorage.getItem('cat_ffs_member_' + tid) || 'null'), d = o && o.data;
+            if (d && (d.ff != null || d.bs)) v = { ff: d.ff != null && isFinite(d.ff) ? Number(d.ff) : null, est: String(d.bs || '').toLowerCase() }; } catch (e) { /* */ }
+        owCatMemo.set(tid, { at: Date.now(), v }); return v;
+    }
+    function owFfRow(li, tid, KM) {
+        const k = KM[tid]; if (k && (k.ff != null || k.est)) return { ff: k.ff != null ? Number(k.ff) : null, est: String(k.est || ''), src: 'a' };
+        const cc = owCatFf(tid);
+        const b = li.querySelector('.ff-column'), bt = b ? b.textContent : '', n = /fair fight\s*([\d.]+)/i.exec(bt);
+        const ti = (li.querySelector('.ti-column') || {}).textContent || '', cf = /FF\s*([\d.]+)/.exec(ti), ce = /^\s*([\d.]+\s*[KMBT])/i.exec(ti);
+        const fs = ((li.querySelector('.ffscouter-cell') || {}).textContent || '').trim(), dv = num(li.getAttribute('data-est-value'));
+        const be = /^\s*([\d.]+\s*[kmbt])/i.exec(bt);
+        const est = fs || (be ? be[1].replace(/\s/g, '').toLowerCase() : '') || (dv > 0 ? shortMoney(dv).replace(/^\$/, '').toLowerCase() : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '');
+        if (cc && cc.ff != null) return { ff: cc.ff, est: est || cc.est, src: 'c' };                  // (test 3) CAT's saved FFScouter FF
+        return { ff: n ? Number(n[1]) : cf ? Number(cf[1]) : null, est: est || (cc ? cc.est : ''), src: 'r' };
+    }
+    // one row in our format (cells made once, rewritten only when they change)
+    function owRow(li, r, f) {
+        if (!li.classList.contains('hbo-fmt')) li.classList.add('hbo-fmt');
+        const clr = li.querySelector(':scope > .clear');
+        const cell = (cls, tag) => { let c = li.querySelector(':scope > .' + cls);
+            if (!c) { c = document.createElement(tag || 'div'); c.className = 'hbo-k ' + cls; li.insertBefore(c, clr); }
+            else if (clr && c.compareDocumentPosition(clr) & Node.DOCUMENT_POSITION_PRECEDING) li.insertBefore(c, clr);   // never after Torn's .clear
+            return c; };
+        const set = (c, h) => { if (c.dataset.h !== h) { c.dataset.h = h; c.innerHTML = h; } };
+        const on = r.on || 'offline', lv = wfLevel(li);
+        const nm = cell('hbo-nm', 'a'); const href = '/profiles.php?XID=' + r.tid; if (nm.getAttribute('href') !== href) nm.setAttribute('href', href);
+        // (0.3.49 test 14, user: "Difficulty icons on namebars are not showing up any more.") the FFScouter difficulty marker on
+        // the name, the same one as our own war's names (ffBand / ffHue - place along the name and colour by FF)
+        const ff0 = f && f.ff != null && isFinite(f.ff) ? Number(f.ff) : null;
+        const mkH = ff0 == null ? '' : `<i class="mk" style="--b:${ffBand(ff0).toFixed(1)};--c:${ffHue(ff0)}" title="Fair fight ${ff0 >= 10 ? '9.9+' : ff0.toFixed(2)}"><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1h10L6 7z"/></svg></i>`;
+        set(nm, `${mkH}<b>${esc(r.name)}</b><small>${lv != null ? 'Lvl ' + lv : ''}</small>`); if (nm.dataset.on !== on) nm.dataset.on = on;
+        if (li.dataset.hboOn !== on) li.dataset.hboOn = on;          // (test 14) the row's activity tint without CAT
+        const ff = f && f.ff != null && isFinite(f.ff) ? Number(f.ff) : null, d = ff == null ? '' : ff < 2.5 ? 'e' : ff < 3.5 ? 'm' : ff < 4.5 ? 'd' : 'i';
+        const fc = cell('hbo-ff'); set(fc, `<b class="f"><i class="fl">FF</i><span class="v">${ff == null ? '–' : ff >= 10 ? '9.9+' : ff.toFixed(2)}</span></b><i class="e">${esc((f && f.est) || '–')}</i>`);
+        if (fc.dataset.d !== d) fc.dataset.d = d; const src = f ? f.src : ''; if (fc.dataset.src !== src) fc.dataset.src = src;
+        const s = owStatus(r); li.__hbost = s;
+        const sc = cell('hbo-st'); set(sc, `<span class="l1">${esc(s.l1)}</span>${s.l2 ? `<span class="l2">${esc(s.l2)}${s.est ? '<span class="est">est</span>' : ''}</span>` : ''}`);
+        const sk = 'hbo-k hbo-st ' + s.k; if (sc.className !== sk) sc.className = sk;
+        const je = s.end ? String(Math.round(s.end)) : ''; if ((sc.dataset.end || '') !== je) { if (je) sc.dataset.end = je; else delete sc.dataset.end; }   // (test 8) jail: the 1 s ticker
+        // LAct: CAT's reading (user: "Use CAT where available."), else Torn's online marker = Now, else "–"
+        const a = li.querySelector('.cat-la-col'), at = a ? a.textContent.toLowerCase() : '', am = /(\d+)\s*(m|h|d)/.exec(at);
+        let m = /now|online/.test(at) || on === 'online' ? 0 : am ? num(am[1]) * ({ m: 1, h: 60, d: 1440 }[am[2]]) : null;
+        // (0.3.49 test 11, user: "Last Actions are also disappearing.") CAT's column sometimes shows "?" for a while (seen on
+        // Chrome: every row of one list, back after a reload) - the last reading CAT gave for that player is kept (this page)
+        // and aged by the time since, so LAct keeps a value instead of falling back to "–"
+        if (m == null && r.laTs) m = Math.max(0, Math.floor((Date.now() / 1000 - r.laTs) / 60));   // (test 12) Torn's reading (your key)
+        if (m != null) owLaMem.set(r.tid, { m, at: Date.now() });
+        else { const k = owLaMem.get(r.tid); if (k) m = k.m + Math.floor((Date.now() - k.at) / 60e3); }
+        const la = cell('hbo-la'); const lt = laTxt(m); if (la.textContent !== lt) la.textContent = lt;
+        const mv = m == null ? '' : String(m); if (la.dataset.m !== mv) la.dataset.m = mv; if (la.dataset.on !== on) la.dataset.on = on;
+    }
+    // the list's header: our FF / Est and LAct labels, Torn's Attack label back, sort arrows, taps sort, the name grip
+    let owHs = { k: '', at: 0 };
+    function owHeadSort(k) {
+        if (owHs.k === k && Date.now() - owHs.at < 800) return;              // one tap arriving twice (see wfHeadSort)
+        owHs = { k, at: Date.now() };
+        if (k === 'torn') OW.sort = k; else if (k === 'stat' || k === 'la') OW.sort = OW.sort === k ? k + '_d' : k;   // (test 9) these flip too
+        else OW.sort = OW.sort === k + '_d' ? k + '_a' : k + '_d';
+        owSave(); owSig = ''; drawAll();
+    }
+    function owHead(h, ul) {
+        if (!h) return;
+        if (!h.classList.contains('hbo-fmth')) h.classList.add('hbo-fmth');
+        const add = (cls, t) => { let x = h.querySelector(':scope > .' + cls); if (!x) { x = document.createElement('div'); x.className = 'hbo-k ' + cls; x.textContent = t; h.appendChild(x); } return x; };
+        add('hbo-fh', 'FF/Est'); add('hbo-lh', 'LAct');
+        const cur = OW.sort.replace(/_[ad]$/, ''), dir = /_d$/.test(OW.sort) ? '▼' : '▲';
+        [...h.children].forEach(c => { const k = c.classList.contains('hbo-fh') ? 'ff' : c.classList.contains('hbo-lh') ? 'la' : /member/.test(colKey(c)) ? 'torn'
+            : /points/.test(colKey(c)) ? 'sc' : /status/.test(colKey(c)) ? 'stat' : '';
+            if (c.dataset.hbok !== k) c.dataset.hbok = k;
+            const ar = k && k !== 'torn' && cur === k ? dir : ''; if ((c.dataset.hboar || '') !== ar) { if (ar) c.dataset.hboar = ar; else delete c.dataset.hboar; } });
+        if (!h.__hboH) { h.__hboH = true;
+            h.addEventListener('click', ev => { if (ev.target.closest('.hbo-grip')) return; const c = ev.target.closest('[data-hbok]'); if (!c || !c.dataset.hbok || c.parentNode !== h) return;
+                ev.preventDefault(); ev.stopPropagation(); owHeadSort(c.dataset.hbok); }, true); }
+        // ↔ the name grip (desktop only - no resizing on PDA, as on our war list)
+        const hm = [...h.children].find(c => /member/.test(colKey(c))); if (!hm) return;
+        const g0 = hm.querySelector(':scope > .hbo-grip');
+        if (isPDA()) { if (g0) g0.remove(); return; }
+        if (g0) return;
+        const g = document.createElement('div'); g.className = 'hbo-k hbo-grip'; g.setAttribute('role', 'separator'); g.title = 'Drag to widen the names · double-click = automatic';
+        hm.appendChild(g);
+        g.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); try { g.setPointerCapture(ev.pointerId); } catch (e) { /* */ }
+            const L0 = hm.getBoundingClientRect().left, max = Math.max(90, Math.round(ul.getBoundingClientRect().width) - 120);
+            const mv = e => { OW.nw = Math.max(70, Math.min(max, Math.round(e.clientX - L0))); owFmtCss(); };
+            const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); owSave(); };
+            g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up); });
+        g.addEventListener('dblclick', ev => { ev.preventDefault(); ev.stopPropagation(); OW.nw = 0; owSave(); owFmtCss(); });
+    }
+    // the row-format stylesheet (rebuilt only when the name width changes)
+    function owFmtCss() {
+        const nw = isPDA() ? 0 : num(OW.nw), sig = String(nw);
+        let st = document.getElementById('hbo-fmt-css'); if (st && st.dataset.sig === sig) return;
+        if (!st) { st = document.createElement('style'); st.id = 'hbo-fmt-css'; document.head.appendChild(st); }
+        st.dataset.sig = sig;
+        const R = 'body.hbo-on ul[class*="members-list"] > li.hbo-r.hbo-fmt', H = 'body.hbo-on .white-grad.hbo-fmth';
+        // fixed columns; with a dragged name width the others share what's left (they may shrink)
+        // (0.3.49 test 2, user: "Last action on the second faction page is cut off." - PDA) every column may shrink a little,
+        // a narrow list (.hbo-nar, under 440 px) uses smaller ones, and a list that runs past the screen's edge is held to
+        // the part you can see (--hbo-max, owTick)
+        // (0.3.50 test, user: "Fix the headers to align correctly with their columns.") the columns no longer shrink (header and
+        // rows shrank by different amounts - 1-10 px off); the name takes what's left (min 64 px)
+        const col = w => nw ? `flex:1 1 ${w}px !important;width:auto !important;min-width:0 !important;` : `flex:0 0 ${w}px !important;width:${w}px !important;min-width:0 !important;`;
+        const NARW = { 46: 40, 74: 62, 50: 36, 38: 32 };
+        const name = nw ? `flex:0 0 ${nw}px !important;width:${nw}px !important;max-width:none !important;min-width:0 !important;` : 'flex:1 1 0px !important;width:auto !important;max-width:none !important;min-width:0 !important;';
+        const fix = 'position:static !important;visibility:visible !important;float:none !important;margin:0 !important;box-sizing:border-box !important;height:auto !important;clip-path:none !important;overflow:hidden;';
+        st.textContent = `
+/* (0.3.49 test 11, user: "The black space between roster lists, how can we fill that in or make additional space for columns
+   that are already showing?") another script (faction-war-enhancer) holds the lists at max 370-390 / 410 px, leaving a gap
+   between them - with both lists side by side (desktop, .hbo-two, set by owTick) each takes half the war box, like our war */
+@media (min-width:785px){ body.hbo-on .faction-war.hbo-two > .tab-menu-cont${FX}{width:calc(50% - 2px) !important;min-width:0 !important;max-width:none !important;box-sizing:border-box !important;} }
+${R}:not(.hbo-hide)${FX}{display:flex !important;align-items:center !important;}
+${R}${FX}, ${H}${FX}{max-width:var(--hbo-max, none) !important;box-sizing:border-box !important;}
+${Object.entries({ 'hbo-ff': 46, 'points': 46, 'hbo-st': 74, 'attack': 50, 'hbo-la': 38 }).map(([c, w]) => { const q = c === 'points' || c === 'attack' ? `[class*="${c}"]` : '.' + c;
+    const qh = c === 'hbo-st' ? '[class*="status"]' : c === 'hbo-ff' ? '.hbo-fh' : c === 'hbo-la' ? '.hbo-lh' : q;   // (test) the header's own cell for that column
+    return `body.hbo-on .hbo-nar > ul[class*="members-list"] > li.hbo-r.hbo-fmt > ${q}${FX}, body.hbo-on .hbo-nar > .white-grad.hbo-fmth > ${qh}${FX}{flex:0 0 ${NARW[w]}px !important;width:${NARW[w]}px !important;}`; }).join('\n')}
+
+${R} > .hbo-nm${FX}, ${H} > [class*="member"]${FX}{min-width:64px !important;}
+/* (0.3.49 test 14, user: "Without CAT, the styling of rows changes. Fix this back to match the style with CAT.") without CAT
+   (no body.cat-row-c) the rows get CAT's activity tint (online green, idle amber) and Torn's cell dividers go */
+body.hbo-on:not(.cat-row-c) ul[class*="members-list"] > li.hbo-r.hbo-fmt[data-hbo-on="online"]${FX}{background-image:linear-gradient(rgba(76,175,80,.22),rgba(76,175,80,.22)) !important;}
+body.hbo-on:not(.cat-row-c) ul[class*="members-list"] > li.hbo-r.hbo-fmt[data-hbo-on="idle"]${FX}{background-image:linear-gradient(rgba(240,165,40,.18),rgba(240,165,40,.18)) !important;}
+${R} > [class*="points"]${FX}, ${R} > [class*="attack"]${FX}, ${H} > *${FX}{border-left:0 !important;border-right:0 !important;}
+/* (test 14) the name's difficulty marker (as on our war's names) - its box is the name cell (position:relative is set in the
+   name cell's own rule below: the shared "fix" there sets position:static, and a later rule's static won over this one) */
+${R} > .hbo-nm .mk${FX}{position:absolute;top:0;left:calc(6px + var(--b,0) * (100% - 12px) / 100);transform:translateX(-50%);line-height:0;z-index:1;}
+${R} > .hbo-nm .mk svg${FX}{display:block;width:12px;height:8px;}
+${R} > .hbo-nm .mk path${FX}{fill:var(--c,#888) !important;stroke:#111 !important;stroke-width:1 !important;stroke-linejoin:round;}
+/* (test 14, user: "Attack buttons on outside-war pages can be changed back to the button, instead of text.") Torn's Attack link
+   (or CAT's "Atk") as the same ⚔ button our own war list uses; not attackable (Torn's grey text) = a dimmed ⚔ */
+${R} > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;margin:0 !important;display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0 !important;border-radius:3px;background:#1d2a3a !important;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;position:relative !important;padding:0 !important;}
+${R} > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
+${R} > [class*="attack"] > span${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;margin:0 !important;display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444 !important;border-radius:3px;background:transparent !important;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
+${R} > [class*="attack"] > span${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
+${R} > :not(.hbo-k):not([class*="points"]):not([class*="attack"])${FX}{${HB_GONE}}
+${R} > .hbo-nm${FX}{${fix}${name}position:relative !important;order:0 !important;display:flex !important;flex-direction:column !important;justify-content:center;padding:0 4px 0 8px !important;line-height:1.15;text-align:left;text-decoration:none !important;}
+${R} > .hbo-nm b${FX}{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:bold 13px/1.15 Arial,sans-serif !important;color:#80868e !important;}
+${R} > .hbo-nm[data-on="online"] b${FX}{color:#57d98a !important;} ${R} > .hbo-nm[data-on="idle"] b${FX}{color:#e3a948 !important;}
+${R} > .hbo-nm small${FX}{display:block;font:9.5px Arial,sans-serif !important;color:#7d848c !important;white-space:nowrap;}
+${R} > .hbo-ff${FX}{${fix}${col(46)}order:1 !important;display:flex !important;flex-direction:column !important;justify-content:center;padding:0 2px !important;line-height:1.15;}
+${R} > .hbo-ff .f${FX}{font:700 10.5px/1.15 "Fjalla One",Arial,sans-serif !important;color:#d6d9de !important;white-space:nowrap;}
+${R} > .hbo-ff .fl${FX}{font:400 7.5px "Fjalla One",Arial,sans-serif !important;font-style:normal;margin-right:2px;vertical-align:1px;}
+${R} > .hbo-ff .e${FX}{font:700 9.5px/1.15 "Fjalla One",Arial,sans-serif !important;font-style:normal;white-space:nowrap;color:#aab2bd !important;}
+${R} > .hbo-ff[data-d="e"] .e${FX}{color:#57d98a !important;} ${R} > .hbo-ff[data-d="m"] .e${FX}{color:#ffd454 !important;} ${R} > .hbo-ff[data-d="d"] .e${FX}{color:#ff9646 !important;} ${R} > .hbo-ff[data-d="i"] .e${FX}{color:#ff5a5a !important;}
+${R} > [class*="points"]${FX}{${fix}${col(46)}order:2 !important;display:block !important;padding:0 !important;text-align:center !important;}
+${R} > .hbo-st${FX}{${fix}${col(74)}order:3 !important;display:flex !important;flex-direction:column !important;align-items:center;justify-content:center;font:bold 11px/1.15 Arial,sans-serif !important;text-align:center;white-space:nowrap;padding:0 !important;}
+${R} > .hbo-st .l1${FX}{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;} ${R} > .hbo-st .l2${FX}{display:block;font:10px/1.15 Consolas,Menlo,monospace !important;}
+${R} > .hbo-st .est${FX}{font:italic 8.5px Arial,sans-serif !important;opacity:.75;margin-left:2px;}
+${R} > .hbo-st.ok${FX}{color:#57d98a !important;} ${R} > .hbo-st.hosp${FX}{color:#ff6b6b !important;} ${R} > .hbo-st.jail${FX}{color:#d9a35a !important;}
+${R} > .hbo-st.trav${FX}{color:#6fb7ff !important;} ${R} > .hbo-st.abr${FX}{color:#b99cff !important;} ${R} > .hbo-st.oth${FX}{color:#9aa0a8 !important;}
+${R} > [class*="attack"]${FX}{${fix}${col(50)}order:4 !important;display:flex !important;align-items:center;justify-content:center;padding:0 !important;}
+${R} > .hbo-la${FX}{${fix}${col(38)}order:5 !important;display:block !important;padding:0 2px !important;text-align:center;font-size:11px !important;color:#8a929c !important;white-space:nowrap;}
+${R} > .hbo-la[data-on="online"]${FX}{color:#5fd38a !important;font-weight:bold;} ${R} > .hbo-la[data-on="idle"]${FX}{color:#e3a948 !important;}
+${H}${FX}{display:flex !important;align-items:center !important;}
+${H} > :not(.hbo-k):not([class*="member"]):not([class*="points"]):not([class*="status"]):not([class*="attack"])${FX}{${HB_GONE}}
+${H} > *${FX}{${fix}padding:0 !important;text-align:center !important;cursor:pointer;}
+${H} > [class*="member"]${FX}{${name}order:0 !important;display:block !important;position:relative !important;padding-left:8px !important;text-align:left !important;overflow:visible;}
+${H} > .hbo-fh${FX}{${col(46)}order:1 !important;display:block !important;font:bold 11px Arial,sans-serif;color:#fff;}
+${H} > [class*="points"]${FX}{${col(46)}order:2 !important;display:block !important;}
+${H} > [class*="status"]${FX}{${col(74)}order:3 !important;display:block !important;}
+${H} > [class*="attack"]${FX}{${col(50)}order:4 !important;display:block !important;}
+${H} > .hbo-lh${FX}{${col(38)}order:5 !important;display:block !important;font:bold 11px Arial,sans-serif;color:#fff;}
+${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-size:9px;}
+.hbo-grip{position:absolute !important;top:0;bottom:0;right:0;width:14px;cursor:col-resize;touch-action:none;z-index:20;display:block !important;visibility:visible !important;}
+.hbo-grip::after{content:"";position:absolute;top:20%;bottom:20%;right:2px;width:2px;border-radius:2px;background:#FFB454;opacity:.55;}`;
+    }
     function owTick() {
         const fw = !/war\/chain/.test(location.hash) && document.querySelector('.faction-war');
         const L = fw ? owLists(fw) : [];
         if (!L.length || ourWarHere()) { owOff(); return; }
         if (!document.body.classList.contains('hbo-on')) document.body.classList.add('hbo-on');
-        owCss();
-        const FM = {};                                                 // other wars: no Suite FFScouter numbers - the rows' own
+        owCss(); owFmtCss();
+        // (0.3.49 test 11) both lists side by side (Torn's desktop breakpoint, both visible) = half the box each (CSS in owFmtCss)
+        { const T = [...fw.querySelectorAll(':scope > .tab-menu-cont')];
+            const two = !!(window.matchMedia && window.matchMedia('(min-width: 785px)').matches) && T.length === 2 && T.every(t => t.offsetWidth > 0 && getComputedStyle(t).display !== 'none');
+            if (fw.classList.contains('hbo-two') !== two) fw.classList.toggle('hbo-two', two); }
+        // (0.3.49 test) FF / Est: your FFScouter key (SU.ffOthers) for the players on this page, else the rows' own numbers
+        const ids = []; L.forEach(({ ul }) => [...ul.children].forEach(li => { const r = li.tagName === 'LI' && rowInfo(li); if (r) ids.push(r.tid); }));
+        const KM = SU.ffOthers ? SU.ffOthers(ids) || {} : {};
+        // (0.3.49 test 8) jail release times: read from Torn only for the faction of a jailed player without a time (the
+        // row's own faction link - Torn puts one on every member row)
+        const JMp = SU.owJail ? SU.owJail([], false) || {} : {}; const jFids = [];
+        const LAp = SU.owLa ? SU.owLa([], false) || {} : {}; const laFids = [];
+        const STp = SU.owSt ? SU.owSt([], false) || {} : {}; const stFids = [];   // (test 14) Torn's hospital times / travel places   // (test 12) Torn's last action (unix s) per player
+        const FM = {};
         let shown = 0, all = 0, nums = false; const keyed = [];
         L.forEach(({ ul, key }) => {
             const on = OW.side === 'both' || OW.side === key;
             if (ul.classList.contains('hbo-ordl') !== (OW.sort !== 'torn')) ul.classList.toggle('hbo-ordl', OW.sort !== 'torn');
             [...ul.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
+                FM[r.tid] = owFfRow(li, r.tid, KM);
+                const pvSt = owPrevSt.get(r.tid);
+                { const pv = pvSt; owPrevSt.set(r.tid, r.st);     // (test 9) status change seen -> a jail time is read again
+                    if (r.st !== pv && pv && /^(Jail|Hospital|Traveling|Abroad)$/.test(r.st) && SU.owJailDrop) { SU.owJailDrop(r.tid); delete JMp[r.tid]; delete STp[r.tid]; } }   // (test 14) any new stay / flight
+                if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;   // (test 8) no time (or past it) = read that faction
+                    else { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+                        if (fid && !jFids.includes(fid)) jFids.push(fid); } }
+                // (test 14) no time / no place on the row (no CAT): Torn's reading, if it's for this same stay / flight
+                if (/^(Hospital|Traveling|Abroad)$/.test(r.st || '')) { const t = String(r.stTxt || ''), x = STp[r.tid], nowS = Date.now() / 1000;
+                    const has = r.st === 'Hospital' ? !!r.left || /\d{1,2}:\d{2}:\d{2}/.test(t) : OW_PL.some(p => p[0].test(t.replace(/ETA.*$/i, ''))) || /\btorn\b/i.test(t.replace(/ETA.*$/i, ''));
+                    if (!has) { const fresh = x && x.st === r.st && (r.st !== 'Hospital' || x.until > nowS);
+                        if (fresh) { if (r.st === 'Hospital') r.hUntil = x.until; else r.apiDesc = x.desc; }
+                        if (!fresh || (pvSt !== undefined && pvSt !== r.st)) { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+                            if (fid && !stFids.includes(fid)) stFids.push(fid); } } }
+                // (test 12) CAT has no last action for this row (no column, "?") and Torn doesn't show them online: Torn's reading
+                { const ct = ((li.querySelector('.cat-la-col') || {}).textContent || '').toLowerCase();
+                    if (!/\d|now|online/.test(ct) && r.on !== 'online') { if (LAp[r.tid]) r.laTs = num(LAp[r.tid]);
+                        { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+                            if (fid && !laFids.includes(fid)) laFids.push(fid); } } }
+                try { owRow(li, r, FM[r.tid]); } catch (e) { /* one row never stops the rest */ }
                 if (!nums && (wfFF(li, r.tid, FM) != null || wfStats(li, r.tid, FM) != null)) nums = true;
                 const ok = !on || owWith(() => wfMatch(li, r, FM));
                 if (li.classList.contains('hbo-hide') !== !ok) li.classList.toggle('hbo-hide', !ok);
@@ -13287,6 +13739,18 @@ ${WF_PANEL_CSS}`;
             k.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo2 !== v) li.dataset.hbo2 = v; }); });
         if (keyed.length > owOrdN) { owOrdN = keyed.length + 20; const o = document.getElementById('hbo-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbo-ord' }));
             let t = ''; for (let n = 1; n <= owOrdN; n++) t += `body.hbo-on ul.hbo-ordl > li.hbo-r[data-hbo2="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+        // (0.3.49 test 3) where the FF numbers came from (shown on the panel): your key / CAT's saved FFScouter / the row / none
+        const fs = { a: 0, c: 0, r: 0, n: 0 }; Object.keys(FM).forEach(id => { const f = FM[id]; if (!f || f.ff == null) fs.n++; else fs[f.src] = (fs[f.src] || 0) + 1; });
+        owFfStat = fs;
+        if (jFids.length && SU.owJail) SU.owJail(jFids, true);           // (test 8) at most once a minute per faction
+        if (laFids.length && SU.owLa) SU.owLa(laFids, true);             // (test 12) at most once every 2 min per faction
+        if (stFids.length && SU.owSt) SU.owSt(stFids, true);             // (test 14) at most once a minute per faction
+        L.forEach(({ ul }) => { const h = ul.previousElementSibling; if (h && /white-grad/.test(h.className)) owHead(h, ul);   // (0.3.49 test)
+            // (0.3.49 test 2) the width you can actually see of this list (PDA: it can run past the screen's edge) + narrow
+            const box = ul.parentElement; if (!box) return; const rc = ul.getBoundingClientRect(); if (!rc.width) return;
+            const av = Math.floor(Math.min(rc.width, document.documentElement.clientWidth - Math.max(0, rc.left)));
+            const mx = av > 120 && av < rc.width - 4 ? av + 'px' : ''; if (box.style.getPropertyValue('--hbo-max') !== mx) { if (mx) box.style.setProperty('--hbo-max', mx); else box.style.removeProperty('--hbo-max'); }
+            const nar = (mx ? av : rc.width) < 440; if (box.classList.contains('hbo-nar') !== nar) box.classList.toggle('hbo-nar', nar); });
         owPanel(fw, L, shown, all, nums);
     }
     function owHtml(L, shown, all, nums) {
@@ -13305,7 +13769,17 @@ ${WF_PANEL_CSS}`;
               <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min')} – ${inp('sMax', 'Max')}</div></div>` : ''}
               <div class="sec"><div class="t">Sort</div><select data-ows="sort">${opt(OW_SORT, OW.sort)}</select></div>
               <div class="sec wide"><div class="t">Lists</div><div class="row">${sides.map(([k, l]) => `<button type="button" class="ch ${OW.side === k ? 'on' : 'off'}" data-owl="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>
-            </div></div></div>`;
+            </div>${owFfLine()}</div></div>`;
+    }
+    // (0.3.49 test 3) one line under the panel: where FF / Est comes from on this page, and FFScouter's answer to your key
+    function owFfLine() {
+        const I = SU.ffOthersInfo ? SU.ffOthersInfo() : null, f = owFfStat || {}; if (!I) return '';
+        const parts = [];
+        if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
+        // (test 4) after a good answer: how many players it was asked for, sent back, and gave an FF for
+        const key = !I.key ? 'no FFScouter key in ⚙ on this device' : I.err ? `FFScouter answered: ${esc(I.err)}` : I.busy ? 'reading FFScouter…'
+            : I.okAt ? (I.ask ? `FFScouter: asked ${I.ask} · sent ${I.back} · with FF ${I.ffn}${I.saveBad ? ' · saved to the backup store' : ''}` : '') : I.saved ? 'FFScouter: saved readings' : 'waiting for FFScouter';
+        return `<div class="ffl">FF / Est: ${parts.join(' · ') || '–'}${key ? ` <span class="${I.err ? 'bad' : ''}">(${key})</span>` : ''}</div>`;
     }
     function owPanel(fw, L, shown, all, nums) {
         const host = fw.parentNode; if (!host) return;
@@ -13315,7 +13789,7 @@ ${WF_PANEL_CSS}`;
                 const b = ev.target.closest('[data-ow], [data-owp], [data-owa], [data-owl]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
                 if (b.dataset.owp) owPreset(b.dataset.owp);
                 else if (b.dataset.owa === 'min') OW.min = !OW.min;
-                else if (b.dataset.owa === 'reset') { const keep = { sort: OW.sort, side: OW.side, min: OW.min }; OW = Object.assign(OW_DEF(), keep); }   // Reset = the filters (sort / lists stay)
+                else if (b.dataset.owa === 'reset') { const keep = { sort: OW.sort, side: OW.side, min: OW.min, nw: OW.nw }; OW = Object.assign(OW_DEF(), keep); }   // Reset = the filters (sort / lists / name width stay)
                 else if (b.dataset.owl) OW.side = b.dataset.owl;
                 else { const [g, k] = b.dataset.ow.split(':'); const o = g === 'act' ? OW.act : OW.st; o[k] = o[k] === 0 ? 1 : 0; OW.preset = 'custom'; }
                 owSave(); owSig = ''; drawAll(); });
@@ -13326,7 +13800,7 @@ ${WF_PANEL_CSS}`;
             tapify(P); }
         // right above the war's lists - below the other scripts' (hidden) filters
         if (P.parentNode !== host || P.nextSibling !== fw) host.insertBefore(P, fw);
-        const sig = JSON.stringify([OW, all, nums, L.map(x => x.key + x.name)]);
+        const sig = JSON.stringify([OW, all, nums, L.map(x => x.key + x.name), owFfLine()]);   // (test 3) + the FF line
         const act = document.activeElement;
         if (sig !== owSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { owSig = sig; P.innerHTML = owHtml(L, shown, all, nums); }
         const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
@@ -13337,6 +13811,7 @@ ${WF_PANEL_CSS}`;
         st.textContent = `${WF_PANEL_CSS}
 body.hbo-on #cat-war-filter${FX}, body.hbo-on #rankedWarFilter${FX}, body.hbo-on .tt-container.tt-filter${FX}, body.hbo-on [class*="_ff-filter-box"]${FX}{display:none !important;}
 body.hbo-on ul[class*="members-list"] > li.hbo-r.hbo-hide${FX}{display:none !important;}
+#hbo-panel .ffl{margin-top:6px;color:#9aa0a8;font-size:11px;} #hbo-panel .ffl .bad{color:#ff8a80;}
 body.hbo-on ul.hbo-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}`;
         document.head.appendChild(st);
     }
@@ -13346,8 +13821,13 @@ body.hbo-on ul.hbo-ordl[class*="members-list"]${FX}{display:flex !important;flex
         if (!P && !document.body.classList.contains('hbo-on')) return;
         if (P) P.remove();
         document.body.classList.remove('hbo-on');
-        document.querySelectorAll('li.hbo-r').forEach(li => { li.classList.remove('hbo-r', 'hbo-hide'); delete li.dataset.hbo2; });
+        document.querySelectorAll('li.hbo-r').forEach(li => { li.classList.remove('hbo-r', 'hbo-hide', 'hbo-fmt'); delete li.dataset.hbo2; });
         document.querySelectorAll('ul.hbo-ordl').forEach(u => u.classList.remove('hbo-ordl'));
+        document.querySelectorAll('.faction-war.hbo-two').forEach(f => f.classList.remove('hbo-two'));   // (test 11)
+        // (0.3.49 test) the row format: our cells, header labels, sort marks and the name grip
+        document.querySelectorAll('.hbo-k').forEach(x => x.remove());
+        document.querySelectorAll('.hbo-nar').forEach(x => x.classList.remove('hbo-nar')); document.querySelectorAll('[style*="--hbo-max"]').forEach(x => x.style.removeProperty('--hbo-max'));
+        document.querySelectorAll('.hbo-fmth').forEach(h => { h.classList.remove('hbo-fmth'); [...h.children].forEach(c => { delete c.dataset.hbok; delete c.dataset.hboar; }); });
         owSig = '';
     }
     let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null, fitCols = '', fitAt = 0;
@@ -13926,7 +14406,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     const asMineJoined = a => !!(a && a.j && a.j[me.pid]);
     // (0.3.49 test 5, user: "Non-War assists shouldn't be a thing. Disable these requests on non-war hits.") the Ask buttons
     // only show on the attack page of an enemy in our running ranked war (the Hub refuses the rest too)
-    const asWarOk = tid => !!(S.wid && S.fid && num(S.start) && num(S.start) <= srvNow() && S.en && S.en[num(tid)]);
+    // (0.3.50 test, user: "Non-war should mean targets outside of our currently enlisted war.") a member of the enemy faction
+    // in our matched war - from the announcement on, not only once it has started (assist requests and rallies)
+    const asWarOk = tid => !!(S.wid && S.fid && S.en && S.en[num(tid)]);
     // when YOUR fight on a target started (this device; kept 10 min) - the request's 5-minute window starts there
     function asFsGet(tid) { const m = store.get('asFs', {}) || {}, v = num(m[tid]); return v && Date.now() - v < 5 * 60e3 ? v : 0; }
     function asFightStart(tid) {
@@ -14067,7 +14549,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         if (!a || !atk) { if (b) b.remove(); return; }
         if (!b) { b = document.createElement('a'); b.className = 'hbc-asb'; b.target = '_blank'; b.rel = 'noopener';
             b.addEventListener('click', () => asJoin(num(b.dataset.tid)));      // join + the link opens the attack page
-            tapify(b); atk.appendChild(b); }
+            tapify(b); }
+        // (test 6) ahead of every Torn / other-script node in the cell (only our call button may come first, as before): the "~" rule
+        // hides what follows the ASSIST link
+        { let ref = atk.firstChild; while (ref && ref.nodeType === 1 && ref.classList.contains('hbc-incell')) ref = ref.nextSibling;
+            if (ref !== b) atk.insertBefore(b, ref); }
         if (b.dataset.tid !== String(tid)) b.dataset.tid = tid;
         const href = asAtkUrl(tid); if (b.getAttribute('href') !== href) b.setAttribute('href', href);
         const h = `<span class="s">ASSIST</span><span class="x${K.l.length > 8 ? ' two' : ''}">${esc(K.l)}</span>`;
@@ -14572,12 +15058,19 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         }
         /* (0.3.49 test 5) the strip line while you're in a teammate's assist request */
         #hbc-strip .hbc-sas{border-left:3px solid var(--c);padding-left:6px;} #hbc-strip .hbc-sas .hbc-ascd{font-size:11px;padding:2px 5px;}
+        /* (0.3.50 test) a rally on the target (the Suite's own, or teammates joined on a call): a green glow on the row (an
+           assist request's glow, below, wins on the same row) */
+        ul[class*="members-list"] > li.hbc-en.hbc-rly:not(#hbcx0):not(#hbcx1){box-shadow:inset 3px 0 0 #4caf50,inset 0 0 12px rgba(76,175,80,.35) !important;}
         /* (0.3.49) war page rows: the request's colour glows on the row; ⚔ + 🤝 give way to one ASSIST button */
         ul[class*="members-list"] > li.hbc-en.hbc-as:not(#hbcx0):not(#hbcx1){box-shadow:inset 3px 0 0 var(--hbas),inset 0 0 14px var(--hbas2) !important;background-image:linear-gradient(var(--hbas3),var(--hbas3)) !important;}
         /* (0.3.49 test 4) Torn redraws the row's class list now and then (hbc-as is gone until the Suite's next pass, up to ~2 s):
            the same rules keyed on the ASSIST link itself (:has - separate rules, so a browser without :has keeps the ones above) */
         ul[class*="members-list"] > li.hbc-en:has(> [class*="attack"] > a.hbc-asb):not(#hbcx0):not(#hbcx1){box-shadow:inset 3px 0 0 var(--hbas),inset 0 0 14px var(--hbas2) !important;background-image:linear-gradient(var(--hbas3),var(--hbas3)) !important;}
-        ul[class*="members-list"] > li.hbc-en > [class*="attack"]:has(> a.hbc-asb) > :not(.hbc-incell):not(.hbc-asb):not(#hbcx0):not(#hbcx1):not(#hbcx2){display:none !important;}
+        /* (0.3.49 test 6, user: "Occasionally there's a small lag/stutter when on the war page.") was
+           "[class*=attack]:has(> a.hbc-asb) > :not(...)" - measured on Chrome: that one rule made EVERY change to ANY war row cost
+           ~80 ms of style work (the browser re-checks it page-wide), on every war page, request or not. Now the ASSIST link is the
+           cell's first child and its siblings are hidden with "~" (same result, ~1 ms) */
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb ~ :not(.hbc-incell):not(.hbc-asb):not(#hbcx0):not(#hbcx1):not(#hbcx2){display:none !important;}
         ul[class*="members-list"] > li.hbc-en:has(> [class*="attack"] > a.hbc-asb) > .hbc-col > .hbc-ra:not(#hbcx0):not(#hbcx1):not(#hbcx2){display:none !important;}
         /* (0.3.49 test 3, user: "Buttons did not merge correctly." - the fitted list's own ⚔ rules (ul.hbc-compact ... > a, two
            :not(#id)) out-ranked these and squeezed the ASSIST link into a 26 px ⚔ box) - three :not(#id) here, and every
@@ -14591,7 +15084,33 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0):not(#hbcx1):not(#hbcx2)::before{content:none !important;display:none !important;}
         ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .s{display:block !important;flex:0 0 9px;height:9px;width:100%;box-sizing:border-box;background:var(--s);color:#fff;font:bold 8px/9px Arial,sans-serif !important;letter-spacing:1px;text-align:center;text-shadow:0 1px 0 rgba(0,0,0,.55);}
         ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x{flex:1 1 auto;width:100%;box-sizing:border-box;display:flex !important;align-items:center;justify-content:center;text-align:center;color:#fff;font:bold 10px/10px Arial,sans-serif !important;padding:0 1px;white-space:normal;}
-        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x.two{font:bold 9px/9px Arial,sans-serif !important;}`;
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x.two{font:bold 9px/9px Arial,sans-serif !important;}
+        /* (0.3.50 test, user: "All war pages should share the same styles. Our war page should only display the current columns.
+           ... Fix the headers to align correctly with their columns. Our war page header bars become warped without CAT" +
+           "Ensure PDA styles/headers/etc also work correctly without CAT installed.") OUR LIST on our war page (Heart
+           Breakers' side, li.hbc-ou / header .hbc-ouh) in the same fixed row format as the other wars: Members | FF/Est |
+           Score | Status | LAct - everything else (Level, the faction tag, FFScouter's / TornTools' extras) put away. Without
+           CAT Torn's own float layout wrapped these rows onto two lines and the header labels piled up. One :not(#id) only,
+           so the Columns chips and the name-width grip (two) still win. */
+        ul[class*="members-list"] > li.hbc-ou:not(#hbcx0), .white-grad.hbc-ouh:not(#hbcx0){display:flex !important;flex-wrap:nowrap !important;align-items:center !important;}
+        ul[class*="members-list"] > li.hbc-ou > :not([class*="member"]):not(.hbc-ffc):not([class*="points"]):not([class*="status"]):not(.hbc-lac):not(.cat-la-col):not(#hbcx0),
+        .white-grad.hbc-ouh > :not([class*="member"]):not(.hbc-ffh):not([class*="points"]):not([class*="status"]):not(.hbc-lach):not(.cat-la-header):not(#hbcx0){display:none !important;}
+        ul[class*="members-list"] > li.hbc-ou > [class*="member"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="member"]:not(#hbcx0){flex:1 1 0 !important;width:0 !important;min-width:64px !important;max-width:none !important;float:none !important;}
+        ul[class*="members-list"] > li.hbc-ou > .hbc-ffc:not(#hbcx0), .white-grad.hbc-ouh > .hbc-ffh:not(#hbcx0){flex:0 0 46px !important;width:46px !important;min-width:0 !important;max-width:46px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:1 !important;}
+        ul[class*="members-list"] > li.hbc-ou > [class*="points"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="points"]:not(#hbcx0){flex:0 0 46px !important;width:46px !important;min-width:0 !important;max-width:46px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:2 !important;text-align:center !important;padding:0 !important;border-left:0 !important;border-right:0 !important;}
+        ul[class*="members-list"] > li.hbc-ou > [class*="status"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="status"]:not(#hbcx0){flex:0 0 74px !important;width:74px !important;min-width:0 !important;max-width:74px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:3 !important;text-align:center !important;padding:0 !important;border-left:0 !important;border-right:0 !important;}
+        ul[class*="members-list"] > li.hbc-ou > .hbc-lac:not(#hbcx0), ul[class*="members-list"] > li.hbc-ou > .cat-la-col:not(#hbcx0), .white-grad.hbc-ouh > .hbc-lach:not(#hbcx0), .white-grad.hbc-ouh > .cat-la-header:not(#hbcx0){flex:0 0 38px !important;width:38px !important;min-width:0 !important;max-width:38px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:5 !important;text-align:center !important;padding:0 2px !important;}
+        .white-grad.hbc-ouh > .hbc-ffh:not(#hbcx0){flex-direction:row !important;justify-content:center !important;align-items:center !important;}
+        .white-grad.hbc-ouh > .hbc-ffh .e:not(#hbcx0)::before{content:"/";}
+        ul[class*="members-list"] > li.hbc-ou > [class*="member"] [class*="factionWrap"]:not(#hbcx0){display:none !important;}
+        /* the TornTools stats-estimate line under a row (it pads the row 22 px taller - the empty gaps) - FF / Est says it */
+        ul[class*="members-list"] > li > .tt-stats-estimate:not(#hbcx0){display:none !important;}
+        ul[class*="members-list"] > li.tt-estimated:not(#hbcx0){padding-bottom:0 !important;}
+        /* the same row colours on every war page: without CAT's own (body.cat-row-c) the lists lose Torn's red / green
+           backgrounds and a row is tinted by activity - online green, idle amber - as CAT does */
+        body:not(.cat-row-c) .faction-war ul[class*="members-list"]:not(#hbcx0){background-image:none !important;}
+        body:not(.cat-row-c) ul[class*="members-list"] > li.hbc-la-online:not(#hbcx0){background-image:linear-gradient(rgba(76,175,80,.22),rgba(76,175,80,.22)) !important;}
+        body:not(.cat-row-c) ul[class*="members-list"] > li.hbc-la-idle:not(#hbcx0){background-image:linear-gradient(rgba(240,165,40,.18),rgba(240,165,40,.18)) !important;}`;
         document.head.appendChild(s);
     }
     // ---------------------------------------------------------------------------------------------------------------
@@ -14604,6 +15123,66 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     function drawPanel() { /* */ }
     const mmss = s => { s = Math.max(0, num(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
+    // =================================================================================================================
+    // 🐱 CAT SETTINGS THE SUITE READS (0.3.49 test). User: "Ensure that all settings for data that CAT provides that our
+    // script requires are enabled when both are in use." What the Suite takes from CAT: its war list (calls, rally,
+    // hospital timers, the last-action column), Travel ETA (other wars' Status), the IPS / FF numbers in faction lists
+    // (other wars' FF / Est fallback) - so: Ultra light mode OFF, War list enhancements, Rally, Travel ETA and IPS in faction
+    // member lists ON, and CAT's "enemy last action" column on. CAT keeps its switches to itself, so the Suite does what a
+    // person would: opens CAT's own settings (its button - kept out of sight while it works), Features, presses each
+    // switch that's the wrong way, closes it. Never CAT's key or login (only its switches + that one page preference).
+    // Once a day per CAT version, on a faction page you're looking at, never while you have CAT's settings open; a toast
+    // says what was switched back.
+    // =================================================================================================================
+    // (0.3.49 test 10, user: "Disable resizable war tables on CAT when viewing all war pages.") measured on Chrome: with
+    // CAT's "Resizable war tables" on, CAT re-measured the whole war list every ~0.6 s on other factions' war pages (each
+    // pass ~0.35 s - the page was busy ~60% of the time = the stutter); off = ~1%. Hiding its divider didn't help - only
+    // the switch does. It's kept OFF: in the daily check below, and on any war page whenever CAT's own stored setting
+    // (localStorage cat_mod_war_split - read only) says it's on (catSplitCheck, every 3 s; at most one try a minute).
+    const CAT_NEED = [['Ultra light mode', false], ['War list enhancements', true], ['Rally', true], ['Travel ETA', true], ['IPS in faction member lists', true],
+        ['Resizable war tables', false]];
+    let catBusy = false, catSplitAt = 0;
+    function catSplitCheck() {
+        if (catBusy || !visible() || !/factions\.php/.test(location.href) || !document.querySelector('.faction-war')) return;
+        let on = false; try { on = localStorage.getItem('cat_mod_war_split') === 'true'; } catch (e) { /* */ }
+        if (!on || Date.now() - catSplitAt < 60e3) return;
+        catSplitAt = Date.now(); catEnsure(true).catch(() => {});
+    }
+    async function catEnsure(force) {
+        if (catBusy || !/factions\.php/.test(location.href) || !visible()) return;
+        // CAT's settings link in Torn's sidebar (an <a role="button">); on PDA (no sidebar) CAT's own shortcut, Alt+Shift+A
+        const btn = document.querySelector('[aria-label^="CAT settings"]');
+        if (!btn && !document.querySelector('[data-cat], .cat-has-call, .cat-la-col, .cat-travel-text')) return;   // CAT isn't running here
+        if (document.querySelector('.cat-fp-frame[role="dialog"]')) return;                                // you have CAT's settings open
+        let ver = ''; try { ver = localStorage.getItem('cat_last_seen_version') || ''; } catch (e) { /* */ }
+        const S0 = store.get('catEnsure', {}) || {};
+        if (!force && S0.ver === ver && Date.now() - num(S0.at) < 24 * 3600e3) return;   // (test 10) force = the war-page split check
+        catBusy = true; store.set('catEnsure', { ver, at: Date.now() });
+        const changed = [];
+        // CAT's "last action" column for the enemy list (a CAT preference in the page's storage)
+        try { if (localStorage.getItem('cat_show_enemy_last_action') === 'false') { localStorage.setItem('cat_show_enemy_last_action', 'true'); changed.push('Enemy last action'); } } catch (e) { /* */ }
+        const hide = document.createElement('style'); hide.id = 'hbc-cat-hide';
+        hide.textContent = '.cat-fp-frame[role="dialog"]{opacity:0 !important;pointer-events:none !important;}';
+        document.head.appendChild(hide);
+        try {
+            if (btn) btn.click();                                                                          // CAT's own settings button
+            else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'A', code: 'KeyA', altKey: true, shiftKey: true, bubbles: true }));
+            let dlg = null; for (let i = 0; i < 20 && !dlg; i++) { await sleep(150); dlg = document.querySelector('.cat-fp-frame[role="dialog"]'); }
+            if (dlg) {
+                const tab = [...dlg.querySelectorAll('button, [role="tab"]')].find(b => b.textContent.trim() === 'Features'); if (tab) { tab.click(); await sleep(400); }
+                for (const [name, want] of CAT_NEED) {
+                    const sw = [...dlg.querySelectorAll('[role="switch"]')].find(x => String(x.getAttribute('aria-label') || '').replace(/\s*\(part of .*\)\s*$/, '').trim() === name);
+                    if (!sw || sw.getAttribute('aria-disabled') === 'true') continue;
+                    if ((sw.getAttribute('aria-checked') === 'true') !== want) { sw.click(); changed.push(name + (want ? ' on' : ' off')); await sleep(300); }
+                }
+            }
+        } catch (e) { console.warn(LOG, 'CAT settings check', e); }
+        finally {
+            const x = document.querySelector('.cat-fp-frame [aria-label="Close CAT settings"]'); if (x) x.click();
+            setTimeout(() => { hide.remove(); }, 400); catBusy = false;
+        }
+        if (changed.length) toast(`🐱 CAT settings the Suite uses were switched back: ${changed.join(', ')}. Reload the page if they don't show yet.`, 'inf', 9000);
+    }
     function start() {
         css(); buildStrip();
         window.addEventListener('resize', () => { try { drawStrip(); } catch (e) { /* */ } fitSig = ''; setTimeout(() => { try { warListTick(); } catch (e) { /* */ } }, 150); });
@@ -14627,12 +15206,62 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         setInterval(() => { if (visible()) { try { warListTick(); suiteTick(); } catch (e) { /* */ } } }, 10000);   // CAT report heartbeat + 🩹 minutes
         setInterval(() => { if (visible() && document.documentElement.classList.contains('hbc-fitted')) { try { warListTick(); } catch (e) { /* */ } } }, 2000);   // (0.3.41) fitted list + header labels
         attackWatch();
+        setTimeout(ffsSortOff, 1500); setInterval(() => { ffsSortOff(); catSplitCheck(); }, 3000);   // (test 10) + CAT's Resizable war tables off on war pages   // (0.3.49 test 7) FFScouter's sort-arrow rule off
+        setTimeout(() => { catEnsure().catch(() => {}); }, 8000); setInterval(() => { catEnsure().catch(() => {}); }, 60e3);   // (0.3.49 test) 🐱 CAT's switches the Suite reads
         let tries = 0;
         (function findMe() {
             me.pid = pagePid();
             if (!me.pid) { if (++tries < 30) setTimeout(findMe, 2000); return; }
             connect();
         })();
+    }
+    // (0.3.49 test 7, user: "Turn off FFScouters sort-arrow rules. All sorting should be handled under the Suite.") the
+    // FFScouter script's style rule ":is(.faction-war:has(.ffscouter-header[data-ffscouter-sort]) [class*=sortIcon___] ...)"
+    // (it hides Torn's sort arrows while FFScouter's own sort is on) made every change to any war row cost ~80 ms of style
+    // work - measured on Chrome. It is deleted from FFScouter's stylesheet on factions.php (looked for every 3 s; a
+    // stylesheet already checked is skipped until its text changes). FFScouter's own sort headers are already hidden by
+    // the Suite, so its sorting can't be started - the Suite's sort is the only one.
+    const ffsSeen = new WeakSet();
+    function ffsSortOff() {
+        if (!/factions\.php/.test(location.href) || !visible()) return 0;
+        let n = 0;
+        for (const sh of [...document.styleSheets]) { const o = sh.ownerNode; if (sh.href || !o || o.id === 'hbc-css' || o.id === 'hbs-styles') continue;
+            const len = (o.textContent || '').length; if (ffsSeen.has(o) && o.__hbFfsLen === len) continue;
+            let R; try { R = sh.cssRules; } catch (e) { continue; }
+            for (let i = R.length - 1; i >= 0; i--) { const t = R[i].selectorText || '';
+                if (t.includes('data-ffscouter-sort') && t.includes(':has(')) { try { sh.deleteRule(i); n++; } catch (e) { /* */ } } }
+            ffsSeen.add(o); o.__hbFfsLen = len; }
+        return n;
+    }
+    // (0.3.49 test 6) performance probe (see PF at the top): with localStorage hb_perf = 1 every function of this module is
+    // timed under its own name (f:name, inclusive of what it calls) - so the slow part of a war list pass shows by name.
+    // Off: nothing here runs.
+    if (PF.on) {
+        tapify = pfWrap('f:tapify', tapify); post = pfWrap('f:post', post); pagePid = pfWrap('f:pagePid', pagePid); session = pfWrap('f:session', session); callable = pfWrap('f:callable', callable); wsUrl = pfWrap('f:wsUrl', wsUrl);
+        connect = pfWrap('f:connect', connect); hbWorld = pfWrap('f:hbWorld', hbWorld); ping = pfWrap('f:ping', ping); heartbeat = pfWrap('f:heartbeat', heartbeat); startPolling = pfWrap('f:startPolling', startPolling); pollRun = pfWrap('f:pollRun', pollRun);
+        flushOut = pfWrap('f:flushOut', flushOut); send = pfWrap('f:send', send); ask = pfWrap('f:ask', ask); setLive = pfWrap('f:setLive', setLive); ensureLive = pfWrap('f:ensureLive', ensureLive); onIn = pfWrap('f:onIn', onIn);
+        onEvent = pfWrap('f:onEvent', onEvent); addLog = pfWrap('f:addLog', addLog); doCall = pfWrap('f:doCall', doCall); doCancel = pfWrap('f:doCancel', doCancel); catCancelOwn = pfWrap('f:catCancelOwn', catCancelOwn); doJoin = pfWrap('f:doJoin', doJoin);
+        doBonus = pfWrap('f:doBonus', doBonus); bonusInfo = pfWrap('f:bonusInfo', bonusInfo); bonusHtml = pfWrap('f:bonusHtml', bonusHtml); bonusCheck = pfWrap('f:bonusCheck', bonusCheck); nextTarget = pfWrap('f:nextTarget', nextTarget); offerNext = pfWrap('f:offerNext', offerNext);
+        askStill = pfWrap('f:askStill', askStill); closeAsk = pfWrap('f:closeAsk', closeAsk); leadCallsHtml = pfWrap('f:leadCallsHtml', leadCallsHtml); leadCallsBind = pfWrap('f:leadCallsBind', leadCallsBind); leadCallsDraw = pfWrap('f:leadCallsDraw', leadCallsDraw); doClear = pfWrap('f:doClear', doClear);
+        bestTarget = pfWrap('f:bestTarget', bestTarget); catRead = pfWrap('f:catRead', catRead); catNarrow = pfWrap('f:catNarrow', catNarrow); ourWarHere = pfWrap('f:ourWarHere', ourWarHere); ulSide = pfWrap('f:ulSide', ulSide); warRows = pfWrap('f:warRows', warRows);
+        catRow = pfWrap('f:catRow', catRow); catRaw = pfWrap('f:catRaw', catRaw); callOf = pfWrap('f:callOf', callOf); catPress = pfWrap('f:catPress', catPress); catMirror = pfWrap('f:catMirror', catMirror); catMirAdd = pfWrap('f:catMirAdd', catMirAdd);
+        catMirSync = pfWrap('f:catMirSync', catMirSync); catConflict = pfWrap('f:catConflict', catConflict); rowInfo = pfWrap('f:rowInfo', rowInfo); rowInfoRead = pfWrap('f:rowInfoRead', rowInfoRead); laCell = pfWrap('f:laCell', laCell); ffCell = pfWrap('f:ffCell', ffCell);
+        warOff = pfWrap('f:warOff', warOff); ffHue = pfWrap('f:ffHue', ffHue); nameCell = pfWrap('f:nameCell', nameCell); stInfo = pfWrap('f:stInfo', stInfo); stChars = pfWrap('f:stChars', stChars); stLine2 = pfWrap('f:stLine2', stLine2);
+        statusCell = pfWrap('f:statusCell', statusCell); fitFlush = pfWrap('f:fitFlush', fitFlush); stWatch = pfWrap('f:stWatch', stWatch); outPdaCancel = pfWrap('f:outPdaCancel', outPdaCancel); outNotify = pfWrap('f:outNotify', outNotify); outTick = pfWrap('f:outTick', outTick);
+        warListTick = pfWrap('f:warListTick', warListTick); warListPass = pfWrap('f:warListPass', warListPass); rallyBtn = pfWrap('f:rallyBtn', rallyBtn); doRally = pfWrap('f:doRally', doRally); wfPreset = pfWrap('f:wfPreset', wfPreset); wfMatch = pfWrap('f:wfMatch', wfMatch);
+        wfKey = pfWrap('f:wfKey', wfKey); wfHeadSort = pfWrap('f:wfHeadSort', wfHeadSort); wfKeyOfCell = pfWrap('f:wfKeyOfCell', wfKeyOfCell); wfTick = pfWrap('f:wfTick', wfTick); dupOff = pfWrap('f:dupOff', dupOff); wfHideInline = pfWrap('f:wfHideInline', wfHideInline);
+        wfColsInline = pfWrap('f:wfColsInline', wfColsInline); wfCss = pfWrap('f:wfCss', wfCss); wfHtml = pfWrap('f:wfHtml', wfHtml); wfPanel = pfWrap('f:wfPanel', wfPanel); owLists = pfWrap('f:owLists', owLists); owWith = pfWrap('f:owWith', owWith);
+        owPreset = pfWrap('f:owPreset', owPreset); owStatus = pfWrap('f:owStatus', owStatus); owCatFf = pfWrap('f:owCatFf', owCatFf); owFfRow = pfWrap('f:owFfRow', owFfRow); owRow = pfWrap('f:owRow', owRow); owHeadSort = pfWrap('f:owHeadSort', owHeadSort);
+        owHead = pfWrap('f:owHead', owHead); owFmtCss = pfWrap('f:owFmtCss', owFmtCss); owTick = pfWrap('f:owTick', owTick); owHtml = pfWrap('f:owHtml', owHtml); owFfLine = pfWrap('f:owFfLine', owFfLine); owPanel = pfWrap('f:owPanel', owPanel);
+        owCss = pfWrap('f:owCss', owCss); owOff = pfWrap('f:owOff', owOff); nameFit = pfWrap('f:nameFit', nameFit); nameGrip = pfWrap('f:nameGrip', nameGrip); fitWarList = pfWrap('f:fitWarList', fitWarList); fitName = pfWrap('f:fitName', fitName);
+        paintBtn = pfWrap('f:paintBtn', paintBtn); suiteTick = pfWrap('f:suiteTick', suiteTick); attackWatch = pfWrap('f:attackWatch', attackWatch); alertMe = pfWrap('f:alertMe', alertMe); updCheck = pfWrap('f:updCheck', updCheck); toast = pfWrap('f:toast', toast);
+        toastAct = pfWrap('f:toastAct', toastAct); buildStrip = pfWrap('f:buildStrip', buildStrip); suiteCallHtml = pfWrap('f:suiteCallHtml', suiteCallHtml); stripStatus = pfWrap('f:stripStatus', stripStatus); drawStrip = pfWrap('f:drawStrip', drawStrip); ensurePin = pfWrap('f:ensurePin', ensurePin);
+        placeStrip = pfWrap('f:placeStrip', placeStrip); drawAtk = pfWrap('f:drawAtk', drawAtk); doHelp = pfWrap('f:doHelp', doHelp); asFsGet = pfWrap('f:asFsGet', asFsGet); asFightStart = pfWrap('f:asFightStart', asFightStart); asSound = pfWrap('f:asSound', asSound);
+        asOpen = pfWrap('f:asOpen', asOpen); asEvent = pfWrap('f:asEvent', asEvent); asAsk = pfWrap('f:asAsk', asAsk); asEndMine = pfWrap('f:asEndMine', asEndMine); asTempHtml = pfWrap('f:asTempHtml', asTempHtml); asJoin = pfWrap('f:asJoin', asJoin);
+        asDrawAtk = pfWrap('f:asDrawAtk', asDrawAtk); asRow = pfWrap('f:asRow', asRow); asListHtml = pfWrap('f:asListHtml', asListHtml); asListBind = pfWrap('f:asListBind', asListBind); asListDraw = pfWrap('f:asListDraw', asListDraw); asStripRow = pfWrap('f:asStripRow', asStripRow);
+        asTick = pfWrap('f:asTick', asTick); termBadFor = pfWrap('f:termBadFor', termBadFor); termTag = pfWrap('f:termTag', termTag); doMo = pfWrap('f:doMo', doMo); doMoEnd = pfWrap('f:doMoEnd', doMoEnd); moBtn = pfWrap('f:moBtn', moBtn);
+        moBarHtml = pfWrap('f:moBarHtml', moBarHtml); moListHtml = pfWrap('f:moListHtml', moListHtml); toastBtns = pfWrap('f:toastBtns', toastBtns); termWarnToast = pfWrap('f:termWarnToast', termWarnToast); offerAfterCancel = pfWrap('f:offerAfterCancel', offerAfterCancel); termOnCall = pfWrap('f:termOnCall', termOnCall);
+        termWatch = pfWrap('f:termWatch', termWatch); css = pfWrap('f:css', css); drawAll = pfWrap('f:drawAll', drawAll); drawLauncher = pfWrap('f:drawLauncher', drawLauncher); drawPanel = pfWrap('f:drawPanel', drawPanel); catEnsure = pfWrap('f:catEnsure', catEnsure);
     }
     start();
     return {
@@ -14667,6 +15296,12 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
+                    owJail: (fids, need) => owJailMap(fids, need),
+                    owSt: (fids, need) => owStMap(fids, need),              // (0.3.49 test 14) other wars without CAT: hospital times + travel places
+                    owLa: (fids, need) => owLaMap(fids, need),              // (0.3.49 test 12) other wars: last action from Torn when CAT has none
+                    owJailDrop: pid => owJailDrop(pid),                     // (0.3.49 test 9) a new jail stay seen on the page          // (0.3.49 test 8) other wars: jail release times (Torn, your key)
+                    ffOthers: ids => owFfMap(ids),                          // (0.3.49 test) other factions' war pages: your FFScouter key
+                    ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),   // (0.3.49 test 3) for the panel's FF line; (test 4) + the last answer's counts
                     laMap: () => laMap(),      // (0.3.41) Last action for the war list without CAT
                     ourStMap: () => ourStMap(),   // (0.3.47) our list's Status column (travel / abroad / hospital / jail)
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),   // (0.3.48) the call room's live status table
