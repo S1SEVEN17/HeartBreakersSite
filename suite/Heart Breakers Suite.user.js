@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.48.84
+// @version      0.3.48.85
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.48.84';
+    const VERSION = '0.3.48.85';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -5594,8 +5594,11 @@
             ? `<span class="hbs-stnum"><input type="number" class="hbs-input" data-ct="${k}" min="${lo}" max="${hi}" step="1" value="${num(C[k])}"><small>${unit}</small></span>`
             : `<b class="hbs-stval">${num(C[k])} ${unit}</b>`);
         box.innerHTML = stCard('📞', 'Calls', 'War calling', `
-            ${sw('sound', '🔔 Sound', 'Queued target out, help requests, termed warnings')}
+            ${sw('sound', '🔔 Sound', 'Queued target out, termed warnings')}
             ${sw('vib', '📳 Vibrate', 'Phones / TornPDA')}
+            ${stSub('🆘 Assist requests')}
+            ${sw('asSound', '🔔 Sound', 'A teammate asks for help · someone joins your request')}
+            ${sw('asVib', '📳 Vibrate', 'Phones / TornPDA')}
             ${sw('hide', '🙈 Hide called', "Hide teammates' calls on the war list and War tab (yours always shows)")}
             ${stSub('⏱ When a caller steps away', lead ? 'leaders edit' : 'set by leaders')}
             ${fld('idleMin', 'Away', 'Offline or idle this long → asked "still on it?"', 1, 120, 'min')}
@@ -9124,6 +9127,7 @@
     const srvNow = () => Math.floor((Date.now() + S.offset) / 1000);
     const logList = [];
     const set = { sound: store.get('sound', true), vib: store.get('vib', true), hide: store.get('hide', false),
+        asSound: store.get('asSound', true), asVib: store.get('asVib', true),
         catShow: store.get('catShow', true), catMirror: store.get('catMirror', true), catOne: store.get('catOne', false) };
     const myCall = () => { const k = Object.keys(S.calls).find(t => num(S.calls[t].pid) === me.pid); return k ? num(k) : 0; };
     const myLoc = () => { const o = S.ours[me.pid]; return o ? o[1] : 'Torn'; };
@@ -9858,7 +9862,7 @@
             if (short && iw > cw + 0.5) { t.textContent = short; L.dataset.sh = '1'; } });
         fitDirty = false;
     }
-    const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac, #hbc-asw, .hbc-asx, .hbc-asb')); };
+    const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac, .hbc-asl, .hbc-asx, .hbc-asb')); };
     setInterval(() => {
         document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); }); }, 1000);
     function stWatch(ul) {
@@ -10749,7 +10753,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             const html = suiteCallHtml();
             if (card.dataset.h !== html) { card.dataset.h = html; card.innerHTML = html; }
             card.style.display = html ? '' : 'none';
-            leadCallsDraw('suite', card);
+            const ass = asListDraw('hbc-ass', card, true);
+            leadCallsDraw('suite', ass || card);
         }
         const best = bestTarget(), cm = catMap();
         P.querySelectorAll('.hbs-wrow, .hbs-prow, .hbs-wgrid a, .hbs-wgrid div[data-tid]').forEach(n => {
@@ -10868,7 +10873,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const mt = myCall(), jt = mt ? 0 : myJoin(), cr = catRaw();
         const ct = mt || jt ? 0 : num(Object.keys(cr).find(t => cr[t].mine) || 0);
         const tid = mt || jt || ct;
-        if (!tid) { if (strip.dataset.h !== '' || strip.style.display !== 'none') { strip.dataset.h = ''; strip.innerHTML = ''; strip.style.display = 'none'; } return; }
+        const atkT = (/sid=attack.*user2ID=(\d+)/.exec(location.href) || [])[1];
+        if (!tid) { const inlA = stripInline(), asr = asStripRow(!inlA, atkT);
+            if (asr) { placeStrip(inlA); strip.classList.remove('hbc-sbad'); if (strip.dataset.h !== asr) { strip.dataset.h = asr; strip.innerHTML = asr; } strip.style.display = 'block';
+                if (!inlA) strip.style.top = clamp(parseInt(strip.style.top, 10) || 0, 0, Math.max(0, window.innerHeight - strip.offsetHeight)) + 'px'; return; }
+            if (strip.dataset.h !== '' || strip.style.display !== 'none') { strip.dataset.h = ''; strip.innerHTML = ''; strip.style.display = 'none'; } return; }
         const c = S.calls[tid], tname = (c && c.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
         const st = stripStatus(tid), okNow = /^(Okay|Abroad)/.test(st);
         const since = c && c.at ? Math.max(0, Math.floor((Date.now() + S.offset - num(c.at)) / 1000)) : 0;
@@ -10884,7 +10893,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         placeStrip(inl);
         const tb = mt && termBadFor(mt);
         strip.classList.toggle('hbc-sbad', !!tb);
-        const h2 = tb ? h.replace('<span class="hbc-sw">', '<span class="hbc-sw"><b class="hbc-ttag">⚖ ' + (tb.kind === 'idle' ? 'idle' : 'online') + ' · outside the terms</b> ') : h;
+        const h2 = (tb ? h.replace('<span class="hbc-sw">', '<span class="hbc-sw"><b class="hbc-ttag">⚖ ' + (tb.kind === 'idle' ? 'idle' : 'online') + ' · outside the terms</b> ') : h) + asStripRow(false, atkT);
         if (strip.dataset.h !== h2) { strip.dataset.h = h2; strip.innerHTML = h2; }
         strip.style.display = 'block';
         if (!inl) strip.style.top = clamp(parseInt(strip.style.top, 10) || 0, 0, Math.max(0, window.innerHeight - strip.offsetHeight)) + 'px';
@@ -10937,22 +10946,29 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     }
 
     const AS_K = {
-        smoke: { l: 'Smoke', ic: '💨', c: '#8e5bd0', s: '#8e5bd0', bg: '#4a2a6b', a: 'rgba(142,91,208,', item: 'a Smoke Grenade' },
-        tear: { l: 'Tear Gas', ic: '😢', c: '#3f7fd0', s: '#3f7fd0', bg: '#1f3d63', a: 'rgba(63,127,208,', item: 'Tear Gas' },
-        pepper: { l: 'Pepper Spray', ic: '🌶️', c: '#e07b2a', s: '#e07b2a', bg: '#6b3a12', a: 'rgba(224,123,42,', item: 'Pepper Spray' },
-        flash: { l: 'Flash Grenade', ic: '⚡', c: '#c9b52a', s: '#9a8414', bg: '#5c5414', a: 'rgba(201,181,42,', item: 'a Flash Grenade' },
+        smoke: { l: 'Smoke', ic: '💨', c: '#8e5bd0', s: '#8e5bd0', bg: '#4a2a6b', a: 'rgba(142,91,208,', item: 'a Smoke Grenade', name: 'Smoke Grenade', need: /smoke grenade/i },
+        tear: { l: 'Tear Gas', ic: '😢', c: '#3f7fd0', s: '#3f7fd0', bg: '#1f3d63', a: 'rgba(63,127,208,', item: 'Tear Gas', name: 'Tear Gas', need: /tear gas/i },
+        pepper: { l: 'Pepper Spray', ic: '🌶️', c: '#e07b2a', s: '#e07b2a', bg: '#6b3a12', a: 'rgba(224,123,42,', item: 'Pepper Spray', name: 'Pepper Spray', need: /pepper spray/i },
+        flash: { l: 'Flash Grenade', ic: '⚡', c: '#c9b52a', s: '#9a8414', bg: '#5c5414', a: 'rgba(201,181,42,', item: 'a Flash Grenade', name: 'Flash Grenade', need: /flash grenade/i },
         help: { l: 'Help', ic: '🆘', c: '#d9503f', s: '#d9503f', bg: '#5e1f1a', a: 'rgba(217,80,63,', item: '' } };
     const AS_ORDER = ['smoke', 'tear', 'pepper', 'flash', 'help'];
     const AS_WHY = { dead: 'the enemy is down', fight: 'everyone in the fight is out', time: 'the 5 minutes are up', cleared: 'cleared by the asker',
         leader: 'cleared by a leader', switch: 'the asker made a new request', t_jail: 'the enemy went to jail', t_federal: 'the enemy went to federal jail',
         t_traveling: 'the enemy started travelling', t_fallen: 'the enemy is no longer available' };
+    const AS_NAR = p => `${p} .r{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"k n cd" "by by bt" "jl jl jl";justify-content:stretch;}
+            ${p} .k{grid-area:k;} ${p} .n{grid-area:n;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} ${p} .hbc-ascd{grid-area:cd;align-self:center;justify-self:end;}
+            ${p} .by{grid-area:by;font-size:11px;line-height:1.3;} ${p} .bt{grid-area:bt;align-self:center;} ${p} .jl{grid-area:jl;} ${p} .hb{min-height:30px;padding:0 16px;font-size:12px;}`;
     const asNow = () => Date.now() + S.offset;
-    const asAll = () => Object.values(S.as || {}).filter(a => a && num(a.end) > asNow()).sort((x, y) => num(x.end) - num(y.end));
+    const asAll = () => Object.values(S.as || {}).filter(a => a && num(a.end) > asNow()).sort((x, y) => (num(y.fs) > 0) - (num(x.fs) > 0) || num(x.end) - num(y.end));
     const asOn = tid => { const a = (S.as || {})[num(tid)]; return a && num(a.end) > asNow() ? a : null; };
-    const asLeft = a => Math.max(0, Math.round((num(a.end) - asNow()) / 1000));
-    const asCol = s => s <= 60 ? 'r' : s <= 120 ? 'a' : 'g';
+    const AS_FIGHT_S = 300;
+    const asRun = a => num(a.fs) > 0;
+    const asLeft = a => asRun(a) ? Math.max(0, Math.round((num(a.fs) + AS_FIGHT_S * 1000 - asNow()) / 1000)) : AS_FIGHT_S;
+    const asCol = s => s <= 60 ? 'cr' : s <= 120 ? 'ca' : 'cg';
     const asAtkUrl = tid => 'https://www.torn.com/page.php?sid=attack&user2ID=' + num(tid);
     const asWho = a => num(a.pid) === me.pid ? 'you' : a.name;
+    const asMineJoined = a => !!(a && a.j && a.j[me.pid]);
+    const asWarOk = tid => !!(S.wid && S.fid && num(S.start) && num(S.start) <= srvNow() && S.en && S.en[num(tid)]);
     function asFsGet(tid) { const m = store.get('asFs', {}) || {}, v = num(m[tid]); return v && Date.now() - v < 5 * 60e3 ? v : 0; }
     function asFightStart(tid) {
         tid = num(tid); if (!tid) return;
@@ -10964,10 +10980,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         if (a && num(a.pid) === me.pid && !num(a.fs)) send({ t: 'as', do: 'fs', tid, fs: m[tid] + S.offset });
     }
     function asSound(join) {
-        if (set.sound) { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        if (set.asSound) { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
             (join ? [[740, 0]] : [[660, 0], [990, 0.16], [660, 0.32], [990, 0.48]]).forEach(([f, t]) => { const o = audioCtx.createOscillator(), g = audioCtx.createGain();
                 o.frequency.value = f; g.gain.value = 0.08; o.connect(g); g.connect(audioCtx.destination); o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.13); }); } catch (e) {   } }
-        if (set.vib) { try { navigator.vibrate && navigator.vibrate(join ? [80] : [120, 60, 120, 60, 120]); } catch (e) {   } }
+        if (set.asVib) { try { navigator.vibrate && navigator.vibrate(join ? [80] : [120, 60, 120, 60, 120]); } catch (e) {   } }
     }
     function asOpen(tid) { const w = window.open(asAtkUrl(tid), '_blank'); if (w) { try { w.opener = null; } catch (er) {   } } else location.href = asAtkUrl(tid); }
     function asEvent(e, ms) {
@@ -10989,26 +11005,42 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         else if ((e.j || []).map(num).includes(me.pid)) toast(`🤝 The ${K.l} assist on ${e.tname} ended: ${AS_WHY[e.why] || e.why}.`, 'inf', 6000);
     }
     async function asAsk(tid, tname, kind) {
+        if (!asWarOk(tid)) return toast('Assist requests are for enemies in our ranked war only.', 'err');
         if (!(await ensureLive(4000))) return toast('Not live - try again in a moment.', 'err');
         // [HB Suite] Hub API (calling) — CallRoom "as" ask: ask the faction for Smoke / Tear Gas / Pepper Spray / Flash Grenade / Help on this target
         const fs0 = asFsGet(tid), r = await ask({ t: 'as', do: 'ask', tid, tname, kind, fs: fs0 ? fs0 + S.offset : 0, name: me.name });
         const K = AS_K[kind];
         if (r.ok) toast(`${K.ic} ${K.l} requested on ${tname} - sent to everyone.`, 'ok');
         else toast(r.why === 'taken' ? `${r.by} already asked for ${(AS_K[r.kind] || AS_K.help).l} on ${tname}.` : r.why === 'offline' ? 'Not live - try again in a moment.'
+            : r.why === 'nowar' || r.why === 'notenemy' ? 'Assist requests are for enemies in our ranked war only.'
             : r.why === 'timeout' ? 'The Hub didn\'t answer - try again.' : 'Couldn\'t send that - try again.', 'err');
         drawAll();
     }
     async function asEndMine(tid) {
-        // [HB Suite] Hub API (calling) — CallRoom "as" end: clear your assist request
+        // [HB Suite] Hub API (calling) — CallRoom "as" end: clear your assist request (leaders: anyone's)
         const r = await ask({ t: 'as', do: 'end', tid });
         if (r.ok) toast('Assist request cleared.', 'inf'); else toast(r.why === 'notyours' ? 'Only the member who asked (or a leader) can clear it.' : 'Couldn\'t clear it - try again.', 'err');
         drawAll();
     }
-    const asTimer = (a, big) => { const s = asLeft(a); return `<span class="hbc-ascd ${asCol(s)}${s <= 60 ? ' low' : ''}${big ? ' big' : ''}" data-asend="${num(a.end)}">⏱ ${mmss(s)} left</span>`; };
+    const asTimer = (a, big) => { if (!asRun(a)) return `<span class="hbc-ascd p${big ? ' big' : ''}" title="Starts when ${esc(asWho(a))} start${num(a.pid) === me.pid ? '' : 's'} the fight">⏸ 5:00 · not started</span>`;
+        const s = asLeft(a); return `<span class="hbc-ascd ${asCol(s)}${s <= 60 ? ' low' : ''}${big ? ' big' : ''}" data-asend="${num(a.fs) + AS_FIGHT_S * 1000}">⏱ ${mmss(s)} left</span>`; };
+    const asNames = {};
+    const asJoinHtml = a => { const L = Object.values(a.j || {}), n = L.length, open = n && asNames[num(a.tid)];
+        return { btn: n ? `<button type="button" class="jn" data-asjn="${num(a.tid)}">${n} joining ${open ? '▴' : '▾'}</button>` : `<span class="jn0">0 joining</span>`,
+            list: open ? `<span class="jl">🤝 ${L.map(x => esc(x)).join(', ')}</span>` : '' }; };
+    function asTempHtml(K) {
+        if (!K.need) return `<span class="tmp" style="--c:${K.c};--bg:${K.bg}">${K.ic} Help requested</span>`;
+        if (visible()) { const el = document.getElementById('attacker_Temporary'), slot = el && el.closest('[class*="weaponSlot"]'), img = slot && slot.querySelector('img');
+            asx._have = el ? String((img && img.alt) || '').trim() : null; }
+        const have = asx ? asx._have : null;
+        if (have == null) return `<span class="tmp" style="--c:${K.c};--bg:${K.bg}">${K.ic} Bring ${esc(K.item)} (Temporary)</span>`;
+        if (K.need.test(have)) return `<span class="tmp ok">✓ ${esc(K.name)} equipped</span>`;
+        return `<span class="tmp bad">✗ Not equipped - bring ${esc(K.item)}<small>${have ? `you have ${esc(have)}` : 'no temporary equipped'}</small></span>`;
+    }
     let asx = null;
     const asJoined = {};
     function asJoin(tid) {
-        const a = asOn(tid); if (!a || num(a.pid) === me.pid || (a.j && a.j[me.pid])) return;
+        const a = asOn(tid); if (!a || num(a.pid) === me.pid || asMineJoined(a)) return;
         const key = num(tid) + ':' + num(a.at); if (asJoined[key]) return; asJoined[key] = 1;
         a.j = Object.assign({}, a.j || {}, { [me.pid]: me.name || 'you' });
         // [HB Suite] Hub API (calling) — CallRoom "as" join: you tapped a teammate's assist request (Assist / Help)
@@ -11017,10 +11049,12 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     }
     function asDrawAtk(tid, tname) {
         const wrap = document.querySelector('[class*="playersModelWrap"]');
-        if (!wrap || !me.pid) { if (asx) asx.remove(); return; }
+        const a = asOn(tid);
+        if (!wrap || !me.pid || (!a && !asWarOk(tid))) { if (asx) asx.remove(); return; }
         if (!asx) { asx = document.createElement('div'); asx.className = 'hbc-asx'; tapify(asx);
             asx.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
                 if (b.dataset.ask) asAsk(num(asx.dataset.tid), asx.dataset.tn || '', b.dataset.ask);
+                else if (b.dataset.asjn) { const t = num(b.dataset.asjn); asNames[t] = !asNames[t]; drawAll(); }
                 else if (b.dataset.asclr != null) asEndMine(num(asx.dataset.tid)); }); }
         if (asx.parentNode !== wrap.parentNode || asx.nextSibling !== wrap) wrap.parentNode.insertBefore(asx, wrap);
         asx.dataset.tid = tid; asx.dataset.tn = tname;
@@ -11028,17 +11062,16 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const w = two ? Math.round(P[P.length - 1].getBoundingClientRect().width) + 'px' : '';
         if (asx.style.width !== w) asx.style.width = w;
         if ((asx.style.marginLeft === 'auto') !== two) asx.style.marginLeft = two ? 'auto' : '';
-        const a = asOn(tid); let html, cls = 'hbc-asx';
+        let html, cls = 'hbc-asx';
         if (!a) {
             html = `<div class="h">🤝 Ask the faction for help on this target</div><div class="g">${AS_ORDER.map(k => { const K = AS_K[k];
                 return `<button type="button" data-ask="${k}" style="--c:${K.c};--bg:${K.bg}">${esc(K.l)}</button>`; }).join('')}</div>`;
         } else {
-            const K = AS_K[a.kind] || AS_K.help, n = Object.keys(a.j || {}).length;
+            const K = AS_K[a.kind] || AS_K.help, J = asJoinHtml(a);
             if (num(a.pid) === me.pid) { cls += ' sent';
-                html = `<div class="s"><b style="color:${K.c}">${K.ic} ${esc(K.l)} requested</b><em>${n} joining</em>${asTimer(a, true)}<button type="button" class="end" data-asclr>✕ End request</button></div>`;
+                html = `<div class="s"><b style="color:${K.c}">${K.ic} ${esc(K.l)} requested</b>${J.btn}${asTimer(a, true)}<button type="button" class="end" data-asclr>✕ End request</button></div>${J.list ? `<div class="t">${J.list}</div>` : ''}`;
             } else { cls += ' join';
-                html = `<div class="s"><b>🤝 Assisting ${esc(a.name)}</b><em>no call needed</em>${asTimer(a, true)}</div>`
-                    + `<div class="t"><span class="tmp" style="--c:${K.c};--bg:${K.bg}">${K.ic} ${K.item ? `Bring ${esc(K.item)} (Temporary)` : 'Help requested'}</span></div>`;
+                html = `<div class="s"><b>🤝 Assisting ${esc(a.name)}</b><em>no call needed</em>${asTimer(a, true)}</div><div class="t">${asTempHtml(K)}</div>`;
             }
             asx.style.setProperty('--c', K.c);
         }
@@ -11055,7 +11088,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const a = asOn(tid), K = a && (AS_K[a.kind] || AS_K.help);
         li.classList.toggle('hbc-as', !!a);
         const v = K ? K.c + '|' + K.a : '';
-        if (li.dataset.hbas !== v) { li.dataset.hbas = v;
+        if (li.dataset.hbas !== v || (K && li.style.getPropertyValue('--hbas') !== K.c)) { li.dataset.hbas = v;
             if (K) { li.style.setProperty('--hbas', K.c); li.style.setProperty('--hbas2', K.a + '.4)'); li.style.setProperty('--hbas3', K.a + '.1)'); }
             else ['--hbas', '--hbas2', '--hbas3'].forEach(p => li.style.removeProperty(p)); }
         let b = atk && atk.querySelector(':scope > .hbc-asb');
@@ -11070,35 +11103,49 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const st = `--c:${K.c};--s:${K.s}`; if (b.getAttribute('style') !== st) b.setAttribute('style', st);
         const al = `Assist ${asWho(a)}: ${K.l}`; if (b.getAttribute('aria-label') !== al) b.setAttribute('aria-label', al);
     }
-    function asBarHtml() {
+    function asListHtml() {
         const L = asAll(); if (!L.length) return '';
-        return `<div class="t">🆘 Assist requests (${L.length})</div>${L.map(a => { const K = AS_K[a.kind] || AS_K.help, s = asLeft(a), n = Object.keys(a.j || {}).length, mine = num(a.pid) === me.pid;
+        return `<div class="t">🆘 Assist requests (${L.length})</div>${L.map(a => { const K = AS_K[a.kind] || AS_K.help, s = asLeft(a), mine = num(a.pid) === me.pid, J = asJoinHtml(a), run = asRun(a);
+            const btn = mine ? `<button type="button" class="hb" data-asclr="${num(a.tid)}">✕ End</button>`
+                : `<a class="hb" data-asj="${num(a.tid)}" href="${asAtkUrl(a.tid)}" target="_blank" rel="noopener">${asMineJoined(a) ? 'Joined' : 'Help'}</a>${me.lead ? `<button type="button" class="hx" data-asclr="${num(a.tid)}" title="Leader: clear this request" aria-label="Clear">✕</button>` : ''}`;
             return `<div class="r" style="--c:${K.c};--s:${K.s};--bg:${K.bg}"><span class="k">${K.ic} ${esc(K.l)}</span><b class="n">${esc(a.tname)}</b>${asTimer(a)}`
-                + `<span class="by">asked by <b>${esc(asWho(a))}</b>${K.item ? ` · bring ${esc(K.item)}` : ''} · ${n} joining</span>`
-                + (mine ? `<button type="button" class="hb" data-asclr="${num(a.tid)}">✕ End</button>` : `<a class="hb" data-asj="${num(a.tid)}" href="${asAtkUrl(a.tid)}" target="_blank" rel="noopener">${a.j && a.j[me.pid] ? 'Joined' : 'Help'}</a>`)
-                + `<span class="pb"><i class="${asCol(s)}" data-aspb="${num(a.end)}" style="width:${Math.min(100, s / 3).toFixed(1)}%"></i></span></div>`; }).join('')}`;
+                + `<span class="by">asked by <b>${esc(asWho(a))}</b>${K.item ? ` · bring ${esc(K.item)}` : ''} · ${J.btn}</span><span class="bt">${btn}</span>${J.list}`
+                + `<span class="pb"><i class="${run ? asCol(s) : 'p'}"${run ? ` data-aspb="${num(a.fs) + AS_FIGHT_S * 1000}"` : ''} style="width:${run ? Math.min(100, s / 3).toFixed(1) : 100}%"></i></span></div>`; }).join('')}`;
     }
-    function asBarDraw(wrap) {
-        let el = document.getElementById('hbc-asw');
-        const html = asBarHtml();
-        if (!html || !wrap) { if (el) el.remove(); return null; }
-        if (!el) { el = document.createElement('div'); el.id = 'hbc-asw'; tapify(el);
-            el.addEventListener('click', ev => { const j = ev.target.closest('[data-asj]'); if (j) { asJoin(num(j.dataset.asj)); return; }
-                const b = ev.target.closest('[data-asclr]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); asEndMine(num(b.dataset.asclr)); }); }
-        if (el.parentNode !== wrap.parentNode || el.nextSibling !== wrap) wrap.parentNode.insertBefore(el, wrap);
+    function asListBind(el) {
+        tapify(el);
+        el.addEventListener('click', ev => {
+            const j = ev.target.closest('[data-asj]'); if (j) { asJoin(num(j.dataset.asj)); return; }
+            const n = ev.target.closest('[data-asjn]'); if (n) { ev.preventDefault(); ev.stopPropagation(); const t = num(n.dataset.asjn); asNames[t] = !asNames[t]; drawAll(); return; }
+            const b = ev.target.closest('[data-asclr]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); asEndMine(num(b.dataset.asclr)); });
+    }
+    function asListDraw(id, before, narrow) {
+        let el = document.getElementById(id);
+        const html = asListHtml();
+        if (!html || !before) { if (el) el.remove(); return null; }
+        if (!el) { el = document.createElement('div'); el.id = id; el.className = 'hbc-asl' + (narrow ? ' nar' : ''); asListBind(el); }
+        if (el.parentNode !== before.parentNode || el.nextSibling !== before) before.parentNode.insertBefore(el, before);
         const key = html.replace(/⏱ [\d:]+ left/g, '').replace(/ class="hbc-ascd [^"]*"/g, '').replace(/<i class="[^"]*" data-aspb="(\d+)" style="[^"]*">/g, '<i $1>');
         if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = html; }
         return el;
     }
-    let asWas = 0;
+    const asBarDraw = wrap => asListDraw('hbc-asw', wrap, false);
+    function asStripRow(grip, onAtkTid) {
+        const a = asAll().find(x => num(x.pid) !== me.pid && asMineJoined(x)); if (!a) return '';
+        if (num(onAtkTid) === num(a.tid)) return '';
+        const K = AS_K[a.kind] || AS_K.help;
+        return `<div class="hbc-srow hbc-sas" style="--c:${K.c}">${grip ? '<span class="hbc-grip" data-grip aria-label="Drag">☰</span>' : ''}<span class="hbc-sw">🤝 <b>Assisting ${esc(a.name)}</b> · <b style="color:${K.c}">${esc(K.l)}</b> on <b>${esc(a.tname)}</b> ${asTimer(a)}</span>`
+            + `<span class="hbc-sbtn"><a class="hbc-sa" href="${asAtkUrl(a.tid)}" target="_blank" rel="noopener">${grip ? 'Attack' : 'Atk'}</a></span></div>`;
+    }
+    let asWas = '';
     function asTick() {
-        const n = asAll().length;
-        if (n !== asWas) { asWas = n; drawAll(); }
-        if (!n) return;
+        const L = asAll(), sig = L.map(a => num(a.tid) + ':' + (asRun(a) ? 1 : 0)).join(',');
+        if (sig !== asWas) { asWas = sig; drawAll(); }
+        if (!L.length) return;
         document.querySelectorAll('.hbc-ascd[data-asend]').forEach(d => { const s = Math.max(0, Math.round((num(d.dataset.asend) - asNow()) / 1000));
             const t = '⏱ ' + mmss(s) + ' left'; if (d.textContent !== t) d.textContent = t;
             const c = 'hbc-ascd ' + asCol(s) + (s <= 60 ? ' low' : '') + (d.classList.contains('big') ? ' big' : ''); if (d.className !== c) d.className = c; });
-        document.querySelectorAll('#hbc-asw [data-aspb]').forEach(i => { const s = Math.max(0, Math.round((num(i.dataset.aspb) - asNow()) / 1000));
+        document.querySelectorAll('.hbc-asl [data-aspb]').forEach(i => { const s = Math.max(0, Math.round((num(i.dataset.aspb) - asNow()) / 1000));
             const w = Math.min(100, s / 3).toFixed(1) + '%'; if (i.style.width !== w) i.style.width = w; const c = asCol(s); if (i.className !== c) i.className = c; });
     }
 
@@ -11497,23 +11544,31 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         .hbc-asx .t{text-align:center;margin-top:6px;}
         .hbc-asx .tmp{display:inline-block;padding:6px 12px;border-radius:16px;background:var(--bg);border:1px solid var(--c);color:#fff;font-weight:bold;}
         .hbc-ascd{font:bold 12px/1 Arial,sans-serif;font-variant-numeric:tabular-nums;padding:3px 6px;border-radius:4px;background:#26262b;white-space:nowrap;}
-        .hbc-ascd.g{color:#57d98a;} .hbc-ascd.a{color:#f0a020;} .hbc-ascd.r{color:#ff5a4a;} .hbc-ascd.low{animation:hbcAsPulse 1s infinite;}
+        .hbc-ascd.cg{color:#57d98a;} .hbc-ascd.ca{color:#f0a020;} .hbc-ascd.cr{color:#ff5a4a;} .hbc-ascd.low{animation:hbcAsPulse 1s infinite;}
         @keyframes hbcAsPulse{50%{background:#5a1a14;}}
-        /* (0.3.49) war page: "Assist requests" (under the leaders' Active calls) */
-        #hbc-asw{margin:0 0 6px;background:#1b1b1e;border:1px solid #c0392b;border-radius:6px;padding:6px 8px;font:12px Arial,sans-serif;color:#ddd;box-shadow:0 0 10px rgba(192,57,43,.35);}
-        #hbc-asw .t{text-align:center;font-weight:bold;color:#ff6b5e;letter-spacing:.3px;margin-bottom:4px;}
-        #hbc-asw .r{position:relative;display:flex;align-items:center;justify-content:center;gap:6px 8px;flex-wrap:wrap;padding:5px 6px 9px;border-top:1px solid #2c2c30;}
-        #hbc-asw .k{font-weight:bold;padding:2px 7px;border-radius:10px;font-size:11px;color:#fff;border:1px solid var(--c);background:var(--bg);white-space:nowrap;}
-        #hbc-asw .n{color:#fff;} #hbc-asw .by{color:#aaa;} #hbc-asw .by b{color:#ddd;font-weight:normal;}
-        #hbc-asw .hb{display:inline-flex;align-items:center;justify-content:center;background:var(--s);color:#fff;border:0;border-radius:4px;font:bold 11px Arial,sans-serif;padding:4px 12px;cursor:pointer;touch-action:manipulation;text-decoration:none;}
-        #hbc-asw .pb{position:absolute;left:6px;right:6px;bottom:2px;height:3px;border-radius:2px;background:#2c2c30;overflow:hidden;}
-        #hbc-asw .pb i{display:block;height:100%;transition:width .9s linear;} #hbc-asw .pb i.g{background:#57d98a;} #hbc-asw .pb i.a{background:#f0a020;} #hbc-asw .pb i.r{background:#ff5a4a;}
+        /* (0.3.49) "Assist requests" lists (.hbc-asl): the war page (#hbc-asw, under the leaders' Active calls) + the Suite's War tab (#hbc-ass, .nar) */
+        .hbc-asl{margin:0 0 6px;background:#1b1b1e;border:1px solid #c0392b;border-radius:6px;padding:6px 8px;font:12px Arial,sans-serif;color:#ddd;box-shadow:0 0 10px rgba(192,57,43,.35);}
+        .hbc-asl .t{text-align:center;font-weight:bold;color:#ff6b5e;letter-spacing:.3px;margin-bottom:4px;}
+        .hbc-asl .r{position:relative;display:flex;align-items:center;justify-content:center;gap:6px 8px;flex-wrap:wrap;padding:5px 6px 9px;border-top:1px solid #2c2c30;}
+        .hbc-asl .k{font-weight:bold;padding:2px 7px;border-radius:10px;font-size:11px;color:#fff;border:1px solid var(--c);background:var(--bg);white-space:nowrap;}
+        .hbc-asl .n{color:#fff;} .hbc-asl .by{color:#aaa;} .hbc-asl .by b{color:#ddd;font-weight:normal;}
+        .hbc-asl .bt{display:inline-flex;align-items:center;gap:4px;}
+        .hbc-asl .hb{display:inline-flex;align-items:center;justify-content:center;background:var(--s);color:#fff !important;border:0;border-radius:4px;font:bold 11px Arial,sans-serif;padding:4px 12px;cursor:pointer;touch-action:manipulation;text-decoration:none !important;}
+        .hbc-asl .hx{background:transparent;border:1px solid #c44;color:#ff8a80;border-radius:4px;font:bold 11px Arial,sans-serif;padding:3px 7px;cursor:pointer;touch-action:manipulation;}
+        .hbc-asl .jn, .hbc-asx .jn{background:none;border:0;border-bottom:1px dotted currentColor;color:#FFB454;font:inherit;padding:0;cursor:pointer;touch-action:manipulation;}
+        .hbc-asl .jl{flex-basis:100%;text-align:center;color:#cfd8e6;font-size:11px;} .hbc-asx .jl{color:#cfd8e6;font-size:11.5px;}
+        .hbc-asl .pb{position:absolute;left:6px;right:6px;bottom:2px;height:3px;border-radius:2px;background:#2c2c30;overflow:hidden;}
+        .hbc-asl .pb i{display:block;height:100%;transition:width .9s linear;} .hbc-asl .pb i.cg{background:#57d98a;} .hbc-asl .pb i.ca{background:#f0a020;} .hbc-asl .pb i.cr{background:#ff5a4a;} .hbc-asl .pb i.p{background:#555b66;}
+        .hbc-ascd.p{color:#aab2bd;}
+        .hbc-asx .tmp.ok{--c:#3fae66;--bg:#17351f;} .hbc-asx .tmp.bad{--c:#e0443a;--bg:#3a1513;} .hbc-asx .tmp small{display:block;font-weight:normal;font-size:10.5px;opacity:.85;margin-top:1px;}
+        .hbc-asx .tmp.ok, .hbc-asx .tmp.bad{border:1px solid var(--c);background:var(--bg);}
+        ${AS_NAR('.hbc-asl.nar')}
         @media (max-width:600px){
-            #hbc-asw .r{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"k n cd" "by by hb";justify-content:stretch;}
-            #hbc-asw .k{grid-area:k;} #hbc-asw .n{grid-area:n;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #hbc-asw .hbc-ascd{grid-area:cd;}
-            #hbc-asw .by{grid-area:by;font-size:11px;line-height:1.3;} #hbc-asw .hb{grid-area:hb;min-height:30px;padding:0 16px;font-size:12px;}
+            ${AS_NAR('.hbc-asl')}
             .hbc-asx .g button{min-height:44px;font-size:11.5px;}
         }
+        /* (0.3.49 test 5) the strip line while you're in a teammate's assist request */
+        #hbc-strip .hbc-sas{border-left:3px solid var(--c);padding-left:6px;} #hbc-strip .hbc-sas .hbc-ascd{font-size:11px;padding:2px 5px;}
         /* (0.3.49) war page rows: the request's colour glows on the row; ⚔ + 🤝 give way to one ASSIST button */
         ul[class*="members-list"] > li.hbc-en.hbc-as:not(#hbcx0):not(#hbcx1){box-shadow:inset 3px 0 0 var(--hbas),inset 0 0 14px var(--hbas2) !important;background-image:linear-gradient(var(--hbas3),var(--hbas3)) !important;}
         /* (0.3.49 test 4) Torn redraws the row's class list now and then (hbc-as is gone until the Suite's next pass, up to ~2 s):
@@ -11600,7 +11655,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     }
     function suiteTaps() {
         const ROOTS = '#hbs-panel, #hbs-launcher, #torn-dock, #torn-dock-settings, #hbs-compact, #hbs-annstrip, #hbs-toast, #hbs-full, #hbs-dmcover, #hbs-dmwarn, #hbs-tatk, '
-            + '#hbs-profbtn, #hbs-twcard, #hbf-panel, #hbc-lcw, #hbc-lcs, #hbc-asw, .hbc-asx, .hbc-hl, .hbc-tact, .hbc-col, .hbc-bar, .hbc-suitecall, .hbc-molist, .hbc-mobar';
+            + '#hbs-profbtn, #hbs-twcard, #hbf-panel, #hbc-lcw, #hbc-lcs, .hbc-asl, .hbc-asx, .hbc-hl, .hbc-tact, .hbc-col, .hbc-bar, .hbc-suitecall, .hbc-molist, .hbc-mobar';
         let dn = null, last = null, skipUntil = 0, skipRoot = null;
         const own = el => { for (let x = el; x && x !== document.body; x = x.parentElement) if (x._hbTap || x.id === 'hbs-twcard') return true; return false; };
         document.addEventListener('pointerdown', e => {
