@@ -66,8 +66,15 @@ import { verifyToken, leaderPos, cwStub } from "./chainroom.js";
 import { CALLS_LATEST } from "./calls_version.js";   // (Dec 4 2026) the published HB Calls version -> its update prompt
 
 const TORN_COMMENT = "HB Calls";
-const READ_EVERY_MS = 30e3;                 // the Hub's backup read (enemy + our members) while needed
-const IDLE_READ_EVERY_MS = 120e3;           // before the war starts with nobody calling: every 2 min
+// (Dec 10 2026, user: "Hub cadence is fine how you suggested it" - "15 s pre-war, 10 s during the war, from war announcement
+// until the end") the Hub's reads (enemy + our members, 2 Torn calls) run the WHOLE war window - from the moment the war
+// is announced (the worker's "Right now" run sees it and wakes this room, callsWake) until it ends - whether or not anyone
+// is connected or calling. Every read carries Torn's `timestamp` (tornGet), which skips Torn's ~30 s response cache:
+// the Dec 2026 cache check showed both member lists change 5 s apart with it (no global cache), so each read is current.
+// (This replaces the old 30 s / 2 min reads AND the Suite 0.3.48 "landing checks" - with a read at least every 15 s, a
+// separate read at each traveller's landing time adds nothing.)
+const READ_WAR_MS = 10e3;                   // once the war has started
+const READ_PREWAR_MS = 15e3;                // announced, not started yet
 const OFFLINE_RELEASE_MS = 5 * 60e3;        // caller Offline for this long -> call released
 const CLIENT_TRUST_MS = 60e3;               // a tester's fresh status report beats an older-looking Hub read for this long
 const REVIVE_EARLY_S = 60;                  // out of hospital this much before the timer = "revived"
@@ -82,6 +89,9 @@ const IDLE_ANSWER_MS = 60e3;                // (0.3.0) no answer within this -> 
 // (0.3.41) idleMin = AWAY: offline or idle this long -> "still on it?" (offline no longer has its own timer)
 // (0.3.41) hospMin = a caller in hospital this long -> "still on it?" (hospital no longer releases the call at once)
 export const CALLS_DEFAULT_CONFIG = { idleMin: IDLE_ASK_MS / 60e3, hospMin: 5, answerSec: IDLE_ANSWER_MS / 1e3 };
+// (Dec 10 2026) the worker's "Right now" run calls this whenever a ranked war is announced or running, so the room's
+// reads start at the announcement even if nobody has opened Torn yet (and pick up again after a Worker restart)
+export async function callsWake(env) { try { if (env.CALLROOM) await stub(env).fetch("https://do/wake", { method: "POST" }); } catch (e) { /* next run */ } }
 export async function callsConfigPushed(env) { try { return (await (await stub(env).fetch("https://do/config", { method: "POST" })).json()).ok === true; } catch (e) { return false; } }
 // (Dec 4 2026, user: "Allow multiple connections instead of replacing them for the calling script.") A member may keep
 // several live connections (two browsers, PDA + PC, several tabs). Only past this many is their OLDEST one closed
@@ -162,7 +172,8 @@ export function feedRow(m, prev, prevAt, now) {
   const s = m.status || {}, st = String(s.state || "").slice(0, 20), desc = String(s.description || "").slice(0, 60);
   return { pid: Number(m.id), name: String(m.name || "").slice(0, 40), level: Math.max(0, Math.min(100, Number(m.level) || 0)),
     state: st, until: Number(s.until) || 0, la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0,
-    desc, dep: travelDep(st, desc, prev, prevAt, now), pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "" };
+    desc, dep: travelDep(st, desc, prev, prevAt, now), pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "",
+    rv: String(m.revive_setting || "").slice(0, 24) };       // (Suite 0.3.48, user: revive icon without CAT) v2 revive_setting as Torn gives it
 }
 
 /* ----------------------------------------------------------------------------
@@ -241,6 +252,11 @@ export class CallRoom {
       try { pair[1].serializeAttachment({ at: Date.now() }); } catch (e) { /* */ }
       await this.ensureAlarm();
       return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    if (url.pathname === "/wake") {                       // (Dec 10 2026) the worker saw a ranked war: make sure the reads run
+      this.ctxAt = 0; await this.warCtx();
+      if (this.s.wid && this.s.fid) await this.ensureAlarm();
+      return Response.json({ ok: true, war: !!this.s.wid });
     }
     if (url.pathname === "/config") {                     // (Suite 0.3.41) a leader saved the caller timers
       await this.cfgLoad(true); this.s.seq++; await this.save(); this.broadcastState();
@@ -519,7 +535,7 @@ export class CallRoom {
    * message at a time, so two reports can never cross or overwrite each other; the first report of a change wins,
    * repeats are ignored, and a report must say what it changed FROM (a lagging page can't undo a newer change). Times
    * are this room's clock (a reporter's device clock never matters). */
-  stKey(r) { return [r.state, r.until || 0, r.desc || "", r.dep || 0, r.pt || "", r.sp || "", r.la || "", r.la === "Online" ? 0 : (r.lt || 0)].join("|"); }
+  stKey(r) { return [r.state, r.until || 0, r.desc || "", r.dep || 0, r.pt || "", r.sp || "", r.rv || "", r.la || "", r.la === "Online" ? 0 : (r.lt || 0)].join("|"); }
   // (Suite 0.3.48) BUSINESS CLASS, learnt: when an airliner flight lands (Traveling -> anything else) with a known flight
   // start and place, its real length is compared with that country's standard time: a third or less of it = business
   // class (Torn's business ticket), around the standard time = standard. Kept per player (S.speed, both lists) for THIS
@@ -586,7 +602,7 @@ export class CallRoom {
     const S = this.s, out = {}, T = (S.stx && S.stx[side]) || {};
     rows.forEach(r => { const prev = T[r.pid];
       if (prev && prev.src === "rep" && now - (prev.t || 0) < CLIENT_TRUST_MS && prev.state !== r.state) return;   // the API is behind the page
-      const row = { state: r.state, until: r.until || 0, desc: r.desc || "", dep: r.dep || 0, pt: r.pt || "", la: r.la || "", lt: r.lt || 0, src: "hub",
+      const row = { state: r.state, until: r.until || 0, desc: r.desc || "", dep: r.dep || 0, pt: r.pt || "", la: r.la || "", lt: r.lt || 0, rv: r.rv || "", src: "hub",
         t: prev && prev.state === r.state ? prev.t || now : now };
       // a report's flight start (to the second) beats the read's estimate for the same flight
       if (row.state === "Traveling" && prev && prev.state === "Traveling" && prev.dep && sameFlight(prev.desc, row.desc)) { row.dep = prev.dep; row.ds = prev.ds || ""; }
@@ -603,7 +619,7 @@ export class CallRoom {
       const prev = T[id];
       if (prev && prev.state === st) continue;                              // already known - the first report won
       if (prev && from != null && from !== "" && from !== prev.state) continue;   // the page was behind what's known
-      const row = { state: st, until: 0, desc: "", dep: 0, pt: "", la: prev ? prev.la : "", lt: prev ? prev.lt : 0, src: "rep", t: now };
+      const row = { state: st, until: 0, desc: "", dep: 0, pt: "", la: prev ? prev.la : "", lt: prev ? prev.lt : 0, rv: prev ? prev.rv || "" : "", src: "rep", t: now };
       if (st === "Hospital" || st === "Jail") row.until = Number(r[2]) || 0;
       if (st === "Traveling") { row.dep = nowS; row.ds = "rep";             // left just now (to the second, this room's clock)
         const pl = prev && prev.state === "Abroad" ? /^In (?:the )?(.+)$/i.exec(prev.desc || "") : null;
@@ -705,21 +721,17 @@ export class CallRoom {
   async alarm() {
     await this.load(); await this.warCtx(); await this.cfgLoad();
     const S = this.s, now = Date.now();
-    const recentSync = Object.values(this.syncAt || {}).some(t => now - t < 30e3);
-    const live = this.state.getWebSockets().length > 0 || recentSync, hasCalls = Object.keys(S.calls).length > 0;
-    if (!S.wid || !S.fid || (!live && !hasCalls)) { await this.save(); return; }       // nothing to watch: stop
+    // (Dec 10 2026) no war announced (or it ended): stop. A war = reads until it ends, connected or not (READ_WAR_MS).
+    if (!S.wid || !S.fid) { await this.save(); return; }
     // (0.2.0) nobody with CAT has reported for 2 min: drop the CAT calls (they'd be out of date)
     if (Object.keys(S.cat || {}).length && !this.catFresh(now)) {
       const ev = Object.keys(S.cat).map(k => ({ k: "cat", tid: Number(k), tname: S.cat[k][1], by: S.cat[k][0], on: false, rp: 0, stale: true, at: now }));
       S.cat = {}; await this.commit(ev);
     }
     const started = S.start && S.start <= Math.floor(now / 1000);
-    // (0.1.1) every 30 s while any tester is connected or a call is open (taps never wait for Torn any more)
-    // (Dec 9 2026, user: "Some of these calls are replicated.") before the war starts, a connected Suite alone no longer
-    // means 30 s reads - every 2 min until the war starts, unless someone has a call or a live med-out deal
-    const moLive = Object.values(S.mo || {}).some(d => d && d.until > now);
-    const every = hasCalls || started || moLive ? READ_EVERY_MS : IDLE_READ_EVERY_MS;
-    if (now - Math.min(S.enAt || 0, S.oursAt || 0) >= every - 2000) {
+    // (Dec 10 2026) 10 s once the war has started, 15 s from the announcement until then (see READ_WAR_MS)
+    const every = started ? READ_WAR_MS : READ_PREWAR_MS;
+    if (now - Math.min(S.enAt || 0, S.oursAt || 0) >= every - 1500) {
       this.pending = [];
       await this.readEnemy(now);
       await this.readOurs(now);
@@ -728,14 +740,18 @@ export class CallRoom {
       if (ev.length) await this.commit(ev);
       else { S.seq++; await this.save(); this.broadcastState(); }                  // new statuses / locations
     }
-    await this.state.storage.setAlarm(Date.now() + every);
+    // the next read `every` after the last one (anchored to the read, so the gap doesn't creep by the read's own time)
+    const lastRead = Math.min(S.enAt || 0, S.oursAt || 0);
+    await this.state.storage.setAlarm(Math.max(Date.now() + 2000, lastRead + every));
   }
   async tornGet(path) {
-    // API: Heart Breakers Hub - HB Calls (faction/{enemy}/members, faction/members) - every 30 s only while needed
+    // API: Heart Breakers Hub - HB Calls (faction/{enemy}/members, faction/members) - every 15 s from the war's
+    // announcement, every 10 s once it starts, until it ends. `timestamp` = now (s): skips Torn's ~30 s response cache
+    // so every read is current (Dec 10 2026 - see READ_WAR_MS).
     const key = this.env.HUB_TORN_KEY; if (!key) return null;
     const base = this.env.TORN_API_BASE || "https://api.torn.com", sep = path.includes("?") ? "&" : "?";
     try {
-      const r = await fetch(`${base}/v2/${path}${sep}comment=${encodeURIComponent(TORN_COMMENT)}`,
+      const r = await fetch(`${base}/v2/${path}${sep}timestamp=${Math.floor(Date.now() / 1000)}&comment=${encodeURIComponent(TORN_COMMENT)}`,
         { headers: { Authorization: "ApiKey " + String(key).trim(), Accept: "application/json" } });
       const d = await r.json(); return d && !d.error ? d : null;
     } catch (e) { return null; }
@@ -785,7 +801,8 @@ export class CallRoom {
     // (Suite 0.3.48) our list's rows -> the live table + push
     this.stFromRead("ours", M.filter(m => Number(m.id) > 0).slice(0, 150).map(m => { const s = m.status || {}, st = String(s.state || "").slice(0, 20);
       return { pid: Number(m.id), state: st, until: Number(s.until) || 0, desc: String(s.description || "").slice(0, 60), dep: Number(m.hb_dep) || 0,
-        pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "", la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0 }; }), now);
+        pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "", la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0,
+        rv: String(m.revive_setting || "").slice(0, 24) }; }), now);
     const o = {};
     M.forEach(m => { const id = Number(m.id) || 0; if (!id) return;
       const st = String((m.status || {}).state || "Okay"), la = m.last_action || {};

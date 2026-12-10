@@ -49,7 +49,7 @@ import {ocPlan} from "./oc_planner.js";   // shared OC team planner (also inline
 import {SUITE_LATEST} from "./suite_version.js";   // the published Suite version (OC Management Sharing tab: who is behind)
 import {cwRoute, cwStub, CW_DEFAULT_CONFIG, CW_ROLES, CW_MAX_HOURS, CW_MAX_SHIFTS, CW_AHEAD_S, cwShiftRows, cwStatsFor, cwShiftAdd, cwShiftDelete} from "./chainroom.js";   // Faction Chain Watch room (Durable Object)
 export {ChainRoom} from "./chainroom.js";   // the Durable Object class (wrangler.toml CHAINROOM binding)
-import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed, feedRow, travelDep} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
+import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed, callsWake, feedRow, travelDep} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
 export {CallRoom} from "./callroom.js";     // the Durable Object class (wrangler.toml CALLROOM binding)
 
 const COOKIE = "hb_s";
@@ -437,6 +437,7 @@ export default {
     if (event.cron.startsWith("*/3")) {
       ctx.waitUntil(ocFeedPull(env).catch(() => {}));
       ctx.waitUntil(cwShiftAlerts(env).catch(() => {}));   // Chain Watching Schedule: "your shift is starting" pings
+      ctx.waitUntil(cwWake(env));                          // (Dec 10 2026) Chain Watch's always-on Torn reads keep running
       return;
     }
     const minute = new Date(event.scheduledTime).getUTCMinutes(), hour = new Date(event.scheduledTime).getUTCHours();
@@ -445,8 +446,9 @@ export default {
       : [["crimes.yml", {}]].concat(minute === 0 ? [["banner.yml", {scheduled: "1"}]] : [])
           .concat(minute === 30 && hour === 0 ? [["tp_payouts.yml", {}]] : []);
     ctx.waitUntil(Promise.all(runs.map(([wf, inputs]) => dispatch(env, wf, inputs))));
-    // Chain timer opt-ins -> the Chain Watch room every 15 minutes (leavers / deleted keys drop out; 1 GitHub read)
-    if (!event.cron.startsWith("7,")) ctx.waitUntil(cwOptinSync(env, null));
+    // (Dec 10 2026) the "Chain timer" opt-in is removed: clear any leftover chain-timer flags (1 GitHub read; a write
+    // only while some are left) - see cwOptinRetire
+    if (!event.cron.startsWith("7,")) ctx.waitUntil(cwOptinRetire(env));
     // role weights + role names (tornprobability.com) - once a day
     if (!event.cron.startsWith("7,")) ctx.waitUntil(tpWeightsRefresh(env).catch(() => {}));
   },
@@ -1023,9 +1025,8 @@ async function sxRoute(env, ctx, req) {
 //     oc: the script reads ITS OWN v2 user/organizedcrimes only when the Hub has found a NEW crime (share_ping gives
 //         oc_tag = the Hub's crime list signature; a changed tag = read once) - the Hub's rule for stored keys - and
 //         sends [[crime, role label, rate], ...] -> oc_cpr (same rows as the OC Optimizer / Hub-key sharing).
-//     cw: during a LIVE chain, when this member isn't connected in Chain Watch, share_ping says want_chain; the
-//         script then reads v2 faction/chain with its own key every 30 s (<= 2 calls/min, like the Hub's stored-key
-//         reads) and sends the reading -> the Chain Watch room (shorten-only, exactly like a script reading).
+//     cw: (REMOVED Dec 10 2026 - the Hub reads the chain itself at least every 10 s) was: during a live chain the
+//         script read v2 faction/chain with its own key and sent the reading to the Chain Watch room.
 //   war readiness:             true / false - read by the script ONLY WHILE A LEADER WATCHES (user's choice): the script
 //                               asks every 2 min (op "share_ping" -> {want_ready}); want_ready = a leader opened War
 //                               Readiness (site page or the script's Ready tab) in the last SX_WATCH_MS; then it reads
@@ -1085,7 +1086,7 @@ async function sxShareOp(env, who, op, b) {
   // rates."): the old OC Optimizer shared pass rates automatically; the Suite asked first, so members who never opened
   // the sharing settings stopped updating. Now a member with no saved choice counts as OC pass rates ON (stats stay
   // off), and a member who turns it off keeps a row saying so (the row is no longer deleted when everything is off).
-  const settings = r => ({bs: r ? r.bs : "off", ws: r ? r.ws : "off", ready: !!(r && r.ready), oc: r ? !!r.oc : true, cw: !!(r && r.cw)});
+  const settings = r => ({bs: r ? r.bs : "off", ws: r ? r.ws : "off", ready: !!(r && r.ready), oc: r ? !!r.oc : true});   // (Dec 10 2026) no cw
   if (op === "share_get") {
     const bs = sxJ(row && row.bs_s, []), ws = sxJ(row && row.ws_s, []);
     return sxJson({ok: true, settings: settings(row), since: row ? row.since : null,
@@ -1093,7 +1094,7 @@ async function sxShareOp(env, who, op, b) {
   }
   if (op === "share_set") {
     const lv = v => SX_LEVELS.includes(v) ? v : "off";
-    const bs = lv(b.bs), ws = lv(b.ws), ready = b.ready ? 1 : 0, oc = b.oc ? 1 : 0, cw = b.cw ? 1 : 0;
+    const bs = lv(b.bs), ws = lv(b.ws), ready = b.ready ? 1 : 0, oc = b.oc ? 1 : 0, cw = 0;   // (Dec 10 2026) chain timer removed
     // OC pass rates turned off here: their shared rates go too - unless they still share them with a Hub key
     if (row && row.oc && !oc) {
       const {data} = await readOptin(env, false).catch(() => ({data: {members: {}}}));
@@ -1107,7 +1108,7 @@ async function sxShareOp(env, who, op, b) {
       "bs_s = CASE WHEN excluded.bs = 'off' THEN NULL ELSE sx_share.bs_s END, ws_s = CASE WHEN excluded.ws = 'off' THEN NULL ELSE sx_share.ws_s END, " +
       "rd = CASE WHEN excluded.ready = 0 THEN NULL ELSE sx_share.rd END, rd_at = CASE WHEN excluded.ready = 0 THEN NULL ELSE sx_share.rd_at END")
       .bind(pid, who.name, bs, ws, ready, oc, cw, now, now).run();
-    return sxJson({ok: true, settings: {bs, ws, ready: !!ready, oc: !!oc, cw: !!cw}});
+    return sxJson({ok: true, settings: {bs, ws, ready: !!ready, oc: !!oc}});
   }
   if (op === "share_ping") {
     const out = {ok: true, settings: settings(row), want_ready: false, want_chain: false, oc_tag: null};
@@ -1129,13 +1130,7 @@ async function sxShareOp(env, who, op, b) {
       const ls = await env.OC_DB.prepare("SELECT as_of FROM oc_snap WHERE env = 'hub' AND ds = 'feed:lease'").first().catch(() => null);
       out.feed_free = !(ls && now - Number(ls.as_of) < OC_FEED_LEASE_MS);
     }
-    if (row && row.cw && env.CHAINROOM) {    // a live chain, and this member isn't connected in Chain Watch
-      try {
-        const bd = await (await cwStub(env).fetch("https://do/board")).json();
-        const c = bd && bd.chain, mine = (bd.queue || []).find(q => Number(q.pid) === pid);
-        out.want_chain = !!(c && c.current > 0 && c.expires_at > now && !(mine && mine.connected));
-      } catch (e) { /* room busy - next ping */ }
-    }
+    // (want_chain - the chain timer sharing - removed Dec 10 2026: the Hub reads the chain itself every 10 s)
     // ONE SYNC CALL (Nov 19 2026, user picked "7. Yes" - "combine the check-in, your OC check and alert badges into one
     // call every 2 minutes"): Suite 0.2.89+ sends sync: 1 and gets, in this same answer,
     //   myoc      exactly what op live "myoc" returns (the 📌 OC tile, the crime-changed check) - so the Suite no longer
@@ -1185,11 +1180,7 @@ async function sxShareOp(env, who, op, b) {
     CPR_PAGE.clear();                                          // (fix 4) "last shared" moved on
     extra++;
   }
-  if (row.cw && b.chain && typeof b.chain === "object" && env.CHAINROOM) {
-    // the same checks + room call as the homepage's chain readings (cwReading): shorten-only in the room
-    const r = await cwReading(env, new Request("https://sx.local/", {method: "POST", body: JSON.stringify(b.chain)}), who);
-    extra += (await r.json().catch(() => ({}))).used ? 1 : 0;
-  }
+  // (b.chain - chain readings from the chain timer sharing - removed Dec 10 2026)
   if (!sets.length) return sxJson({ok: true, saved: extra});
   await env.OC_DB.prepare(`UPDATE sx_share SET ${sets.join(", ")}, name = ? WHERE pid = ?`).bind(...vals, who.name, pid).run();
   return sxJson({ok: true, saved: sets.length});
@@ -1269,7 +1260,7 @@ async function sxExport(env, req) {
 async function sxShareOwn(env, id) {
   const r = await sxShareRow(env, id).catch(() => null);
   if (!r) return null;
-  return {bs: r.bs, ws: r.ws, ready: !!r.ready, oc: !!r.oc, cw: !!r.cw, since: r.since, stats: {bs: sxJ(r.bs_s, []), ws: sxJ(r.ws_s, [])},
+  return {bs: r.bs, ws: r.ws, ready: !!r.ready, oc: !!r.oc, since: r.since, stats: {bs: sxJ(r.bs_s, []), ws: sxJ(r.ws_s, [])},
           rd: r.rd ? Object.assign({at: Math.floor(Number(r.rd_at) / 1000)}, sxJ(r.rd, {})) : null};
 }
 
@@ -1307,13 +1298,13 @@ async function shareSrcOcopt(env) {
     .bind(Date.now() - SHARE_SRC_DAYS * 864e5).all().catch(() => ({results: []}))).results || [];
   return Object.fromEntries(rows.map(r => [String(r.pid), Number(r.ts)]));
 }
-// one member: {via: {bs: [...], ws, ready, oc, cw}, level: {bs, ws}} from their Hub opt-in (e), script sharing (x) and
+// one member: {via: {bs: [...], ws, ready, oc}, level: {bs, ws}} (Dec 10 2026: cw - the chain timer - removed) from their Hub opt-in (e), script sharing (x) and
 // a recent OC Optimizer share (ocTs)
 function shareVia(e, x, ocTs) {
   const lv = ["off", "leaders", "faction"], wide = (a, b) => lv[Math.max(lv.indexOf(a || "off"), lv.indexOf(b || "off"))];
   const on = v => v && v !== "off";
-  const via = {bs: [], ws: [], ready: [], oc: [], cw: []};
-  if (e) { if (on(e.bs)) via.bs.push("site"); if (on(e.ws)) via.ws.push("site"); if (e.ready) via.ready.push("site"); if (e.oc) via.oc.push("site"); if (e.cw) via.cw.push("site"); }
+  const via = {bs: [], ws: [], ready: [], oc: []};
+  if (e) { if (on(e.bs)) via.bs.push("site"); if (on(e.ws)) via.ws.push("site"); if (e.ready) via.ready.push("site"); if (e.oc) via.oc.push("site"); }
   if (x) { if (on(x.bs)) via.bs.push("script"); if (on(x.ws)) via.ws.push("script"); if (x.ready) via.ready.push("script"); if (x.oc) via.oc.push("script"); }
   if (ocTs) via.oc.push("ocopt");
   return {via, level: {bs: wide(e && e.bs, x && x.bs), ws: wide(e && e.ws, x && x.ws)}};
@@ -1415,19 +1406,29 @@ async function tornUser(key, selections) {
   const r = await fetch(`https://api.torn.com/user/?selections=${selections}&key=${encodeURIComponent(key)}&comment=${encodeURIComponent(API_COMMENT)}`);
   return r.json();
 }
-const publicEntry = e => e ? {opted: true, bs: e.bs, ws: e.ws, ready: !!e.ready, oc: !!e.oc, cw: !!e.cw, since: e.since, updated: e.updated} : {opted: false};
-// CHAIN TIMER OPT-IN (Nov 2026, claude/chainwatch-away-and-optin-addendum.md): members with cw on -> the Chain Watch
-// room gets their ENCRYPTED key ({pid: sealed}) and may read faction/chain with it during a live chain, <= 2 calls/min,
-// only while their own script isn't connected (chainroom.js readChainWithMemberKey). Sent on every opt-in save and
-// re-synced every 15 minutes (so leavers / deleted keys drop out).
-async function cwOptinSync(env, data) {
-  if (!env.CHAINROOM) return;
+const publicEntry = e => e ? {opted: true, bs: e.bs, ws: e.ws, ready: !!e.ready, oc: !!e.oc, since: e.since, updated: e.updated} : {opted: false};   // (Dec 10 2026) no cw
+// CHAIN TIMER OPT-IN - REMOVED Dec 10 2026 (user: "Remove the hubs chain timer opt in. Shouldn't be necessary. We can make
+// a global opt in option later for all opt in settings to alleviate the Hub API when needed."). Chain Watch now reads
+// faction/chain with the Hub's own key at least every 10 s, always (chainroom.js CHAIN_FLOOR_MS), so members' stored
+// keys are no longer used for the chain. cwOptinRetire clears the old flags: "cw" comes off every opt-in entry, and an
+// entry whose ONLY setting was the chain timer is deleted with its stored key (nothing else used it). The Suite's own
+// "cw" sharing setting (sx_share.cw) goes the same way. Runs every 15 minutes; does nothing once no flags are left.
+async function cwOptinRetire(env) {
   try {
-    if (!data) data = (await readOptin(env, false)).data;
-    const members = {};
-    Object.keys(data.members || {}).forEach(i => { const e = data.members[i]; if (e && e.cw && e.k) members[i] = e.k; });
-    await cwStub(env).fetch("https://do/cw-optin", {method: "POST", body: JSON.stringify({members})});
-  } catch (e) { /* next sync */ }
+    const {data} = await readOptin(env, false);
+    if (Object.values(data.members || {}).some(e => e && e.cw)) {
+      await writeOptin(env, null, {whole: d => {
+        Object.keys(d.members || {}).forEach(i => { const e = d.members[i]; if (!e || !e.cw) return;
+          delete e.cw;
+          if ((e.bs || "off") === "off" && (e.ws || "off") === "off" && !e.ready && !e.oc) delete d.members[i]; });
+      }}, "Chain timer opt-in retired");
+    }
+  } catch (e) { /* next run */ }
+  if (env.OC_DB) await env.OC_DB.prepare("UPDATE sx_share SET cw = 0 WHERE cw = 1").run().catch(() => {});
+}
+// (Dec 10 2026) every 3 minutes: make sure the Chain Watch room's always-on read loop is running (chainroom.js /wake)
+async function cwWake(env) {
+  try { if (env.CHAINROOM) await cwStub(env).fetch("https://do/wake", {method: "POST"}); } catch (e) { /* next run */ }
 }
 // OC PASS RATES WITH THE STORED KEY (Nov 2026, My data & sharing "🕵️ OC pass rates"): the member's opt-in key
 // (the same encrypted key as their stats) reads THEIR checkpoint pass rates - v2 user/organizedcrimes: only the open
@@ -2001,7 +2002,7 @@ async function mySharedData(env, who) {
   try {
     const {data} = await readOptin(env, true);
     const e = data.members[id];
-    out.optin = e ? {bs: e.bs, ws: e.ws, ready: !!e.ready, oc: !!e.oc, cw: !!e.cw, since: e.since, updated: e.updated, key_stored: !!e.k} : null;
+    out.optin = e ? {bs: e.bs, ws: e.ws, ready: !!e.ready, oc: !!e.oc, since: e.since, updated: e.updated, key_stored: !!e.k} : null;
     if (e && (e.bs !== "off" || e.ws !== "off")) {
       const r = await fetch(`https://api.github.com/repos/${DATA_REPO}/contents/data/optin_stats.json?ref=main`,
                             {headers: Object.assign(ghHeaders(env), {Accept: "application/vnd.github.raw"})});
@@ -2021,7 +2022,7 @@ async function mySharedData(env, who) {
   // SHARING SOURCES: how each thing is shared (Hub site / Hub script / OC Optimizer script) + the widest "who sees it"
   {
     const e = out.optin, x = out.script, ocTs = (await shareSrcOcopt(env).catch(() => ({})))[id];
-    const v = shareVia(e && {bs: e.bs, ws: e.ws, ready: e.ready, oc: e.oc, cw: e.cw}, x, ocTs);
+    const v = shareVia(e && {bs: e.bs, ws: e.ws, ready: e.ready, oc: e.oc}, x, ocTs);
     out.via = v.via; out.level = v.level; out.ocopt_at = ocTs || null;
     // stats shared only from the script: show the script's readings (same day from both = one row)
     if (x && x.stats) {
@@ -2073,17 +2074,16 @@ async function optinRoute(env, req, who) {
     if (req.method === "DELETE") {
       await writeOptin(env, id, () => null, `Opt-in data deleted ${tag}`);
       await ocCprDrop(env, id);
-      await cwOptinSync(env, null);
       return Response.json({opted: false}, H);
     }
     if (req.method !== "PUT") return new Response("Method not allowed", {status: 405});
     const j = await req.json().catch(() => null);
     if (!j) return new Response("Bad request", {status: 400});
-    const bs = SHARE.includes(j.bs) ? j.bs : "off", ws = SHARE.includes(j.ws) ? j.ws : "off", ready = !!j.ready, oc = !!j.oc, cw = !!j.cw;
-    if (bs === "off" && ws === "off" && !ready && !oc && !cw) {
+    // (Dec 10 2026) the chain timer option is gone - `cw` is no longer read or saved (cwOptinRetire)
+    const bs = SHARE.includes(j.bs) ? j.bs : "off", ws = SHARE.includes(j.ws) ? j.ws : "off", ready = !!j.ready, oc = !!j.oc;
+    if (bs === "off" && ws === "off" && !ready && !oc) {
       await writeOptin(env, id, () => null, `Opt-in turned off ${tag}`);
       await ocCprDrop(env, id);
-      await cwOptinSync(env, null);
       return Response.json({opted: false}, H);
     }
     let sealed = null;
@@ -2103,7 +2103,7 @@ async function optinRoute(env, req, who) {
     await writeOptin(env, id, cur => {
       if (!cur && !sealed) { missing = true; return null; }
       sealedNow = sealed || cur.k;
-      return {k: sealedNow, bs, ws, ready, oc, cw, since: cur ? cur.since : now, updated: now};
+      return {k: sealedNow, bs, ws, ready, oc, since: cur ? cur.since : now, updated: now};
     }, `Opt-in settings saved ${tag}`);
     if (missing) return new Response("Add your Limited API key first.", {status: 400});
     // OC pass rates: read straight away when turned on (Nov 2026: on opting in), then whenever the Hub finds a NEW
@@ -2111,8 +2111,7 @@ async function optinRoute(env, req, who) {
     let ocNote = null;
     if (oc) ocNote = await ocPullMember(env, id, who.name, await openKey(env, sealedNow)).catch(() => null);
     else await ocCprDrop(env, id);
-    await cwOptinSync(env, (await readOptin(env, false)).data);   // Chain timer on/off reaches the room at once
-    return Response.json(Object.assign(publicEntry({bs, ws, ready, oc, cw, since: now, updated: now}), {oc_now: ocNote}), H);
+    return Response.json(Object.assign(publicEntry({bs, ws, ready, oc, since: now, updated: now}), {oc_now: ocNote}), H);
   } catch (e) {
     return new Response(e.message || "Something went wrong", {status: 502});
   }
@@ -3654,7 +3653,7 @@ async function ocFeedPull(env) {
   const fail = (step, e) => errs.push(step + ": " + String((e && e.message) || e).slice(0, 60));
   const put = (ds, data) => { const txt = JSON.stringify(data); ENVS.forEach(e => ops.push(ocSnapPut(env, e, ds, now, txt, "hub"))); mark(ds); };
 
-  let newHist = false, crimesNow = null, newPrices = false, rosterNow = false, rosterSeen = false, liveMembers = null, warWins = null;   // warWins: ⚔ war windows (Nov 29 2026)
+  let newHist = false, crimesNow = null, newPrices = false, rosterNow = false, rosterSeen = false, liveMembers = null, warWins = null, wakeCalls = false;   // warWins: ⚔ war windows (Nov 29 2026); wakeCalls: Dec 10 2026
   // PRICE SCAN (Nov 19 2026, user: "Correct this."): reward item ids of the crimes stored THIS run - the prices step
   // prices just these instead of re-reading the whole history; histFull = history came in another way (backfill)
   const newItemIds = new Set(); let histFull = false;
@@ -3705,6 +3704,10 @@ async function ocFeedPull(env) {
     }
     if (!d) d = await ocTorn(env, "faction?selections=chain,wars");
     ops.push(ocSnapPut(env, "hub", "now", now, JSON.stringify({chain: d.chain || null, wars: d.wars || null}), "hub"));
+    // (Dec 10 2026) a ranked war announced or running -> wake the war room once this run's writes are saved, so its reads
+    // (15 s before the start, 10 s during) begin at the announcement, with or without anyone connected (callsWake)
+    { let rw = d.wars && d.wars.ranked; if (Array.isArray(rw)) rw = rw[0];
+      if (rw && (rw.war_id || rw.id) && !(rw.end && rw.end <= Math.floor(now / 1000))) wakeCalls = true; }
     try { warWins = await warWinUpdate(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("war-win", e); }   // ⚔
     try { await rwTemplatesRefresh(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("rw-templates", e); }   // 📜
     try { await scoutUpdate(env, d.wars && d.wars.ranked, now, ops); } catch (e) { fail("scout", e); }                  // 🔎
@@ -3835,6 +3838,7 @@ async function ocFeedPull(env) {
     }
   } catch (e) { fail("prices", e); }
   await env.OC_DB.batch(ops);
+  if (wakeCalls) await callsWake(env);                   // (Dec 10 2026) the war room's reads run from the announcement
   // summaries (payout stats + member rates) - AFTER the writes above (they use the new roster + history): whenever
   // history or the roster changed, or none are stored yet
   try {

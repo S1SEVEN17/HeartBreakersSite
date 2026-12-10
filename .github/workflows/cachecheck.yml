@@ -1,0 +1,131 @@
+# TORN API CACHE CHECK (Dec 10 2026, manual). User: "Can we test the global cache for the data we're using?" -> "Add the
+# cache test and run it." Torn's API docs: every request is held by a SERVICE cache for up to 30 s (bypassed with a
+# timestamp query parameter), and some selections are cached GLOBALLY (can't be bypassed). This finds out whether the two
+# member lists the war tools use are globally cached:
+#   v2 faction/{enemy}/members  (the enemy's list)   and   v2 faction/members  (our list)
+# Both are read every 5 s for 2 min with a unique timestamp. If they change between reads only 5 s apart, they are NOT
+# globally cached and faster reads give fresher data; if they only ever change in jumps (e.g. every 30 s), that gap is the
+# global cache. A short run WITHOUT timestamp shows the normal service cache for comparison.
+# ~60 calls over ~3 min on the workflows' Torn key. PUBLIC LOG: counts and seconds only - no names or player ids.
+name: Torn API cache check
+on:
+  workflow_dispatch:
+    inputs:
+      enemy:
+        description: "Enemy faction id (blank = the current ranked war's opponent)"
+        required: false
+        default: ""
+      minutes:
+        description: "How long to read each list, in minutes (1-10)"
+        required: false
+        default: "2"
+      lists:
+        description: "both = enemy + ours + the no-timestamp comparison; enemy = the enemy list only"
+        required: false
+        default: "both"
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read both member lists every 5 s
+        env:
+          TORN_API_KEY: ${{ secrets.TORN_API_KEY }}
+          ENEMY: ${{ inputs.enemy }}
+          MINUTES: ${{ inputs.minutes }}
+          LISTS: ${{ inputs.lists }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, statistics as st, urllib.request, urllib.error
+          KEY = os.environ['TORN_API_KEY'].strip()
+          def get(path, bust=True):
+              # API: Heart Breakers - Torn API cache check (faction members, faction wars) - one-off, manual
+              sep = '&' if '?' in path else '?'
+              url = f"https://api.torn.com/v2/{path}{sep}comment=HB%20cache%20check" + (f"&timestamp={int(time.time()*1000)}" if bust else '')
+              req = urllib.request.Request(url, headers={'Authorization': 'ApiKey ' + KEY, 'Accept': 'application/json', 'User-Agent': 'HeartBreakers-CacheCheck/1.0'})
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as r: d = json.load(r)
+              except urllib.error.HTTPError as e:
+                  return None, f'HTTP {e.code}'
+              except Exception as e:
+                  return None, 'request failed (' + type(e).__name__ + ')'
+              if isinstance(d, dict) and d.get('error'): return None, f"Torn error {d['error'].get('code')}"
+              return d, ''
+          enemy = (os.environ.get('ENEMY') or '').strip()
+          if not enemy:
+              w, err = get('faction/wars')
+              me, err2 = get('faction/basic')
+              mine = ((me or {}).get('basic') or {}).get('id')
+              rw = ((w or {}).get('wars') or {}).get('ranked') or {}
+              fl = rw.get('factions') or []
+              if isinstance(fl, dict): fl = [dict(v, id=v.get('id', k)) for k, v in fl.items()]
+              fs = [f.get('id') for f in fl if str(f.get('id')) != str(mine)]
+              if not fs: print('Opponent lookup:', err or err2 or 'no ranked war in the reply')
+              enemy = str(fs[0]) if fs else ''
+          if not enemy:
+              print('No ranked war opponent found - run it again with an enemy faction id.'); raise SystemExit
+          print('Enemy faction found (id not shown).')
+          def fp(d):
+              # per member: last action time, state, release time, description - the things the war tools show
+              m = d.get('members') or []
+              if isinstance(m, dict): m = list(m.values())
+              out = {}
+              for x in m:
+                  s = x.get('status') or {}; la = x.get('last_action') or {}
+                  out[x.get('id')] = (la.get('timestamp'), s.get('state'), s.get('until'), s.get('description'))
+              return out
+          def run(path, rounds, gap, bust):
+              res = []
+              for i in range(rounds):
+                  t = time.time(); d, err = get(path, bust)
+                  if d is None: res.append((t, None, err))
+                  else: res.append((t, fp(d), ''))
+                  time.sleep(max(0, gap - (time.time() - t)))
+              return res
+          def report(name, res, gap):
+              ok = [(t, f) for t, f, e in res if f is not None]
+              errs = [e for t, f, e in res if e]
+              print(f"\n== {name}: {len(res)} reads every {gap} s ({len(ok)} ok{', ' + str(len(errs)) + ' failed: ' + errs[0] if errs else ''})")
+              if len(ok) < 3: print('   not enough reads'); return
+              changes, gaps, last_change = [], [], ok[0][0]
+              for (t0, a), (t1, b) in zip(ok, ok[1:]):
+                  n = sum(1 for k in set(a) | set(b) if a.get(k) != b.get(k))
+                  changes.append(n)
+                  if n: gaps.append(round(t1 - last_change)); last_change = t1
+              changed = sum(1 for n in changes if n)
+              print(f"   reads that differed from the one before: {changed} of {len(changes)} ({sum(changes)} member changes in total)")
+              if gaps: print(f"   seconds between changes: shortest {min(gaps)}, median {st.median(gaps):g}, longest {max(gaps)}")
+              # how old the newest last-action time is at each read (fresh data keeps this small while members are online)
+              ages = []
+              for t, f in ok:
+                  lts = [v[0] for v in f.values() if isinstance(v[0], (int, float))]
+                  if lts: ages.append(round(t - max(lts)))
+              if ages: print(f"   newest last action was this many seconds old: median {st.median(ages):g}, max {max(ages)}")
+              if changed and gaps and min(gaps) < 25: print('   -> changes seen less than 25 s apart: NOT held by a 30 s global cache - faster reads are fresher')
+              elif changed: print('   -> changes only in jumps of 25 s or more: looks like a cache of about that length')
+              else: print('   -> no change at all: too quiet to tell (try again when more members are online)')
+          mins = max(1, min(10, int(float(os.environ.get('MINUTES') or 2))))
+          n = mins * 12                                   # a read every 5 s
+          only_enemy = (os.environ.get('LISTS') or 'both').strip().lower() == 'enemy'
+          print(f'Reading with a timestamp (bypasses the service cache) for {mins} min per list...')
+          en = run(f'faction/{enemy}/members', n, 5, True)
+          report('Enemy list - faction/{id}/members, with timestamp', en, 5)
+          # the change-by-change timeline (seconds from the start, how many members changed) - counts only
+          ok = [(t, f) for t, f, e in en if f is not None]
+          if ok:
+              t0 = ok[0][0]; tl = []
+              for (ta, a), (tb, b) in zip(ok, ok[1:]):
+                  c = sum(1 for k in set(a) | set(b) if a.get(k) != b.get(k))
+                  if c: tl.append(f"{round(tb - t0)}s:{c}")
+              print('   timeline (s from start : members changed): ' + (' '.join(tl) if tl else 'none'))
+          if not only_enemy:
+              ours = run('faction/members', n, 5, True)
+              report('Our list - faction/members, with timestamp', ours, 5)
+              print('\nComparison: our list WITHOUT timestamp (the normal service cache)...')
+              plain = run('faction/members', 8, 5, False)
+              report('Our list - faction/members, no timestamp', plain, 5)
+          PY

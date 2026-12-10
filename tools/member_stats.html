@@ -68,14 +68,14 @@ Promise.all([fetch("db/private.json", {cache: "no-store"}).then(r => r.json()),
     if (o.ws && o.ws.s.length) { const l = o.ws.s[o.ws.s.length - 1], wt = r => r[1] + r[2] + r[3];
       ws.push({id, name: names[id] || id, total: wt(l), man: l[1], int: l[2], end: l[3], g30: gain(o.ws.s, 30, wt), share: o.ws.share === "faction" ? "faction" : "leaders"}); } });
   // SHARING SOURCES (Nov 11 2026, user: "differentiate which method they're using to share their stats ... visible to
-  // leadership"): optin.via {bs: ["site", "script"], ws, ready, oc: [..., "ocopt"], cw} from the site build
+  // leadership"): optin.via {bs: ["site", "script"], ws, ready, oc: [..., "ocopt"]} from the site build (cw - chain timer - removed Dec 10 2026)
   const SRC = {site: "🌐", script: "🧩", ocopt: "🕵️"}, SRCN = {site: "Hub site", script: "Hub script", ocopt: "OC Optimizer script"};
   const viaTxt = v => (v || []).map(x => SRC[x] || x).join(" ");
   const viaOf = (id, k) => (((P.members[id] || {}).optin || {}).via || {})[k];
   bs.forEach(r => { r.via = viaTxt(viaOf(r.id, "bs")); }); ws.forEach(r => { r.via = viaTxt(viaOf(r.id, "ws")); });
   const vrows = Object.entries(P.members || {}).filter(([, x]) => x.optin && x.optin.via).map(([id, x]) => {
     const v = x.optin.via, t = k => viaTxt(v[k]) || "-";
-    return {id, name: names[id] || id, bs: t("bs"), ws: t("ws"), ready: t("ready"), oc: t("oc"), cw: t("cw"),
+    return {id, name: names[id] || id, bs: t("bs"), ws: t("ws"), ready: t("ready"), oc: t("oc"),
             ways: [...new Set([].concat(...Object.values(v)))].map(x => SRCN[x] || x).join(", ")};
   });
   const opted = Object.values(P.members || {}).filter(x => x.optin).length;
@@ -87,7 +87,7 @@ Promise.all([fetch("db/private.json", {cache: "no-store"}).then(r => r.json()),
     ["Dexterity", "dex", big], ["Gain 7 days", "g7", g], ["Gain 30 days", "g30", g], ["Shared with", "share"], ["Through", "via"], ["Read", "on"]], bs, "total");
   sortable($("tw"), [["Member", "name"], ["Total", "total", big], ["Manual labor", "man", big], ["Intelligence", "int", big],
     ["Endurance", "end", big], ["Gain 30 days", "g30", g], ["Shared with", "share"], ["Through", "via"]], ws, "total");
-  sortable($("tv"), [["Member", "name"], ["Battle", "bs"], ["Work", "ws"], ["Readiness", "ready"], ["OC rates", "oc"], ["Chain timer", "cw"],
+  sortable($("tv"), [["Member", "name"], ["Battle", "bs"], ["Work", "ws"], ["Readiness", "ready"], ["OC rates", "oc"],
     ["Ways", "ways"]], vrows, "name");
 }).catch(e => { $("tot").innerHTML = `<div style="grid-column:1/-1"><b>-</b><span>Couldn't load (${esc(e.message)})</span></div>`; });
 </script>

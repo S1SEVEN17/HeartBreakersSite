@@ -42,19 +42,38 @@ import { SUITE_LATEST, SUITE_REQUIRED } from "./suite_version.js";   // the publ
 
 
 /* ----------------------------------------------------------------------------
- * CONSTANTS (contract §4/§5/§8). Timers are generous on purpose — Torn caches each key's response ~30 s, so
- * reading faster just re-reads the same bytes.
+ * CONSTANTS (contract §4/§5/§8). (Until Dec 10 2026 the timers were generous on purpose - Torn caches each key's
+ * response ~30 s, so reading faster just re-read the same bytes. Reads now carry Torn's `timestamp`, which skips that
+ * cache - see CHAIN_FLOOR_MS.)
  * -------------------------------------------------------------------------- */
 
 const TORN_COMMENT = "Heart Breakers Hub"; // on every Torn call the Hub makes (site rule)
 
-// How often the Hub reads each thing from Torn with its OWN faction key, by room state:
-// live chain / no chain but someone queued / nobody queued. Nobody connected => alarm off.
-const READ_MS = {
-  chain:   { live: 30000, queued: 60000, idle: 120000 },
-  attacks: { live: 30000, queued: 60000, idle: 0 },      // 0 = don't read in that state
-  members: { live: 30000, queued: 60000, idle: 0 },      // live 30 s since Nov 16 2026 (user: every chain read at 30 s for maximum accuracy)
-};
+// HOW OFTEN THE HUB READS TORN (Dec 10 2026 rework - replaces the old 30 s / 60 s / 2 min table and "nobody connected
+// => alarm off"). User: "The hub should always run chain watch reads at least every 10 seconds, regardless of state. This
+// ensures constant up to date reads. Shorter times can be filled in as needed." · "Attacks (retals) read can go to 15
+// seconds." · queued members' online / idle every 10 s: "Yes." · the Hub's "Chain timer" stored-key opt-in REMOVED
+// ("Shouldn't be necessary"). Every read carries Torn's `timestamp` (tornGet), which skips Torn's ~30 s response cache,
+// so each answer is current - the reason faster reads are worth making at all (before, a read inside Torn's cache
+// window just got the same bytes back).
+//   chain     ALWAYS at least every CHAIN_FLOOR_MS - live or not, queued or not, anyone connected or not; never slowed
+//             by the degraded mode. Faster only when it matters: CHAIN_LOW_MS while a live chain has <= 30 s left and
+//             nobody's page is feeding the live bar; CHAIN_SETTLE_MS once the timer has run out with a count still up
+//             (until Torn settles it); one read HIT_CONFIRM_MS after a member's Suite saw their fight end in a hit.
+//   attacks   every ATTACKS_EVERY_MS, always (hits move the queue, enemy hits open retals)
+//   members   every MEMBERS_EVERY_MS while someone is queued or a chain is live (online / idle of queued members);
+//             during a war the calling room's 10 s read of the same list is reused (no second call)
+// Members' Suites no longer read the chain on a timer: they send page readings (live, no API) and read with their own
+// key ONLY as a backup, while the Hub's own chain reads are failing (hub_ok false after HUB_FAILS_BACKUP in a row).
+const CHAIN_FLOOR_MS = 10000;
+const CHAIN_LOW_MS = 5000;
+const CHAIN_LOW_LEFT_MS = 30000;
+const CHAIN_SETTLE_MS = 3000;
+const PAGE_LIVE_MS = 10000;                // a page reading this fresh = someone's Torn tab is showing the live bar
+const HIT_CONFIRM_MS = 3000;               // Torn counts the hit when the fight ends - read just after
+const ATTACKS_EVERY_MS = 15000;
+const MEMBERS_EVERY_MS = 10000;
+const HUB_FAILS_BACKUP = 2;
 const MEMBERS_HELLO_MAX_AGE_MS = 10 * 60 * 1000; // a hello re-reads the member list only if it's older than this
 
 const RETAL_WINDOW_MS = 5 * 60 * 1000;    // a retaliation is open for 5 min after the enemy's hit
@@ -139,10 +158,7 @@ const RECRUIT_DAYS = 3;
 // runs out (20 s). The script shows / sounds them per the member's own alert choices.
 const ALERT_EARLY_MS = 400;               // fire an alert this much before its exact second (network time)
 const TEST_ALERT_GAP_MS = 5000;           // "Test my alerts" at most once per 5 s per member                   // Torn: members can't add chain hits during their first 72 h (Recruit)
-// STORED-KEY CHAIN READS (away/opt-in addendum, Nov 2026): members who turned on "Chain timer (during live chains)"
-const OPTIN_KEY_GAP_MS = 30000;           // each member's key at most once per 30 s (<= 2 calls/min)
-const OPTIN_TICK_MS = 15000;              // live chain + usable opt-in keys: the alarm also ticks between Hub reads
-const OPTIN_BAD_KEY_MS = 6 * 3600 * 1000; // a key Torn refuses is skipped this long
+// (STORED-KEY CHAIN READS - the "Chain timer (during live chains)" opt-in - removed Dec 10 2026, see CHAIN_FLOOR_MS)
 
 // Free-plan self-governor (§8): incoming DO requests per UTC day (100k free).
 const WS_MESSAGE_WEIGHT = 1 / 20;          // Cloudflare bills 20 incoming WebSocket messages as 1 request
@@ -321,14 +337,13 @@ export class ChainRoom {
       turnUp: 0, turnUpAt: 0,// who's up (#1 eligible) and since when (for the backup alert)
       lastStats: {},         // pid -> the member's last stats report (kept after they leave the queue - schedule check)
       notices: {},           // pid -> [messages] waiting for a /cw/sync device
-      cwOptin: {},           // pid -> ENCRYPTED stored key (sealed by worker.js; opened only for a chain read)
-      cwOptinUsed: {},       // pid -> last time their key read the chain (ms)
-      cwOptinBad: {},        // pid -> when Torn refused their key (skipped for 6 h)
-      optinReads: 0, optinDay: "",
+      chainFails: 0,         // (Dec 10 2026) the Hub's chain reads that failed in a row (>= HUB_FAILS_BACKUP -> hub_ok false)
       shiftNudged: {},       // shift id -> when the "your shift has started" nudge went out (Nov 10 2026)
       att: {},               // shift id -> {s, hits, first, lastHit, dirty} attendance while the shift runs (Nov 10 2026)
       attTick: 0, attFlushAt: 0,
     }, saved || {});
+    // (Dec 10 2026) the "Chain timer" opt-in is gone: drop any stored (encrypted) member keys this room still holds
+    ["cwOptin", "cwOptinUsed", "cwOptinBad", "optinReads", "optinDay"].forEach((k) => { delete this.mem[k]; });
     // Chain Watching Schedule (script addendum): kept in memory only, re-read from D1 when it changes / hourly
     this.sched = null; this.schedAt = 0; this.schedDirty = false;
     if (!this.mem.config) this.mem.config = await this.loadConfig();
@@ -404,15 +419,9 @@ export class ChainRoom {
       await this.reloadSchedule(true); this.broadcastDeltas();
       return Response.json({ ok: true });
     }
-    if (path === "/cw-optin") {   // worker.js: the full list of "Chain timer" opt-ins {pid: sealed key} (save + every 15 min)
-      let b = {}; try { b = await request.json(); } catch (e) { /* ignore */ }
-      const list = b && b.members && typeof b.members === "object" ? b.members : {};
-      const next = {};
-      Object.keys(list).forEach((p) => { if (Number(p) > 0 && typeof list[p] === "string" && list[p]) next[Number(p)] = list[p]; });
-      this.mem.cwOptin = next;
-      Object.keys(this.mem.cwOptinBad).forEach((p) => { if (!next[p]) delete this.mem.cwOptinBad[p]; });
-      await this.save();
-      return Response.json({ ok: true, count: Object.keys(next).length });
+    if (path === "/wake") {       // (Dec 10 2026) worker.js, every 3 minutes: keep the always-on read loop running
+      await this.ensureAlarm();
+      return Response.json({ ok: true });
     }
     // 📡 HUB PUSH (Nov 19 2026, user picked "9. Yes" - the Hub sends a short note when something changes and the Suite
     // fetches only what changed): worker.js busNote POSTs {k, v, to} here and every connected Suite gets
@@ -596,6 +605,7 @@ export class ChainRoom {
       // a script's timer ran out with a count still up -> read Torn's faction/chain now (shared 10 s gap, so a whole
       // queue asking at once is still ONE Torn call). A dead chain comes back as 0 and ends every alert.
       case "verify": { const c = this.mem.chain; if (c && c.current > 0) this.requestConfirmRead(); break; }
+      case "landed": await this.hitConfirm(); break;           // (Dec 10 2026) a Suite saw its fight end in a hit - see hitConfirm
       case "retal": changed = this.doRetalAction(pid, msg); break;
       case "dump": changed = this.doDump(pid, msg); break;             // DUMPING HITS (Nov 15 2026)
       default: break; // hello / ping: nothing to store
@@ -1106,8 +1116,9 @@ export class ChainRoom {
   async ensureAlarm() {
     const at = await this.storage.getAlarm(), soon = Date.now() + 1000;
     // no alarm yet, or the room has no chain reading at all (after an idle wipe) and the next tick is far off:
-    // read straight away so a member who just connected doesn't wait up to 2 minutes for the first timer
-    if (at == null || (!this.mem.chain && at > soon + 4000)) await this.storage.setAlarm(soon);
+    // read straight away so a member who just connected doesn't wait for the first timer
+    // (Dec 10 2026) the loop is always on now - an alarm further off than one chain read (+ slack) is also pulled in
+    if (at == null || (!this.mem.chain && at > soon + 4000) || at > soon + CHAIN_FLOOR_MS + 2000) await this.storage.setAlarm(soon);
   }
 
   present(now) {
@@ -1121,38 +1132,39 @@ export class ChainRoom {
     this.countUsage();
     const now = Date.now();
     this.pruneConns(now);
-    if (!this.present(now)) { this.mem.attTick = 0; await this.flushAttendance(now, true); await this.save(); return; } // nobody here: the loop stops; a connect re-arms it
-
+    const here = this.present(now);
     const live = !!(this.mem.chain && this.mem.chain.current > 0);
-    const stateKey = live ? "live" : (Object.keys(this.mem.queue).length ? "queued" : "idle");
-    const mult = this.mem.level >= 1 ? 2 : 1;
+    const queued = Object.keys(this.mem.queue).length > 0;
+    const mult = this.mem.level >= 1 ? 2 : 1;               // degraded: attacks / members slow down - the chain floor never does
 
-    // ---- Hub Torn reads, each on its own cadence (API: Heart Breakers Hub - Chain Watch) ----
-    let hubChainRead = false;
-    // (Nov 15 2026) the timer ran out while the Hub still shows a count: confirm with Torn now, not at the next 30 s read
-    const ranOut = live && this.mem.chain.expires_at && this.mem.chain.expires_at <= now && now - (this.mem._chainAt || 0) > CONFIRM_READ_GAP_MS;
-    if (ranOut || due(this.mem._chainAt, READ_MS.chain[stateKey] * mult, now)) {
-      this.mem._chainAt = now; hubChainRead = true;
+    // ---- Hub Torn reads (API: Heart Breakers Hub - Chain Watch), each on its own clock - see CHAIN_FLOOR_MS ----
+    const hitDue = this.mem._hitReadAt && this.mem._hitReadAt <= now + 250;
+    if (hitDue || now - (this.mem._chainAt || 0) >= this.chainGap(now) - 500) {
+      this.mem._chainAt = now; this.mem._hitReadAt = 0;
       const d = await this.tornGet("faction/chain");
       this.mem.chainErr = d && d.chain ? "" : (!this.env.HUB_TORN_KEY ? "no Hub key" : (this.mem.lastErr || "no reply"));   // (Nov 15 2026) for 🔍 Alert check
+      // (Dec 10 2026) failures in a row -> hub_ok false (extras): members' Suites read the chain with their own keys
+      // until a Hub read works again
+      this.mem.chainFails = d && d.chain ? 0 : Math.min(99, (this.mem.chainFails || 0) + 1);
       if (d && d.chain) this.applyHubChain(d.chain);
     }
-    if (READ_MS.attacks[stateKey] && due(this.mem._attacksAt, READ_MS.attacks[stateKey] * mult, now)) {
+    if (due(this.mem._attacksAt, ATTACKS_EVERY_MS * mult, now)) {
       this.mem._attacksAt = now;
       const from = Math.floor((now - RETAL_WINDOW_MS) / 1000) - 5;
       const d = await this.tornGet(`faction/attacks?from=${from}&limit=100&sort=DESC`);
       if (d && d.attacks) this.ingestAttacks(d.attacks, now);
     }
-    if (READ_MS.members[stateKey] && due(this.mem.membersAt, READ_MS.members[stateKey] * mult, now)) {
+    if ((live || queued) && due(this.mem.membersAt, MEMBERS_EVERY_MS * mult, now)) {
       await this.readMembers(now);
     }
-    // ---- stored-key chain reads (opt-in "Chain timer (during live chains)") - live chain only, one key per tick,
-    //      each key <= 2 calls/min, never a member whose own script is connected
-    let optinNext = 0;
-    if (live && this.mem.level < 2) {
-      const pick = this.nextOptinKey(now);
-      if (pick && !hubChainRead) await this.readChainWithMemberKey(pick, now);   // between the Hub's own reads
-      if (this.nextOptinKey(now + OPTIN_TICK_MS)) optinNext = OPTIN_TICK_MS;
+
+    // nobody here: the reads above still run (always-on), only the members-facing housekeeping waits for someone
+    if (!here) {
+      this.mem.attTick = 0; await this.flushAttendance(now, true);
+      this.expireRetals(now); this.maybeIdleWipe(now); this.updateLevel();
+      await this.save();
+      await this.storage.setAlarm(this.nextReadAt(Date.now()));
+      return;
     }
 
     // ---- housekeeping ----
@@ -1171,9 +1183,7 @@ export class ChainRoom {
     await this.save();
     this.broadcastDeltas();
 
-    let base = Math.min(READ_MS.chain[stateKey] || 120000, READ_MS.attacks[stateKey] || 120000, READ_MS.members[stateKey] || 120000);
-    if (optinNext) base = Math.min(base, optinNext);       // tick between Hub reads while opt-in keys can help
-    let next = now + Math.max(5000, base) * mult;
+    let next = this.nextReadAt(now);
     const al = this.nextAlertAt(now);                      // an alert due before the next read: wake up for it
     if (al && al < next) next = Math.max(now + 250, al);
     const ni = this.nextIdleAt(now);                       // a member going idle: wake so `up` moves on time
@@ -1185,50 +1195,48 @@ export class ChainRoom {
     await this.storage.setAlarm(next);
   }
 
-  /* ---- STORED-KEY CHAIN READS (away/opt-in addendum §2, contract §4) -------------------------------------------
-   * Members who turned on "Chain timer (during live chains)" on My data & sharing. Their key is kept ENCRYPTED here
-   * (sealed by worker.js) and opened only for one faction/chain read: during a live chain, at most once per 30 s per
-   * key, and only while that member's own Chain Watch script isn't connected. The reading is applied exactly like a
-   * script reading (shorten-only + confirmed-hit refresh). Never starts the read loop (only runs inside it).
-   * ------------------------------------------------------------------------------------------------------------- */
-  nextOptinKey(now) {
-    const ids = Object.keys(this.mem.cwOptin || {}).map(Number).filter((p) =>
-      this.mem.members[p]                                            // still in the faction
-      && !this.conns.has(p) && !this.mem.syncSeen[p]                 // their own script isn't connected
-      && !(this.mem.cwOptinBad[p] && now - this.mem.cwOptinBad[p] < OPTIN_BAD_KEY_MS)
-      && now - (this.mem.cwOptinUsed[p] || 0) >= OPTIN_KEY_GAP_MS);   // <= 2 calls/min per key
-    if (!ids.length) return 0;
-    ids.sort((a, b) => (this.mem.cwOptinUsed[a] || 0) - (this.mem.cwOptinUsed[b] || 0));   // least recently used
-    return ids[0];
+  /* ---- (Dec 10 2026) the chain read's gap right now - see CHAIN_FLOOR_MS -------------------------------------- */
+  chainGap(now) {
+    const c = this.mem.chain;
+    if (!(c && c.current > 0)) return CHAIN_FLOOR_MS;
+    const left = (Number(c.expires_at) || 0) - now;
+    if (left <= 0) return CHAIN_SETTLE_MS;                 // ran out with a count up: did it break, or did a hit save it?
+    const pageLive = c.page_at && now - c.page_at < PAGE_LIVE_MS;
+    if (left <= CHAIN_LOW_LEFT_MS && !pageLive) return CHAIN_LOW_MS;
+    return CHAIN_FLOOR_MS;
   }
-  async readChainWithMemberKey(pid, now) {
-    this.mem.cwOptinUsed[pid] = now;
-    let key;
-    try { key = await openSealedKey(this.env, this.mem.cwOptin[pid]); } catch (e) { this.mem.cwOptinBad[pid] = now; return; }
-    try {
-      // API: Heart Breakers Hub - Chain Watch (faction/chain with the member's opted-in key, Authorization header)
-      const base = this.env.TORN_API_BASE || "https://api.torn.com";
-      const res = await fetch(`${base}/v2/faction/chain?comment=${encodeURIComponent(TORN_COMMENT)}`,
-        { headers: { Authorization: "ApiKey " + key, Accept: "application/json" } });
-      const d = await res.json();
-      key = null;
-      if (d && d.error) { if ([2, 10, 13, 16, 18].includes(Number(d.error.code))) this.mem.cwOptinBad[pid] = now; return; }
-      const day = todayUTC();
-      if (this.mem.optinDay !== day) { this.mem.optinDay = day; this.mem.optinReads = 0; }
-      this.mem.optinReads++;
-      if (d && d.chain) this.applyScriptChain(d.chain);
-    } catch (e) { /* network - try again next tick */ }
+  // when the next Torn read is due (chain / a hit confirm / attacks / members) - the alarm never sleeps past it
+  nextReadAt(now) {
+    const mult = this.mem.level >= 1 ? 2 : 1;
+    let next = (this.mem._chainAt || 0) + this.chainGap(now);
+    if (this.mem._hitReadAt) next = Math.min(next, this.mem._hitReadAt);
+    next = Math.min(next, (this.mem._attacksAt || 0) + ATTACKS_EVERY_MS * mult);
+    const c = this.mem.chain;
+    if ((c && c.current > 0) || Object.keys(this.mem.queue).length) next = Math.min(next, (this.mem.membersAt || 0) + MEMBERS_EVERY_MS * mult);
+    return Math.max(now + 250, next);
+  }
+  // (Dec 10 2026) a member's Suite read their fight's result ("You hospitalized / mugged / left X") -> one chain read
+  // HIT_CONFIRM_MS later (Torn adds the hit when the fight ends). One pending at a time; never sooner than the next
+  // read already planned.
+  async hitConfirm() {
+    const now = Date.now(), at = now + HIT_CONFIRM_MS;
+    if (this.mem._hitReadAt && this.mem._hitReadAt <= at) return;
+    if ((this.mem._chainAt || 0) + this.chainGap(now) <= at) return;   // the regular read comes first anyway
+    this.mem._hitReadAt = at;
+    const cur = await this.storage.getAlarm();
+    if (cur == null || cur > at) await this.storage.setAlarm(at);
   }
 
   /* ---- member list: names, leader rights, online status of queued members (1 call) ---- */
   async readMembers(now) {
     this.mem.membersAt = now;
-    // (Dec 9 2026, user: "Some of these calls are replicated.") the calling room reads our member list every 30 s during a
-    // war and shares it (oc_snap hub 'members:30s', callroom.js shareSnap) - used when it's under 28 s old; otherwise
-    // our own read as before
+    // (Dec 9 2026, user: "Some of these calls are replicated.") the calling room reads our member list during a war and
+    // shares it (oc_snap hub 'members:30s', callroom.js shareSnap) - used when it's fresher than our own cadence
+    // (Dec 10 2026: under MEMBERS_EVERY_MS - 1 s; the war room reads every 10 s once the war starts); otherwise our own
+    // read as before
     let d = null;
     try { const row = this.env.OC_DB ? await this.env.OC_DB.prepare("SELECT as_of, data FROM oc_snap WHERE env = 'hub' AND ds = 'members:30s'").first() : null;
-      if (row && now - Number(row.as_of) < 28000) { const L = JSON.parse(row.data); if (Array.isArray(L) && L.length >= 5) d = { members: L }; } } catch (e) { d = null; }
+      if (row && now - Number(row.as_of) < MEMBERS_EVERY_MS - 1000) { const L = JSON.parse(row.data); if (Array.isArray(L) && L.length >= 5) d = { members: L }; } } catch (e) { d = null; }
     if (!d) d = await this.tornGet("faction/members");
     if (!d || !Array.isArray(d.members)) return;
     const members = {}, status = {};
@@ -1398,12 +1406,13 @@ export class ChainRoom {
   /* ---- Torn GET: V2, Hub key in the Authorization header (never in the address) ---- */
   async tornGet(path) {
     // API: Heart Breakers Hub - Chain Watch (faction/chain, faction/attacks, faction/members)
+    // (Dec 10 2026) `timestamp` = now (s): skips Torn's ~30 s response cache, so every read is current (CHAIN_FLOOR_MS)
     const key = this.env.HUB_TORN_KEY;
     if (!key) return null;
     const base = this.env.TORN_API_BASE || "https://api.torn.com";
     const sep = path.includes("?") ? "&" : "?";
     try {
-      const res = await fetch(`${base}/v2/${path}${sep}comment=${encodeURIComponent(TORN_COMMENT)}`,
+      const res = await fetch(`${base}/v2/${path}${sep}timestamp=${Math.floor(Date.now() / 1000)}&comment=${encodeURIComponent(TORN_COMMENT)}`,
         { headers: { Authorization: "ApiKey " + String(key).trim(), Accept: "application/json" } });
       const data = await res.json();
       if (data && data.error) { this.mem.lastErr = `${path.split("?")[0]} ${data.error.code}`; return null; }
@@ -1660,6 +1669,7 @@ export class ChainRoom {
       runway: { banked_hits: banked, regen_per_hour: regen, hits_to_bonus: toBonus, bonus_reachable: banked >= toBonus,
                 hours: regen >= MIN_PACE_HITS_PER_HOUR ? null : Math.round(banked / (MIN_PACE_HITS_PER_HOUR - regen) * 10) / 10 },
       cooldown: this.coolingDown(now) ? { until: c.cooldown_until } : null,
+      hub_ok: (this.mem.chainFails || 0) < HUB_FAILS_BACKUP,   // (Dec 10 2026) false -> Suites read the chain with their own keys
       // alerts paused by "I'm hitting" {pid, name, until} or null
       alerts_paused: this.alertPausedBy(now),
     };
@@ -1751,10 +1761,11 @@ export class ChainRoom {
     for (const m of body.out || []) await this.onMessage(pid, m);
     // FRESH BEFORE ANSWERING (Nov 15 2026): the chain reading is older than its cadence (the loop was asleep, or this
     // device polls slowly from a background tab) -> one Torn read now, shared with the loop's own timer (_chainAt), so
-    // never more often than the loop itself would read (30 s live / 60 s otherwise; doubled when degraded).
+    // never more often than the loop itself would read. (Dec 10 2026: the loop reads at least every 10 s, always - this
+    // only fires if the loop has stalled for some reason.)
     {
-      const t = Date.now(), liveNow = !!(this.mem.chain && this.mem.chain.current > 0);
-      const cadence = (liveNow ? READ_MS.chain.live : READ_MS.chain.queued) * (this.mem.level >= 1 ? 2 : 1);
+      const t = Date.now();
+      const cadence = CHAIN_FLOOR_MS;
       if (this.mem.level < 2 && t - (this.mem._chainAt || 0) > cadence + 5000) {
         this.mem._chainAt = t;
         const d = await this.tornGet("faction/chain");
@@ -1859,8 +1870,7 @@ export class ChainRoom {
       mode: this.modeOf(), reason: this.reasonOf(), requests_today: Math.round(this.mem.usageCount),
       alarm: (await this.storage.getAlarm()) != null, last_error: this.mem.lastErr || "",
       homepage_readings_today: this.mem.webDay === todayUTC() ? this.mem.webReadings || 0 : 0,
-      optin_keys: Object.keys(this.mem.cwOptin || {}).length,
-      optin_reads_today: this.mem.optinDay === todayUTC() ? this.mem.optinReads || 0 : 0,
+      chain_read_fails: this.mem.chainFails || 0,       // (Dec 10 2026) in a row; >= HUB_FAILS_BACKUP = Suites' backup reads
     });
   }
 }
@@ -2032,17 +2042,4 @@ export async function cwShiftDelete(env, id, pid, isLeader) {
   return { ok: true };
 }
 
-/* ----------------------------------------------------------------------------
- * Open a member's stored key - the SAME scheme as worker.js optinKey/openKey (AES-256-GCM, key =
- * sha256(MEMBER_DIR|LEADER_DIR|hb-optin), base64url of iv + ciphertext). Only ever held in a local variable for one
- * request; never stored, logged or sent anywhere but Torn.
- * -------------------------------------------------------------------------- */
-async function openSealedKey(env, sealed) {
-  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${env.MEMBER_DIR}|${env.LEADER_DIR}|hb-optin`));
-  const k = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["decrypt"]);
-  const b = String(sealed).replace(/-/g, "+").replace(/_/g, "/");
-  const bin = atob(b + "===".slice((b.length + 3) % 4));
-  const all = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, k, all.slice(12));
-  return new TextDecoder().decode(pt).trim();
-}
+/* (Dec 10 2026) openSealedKey (members' stored keys for the "Chain timer" opt-in) removed with the opt-in */
