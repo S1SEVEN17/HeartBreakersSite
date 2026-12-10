@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.90
+// @version      0.3.49.91
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.90';
+    const VERSION = '0.3.49.91';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2451,12 +2451,24 @@
             && (Date.now() - num(C.at) > 24 * 3600e3 || ids.some(id => !m[id]))) ourFfLoad(ids);
         return m;
     }
-    const owfx = { busy: false, tried: 0, err: '', okAt: 0, ask: 0, back: 0, ffn: 0 };
+    const owfx = { busy: false, tried: 0, err: '', okAt: 0, ask: 0, back: 0, ffn: 0, mem: null, saveBad: false };
+    function owFfGet() {
+        if (owfx.mem) return owfx.mem;
+        const v = store.get(K.owFF, null); if (v && typeof v === 'object' && v.m && typeof v.m === 'object') return (owfx.mem = v);
+        try { const j = JSON.parse(localStorage.getItem(K.owFF + '_ls') || 'null'); if (j && j.m && typeof j.m === 'object') return (owfx.mem = j); } catch (e) {   }
+        return null;
+    }
+    function owFfSet(v) {
+        owfx.mem = v; store.set(K.owFF, v);
+        const b = store.get(K.owFF, null), ok = !!(b && typeof b === 'object' && b.m && typeof b.m === 'object');
+        owfx.saveBad = !ok;
+        if (!ok) { try { localStorage.setItem(K.owFF + '_ls', JSON.stringify(v)); } catch (e) {   } }
+    }
     async function owFfLoad(ids) {
         const key = ffKey(); if (!key || owfx.busy || !ids.length) return;
         owfx.busy = true; owfx.tried = Date.now();
         try {
-            const C = store.get(K.owFF, null) || {}, m = Object.assign({}, C.m || {}), at = Date.now(), ask = ids.slice(0, 200);
+            const C = owFfGet() || {}, m = Object.assign({}, C.m || {}), at = Date.now(), ask = ids.slice(0, 200);
             // [HB Suite] FFScouter API — other factions' war lists: fair fight + estimate (your FFScouter key, this device)
             const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ask.join(',')}`));
             if (Array.isArray(rows)) {
@@ -2466,14 +2478,14 @@
                     m[r.player_id] = { ff, est: r.bs_estimate_human || '', at }; });
                 owfx.ask = ask.length; owfx.back = back; owfx.ffn = ffn;
                 const keep = Object.keys(m).sort((a, b) => num(m[b].at) - num(m[a].at)).slice(0, 600), o = {};
-                keep.forEach(k => { o[k] = m[k]; }); store.set(K.owFF, { at, m: o });
+                keep.forEach(k => { o[k] = m[k]; }); owFfSet({ at, m: o });
                 if (!back) owfx.err = `sent back no players (asked ${ask.length})`; else { owfx.err = ''; owfx.okAt = at; } }
             else owfx.err = String((rows && (rows.error || rows.message)) || (rows && rows.code != null ? 'error code ' + rows.code : 'an answer it couldn\'t read')).slice(0, 80);
         } catch (e) { owfx.err = String((e && e.message) || 'no answer').slice(0, 80); }
         owfx.busy = false;
     }
     function owFfMap(ids) {
-        const C = store.get(K.owFF, null) || {}, m = C.m || {};
+        const C = owFfGet() || {}, m = C.m || {};
         if (ffKey() && !owfx.busy && Array.isArray(ids) && ids.length && Date.now() - owfx.tried > 60e3 && document.visibilityState === 'visible') {
             const need = ids.filter(id => !m[id] || Date.now() - num(m[id].at) > (m[id].ff == null ? 30 * 60e3 : 6 * 3600e3));
             owfx.saved = !need.length;
@@ -10654,7 +10666,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         const parts = [];
         if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
         const key = !I.key ? 'no FFScouter key in ⚙ on this device' : I.err ? `FFScouter answered: ${esc(I.err)}` : I.busy ? 'reading FFScouter…'
-            : I.okAt ? (I.ask ? `FFScouter: asked ${I.ask} · sent ${I.back} · with FF ${I.ffn}` : '') : I.saved ? 'FFScouter: saved readings' : 'waiting for FFScouter';
+            : I.okAt ? (I.ask ? `FFScouter: asked ${I.ask} · sent ${I.back} · with FF ${I.ffn}${I.saveBad ? ' · saved to the backup store' : ''}` : '') : I.saved ? 'FFScouter: saved readings' : 'waiting for FFScouter';
         return `<div class="ffl">FF / Est: ${parts.join(' · ') || '–'}${key ? ` <span class="${I.err ? 'bad' : ''}">(${key})</span>` : ''}</div>`;
     }
     function owPanel(fw, L, shown, all, nums) {
@@ -11876,7 +11888,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     ffRange: () => warRange(), ffMap: () => ffMerged(),
                     ffOthers: ids => owFfMap(ids),
-                    ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved }),
+                    ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),
                     laMap: () => laMap(),
                     ourStMap: () => ourStMap(),
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),

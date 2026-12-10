@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - Other wars: FF from your FFScouter key now reaches the rows on TornPDA (its answer is kept in memory,
+ *          and in a backup store when TornPDA's saved copy doesn't read back).
  *  v0.3.50 (test) - Other wars: the FF line also shows FFScouter's last answer (asked · sent · with FF); players FFScouter
  *          didn't send back are asked again next minute, players with no FF after 30 min (was 6 h).
  *  v0.3.50 (test) - 🐱 when CAT runs too, the CAT settings the Suite reads are kept on once a day (Ultra light off; War list
@@ -3399,12 +3401,28 @@
     // error: FFScouter answered, but none of its rows gave an FF) the last answer's counts are kept (ask / back / ff) for the
     // panel line, a player FFScouter didn't send back is NOT marked as read (asked again next minute), a player it sent back
     // without an FF is asked again after 30 min (was 6 h), and an answer with no players at all counts as an error
-    const owfx = { busy: false, tried: 0, err: '', okAt: 0, ask: 0, back: 0, ffn: 0 };
+    const owfx = { busy: false, tried: 0, err: '', okAt: 0, ask: 0, back: 0, ffn: 0, mem: null, saveBad: false };
+    // (0.3.49 test 5, user's PDA panel: "FFScouter: asked 177 · sent 177 · with FF 177" yet every row still "row numbers" -
+    // FFScouter's answer was read but the saved copy never read back on TornPDA, so the rows never saw it) the readings are
+    // also kept in memory for this page, and if the saved copy doesn't read back as {at, m} it goes to localStorage as JSON
+    // (hbs_ow_ff_ls, player numbers only - no key). owfx.mem / owfx.saveBad
+    function owFfGet() {
+        if (owfx.mem) return owfx.mem;
+        const v = store.get(K.owFF, null); if (v && typeof v === 'object' && v.m && typeof v.m === 'object') return (owfx.mem = v);
+        try { const j = JSON.parse(localStorage.getItem(K.owFF + '_ls') || 'null'); if (j && j.m && typeof j.m === 'object') return (owfx.mem = j); } catch (e) { /* */ }
+        return null;
+    }
+    function owFfSet(v) {
+        owfx.mem = v; store.set(K.owFF, v);
+        const b = store.get(K.owFF, null), ok = !!(b && typeof b === 'object' && b.m && typeof b.m === 'object');
+        owfx.saveBad = !ok;
+        if (!ok) { try { localStorage.setItem(K.owFF + '_ls', JSON.stringify(v)); } catch (e) { /* memory only */ } }
+    }
     async function owFfLoad(ids) {
         const key = ffKey(); if (!key || owfx.busy || !ids.length) return;
         owfx.busy = true; owfx.tried = Date.now();
         try {
-            const C = store.get(K.owFF, null) || {}, m = Object.assign({}, C.m || {}), at = Date.now(), ask = ids.slice(0, 200);
+            const C = owFfGet() || {}, m = Object.assign({}, C.m || {}), at = Date.now(), ask = ids.slice(0, 200);
             // [HB Suite] FFScouter API — other factions' war lists: fair fight + estimate (your FFScouter key, this device)
             const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ask.join(',')}`));
             if (Array.isArray(rows)) {
@@ -3414,14 +3432,14 @@
                     m[r.player_id] = { ff, est: r.bs_estimate_human || '', at }; });
                 owfx.ask = ask.length; owfx.back = back; owfx.ffn = ffn;
                 const keep = Object.keys(m).sort((a, b) => num(m[b].at) - num(m[a].at)).slice(0, 600), o = {};
-                keep.forEach(k => { o[k] = m[k]; }); store.set(K.owFF, { at, m: o });
+                keep.forEach(k => { o[k] = m[k]; }); owFfSet({ at, m: o });
                 if (!back) owfx.err = `sent back no players (asked ${ask.length})`; else { owfx.err = ''; owfx.okAt = at; } }
             else owfx.err = String((rows && (rows.error || rows.message)) || (rows && rows.code != null ? 'error code ' + rows.code : 'an answer it couldn\'t read')).slice(0, 80);
         } catch (e) { owfx.err = String((e && e.message) || 'no answer').slice(0, 80); }   // the next try in a minute
         owfx.busy = false;
     }
     function owFfMap(ids) {
-        const C = store.get(K.owFF, null) || {}, m = C.m || {};
+        const C = owFfGet() || {}, m = C.m || {};
         if (ffKey() && !owfx.busy && Array.isArray(ids) && ids.length && Date.now() - owfx.tried > 60e3 && document.visibilityState === 'visible') {
             const need = ids.filter(id => !m[id] || Date.now() - num(m[id].at) > (m[id].ff == null ? 30 * 60e3 : 6 * 3600e3));   // (test 4) no FF: 30 min
             owfx.saved = !need.length;                       // (test 4) every player on the page already read (panel line)
@@ -13555,7 +13573,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
         // (test 4) after a good answer: how many players it was asked for, sent back, and gave an FF for
         const key = !I.key ? 'no FFScouter key in ⚙ on this device' : I.err ? `FFScouter answered: ${esc(I.err)}` : I.busy ? 'reading FFScouter…'
-            : I.okAt ? (I.ask ? `FFScouter: asked ${I.ask} · sent ${I.back} · with FF ${I.ffn}` : '') : I.saved ? 'FFScouter: saved readings' : 'waiting for FFScouter';
+            : I.okAt ? (I.ask ? `FFScouter: asked ${I.ask} · sent ${I.back} · with FF ${I.ffn}${I.saveBad ? ' · saved to the backup store' : ''}` : '') : I.saved ? 'FFScouter: saved readings' : 'waiting for FFScouter';
         return `<div class="ffl">FF / Est: ${parts.join(' · ') || '–'}${key ? ` <span class="${I.err ? 'bad' : ''}">(${key})</span>` : ''}</div>`;
     }
     function owPanel(fw, L, shown, all, nums) {
@@ -14973,7 +14991,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
                     ffOthers: ids => owFfMap(ids),                          // (0.3.49 test) other factions' war pages: your FFScouter key
-                    ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved }),   // (0.3.49 test 3) for the panel's FF line; (test 4) + the last answer's counts
+                    ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),   // (0.3.49 test 3) for the panel's FF line; (test 4) + the last answer's counts
                     laMap: () => laMap(),      // (0.3.41) Last action for the war list without CAT
                     ourStMap: () => ourStMap(),   // (0.3.47) our list's Status column (travel / abroad / hospital / jail)
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),   // (0.3.48) the call room's live status table
