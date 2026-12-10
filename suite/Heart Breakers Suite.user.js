@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.50.108
+// @version      0.3.50.109
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.50.108';
+    const VERSION = '0.3.50.109';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -8634,7 +8634,7 @@
     armFilterWatch();
 
     const vt = { sub: '', mine: null, bal: null, balAt: 0, balErr: '', queue: null, on: {}, onAt: 0, fb: {}, n: 0, ids: null, msg: '', dec: 0, online: false, amt: '', note: '', busy: false };
-    const vtBanker = () => !!(me && /^(leader|co-leader)$/i.test(String(me.position || '').trim()));
+    const vtBanker = () => !!(me && /^(leader|co-leader|leadership)$/i.test(String(me.position || '').trim()));
     const vtAmt = s => { const m = /^\s*\$?\s*([\d.,]+)\s*([kmb])?\s*$/i.exec(String(s || '')); if (!m) return 0;
         return Math.floor(parseFloat(m[1].replace(/,/g, '')) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1)) || 0; };
     const vtAgo = t => { const m = Math.max(0, Math.floor((Date.now() - num(t)) / 60e3)); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'; };

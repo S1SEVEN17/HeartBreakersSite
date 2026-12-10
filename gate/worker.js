@@ -577,10 +577,12 @@ const sxMe = (who) => ({id: who.id, name: who.name, position: who.position, lead
 //     count                     -> {ok, n, ids}                                (bankers - the badge / toast poll)
 //     sent {id} / decline {id, reason} -> {ok}                                 (bankers - after they used Torn's Give)
 // Money is never moved by the Hub or the Suite: a banker presses Torn's own Give button; "sent" only records it.
-// BANKERS = env BANK_POSITIONS (comma list, case-insensitive), default "Leader,Co-leader".
+// BANKERS = env BANK_POSITIONS (comma list, case-insensitive), default "Leader,Co-leader,Leadership".
 // =====================================================================================================
 function isBanker(env, position) {
-  const want = String(env.BANK_POSITIONS || "Leader,Co-leader").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+  // (Dec 10 2026, user: "There is a Leadership role also that has banking permissions, 3 roles total including Leader and
+  // Co-Leader")
+  const want = String(env.BANK_POSITIONS || "Leader,Co-leader,Leadership").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
   return want.includes(String(position || "").trim().toLowerCase());
 }
 let VAULT_DB_OK = false;
@@ -617,7 +619,7 @@ async function vaultOp(env, who, b) {
     await DB.prepare("UPDATE vault_req SET status = 'cancelled', done_at = ? WHERE pid = ? AND status = 'pending'").bind(now, who.id).run();
     return {ok: true};
   }
-  if (!banker) return {ok: false, why: "bankers", error: "Leader and Co-leader only."};
+  if (!banker) return {ok: false, why: "bankers", error: "Leader, Co-leader and Leadership only."};
   if (d === "queue") {
     const q = await DB.prepare("SELECT * FROM vault_req WHERE status = 'pending' ORDER BY at ASC LIMIT 100").all();
     return {ok: true, list: (q.results || []).map(vaultRow)};

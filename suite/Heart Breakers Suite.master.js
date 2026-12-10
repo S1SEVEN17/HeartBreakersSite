@@ -26,7 +26,7 @@
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
  *  v0.3.51 (test) - 🏦 VAULT tab (☰ Menu): ask for money from your faction balance (your own key reads it), one request at a
- *          time, flag "only while I'm online", a note; Leader / Co-leader: the Queue (Ready / Held), Send → checks the
+ *          time, flag "only while I'm online", a note; Leader / Co-leader / Leadership: the Queue (Ready / Held), Send → checks the
  *          member's balance and opens Torn's Give to User with the player + amount typed in, ✓ Sent / ✕ Decline. Badge +
  *          a toast for new requests (leaders). Also: the 🏆 Boards tab opens again; Sort list has "Score low → high".
  *  v0.3.51 (test) - 📣 OC Notify (members without the Suite) no longer alerts: no launcher / dock / pill light, not counted in
@@ -11054,7 +11054,8 @@
     //   while the page is visible - bankers only). Nothing is ever sent or pressed for you.
     // =====================================================================
     const vt = { sub: '', mine: null, bal: null, balAt: 0, balErr: '', queue: null, on: {}, onAt: 0, fb: {}, n: 0, ids: null, msg: '', dec: 0, online: false, amt: '', note: '', busy: false };
-    const vtBanker = () => !!(me && /^(leader|co-leader)$/i.test(String(me.position || '').trim()));
+    // (user: "There is a Leadership role also that has banking permissions, 3 roles total including Leader and Co-Leader")
+    const vtBanker = () => !!(me && /^(leader|co-leader|leadership)$/i.test(String(me.position || '').trim()));
     const vtAmt = s => { const m = /^\s*\$?\s*([\d.,]+)\s*([kmb])?\s*$/i.exec(String(s || '')); if (!m) return 0;
         return Math.floor(parseFloat(m[1].replace(/,/g, '')) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1)) || 0; };
     const vtAgo = t => { const m = Math.max(0, Math.floor((Date.now() - num(t)) / 60e3)); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'; };
