@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.47
+// @version      0.3.48
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,12 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.48 (Dec 10 2026, hotfix) - the backup war feed now matches the live one: the Hub writes it from its live table (business class,
+ *          flight starts to the second, members' fresher page reports, revive setting), and the Suite uses all of it.
+ *  v0.3.48 (Dec 10 2026, hotfix) - business-class ETAs stay on business: the war feed used as a fallback (no live connection yet, a
+ *          reconnect) no longer wipes the Hub's "biz" markers - it leaves the live table alone while that's up and keeps
+ *          what it knew for the same flight - and each device remembers who flies business for the current war, so a row
+ *          without the marker still uses business times.
  *  v0.3.47 (Dec 10 2026) - PUBLISHED as a REQUIRED update (user: "Publish as required update for main build as 0.3.47") -
  *          every test change below (test builds 0.3.46.1 - 0.3.46.75).
  *  v0.3.47 (Dec 10 2026) - Torn's own drop-down menus (☰ menu, search type, profile menus) are no longer covered by the dock:
@@ -691,7 +697,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.47';
+    const VERSION = '0.3.48';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -3216,6 +3222,23 @@
     // can use it too): ask the Hub first - a list under 30 s old is used as is (the Hub reads Torn itself with its own
     // key when it's stale); `read` = this Suite is the one to read Torn now and upload it for everyone; no usable answer
     // = read Torn as before. Every reading also refreshes the war list's Last action map (laF).
+    // (0.3.48) a feed row for the same state / flight as the row the live table had keeps the live table's extras
+    function spKeep(prev, row) {
+        if (prev && prev.state === row.state && (prev.desc || '') === (row.desc || '')) {
+            // only what the new row doesn't say itself (a feed row from the Hub's live table says it all)
+            if (row.sp == null && prev.sp) row.sp = prev.sp; if (!row.t && prev.t) row.t = prev.t; if (!row.rv && prev.rv) row.rv = prev.rv; if (!row.dep && prev.dep) row.dep = prev.dep; }
+        return row;
+    }
+    // (0.3.48) BUSINESS CLASS, REMEMBERED ON THIS DEVICE for the current war: every live-table row for an airliner flight
+    // says whether the Hub has learnt that player flies business ("biz") - the Suite keeps that per player, so a row that
+    // arrives without it (the fallback feed, Torn's own page before the Hub's row) still uses business times. A new war
+    // (another opponent) starts empty, like the Hub's own markers.
+    const spMemo = { fid: 0, m: {} };
+    function spNote(side, id, x) {
+        if (String(x.state || '') !== 'Traveling' || /private|light/i.test(String(x.pt || ''))) return;   // only airliner flights say anything
+        spMemo.m[side + ':' + num(id)] = String(x.sp || '') === 'biz';
+    }
+    const spOf = (side, id) => spMemo.m[side + ':' + num(id)] ? 'biz' : '';
     async function warRosterRead(fid) {
         let r = null, mem;
         // [HB Suite] Hub API — op "war_feed" get: the enemy faction list other Suites (or the Hub) already read (no Torn call)
@@ -3234,11 +3257,28 @@
         }
         // (0.3.47) + each member's status details for the war list's Status column (state, release time, description,
         // flight start, plane type) - and our own members' (r.ours: the Hub's 30 s reading of our faction)
-        if (mem && mem.length) { const m = {}; mem.forEach(x => { m[num(x.pid)] = { lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until),
-                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }; });
+        // (0.3.48, user: "The suite occasionally shows his default plane timer, not the BCT timer" - tmoz, business class to
+        // South Africa shown as ~4:47 standard) this fallback feed has no business-class marker (sp), when it went / its
+        // start time (t) or revive setting (rv) - only the call room's live table does. It used to REPLACE the whole table:
+        // a feed read that finished just after the live table arrived (page opening, a reconnect) wiped every "biz" until
+        // that row next changed. Now: while the live table is up the feed leaves it alone, and otherwise the same flight /
+        // state keeps what the live table knew (spKeep).
+        const live = stLiveNow();
+        if (mem && mem.length && !(live && laF.fid === fid)) { const m = {}, old = laF.fid === fid ? laF.m || {} : {};
+            // (0.3.48, user: "the backup should show the same data as the live feed when possible") the Hub now writes the
+            // feed from its live table, so its rows carry business class (sp), when the state began (t) and the revive
+            // setting (rv) too - taken as they come (a row without them keeps what this device had - spKeep)
+            mem.forEach(x => { const id = num(x.pid), row = { lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') };
+                if (x.sp != null) { row.sp = String(x.sp || ''); spNote('en', id, x); } if (num(x.t)) row.t = num(x.t); if (x.rv) row.rv = String(x.rv);
+                m[id] = spKeep(old[id], row); });
             laF.fid = fid; laF.m = m; laF.at = Date.now(); }
-        if (r && r.ours && Array.isArray(r.ours.members)) { const o = {}; r.ours.members.forEach(x => { o[num(x.pid)] = { state: String(x.state || ''), until: num(x.until),
-                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }; }); laF.o = o; laF.oAt = num(r.ours.at) || Date.now(); }
+        else if (mem && mem.length) laF.at = Date.now();
+        if (!live && r && r.ours && Array.isArray(r.ours.members)) { const o = {}, old = laF.o || {}; r.ours.members.forEach(x => { const id = num(x.pid), row = { state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') };
+                if (x.sp != null) { row.sp = String(x.sp || ''); spNote('ours', id, x); } if (num(x.t)) row.t = num(x.t); if (x.rv) row.rv = String(x.rv);   // (0.3.48) live-table extras
+                if (x.la) row.la = String(x.la); if (num(x.lt)) row.lt = num(x.lt);
+                o[id] = spKeep(old[id], row); }); laF.o = o; laF.oAt = num(r.ours.at) || Date.now(); }
         return mem;
     }
     // (0.3.41, user: "Add a Last action column" for members without CAT - "I want to begin creating independent
@@ -3275,9 +3315,10 @@
             t: num(x.t), rv: String(x.rv || '') });                    // (0.3.48) t = when the Hub saw this state start (its clock); rv = revive setting
         fid = num(fid);
         if (fid && (full || laF.fid !== fid)) { laF.m = {}; laF.fid = fid; }
-        Object.entries(en || {}).forEach(([id, x]) => { laF.m[num(id)] = row(x); });
+        if (fid && spMemo.fid !== fid) { spMemo.fid = fid; spMemo.m = {}; }   // (0.3.48) a new war: no remembered business class
+        Object.entries(en || {}).forEach(([id, x]) => { laF.m[num(id)] = row(x); spNote('en', id, x); });
         if (full) laF.o = {}; laF.o = laF.o || {};
-        Object.entries(ours || {}).forEach(([id, x]) => { laF.o[num(id)] = row(x); });
+        Object.entries(ours || {}).forEach(([id, x]) => { laF.o[num(id)] = row(x); spNote('ours', id, x); });
         laF.at = laF.oAt = laF.push = Date.now();
     }
     // (0.3.41, user: "A + B. The hub will always have an FFScouter key." + "phase out the EST/IPS estimates from CAT and
@@ -12323,11 +12364,13 @@
             // Torn from Mexico"...); the place is the far end of the flight (from X on the way home, to X on the way out)
             const d = same ? X.desc : '', home = /\breturning\b|\bto torn\b/i.test(d);
             const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
-            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, X.sp) : 0;
+            // (0.3.48) business class: the row's own marker, else what this device remembers for the player this war (spOf)
+            const sp = (same && X.sp) || spOf(r.side || 'en', r.tid);
+            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, sp) : 0;
             const end = same && X.dep && fl ? X.dep + fl : 0;
-            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && X.sp === 'biz',
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && sp === 'biz',
                 back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,   // flying out = landing + the flight back
-                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt, X.sp) : ' - no ETA (the flight start wasn\'t seen)') };
+                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt, sp) : ' - no ETA (the flight start wasn\'t seen)') };
         }
         // (0.3.48) the place: the Hub's description, else Torn's own Status text (it shows the country, e.g. "UK")
         if (st === 'Abroad') { const p = stPlace(same ? X.desc : '') || (r && r.st === 'Abroad' ? stPlace(r.stTxt) : null);
@@ -12357,7 +12400,7 @@
         const SC = li.querySelector(':scope > [class*="status"]'); if (!SC) return;
         // (0.3.48) when Torn's page last changed this row's state (its load time until it changes) - stInfo compares the Hub's
         if (li.__pgSt !== r.st) { li.__pgAt = li.__pgSt === undefined ? PAGE_T0 : Date.now(); li.__pgSt = r.st; }
-        r = Object.assign({}, r, { pgAt: li.__pgAt });
+        r = Object.assign({}, r, { pgAt: li.__pgAt, side: li.classList.contains('hbc-ou') ? 'ours' : 'en' });   // (0.3.48) side: for spOf
         const s = stInfo(r, X); li.__hbst = s;
         if (!SC.classList.contains('hbc-stx')) SC.classList.add('hbc-stx');
         let d = SC.querySelector(':scope > .hbc-st');
