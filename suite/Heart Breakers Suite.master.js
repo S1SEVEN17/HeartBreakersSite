@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.48
+// @version      0.3.49
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.49 (test) - 🆘 ASSIST REQUESTS replace "Need help". Attack page: a box above the enemy's fight panel - Smoke, Tear Gas,
+ *  v0.3.49 (Dec 10 2026) - PUBLISHED (user: "Publish to the main branch") - every test change below (test builds 0.3.48.80 - 0.3.48.85).
+ *  v0.3.49 (Dec 10 2026) - 🆘 ASSIST REQUESTS replace "Need help". Attack page: a box above the enemy's fight panel - Smoke, Tear Gas,
  *          Pepper Spray, Flash Grenade, Help; your request shows who's joining, the fight's time left and ✕ End request; a
  *          teammate's request says what temp to bring (no out-of-call warning on that target). Tapping ASSIST / Help on
  *          the war page (or Help on the toast) joins the request ("N joining") and opens the attack page. War page: "Assist requests" under Active calls (type, target, who asked, what to bring, joining, time
@@ -33,7 +34,7 @@
  *          become one ASSIST button (test 3: the fitted list's ⚔ styling no longer squeezes it - test build 82 shipped
  *          without that fix by mistake, 83 has it; 84: the ASSIST strip runs the full width of the button). Toasts + sound for new requests (and for the asker when someone joins). A request ends
  *          when the enemy is down, everyone in the fight is out, its 5 minutes are up, or the asker clears it.
- *  v0.3.49 (test 5) - assist requests: only on enemies in our running ranked war; the 5-minute timer is paused (5:00) until the
+ *  v0.3.49 (Dec 10 2026) - assist requests: only on enemies in our running ranked war; the 5-minute timer is paused (5:00) until the
  *          asker's fight starts; a joiner's attack page checks their equipped temp (✓ equipped / ✗ not equipped + what they
  *          have); while you're in a teammate's request a strip line follows you on every page (time left + Attack); "N joining"
  *          opens the names; leaders get ✕ on any request; assist alerts have their own Sound / Vibrate switches (⚙ → 📞 Calls);
@@ -710,7 +711,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.48';
+    const VERSION = '0.3.49';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
