@@ -497,7 +497,9 @@ export class CallRoom {
         // (Suite 0.3.49 test 5, user: "Non-War assists shouldn't be a thing. Disable these requests on non-war hits.") only
         // while our ranked war is running, and only on a member of the enemy faction
         await this.warCtx();
-        if (!S.wid || !S.fid || !(S.start && S.start <= Math.floor(now / 1000))) return res(false, { why: "nowar" });
+        // (Dec 10 2026, user: "Non-war should mean targets outside of our currently enlisted war.") from the moment the war
+        // is matched (announced) - not only once it has started
+        if (!S.wid || !S.fid) return res(false, { why: "nowar" });
         if (!S.en[tid]) return res(false, { why: "notenemy" });
         const cur = S.as[tid];
         if (cur && cur.pid !== pid) return res(false, { why: "taken", by: cur.name, kind: cur.kind });
@@ -548,7 +550,7 @@ export class CallRoom {
       const tid = Number(m.tid) || 0, C = S.ours[pid], name = (C && C.name) || String(m.name || "").slice(0, 40) || ("#" + pid);
       if (!tid || String(m.do || "") !== "tog") return res(false, { why: "bad" });
       await this.warCtx();
-      if (!S.wid || !S.fid || !(S.start && S.start <= Math.floor(now / 1000))) return res(false, { why: "nowar" });
+      if (!S.wid || !S.fid) return res(false, { why: "nowar" });          // (Dec 10 2026) the enlisted war - started or not
       const E = S.en[tid]; if (!E || !E.name) return res(false, { why: "notenemy" });
       if (!AVAIL.has(E.st)) return res(false, { why: "down", st: E.st });
       const ev = [], cur = S.ra[tid];

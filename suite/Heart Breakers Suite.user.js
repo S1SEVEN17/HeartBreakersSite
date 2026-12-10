@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.103
+// @version      0.3.49.104
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.103';
+    const VERSION = '0.3.49.104';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -10173,13 +10173,13 @@
             await doJoin(tid, tname);
             now = !!(S.calls[tid] && S.calls[tid].j && S.calls[tid].j[me.pid]);
         } else {
-            if (!asWarOk(tid)) return toast('Rallies are for enemies in our ranked war, once it has started.', 'err');
+            if (!asWarOk(tid)) return toast('Rallies are for enemies in our ranked war.', 'err');
             if (!(await ensureLive(4000))) return toast('Not live - try again in a moment.', 'err');
             const R = raOf(tid); was = !!(R && R.j[me.pid]);
             // [HB Suite] Hub API (calling) — CallRoom "ra" tog: join / leave the Suite's rally on this enemy
             const r = await ask({ t: 'ra', do: 'tog', tid, tname, name: me.name });
             if (r.ok) { now = !!r.on; toast(r.on ? `🤝 Rallying on ${tname}${r.n > 1 ? ` (${r.n} in)` : ''}. Tap again to leave.` : `Left the rally on ${tname}.`, r.on ? 'ok' : 'inf'); }
-            else { now = was; toast({ nowar: 'Rallies are for enemies in our ranked war, once it has started.', notenemy: 'Rallies are for enemies in our ranked war.',
+            else { now = was; toast({ nowar: 'Rallies are for enemies in our ranked war.', notenemy: 'Rallies are for enemies in our ranked war.',
                 down: `${tname} is ${String(r.st || 'not available').toLowerCase()} - no rally right now.`, offline: 'Not live - try again in a moment.',
                 timeout: 'The Hub didn\'t answer - try again.' }[r.why] || 'Couldn\'t rally - try again.', 'err'); }
         }
@@ -11298,7 +11298,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     const asAtkUrl = tid => 'https://www.torn.com/page.php?sid=attack&user2ID=' + num(tid);
     const asWho = a => num(a.pid) === me.pid ? 'you' : a.name;
     const asMineJoined = a => !!(a && a.j && a.j[me.pid]);
-    const asWarOk = tid => !!(S.wid && S.fid && num(S.start) && num(S.start) <= srvNow() && S.en && S.en[num(tid)]);
+    const asWarOk = tid => !!(S.wid && S.fid && S.en && S.en[num(tid)]);
     function asFsGet(tid) { const m = store.get('asFs', {}) || {}, v = num(m[tid]); return v && Date.now() - v < 5 * 60e3 ? v : 0; }
     function asFightStart(tid) {
         tid = num(tid); if (!tid) return;

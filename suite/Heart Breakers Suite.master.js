@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - Assist requests + rallies work on the enlisted war's enemies from the moment the war is matched (not
+ *          only once it starts) - "non-war" = anyone outside that war.
  *  v0.3.50 (test) - War pages look the same everywhere (with or without CAT, desktop and PDA): our own list on our war page
  *          is Members | FF/Est | Score | Status | LAct in one row (it wrapped without CAT; header labels lined up), TornTools'
  *          estimate line no longer leaves gaps, rows tinted by activity without CAT; other wars' headers line up.
@@ -12947,13 +12949,13 @@
             await doJoin(tid, tname);                                    // a teammate's call: their rally (toggles)
             now = !!(S.calls[tid] && S.calls[tid].j && S.calls[tid].j[me.pid]);
         } else {
-            if (!asWarOk(tid)) return toast('Rallies are for enemies in our ranked war, once it has started.', 'err');
+            if (!asWarOk(tid)) return toast('Rallies are for enemies in our ranked war.', 'err');
             if (!(await ensureLive(4000))) return toast('Not live - try again in a moment.', 'err');
             const R = raOf(tid); was = !!(R && R.j[me.pid]);
             // [HB Suite] Hub API (calling) — CallRoom "ra" tog: join / leave the Suite's rally on this enemy
             const r = await ask({ t: 'ra', do: 'tog', tid, tname, name: me.name });
             if (r.ok) { now = !!r.on; toast(r.on ? `🤝 Rallying on ${tname}${r.n > 1 ? ` (${r.n} in)` : ''}. Tap again to leave.` : `Left the rally on ${tname}.`, r.on ? 'ok' : 'inf'); }
-            else { now = was; toast({ nowar: 'Rallies are for enemies in our ranked war, once it has started.', notenemy: 'Rallies are for enemies in our ranked war.',
+            else { now = was; toast({ nowar: 'Rallies are for enemies in our ranked war.', notenemy: 'Rallies are for enemies in our ranked war.',
                 down: `${tname} is ${String(r.st || 'not available').toLowerCase()} - no rally right now.`, offline: 'Not live - try again in a moment.',
                 timeout: 'The Hub didn\'t answer - try again.' }[r.why] || 'Couldn\'t rally - try again.', 'err'); }
         }
@@ -14403,7 +14405,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     const asMineJoined = a => !!(a && a.j && a.j[me.pid]);
     // (0.3.49 test 5, user: "Non-War assists shouldn't be a thing. Disable these requests on non-war hits.") the Ask buttons
     // only show on the attack page of an enemy in our running ranked war (the Hub refuses the rest too)
-    const asWarOk = tid => !!(S.wid && S.fid && num(S.start) && num(S.start) <= srvNow() && S.en && S.en[num(tid)]);
+    // (0.3.50 test, user: "Non-war should mean targets outside of our currently enlisted war.") a member of the enemy faction
+    // in our matched war - from the announcement on, not only once it has started (assist requests and rallies)
+    const asWarOk = tid => !!(S.wid && S.fid && S.en && S.en[num(tid)]);
     // when YOUR fight on a target started (this device; kept 10 min) - the request's 5-minute window starts there
     function asFsGet(tid) { const m = store.get('asFs', {}) || {}, v = num(m[tid]); return v && Date.now() - v < 5 * 60e3 ? v : 0; }
     function asFightStart(tid) {
