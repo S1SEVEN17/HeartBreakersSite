@@ -162,7 +162,8 @@ export function feedRow(m, prev, prevAt, now) {
   const s = m.status || {}, st = String(s.state || "").slice(0, 20), desc = String(s.description || "").slice(0, 60);
   return { pid: Number(m.id), name: String(m.name || "").slice(0, 40), level: Math.max(0, Math.min(100, Number(m.level) || 0)),
     state: st, until: Number(s.until) || 0, la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0,
-    desc, dep: travelDep(st, desc, prev, prevAt, now), pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "" };
+    desc, dep: travelDep(st, desc, prev, prevAt, now), pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "",
+    rv: String(m.revive_setting || "").slice(0, 24) };       // (Suite 0.3.48, user: revive icon without CAT) v2 revive_setting as Torn gives it
 }
 
 /* ----------------------------------------------------------------------------
@@ -519,7 +520,7 @@ export class CallRoom {
    * message at a time, so two reports can never cross or overwrite each other; the first report of a change wins,
    * repeats are ignored, and a report must say what it changed FROM (a lagging page can't undo a newer change). Times
    * are this room's clock (a reporter's device clock never matters). */
-  stKey(r) { return [r.state, r.until || 0, r.desc || "", r.dep || 0, r.pt || "", r.sp || "", r.la || "", r.la === "Online" ? 0 : (r.lt || 0)].join("|"); }
+  stKey(r) { return [r.state, r.until || 0, r.desc || "", r.dep || 0, r.pt || "", r.sp || "", r.rv || "", r.la || "", r.la === "Online" ? 0 : (r.lt || 0)].join("|"); }
   // (Suite 0.3.48) BUSINESS CLASS, learnt: when an airliner flight lands (Traveling -> anything else) with a known flight
   // start and place, its real length is compared with that country's standard time: a third or less of it = business
   // class (Torn's business ticket), around the standard time = standard. Kept per player (S.speed, both lists) for THIS
@@ -586,7 +587,7 @@ export class CallRoom {
     const S = this.s, out = {}, T = (S.stx && S.stx[side]) || {};
     rows.forEach(r => { const prev = T[r.pid];
       if (prev && prev.src === "rep" && now - (prev.t || 0) < CLIENT_TRUST_MS && prev.state !== r.state) return;   // the API is behind the page
-      const row = { state: r.state, until: r.until || 0, desc: r.desc || "", dep: r.dep || 0, pt: r.pt || "", la: r.la || "", lt: r.lt || 0, src: "hub",
+      const row = { state: r.state, until: r.until || 0, desc: r.desc || "", dep: r.dep || 0, pt: r.pt || "", la: r.la || "", lt: r.lt || 0, rv: r.rv || "", src: "hub",
         t: prev && prev.state === r.state ? prev.t || now : now };
       // a report's flight start (to the second) beats the read's estimate for the same flight
       if (row.state === "Traveling" && prev && prev.state === "Traveling" && prev.dep && sameFlight(prev.desc, row.desc)) { row.dep = prev.dep; row.ds = prev.ds || ""; }
@@ -603,7 +604,7 @@ export class CallRoom {
       const prev = T[id];
       if (prev && prev.state === st) continue;                              // already known - the first report won
       if (prev && from != null && from !== "" && from !== prev.state) continue;   // the page was behind what's known
-      const row = { state: st, until: 0, desc: "", dep: 0, pt: "", la: prev ? prev.la : "", lt: prev ? prev.lt : 0, src: "rep", t: now };
+      const row = { state: st, until: 0, desc: "", dep: 0, pt: "", la: prev ? prev.la : "", lt: prev ? prev.lt : 0, rv: prev ? prev.rv || "" : "", src: "rep", t: now };
       if (st === "Hospital" || st === "Jail") row.until = Number(r[2]) || 0;
       if (st === "Traveling") { row.dep = nowS; row.ds = "rep";             // left just now (to the second, this room's clock)
         const pl = prev && prev.state === "Abroad" ? /^In (?:the )?(.+)$/i.exec(prev.desc || "") : null;
@@ -702,6 +703,25 @@ export class CallRoom {
     const cur = await this.state.storage.getAlarm();
     if (!cur) await this.state.storage.setAlarm(Date.now() + 5000);
   }
+  // (Suite 0.3.48, user: "VMOZ has landed, but in the war tab it still shows him as flying. How can we get this to update
+  // more frequently to better show members who have landed sooner.") LANDING CHECKS: besides the normal reads (30 s / 2 min
+  // before the war), the room reads again right when the next traveller on either list should land - their flight start +
+  // the flight time for their plane (business when learnt) + 5 s; a flight already due but still "Traveling" is looked at
+  // again 15 s after the last read, then once a minute, for 10 min at most. Never more often than every 15 s (2 Torn
+  // calls a read). Worked out from the status table each time (nothing held in memory between alarms).
+  nextLanding(now) {
+    let best = 0; const S = this.s, lastRead = Math.min(S.enAt || 0, S.oursAt || 0);
+    const T = this.s.stx || {};
+    for (const side of ["en", "ours"]) for (const r of Object.values(T[side] || {})) {
+      if (!r || r.state !== "Traveling" || !r.dep) continue;
+      const f = travelOf(r.desc), fr = flightRow(f.place); if (!fr) continue;
+      const col = /private/i.test(r.pt || "") ? 2 : /light/i.test(r.pt || "") ? 1 : r.sp === "biz" ? 3 : 0;
+      let at = (Number(r.dep) + fr[col] * 60) * 1000 + 5000;
+      if (at <= now) { if (now - at > 10 * 60e3) continue; at = Math.max(at, lastRead + (now - at < 60e3 ? 15e3 : 60e3)); }   // due: look again
+      if (!best || at < best) best = at;
+    }
+    return best;
+  }
   async alarm() {
     await this.load(); await this.warCtx(); await this.cfgLoad();
     const S = this.s, now = Date.now();
@@ -719,7 +739,8 @@ export class CallRoom {
     // means 30 s reads - every 2 min until the war starts, unless someone has a call or a live med-out deal
     const moLive = Object.values(S.mo || {}).some(d => d && d.until > now);
     const every = hasCalls || started || moLive ? READ_EVERY_MS : IDLE_READ_EVERY_MS;
-    if (now - Math.min(S.enAt || 0, S.oursAt || 0) >= every - 2000) {
+    const nl0 = this.nextLanding(now), landDue = !!nl0 && nl0 <= now + 1000 && now - Math.min(S.enAt || 0, S.oursAt || 0) >= 15e3;   // (Suite 0.3.48) a landing check
+    if (now - Math.min(S.enAt || 0, S.oursAt || 0) >= every - 2000 || landDue) {
       this.pending = [];
       await this.readEnemy(now);
       await this.readOurs(now);
@@ -728,7 +749,11 @@ export class CallRoom {
       if (ev.length) await this.commit(ev);
       else { S.seq++; await this.save(); this.broadcastState(); }                  // new statuses / locations
     }
-    await this.state.storage.setAlarm(Date.now() + every);
+    // (Suite 0.3.48) the next alarm: the normal read, or a landing check if one comes first (>= 15 s after the last read)
+    const nl = this.nextLanding(Date.now()), lastRead = Math.min(S.enAt || 0, S.oursAt || 0);
+    let next = Date.now() + every;
+    if (nl && nl < next) next = Math.max(nl, lastRead + 15e3, Date.now() + 5e3);
+    await this.state.storage.setAlarm(next);
   }
   async tornGet(path) {
     // API: Heart Breakers Hub - HB Calls (faction/{enemy}/members, faction/members) - every 30 s only while needed
@@ -785,7 +810,8 @@ export class CallRoom {
     // (Suite 0.3.48) our list's rows -> the live table + push
     this.stFromRead("ours", M.filter(m => Number(m.id) > 0).slice(0, 150).map(m => { const s = m.status || {}, st = String(s.state || "").slice(0, 20);
       return { pid: Number(m.id), state: st, until: Number(s.until) || 0, desc: String(s.description || "").slice(0, 60), dep: Number(m.hb_dep) || 0,
-        pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "", la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0 }; }), now);
+        pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "", la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0,
+        rv: String(m.revive_setting || "").slice(0, 24) }; }), now);
     const o = {};
     M.forEach(m => { const id = Number(m.id) || 0; if (!id) return;
       const st = String((m.status || {}).state || "Okay"), la = m.last_action || {};
