@@ -561,6 +561,81 @@ async function sxWho(env, ctx, code) {
   return a.who ? {who: a.who, exp: Number(exp)} : a;
 }
 const sxMe = (who) => ({id: who.id, name: who.name, position: who.position, leader: !!who.leader, loans: !!(who.leader || who.loans)});   // loans: may see the OC item-loan list (isLoanStaff)
+// =====================================================================================================
+// 💰 VAULT REQUESTS (Dec 10 2026, Heart Breakers Suite 0.3.51). User: "Brainstorm a 'Vault' tab for the Suite. This
+// should be for users to request withdraws from their vault balances." -> decisions: "Only actual Leadership, Leader
+// and Co-Leader roles have banking permissions. Not Heart Stoppers, Heart Breakers, Heart Beats or Recruits." ·
+// "Members read their own balances. When fulfilling requests, leaders will call for an individuals balance to verify
+// they have enough" (both with their own keys, in the Suite - the Hub reads nothing from Torn here) · "A badge, live
+// new requests can receive a toast." · "One active request per member." · "One single flag for now, online only." ·
+// no Discord.
+//   op "vault" {do}:
+//     mine                      -> {ok, active, history[10], banker}         (anyone)
+//     ask {amount, online, note} -> {ok, req} | {ok:false, why: "active"|"bad"}  (one pending per member)
+//     cancel                    -> {ok}                                        (your own pending one)
+//     queue                     -> {ok, list}  pending requests, oldest first  (bankers)
+//     count                     -> {ok, n, ids}                                (bankers - the badge / toast poll)
+//     sent {id} / decline {id, reason} -> {ok}                                 (bankers - after they used Torn's Give)
+// Money is never moved by the Hub or the Suite: a banker presses Torn's own Give button; "sent" only records it.
+// BANKERS = env BANK_POSITIONS (comma list, case-insensitive), default "Leader,Co-leader".
+// =====================================================================================================
+function isBanker(env, position) {
+  const want = String(env.BANK_POSITIONS || "Leader,Co-leader").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+  return want.includes(String(position || "").trim().toLowerCase());
+}
+let VAULT_DB_OK = false;
+async function vaultDb(env) {
+  if (VAULT_DB_OK) return;
+  await env.OC_DB.prepare("CREATE TABLE IF NOT EXISTS vault_req (id INTEGER PRIMARY KEY AUTOINCREMENT, pid INTEGER NOT NULL, name TEXT, amount INTEGER NOT NULL, " +
+    "online INTEGER NOT NULL DEFAULT 0, note TEXT, status TEXT NOT NULL DEFAULT 'pending', at INTEGER NOT NULL, done_at INTEGER, by_pid INTEGER, by_name TEXT, reason TEXT)").run();
+  await env.OC_DB.prepare("CREATE INDEX IF NOT EXISTS vault_req_pid ON vault_req (pid, at)").run();
+  await env.OC_DB.prepare("CREATE INDEX IF NOT EXISTS vault_req_status ON vault_req (status, at)").run();
+  VAULT_DB_OK = true;
+}
+const vaultRow = r => r ? {id: r.id, pid: r.pid, name: r.name, amount: r.amount, online: !!r.online, note: r.note || "", status: r.status, at: r.at,
+  done_at: r.done_at || 0, by: r.by_name || "", reason: r.reason || ""} : null;
+async function vaultOp(env, who, b) {
+  if (!env.OC_DB) return {ok: false, error: "no database"};
+  await vaultDb(env);
+  const DB = env.OC_DB, d = String(b.do || ""), now = Date.now(), banker = isBanker(env, who.position);
+  if (d === "mine") {
+    const act = await DB.prepare("SELECT * FROM vault_req WHERE pid = ? AND status = 'pending' ORDER BY at DESC LIMIT 1").bind(who.id).first();
+    const h = await DB.prepare("SELECT * FROM vault_req WHERE pid = ? AND status != 'pending' ORDER BY at DESC LIMIT 10").bind(who.id).all();
+    return {ok: true, active: vaultRow(act), history: (h.results || []).map(vaultRow), banker};
+  }
+  if (d === "ask") {
+    const amount = Math.floor(Number(b.amount) || 0);
+    if (!(amount >= 1) || amount > 1e13) return {ok: false, why: "bad"};
+    const act = await DB.prepare("SELECT id FROM vault_req WHERE pid = ? AND status = 'pending' LIMIT 1").bind(who.id).first();
+    if (act) return {ok: false, why: "active"};
+    const note = String(b.note || "").replace(/[<>]/g, "").slice(0, 120);
+    const r = await DB.prepare("INSERT INTO vault_req (pid, name, amount, online, note, status, at) VALUES (?, ?, ?, ?, ?, 'pending', ?) RETURNING *")
+      .bind(who.id, who.name, amount, b.online ? 1 : 0, note, now).first();
+    return {ok: true, req: vaultRow(r)};
+  }
+  if (d === "cancel") {
+    await DB.prepare("UPDATE vault_req SET status = 'cancelled', done_at = ? WHERE pid = ? AND status = 'pending'").bind(now, who.id).run();
+    return {ok: true};
+  }
+  if (!banker) return {ok: false, why: "bankers", error: "Leader and Co-leader only."};
+  if (d === "queue") {
+    const q = await DB.prepare("SELECT * FROM vault_req WHERE status = 'pending' ORDER BY at ASC LIMIT 100").all();
+    return {ok: true, list: (q.results || []).map(vaultRow)};
+  }
+  if (d === "count") {
+    const q = await DB.prepare("SELECT id FROM vault_req WHERE status = 'pending' ORDER BY at ASC LIMIT 100").all();
+    const ids = (q.results || []).map(r => r.id);
+    return {ok: true, n: ids.length, ids};
+  }
+  if (d === "sent" || d === "decline") {
+    const id = Math.floor(Number(b.id) || 0); if (!id) return {ok: false, why: "bad"};
+    const reason = d === "decline" ? String(b.reason || "").replace(/[<>]/g, "").slice(0, 120) : null;
+    const r = await DB.prepare("UPDATE vault_req SET status = ?, done_at = ?, by_pid = ?, by_name = ?, reason = ? WHERE id = ? AND status = 'pending' RETURNING *")
+      .bind(d === "sent" ? "sent" : "declined", now, who.id, who.name, reason, id).first();
+    return r ? {ok: true, req: vaultRow(r)} : {ok: false, why: "gone"};
+  }
+  return {ok: false, why: "bad"};
+}
 async function sxRoute(env, ctx, req) {
   if (req.method === "OPTIONS") return new Response(null, {status: 204, headers: SX_CORS});
   if (req.method !== "POST") return sxJson({ok: false, error: "POST only"}, 405);
@@ -994,6 +1069,8 @@ async function sxRoute(env, ctx, req) {
     delete LIVE_MEMO.armory; delete LIVE_MEMO["armory:brief"];
     return sxJson(await armoryView(env));
   }
+  // 💰 VAULT (Dec 10 2026, Suite 0.3.51) - members ask for money from their faction balance; leaders send it on Torn
+  if (op === "vault") return sxJson(await vaultOp(env, who, b || {}));
   // 📣 NOTIFY CONTACT LOG from the Hub script (Nov 14 2026) - leaders; same shared log as OC Management's Notify tab
   if (op === "oc_contacted") {
     if (!who.leader) return leadersOnly();
