@@ -25,6 +25,10 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.51 (test) - 🏦 VAULT tab (☰ Menu): ask for money from your faction balance (your own key reads it), one request at a
+ *          time, flag "only while I'm online", a note; Leader / Co-leader: the Queue (Ready / Held), Send → checks the
+ *          member's balance and opens Torn's Give to User with the player + amount typed in, ✓ Sent / ✕ Decline. Badge +
+ *          a toast for new requests (leaders). Also: the 🏆 Boards tab opens again; Sort list has "Score low → high".
  *  v0.3.51 (test) - 📣 OC Notify (members without the Suite) no longer alerts: no launcher / dock / pill light, not counted in
  *          🔔 Leader alerts, its OC card isn't red. The lists stay as they were.
  *  v0.3.50 (Dec 10 2026) - PUBLISHED (user: "Publish to the main build.") - every test change below (test builds 0.3.49.86 - 0.3.49.104).
@@ -2407,6 +2411,7 @@
         // (0.3.33, user: "Remove it") the 👤 Me tab is gone - your profile is on 🏠 Home; a saved 'me' tab opens Home
         { id: 'boards', icon: '🏆', label: 'Boards' }, { id: 'members', icon: '👥', label: 'Members' },
         { id: 'history', icon: '📜', label: 'History' }, { id: 'news', icon: '📰', label: 'News' }, { id: 'payouts', icon: '💰', label: 'Payouts' }, { id: 'scripts', icon: '🧩', label: 'Scripts' },
+        { id: 'vault', icon: '🏦', label: 'Vault' },   // (0.3.51 test) ask for money from your faction balance; Leader / Co-leader: the queue
         // href = a Hub page that opens in a new tab (0.2.1, user: "OC Management, Panel Editor and Payout Calculator should
         // just link to the hub, not have independently built pages")
         { id: 'alerts', icon: '🔔', label: 'Alerts', lead: true }, { id: 'announce', icon: '📢', label: 'Announce', lead: true }, { id: 'ocm', icon: '🗂', label: 'OC Management ↗', lead: true, href: '/l/oc.html' },
@@ -7314,13 +7319,14 @@
         drawBadges();
     }
     function drawBadges() {
-        const n = me && me.leader ? alertsUnseen() : 0, txt = n > 99 ? '99+' : String(n);
-        const put = (host, cls) => { if (!host) return; let b = host.querySelector('.hbs-badge');
-            if (!n) { if (b) b.remove(); return; }
-            if (!b) { b = el('span', 'hbs-badge' + (cls ? ' ' + cls : '')); host.appendChild(b); } b.textContent = txt; };
-        if (tabsEl) put(tabsEl.querySelector('button[data-tab="more"]'));
-        if (bodyEl) put(bodyEl.querySelector('.hbs-more button[data-gotab="alerts"]'));
-        if (launcher) put(launcher, 'hbs-lb');
+        // (0.3.51 test) + the 🏦 Vault queue (Leader / Co-leader): its own badge on the Vault button, and in the Menu / launcher total
+        const na = me && me.leader ? alertsUnseen() : 0, nv = vtBanker() ? num(vt.n) : 0, n = na + nv;
+        const put = (host, cls, k) => { if (!host) return; let b = host.querySelector('.hbs-badge');
+            if (!k) { if (b) b.remove(); return; }
+            if (!b) { b = el('span', 'hbs-badge' + (cls ? ' ' + cls : '')); host.appendChild(b); } b.textContent = k > 99 ? '99+' : String(k); };
+        if (tabsEl) { put(tabsEl.querySelector('button[data-tab="more"]'), '', n); put(tabsEl.querySelector('button[data-tab="vault"]'), '', nv); }
+        if (bodyEl) { put(bodyEl.querySelector('.hbs-more button[data-gotab="alerts"]'), '', na); put(bodyEl.querySelector('.hbs-more button[data-gotab="vault"]'), '', nv); }
+        if (launcher) put(launcher, 'hbs-lb', n);
     }
     setInterval(() => refreshBadges(false), 30000);
 
@@ -11030,11 +11036,222 @@
     }
     armFilterWatch();
 
+    // =====================================================================
+    // 🏦 VAULT (0.3.51 test). User: "Brainstorm a 'Vault' tab for the Suite. This should be for users to request
+    // withdraws from their vault balances. Users can add flags to their requests, like only sending while they're
+    // online." -> mockups -> decisions: "Only actual Leadership, Leader and Co-Leader roles have banking permissions." ·
+    // "Members read their own balances. When fulfilling requests, leaders will call for an individuals balance to verify
+    // they have enough to fulfill the request." · "A badge, live new requests can receive a toast." · "One active
+    // request per member." · "One single flag for now, online only." · no Discord.
+    //   Member: your faction balance (YOUR key: user/money - read when the tab opens, at most once a minute), one
+    //     request at a time (amount, "🟢 Only while I'm online", a note), Cancel, your last 10.
+    //   Leader / Co-leader (the Hub checks the position; Heart Stoppers etc. never see the queue): 🏦 Queue - Ready /
+    //     Held (online-only and the member isn't online: ONE faction/members read with your key, at most once a minute,
+    //     only while the queue is open and holds such a request). Send -> ONE faction/balance read with your key to check
+    //     the member has enough, then Torn's faction Controls -> Give to User opens with the player and amount typed in
+    //     (vtFill) - YOU pick the player and press Torn's Give. ✓ Sent records it; ✕ Decline (+ a reason).
+    //   Badge on 🏦 / ☰ / the launcher = requests waiting; a toast when a new one arrives (Hub op vault "count", every 60 s
+    //   while the page is visible - bankers only). Nothing is ever sent or pressed for you.
+    // =====================================================================
+    const vt = { sub: '', mine: null, bal: null, balAt: 0, balErr: '', queue: null, on: {}, onAt: 0, fb: {}, n: 0, ids: null, msg: '', dec: 0, online: false, amt: '', note: '', busy: false };
+    const vtBanker = () => !!(me && /^(leader|co-leader)$/i.test(String(me.position || '').trim()));
+    const vtAmt = s => { const m = /^\s*\$?\s*([\d.,]+)\s*([kmb])?\s*$/i.exec(String(s || '')); if (!m) return 0;
+        return Math.floor(parseFloat(m[1].replace(/,/g, '')) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1)) || 0; };
+    const vtAgo = t => { const m = Math.max(0, Math.floor((Date.now() - num(t)) / 60e3)); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'; };
+    async function vtBalLoad(force) {
+        if (!getKey()) { vt.balErr = 'Add your Torn API key in ⚙ to see your balance.'; return; }
+        if (!force && vt.bal != null && Date.now() - vt.balAt < 60e3) return;
+        try {
+            // [HB Suite] Torn API — Vault: your own faction (vault) balance (user/money, your key; at most once a minute)
+            const d = await tornGet('https://api.torn.com/v2/user/money'), M = (d && d.money) || d || {}, f = M.faction != null ? M.faction : M.faction_balance;
+            const v = f && typeof f === 'object' ? f.money : f; if (v == null) throw new Error('Torn sent no faction balance');
+            vt.bal = num(v); vt.balAt = Date.now(); vt.balErr = '';
+        } catch (e) { vt.balErr = String((e && e.message) || e).slice(0, 140); }
+    }
+    async function vtMineLoad() {
+        // [HB Suite] Hub API — op "vault" mine: your active request + your last 10
+        try { const r = await hub('vault', { do: 'mine' }); if (r && r.ok) vt.mine = r; } catch (e) { vt.msg = 'The Hub didn\'t answer - try ↻.'; }
+    }
+    async function vtQueueLoad() {
+        // [HB Suite] Hub API — op "vault" queue (Leader / Co-leader): every request waiting
+        try { const r = await hub('vault', { do: 'queue' }); if (r && r.ok) { vt.queue = r.list || []; vt.n = vt.queue.length; vt.ids = vt.queue.map(x => x.id); } } catch (e) { vt.msg = 'The Hub didn\'t answer - try ↻.'; }
+        if ((vt.queue || []).some(x => x.online) && getKey() && Date.now() - vt.onAt > 60e3) {
+            vt.onAt = Date.now();
+            try {
+                // [HB Suite] Torn API — Vault (leaders): who's online, for "only while I'm online" requests (faction/members, your key; at most once a minute)
+                const d = await tornGet('https://api.torn.com/v2/faction/members'), L = Array.isArray(d && d.members) ? d.members : Object.values((d && d.members) || {});
+                const o = {}; L.forEach(m => { const id = num(m.id || m.player_id); if (id) o[id] = String((m.last_action || {}).status || ''); }); vt.on = o;
+            } catch (e) { /* shown as "online: ?" */ }
+        }
+    }
+    function vtCss() {
+        if (document.getElementById('hbs-vt-css')) return;
+        const st = document.createElement('style'); st.id = 'hbs-vt-css'; st.textContent = `
+            #hbs-panel .hbs-vtseg{display:flex;background:#0c0e12;border:1px solid var(--edge);border-radius:8px;padding:3px;margin-bottom:9px;gap:2px;}
+            #hbs-panel .hbs-vtseg button{flex:1;background:none;border:0;color:#9aa0a8;padding:6px 0;border-radius:6px;font:12px Arial,sans-serif;cursor:pointer;}
+            #hbs-panel .hbs-vtseg button.on{background:var(--acc,#FFB454);color:#1b1e24;font-weight:bold;}
+            #hbs-panel .hbs-vtbal{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;}
+            #hbs-panel .hbs-vtbal .k{font-size:10px;color:var(--mut,#8b93a1);text-transform:uppercase;letter-spacing:1px;} #hbs-panel .hbs-vtbal .v{font:bold 22px Arial,sans-serif;color:#57d98a;}
+            #hbs-panel .hbs-vtbal .s{font-size:10.5px;color:var(--mut,#8b93a1);text-align:right;}
+            #hbs-panel .hbs-vtamt{width:100%;box-sizing:border-box;background:#0c0e12;border:1px solid var(--edge);border-radius:7px;color:#fff;padding:8px;font:bold 15px Arial,sans-serif;margin-bottom:6px;}
+            #hbs-panel .hbs-vtq{display:flex;gap:5px;margin-bottom:9px;} #hbs-panel .hbs-vtq button{flex:1;background:#1f232b;border:1px solid var(--edge);border-radius:6px;padding:5px 0;font-size:11px;color:#cfd3da;cursor:pointer;}
+            #hbs-panel .hbs-vtflag{border:1px solid #4a4030;background:#2a2418;color:#e9c890;border-radius:14px;padding:5px 10px;font-size:11.5px;cursor:pointer;margin-bottom:9px;}
+            #hbs-panel .hbs-vtflag.on{background:#3d2f12;border-color:var(--acc,#FFB454);color:#ffd79a;}
+            #hbs-panel .hbs-vtnote{width:100%;box-sizing:border-box;background:#0c0e12;border:1px solid var(--edge);border-radius:7px;color:#ddd;padding:7px;font:12px Arial,sans-serif;margin-bottom:9px;}
+            #hbs-panel .hbs-vtreq{border:1px solid var(--edge);border-radius:8px;padding:8px;margin-bottom:7px;background:#15181e;}
+            #hbs-panel .hbs-vtreq .r1{display:flex;align-items:center;gap:6px;flex-wrap:wrap;} #hbs-panel .hbs-vtreq .r1 b{font-size:14px;} #hbs-panel .hbs-vtreq .sp{flex:1;}
+            #hbs-panel .hbs-vtreq .m{font-size:10.5px;color:var(--mut,#8b93a1);margin-top:4px;}
+            #hbs-panel .hbs-vtst{font-size:10.5px;font-weight:bold;border-radius:10px;padding:2px 7px;}
+            #hbs-panel .hbs-vtst.wait{background:#3a2f17;color:#ffcf7a;} #hbs-panel .hbs-vtst.held{background:#1d2a3a;color:#7CC5FF;} #hbs-panel .hbs-vtst.sent{background:#173a23;color:#57d98a;}
+            #hbs-panel .hbs-vtst.dec,#hbs-panel .hbs-vtst.cancelled{background:#3a1d1d;color:#ff9a9a;}
+            #hbs-panel .hbs-vtrow{display:flex;gap:8px;align-items:center;border:1px solid var(--edge);border-radius:8px;padding:8px;margin-bottom:7px;background:#15181e;flex-wrap:wrap;}
+            #hbs-panel .hbs-vtrow .who{flex:1;min-width:120px;} #hbs-panel .hbs-vtrow .who b{display:block;font-size:13px;} #hbs-panel .hbs-vtrow .who small{color:var(--mut,#8b93a1);font-size:10.5px;}
+            #hbs-panel .hbs-vtrow .am{text-align:right;} #hbs-panel .hbs-vtrow .am b{display:block;font-size:14px;color:#fff;} #hbs-panel .hbs-vtrow .am small{font-size:9.5px;color:var(--mut,#8b93a1);}
+            #hbs-panel .hbs-vtrow .bt{display:flex;gap:5px;flex-wrap:wrap;width:100%;justify-content:flex-end;}
+            #hbs-panel .hbs-vtdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:1px;background:#666;}
+            #hbs-panel .hbs-vtdot.Online{background:#57d98a;} #hbs-panel .hbs-vtdot.Idle{background:#e3a948;}
+            #hbs-panel .hbs-vtgrp{display:flex;justify-content:space-between;font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:var(--mut,#8b93a1);margin:8px 2px 6px;}
+            #hbs-panel .hbs-vtgrp b{color:var(--acc,#FFB454);} #hbs-panel .hbs-vtwarn{color:#ff9a9a;}`;
+        document.head.appendChild(st);
+    }
+    async function vaultHtml() {
+        vtCss();
+        const bank = vtBanker();
+        if (!vt.sub) vt.sub = 'req';
+        if (vt.sub === 'queue' && !bank) vt.sub = 'req';
+        if (vt.sub === 'queue') await vtQueueLoad(); else { await Promise.all([vtMineLoad(), vtBalLoad(false)]); }
+        if (bank && vt.queue == null && vt.sub !== 'queue') vtQueueLoad().then(() => drawBadges()).catch(() => {});
+        const M = vt.mine || {}, A = M.active, H = M.history || [];
+        const seg = `<div class="hbs-vtseg"><button type="button" data-vt="sub:req" class="${vt.sub === 'req' ? 'on' : ''}">🏦 Request</button><button type="button" data-vt="sub:mine" class="${vt.sub === 'mine' ? 'on' : ''}">📋 Mine${A ? ' · 1' : ''}</button>`
+            + (bank ? `<button type="button" data-vt="sub:queue" class="${vt.sub === 'queue' ? 'on' : ''}">💼 Queue${vt.n ? ' · ' + vt.n : ''}</button>` : '') + `</div>`;
+        const msg = vt.msg ? `<div class="hbs-hint hbs-vtwarn">${esc(vt.msg)}</div>` : '';
+        const stOf = r => r.status === 'pending' ? `<span class="hbs-vtst wait">⌛ Waiting for a leader</span>` : r.status === 'sent' ? `<span class="hbs-vtst sent">✓ Sent${r.by ? ' by ' + esc(r.by) : ''}</span>`
+            : r.status === 'declined' ? `<span class="hbs-vtst dec">✕ Declined${r.by ? ' by ' + esc(r.by) : ''}</span>` : `<span class="hbs-vtst cancelled">Cancelled</span>`;
+        const reqCard = (r, cancel) => `<div class="hbs-vtreq"><div class="r1"><b>${money(r.amount)}</b>${stOf(r)}<span class="sp"></span>${cancel ? '<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-vt="cancel">✕ Cancel</button>' : ''}</div>`
+            + `<div class="m">${r.online ? '🟢 Only while I\'m online · ' : ''}${r.status === 'pending' ? 'asked ' + vtAgo(r.at) : new Date(r.done_at || r.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}${r.note ? ' · "' + esc(r.note) + '"' : ''}${r.reason ? ' · ' + esc(r.reason) : ''}</div></div>`;
+        if (vt.sub === 'queue') {
+            const Q = vt.queue || [], held = x => x.online && vt.on[x.pid] && vt.on[x.pid] !== 'Online', ready = Q.filter(x => !held(x)), hd = Q.filter(held);
+            const row = (x, h) => { const st = vt.on[x.pid] || '', fb = vt.fb[x.pid];
+                return `<div class="hbs-vtrow"><div class="who"><b><span class="hbs-vtdot ${esc(st)}"></span><a href="https://www.torn.com/profiles.php?XID=${num(x.pid)}" target="_blank" rel="noopener">${esc(x.name || '#' + x.pid)}</a></b>`
+                    + `<small>${x.online ? (h ? '⏸ wants online only - ' + esc((st || '?').toLowerCase()) : '🟢 online only') + ' · ' : ''}${vtAgo(x.at)}${x.note ? ' · "' + esc(x.note) + '"' : ''}</small></div>`
+                    + `<div class="am"><b>${money(x.amount)}</b>${fb != null ? `<small class="${fb >= x.amount ? '' : 'hbs-vtwarn'}">bal ${shortMoney(fb)} ${fb >= x.amount ? '✓' : '✗ short'}</small>` : '<small>balance: checked on Send</small>'}</div>`
+                    + `<div class="bt">${vt.dec === x.id ? `<input type="text" class="hbs-vtnote" data-vtreason placeholder="Reason (optional)" style="margin:0;flex:1;min-width:120px"><button type="button" class="hbs-btn hbs-ghost hbs-mini" data-vt="decok:${x.id}">Decline</button><button type="button" class="hbs-btn hbs-ghost hbs-mini" data-vt="decno">Back</button>`
+                        : `<button type="button" class="hbs-btn hbs-mini" data-vt="send:${x.id}"${h ? ' title="Held by their flag - you can still send"' : ''}>Send →</button><button type="button" class="hbs-btn hbs-ghost hbs-mini" data-vt="sent:${x.id}">✓ Sent</button><button type="button" class="hbs-btn hbs-ghost hbs-mini" data-vt="dec:${x.id}">✕ Decline</button>`}</div></div>`; };
+            return seg + msg + `<div class="hbs-vtgrp"><span>Ready to send</span><b>${ready.length} · ${shortMoney(ready.reduce((a, x) => a + num(x.amount), 0))}</b></div>`
+                + (ready.length ? ready.map(x => row(x, false)).join('') : '<div class="hbs-hint">Nothing waiting.</div>')
+                + (hd.length ? `<div class="hbs-vtgrp"><span>Held by their flag</span><b>${hd.length}</b></div>` + hd.map(x => row(x, true)).join('') : '')
+                + `<div class="hbs-hint">Send → checks the member's balance (your key, faction balance) and opens Torn's Controls → Give to User with the player and amount typed in. You pick the player and press Torn's Give, then tap ✓ Sent here.</div>`;
+        }
+        if (vt.sub === 'mine') return seg + msg + (A ? reqCard(A, true) : '<div class="hbs-hint">No request waiting.</div>')
+            + `<div class="hbs-vtgrp"><span>History</span><span>last 10</span></div>` + (H.length ? H.map(r => reqCard(r, false)).join('') : '<div class="hbs-hint">Nothing yet.</div>');
+        const pend = A ? num(A.amount) : 0, free = vt.bal != null ? Math.max(0, vt.bal - pend) : null;
+        const balCard = `<div class="hbs-card"><div class="hbs-vtbal"><div><div class="k">Your vault balance</div><div class="v">${vt.bal != null ? money(vt.bal) : '–'}</div></div>`
+            + `<div class="s">${pend ? `asked for <b style="color:#ffcf7a">${money(pend)}</b><br>` : ''}<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-vt="bal">↻ Balance</button></div></div>`
+            + (vt.balErr ? `<div class="hbs-hint hbs-vtwarn">${esc(vt.balErr)}</div>` : '') + `</div>`;
+        if (A) return seg + msg + balCard + reqCard(A, true) + '<div class="hbs-hint">One request at a time - cancel this one to ask for a different amount.</div>';
+        return seg + msg + balCard + `<div class="hbs-card"><div class="hbs-sec">Amount</div>`
+            + `<input type="text" inputmode="decimal" class="hbs-vtamt" data-vtamt placeholder="e.g. 25m or 25,000,000" value="${esc(vt.amt)}">`
+            + `<div class="hbs-vtq"><button type="button" data-vt="q:5000000">$5m</button><button type="button" data-vt="q:10000000">$10m</button><button type="button" data-vt="q:25000000">$25m</button>${free ? `<button type="button" data-vt="q:${free}">All</button>` : ''}</div>`
+            + `<button type="button" class="hbs-vtflag${vt.online ? ' on' : ''}" data-vt="online">🟢 Only while I'm online</button>`
+            + `<input type="text" class="hbs-vtnote" data-vtnote maxlength="120" placeholder="Note (optional)" value="${esc(vt.note)}">`
+            + `<button type="button" class="hbs-btn" data-vt="ask" style="width:100%">Request${vtAmt(vt.amt) ? ' ' + money(vtAmt(vt.amt)) : ''}</button>`
+            + `<div class="hbs-hint">Leaders see it at once. Money is only ever sent by a leader pressing Torn's own Give button.</div></div>`;
+    }
+    function vaultBind() {
+        const box = bodyEl; if (!box) return;
+        const amt = box.querySelector('[data-vtamt]'), note = box.querySelector('[data-vtnote]');
+        if (amt) amt.addEventListener('input', () => { vt.amt = amt.value; const b = box.querySelector('[data-vt="ask"]'); if (b) b.textContent = 'Request' + (vtAmt(vt.amt) ? ' ' + money(vtAmt(vt.amt)) : ''); });
+        if (note) note.addEventListener('input', () => { vt.note = note.value; });
+        box.querySelectorAll('[data-vt]').forEach(b => b.addEventListener('click', async ev => {
+            ev.preventDefault(); const [a, v] = String(b.dataset.vt).split(':'); vt.msg = '';
+            if (a === 'sub') { vt.sub = v; return render(); }
+            if (a === 'q') { vt.amt = Number(v).toLocaleString('en-US'); return render(true); }
+            if (a === 'online') { vt.online = !vt.online; return render(true); }
+            if (a === 'bal') { await vtBalLoad(true); return render(true); }
+            if (a === 'dec') { vt.dec = num(v); return render(true); }
+            if (a === 'decno') { vt.dec = 0; return render(true); }
+            if (vt.busy) return; vt.busy = true;
+            try {
+                if (a === 'ask') {
+                    const n = vtAmt(vt.amt);
+                    if (!n) { vt.msg = 'Type an amount, e.g. 25m.'; return; }
+                    if (vt.bal != null && n > vt.bal) { vt.msg = `That's more than your balance (${money(vt.bal)}).`; return; }
+                    // [HB Suite] Hub API — op "vault" ask: your request (amount, online-only flag, note)
+                    const r = await hub('vault', { do: 'ask', amount: n, online: vt.online, note: vt.note });
+                    if (r && r.ok) { vt.amt = ''; vt.note = ''; vt.online = false; toast(`🏦 Requested ${money(n)} - leaders can see it now.`, true); await vtMineLoad(); }
+                    else vt.msg = r && r.why === 'active' ? 'You already have a request waiting - cancel it first.' : 'Couldn\'t send that - try again.';
+                } else if (a === 'cancel') {
+                    // [HB Suite] Hub API — op "vault" cancel: your waiting request
+                    await hub('vault', { do: 'cancel' }); toast('Request cancelled.', false); await vtMineLoad();
+                } else if (a === 'send') await vtSend(num(v));
+                else if (a === 'sent' || a === 'decok') {
+                    const reason = a === 'decok' ? String((box.querySelector('[data-vtreason]') || {}).value || '').trim() : '';
+                    // [HB Suite] Hub API — op "vault" sent / decline (Leader / Co-leader): record what you did on Torn
+                    const r = await hub('vault', { do: a === 'sent' ? 'sent' : 'decline', id: num(v), reason });
+                    vt.dec = 0; if (!(r && r.ok)) vt.msg = r && r.why === 'gone' ? 'Already handled (or cancelled).' : 'Couldn\'t save that - try again.';
+                    else toast(a === 'sent' ? '✓ Marked as sent.' : 'Request declined.', false);
+                    await vtQueueLoad(); drawBadges();
+                }
+            } catch (e) { vt.msg = String((e && e.message) || e).slice(0, 140); }
+            finally { vt.busy = false; render(true); }
+        }));
+    }
+    // Send: the member's balance with YOUR key (faction/balance), then Torn's Give to User with the player + amount typed in
+    async function vtSend(id) {
+        const x = (vt.queue || []).find(q => q.id === id); if (!x) return;
+        if (!getKey()) { vt.msg = 'Add your Torn API key in ⚙ first (it needs faction API access).'; return; }
+        // [HB Suite] Torn API — Vault (leaders): the member's faction balance before sending (faction/balance, your key)
+        const d = await tornGet('https://api.torn.com/v2/faction/balance'), B = (d && d.balance) || d || {};
+        const L = Array.isArray(B.members) ? B.members : Object.entries(B.members || {}).map(([k, m]) => Object.assign({ id: k }, m));
+        const m = L.find(q => num(q.id || q.player_id) === num(x.pid)), bal = m ? num(m.money) : null;
+        if (bal == null) { vt.msg = `Torn didn't list ${x.name}'s balance (your key needs faction API access).`; return; }
+        vt.fb[x.pid] = bal;
+        if (bal < num(x.amount)) { vt.msg = `${x.name} has ${money(bal)} - not enough for ${money(x.amount)}.`; return; }
+        store.set('vaultFill', { pid: num(x.pid), name: String(x.name || ''), amount: num(x.amount), at: Date.now() });
+        const u = 'https://www.torn.com/factions.php?step=your&type=1#/tab=controls', w = window.open(u, '_blank');
+        if (w) { try { w.opener = null; } catch (e) { /* */ } } else location.href = u;
+        toast(`${x.name} has ${money(bal)} ✓ - Give to User opened with ${money(x.amount)}. Press Torn's Give, then ✓ Sent here.`, true);
+    }
+    // on Torn's faction Controls page: type the player + amount into Give to User (once per Send, only while you're looking
+    // at the page); you pick the player from Torn's list and press Give yourself
+    setInterval(() => {
+        try {
+            const f = store.get('vaultFill', null); if (!f || Date.now() - num(f.at) > 180e3) return;
+            if (!/factions\.php/.test(location.href) || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+            const P = document.querySelector('#option-give-to-user'); if (!P || !P.offsetWidth) return;
+            const who = P.querySelector('input[name="searchAccount"]'), amt = [...P.querySelectorAll('input.input-money[type="text"]')].find(i => i.offsetWidth > 0);
+            if (!who || !amt) return;
+            const setV = (i, v) => { const dsc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'); dsc.set.call(i, v);
+                ['input', 'change', 'keyup'].forEach(t => i.dispatchEvent(new Event(t, { bubbles: true }))); };
+            setV(who, `${f.name} [${f.pid}]`); setV(amt, Math.round(num(f.amount)).toLocaleString('en-US'));
+            const g = P.querySelector('#give-money'); if (g && !g.checked) g.click();
+            store.set('vaultFill', null);
+            P.scrollIntoView({ block: 'center' }); P.style.outline = '2px solid #FFB454'; setTimeout(() => { P.style.outline = ''; }, 8000);
+            toast(`🏦 ${f.name}: ${money(f.amount)} typed in - pick ${f.name} from Torn's list, check the amount, then press Give money.`, true);
+        } catch (e) { /* never in the way */ }
+    }, 1000);
+    // the badge + a toast for new requests (Leader / Co-leader only; every 60 s while the page is visible)
+    async function vtPoll() {
+        if (!vtBanker() || document.visibilityState !== 'visible') return;
+        try {
+            // [HB Suite] Hub API — op "vault" count (Leader / Co-leader): how many requests are waiting
+            const r = await hub('vault', { do: 'count' }); if (!(r && r.ok)) return;
+            const ids = r.ids || [], was = vt.ids;
+            if (was) { const fresh = ids.filter(i => !was.includes(i)); if (fresh.length) toast(`🏦 ${fresh.length === 1 ? 'A new vault request' : fresh.length + ' new vault requests'} - open 🏦 Vault → Queue.`, true); }
+            vt.ids = ids; vt.n = num(r.n); drawBadges();
+            if (fresh0(ids, was) && tab === 'vault' && vt.sub === 'queue' && !collapsed && !showSettings) render(true);
+        } catch (e) { /* the next minute */ }
+    }
+    const fresh0 = (a, b) => !b || a.length !== b.length || a.some((x, i) => x !== b[i]);
+    setTimeout(vtPoll, 6000); setInterval(vtPoll, 60e3);
+
     const VIEWS = {
         chain: { html: chainHtml, bind: chainBind }, oc: { html: ocHtml, bind: ocBind }, recruit: { html: recruitHtml, bind: recruitBind },
         more: { html: moreHtml }, alerts: { html: alertsHtml, bind: alertsSeen },
         announce: { html: async () => { const h = await annHtml(); annMsg = ''; return h; }, bind: annBind },   // (0.2.66) leaders
-        home: { html: async () => armHomeLine() + await homeHtml(), bind: homeBind },   // (0.2.78) + the leaders' armory line boards: { html: boardsHtml, bind: boardsBind },
+        home: { html: async () => armHomeLine() + await homeHtml(), bind: homeBind },   // (0.2.78) + the leaders' armory line
+        boards: { html: boardsHtml, bind: boardsBind },   // (0.3.51 test) on its own line again - it had ended up inside the comment above (Boards didn't open)
+        vault: { html: vaultHtml, bind: vaultBind },      // (0.3.51 test) 🏦 Vault
         members: { html: membersHtml, bind: membersBind }, wars: { html: warTabHtml, bind: warTabBind },
         history: { html: historyHtml, bind: () => bindChips('hs', v => { histSec = v; }) },   // (0.2.64) past wars + war / chain / OC summaries
         news: { html: newsHtml, bind: () => bindChips('ns', v => { newsSec = v; }) },
