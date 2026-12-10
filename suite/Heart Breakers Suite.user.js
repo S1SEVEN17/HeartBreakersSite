@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.69
+// @version      0.3.46.70
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.69';
+    const VERSION = '0.3.46.70';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9647,6 +9647,7 @@
         document.querySelectorAll('.hbc-hl, .hbc-colh, .hbc-lach, .hbc-ffh').forEach(x => x.remove());
         document.querySelectorAll('.hbc-row:not(li)').forEach(h => h.classList.remove('hbc-row', 'hbc-cat', 'hbc-compact', 'hbc-fit'));
         document.querySelectorAll('ul.hbc-compact, ul.hbc-fit, ul.hbc-ordl').forEach(u => u.classList.remove('hbc-compact', 'hbc-fit', 'hbc-ordl'));
+        document.querySelectorAll('.hbc-lac').forEach(x => x.remove());
         document.querySelectorAll('li.hbc-ou').forEach(li => { li.classList.remove('hbc-ou', 'hbf-hide'); li.removeAttribute('data-hbo'); });
         document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); ['hbc-namew', 'hbc-namew-ou'].forEach(id => { const nw = document.getElementById(id); if (nw) nw.textContent = ''; }); nameSig = { en: '', ou: '' };
         document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh, .hbc-nm, .hbc-st').forEach(x => x.remove());
@@ -10136,6 +10137,7 @@
             kO.forEach(([li]) => { const r = rowInfo(li); if (!r) return;
                 const FMo = {}; FMo[r.tid] = OF[r.tid] || {}; ffCell(li, r, FMo);
                 nameCell(li, r, FMo, OST[r.tid]);
+                laCell(li, r, OST);
                 });
             ours.forEach(u => { const h = u.previousElementSibling; if (!h || h.tagName === 'UL') return;
                 if (!h.classList.contains('hbc-ouh')) h.classList.add('hbc-ouh');
@@ -10143,6 +10145,11 @@
                     fh.setAttribute('role', 'button'); tapify(fh);
                     fh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); wfHeadSort('ff'); });
                     h.insertBefore(fh, h.querySelector(':scope > [class*="points"]') || null); }
+                { const has = !!u.querySelector(':scope > li.hbc-ou > .hbc-lac'); let lh = h.querySelector(':scope > .hbc-lach');
+                  if (has && !lh) { lh = document.createElement('div'); lh.className = 'hbc-lac hbc-lach'; lh.textContent = 'LAct'; lh.setAttribute('role', 'button'); tapify(lh);
+                      lh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); wfHeadSort('la'); });
+                      h.insertBefore(lh, h.querySelector(':scope > .clear')); }
+                  if (!has && lh) lh.remove(); }
                 [...h.children].forEach(c => { if (!c._hbTap && !c.classList.contains('hbc-ffh') && wfKeyOfCell(c) && wfKeyOfCell(c) !== 'member') tapify(c); });
                 if (!h.__hbfH) { h.__hbfH = true;
                     h.addEventListener('click', ev => { if (ev.target.closest('.hbc-ffh, .hbc-ngrip')) return;
@@ -10225,7 +10232,8 @@ body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-conta
 ${L}.hbf-hide${FX}, body.hbf-on ul[class*="members-list"] > li.hbc-ou.hbf-hide${FX}{display:none !important;}   /* (0.3.41) + our list */
 ${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
 body.hbf-on ul.hbc-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}   /* (0.3.44) the sort ("order") works without CAT */
-${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
+${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',')
+    + (c[0] === 'la' ? `,${LO} > .hbc-lac${FX},body.hbf-on .hbc-ouh > .hbc-lach${FX}` : '') + '{display:none !important;}').join('\n')}
 ${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}, body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{${HB_GONE}}
 html.hbc-fitted .hbc-row.hbc-fit > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-fit > .hbc-lach${FX}{display:none !important;}
 ${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, ${LO} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}, .hbc-ouh > .hbc-ffh .e${FX}{display:none !important;}` : ''}
@@ -10961,6 +10969,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         /* (0.3.41) Last action without CAT - our own cell at the row's end */
         .hbc-row > .hbc-lac{flex:0 0 38px !important;width:38px !important;box-sizing:border-box;padding:0 2px;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;color:#8a929c;align-self:center;}
         .hbc-row > .hbc-lac[data-on="online"]{color:#5fd38a;font-weight:bold;} .hbc-row > .hbc-lac[data-on="idle"]{color:#e3a948;}
+        /* (0.3.48) the same L.Act column on our own list + its header */
+        ul[class*="members-list"] > li.hbc-ou > .hbc-lac:not(#hbcx0):not(#hbcx1), .hbc-ouh > .hbc-lach:not(#hbcx0):not(#hbcx1){flex:0 0 38px !important;width:38px !important;max-width:38px !important;box-sizing:border-box;padding:0 2px;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;color:#8a929c;align-self:center;}
+        ul[class*="members-list"] > li.hbc-ou > .hbc-lac[data-on="online"]:not(#hbcx0){color:#5fd38a;font-weight:bold;} ul[class*="members-list"] > li.hbc-ou > .hbc-lac[data-on="idle"]:not(#hbcx0){color:#e3a948;}
+        .hbc-ouh > .hbc-lach:not(#hbcx0):not(#hbcx1){font-weight:bold;color:inherit;cursor:pointer;touch-action:manipulation;}
         .hbc-row > .hbc-lach{font-weight:bold;color:inherit;cursor:pointer;touch-action:manipulation;} .hbc-row > .hbc-lach.hbc-hit{opacity:.5;}
         /* (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS) - two short lines */
         .hbc-row > .hbc-ffc{flex:0 0 46px !important;width:46px !important;box-sizing:border-box;padding:0 2px;display:flex !important;flex-direction:column;justify-content:center;align-items:center;
