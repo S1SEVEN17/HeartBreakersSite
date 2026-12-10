@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.87
+// @version      0.3.49.88
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.87';
+    const VERSION = '0.3.49.88';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -10535,11 +10535,17 @@ ${WF_PANEL_CSS}`;
         if (!st) { st = document.createElement('style'); st.id = 'hbo-fmt-css'; document.head.appendChild(st); }
         st.dataset.sig = sig;
         const R = 'body.hbo-on ul[class*="members-list"] > li.hbo-r.hbo-fmt', H = 'body.hbo-on .white-grad.hbo-fmth';
-        const col = w => nw ? `flex:1 1 ${w}px !important;width:auto !important;min-width:0 !important;` : `flex:0 0 ${w}px !important;width:${w}px !important;min-width:0 !important;`;
+        const col = w => nw ? `flex:1 1 ${w}px !important;width:auto !important;min-width:0 !important;` : `flex:0 1 ${w}px !important;width:${w}px !important;min-width:0 !important;`;
+        const NARW = { 46: 40, 74: 62, 50: 36, 38: 32 };
         const name = nw ? `flex:0 0 ${nw}px !important;width:${nw}px !important;max-width:none !important;min-width:0 !important;` : 'flex:1 1 0px !important;width:auto !important;max-width:none !important;min-width:0 !important;';
         const fix = 'position:static !important;visibility:visible !important;float:none !important;margin:0 !important;box-sizing:border-box !important;height:auto !important;clip-path:none !important;overflow:hidden;';
         st.textContent = `
 ${R}:not(.hbo-hide)${FX}{display:flex !important;align-items:center !important;}
+${R}${FX}, ${H}${FX}{max-width:var(--hbo-max, none) !important;box-sizing:border-box !important;}
+${Object.entries({ 'hbo-ff': 46, 'points': 46, 'hbo-st': 74, 'attack': 50, 'hbo-la': 38 }).map(([c, w]) => { const q = c === 'points' || c === 'attack' ? `[class*="${c}"]` : '.' + c;
+    return `body.hbo-on .hbo-nar > ul[class*="members-list"] > li.hbo-r.hbo-fmt > ${q}${FX}, body.hbo-on .hbo-nar > .white-grad.hbo-fmth > ${q}${FX}{flex:0 1 ${NARW[w]}px !important;width:${NARW[w]}px !important;}`; }).join('\n')}
+body.hbo-on .hbo-nar > .white-grad.hbo-fmth > .hbo-fh${FX}{flex:0 1 40px !important;width:40px !important;} body.hbo-on .hbo-nar > .white-grad.hbo-fmth > .hbo-lh${FX}{flex:0 1 32px !important;width:32px !important;}
+${R} > .hbo-nm${FX}, ${H} > [class*="member"]${FX}{min-width:64px !important;}
 ${R} > :not(.hbo-k):not([class*="points"]):not([class*="attack"])${FX}{${HB_GONE}}
 ${R} > .hbo-nm${FX}{${fix}${name}order:0 !important;display:flex !important;flex-direction:column !important;justify-content:center;padding:0 4px 0 8px !important;line-height:1.15;text-align:left;text-decoration:none !important;}
 ${R} > .hbo-nm b${FX}{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:bold 13px/1.15 Arial,sans-serif !important;color:#80868e !important;}
@@ -10601,7 +10607,11 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             k.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo2 !== v) li.dataset.hbo2 = v; }); });
         if (keyed.length > owOrdN) { owOrdN = keyed.length + 20; const o = document.getElementById('hbo-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbo-ord' }));
             let t = ''; for (let n = 1; n <= owOrdN; n++) t += `body.hbo-on ul.hbo-ordl > li.hbo-r[data-hbo2="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
-        L.forEach(({ ul }) => { const h = ul.previousElementSibling; if (h && /white-grad/.test(h.className)) owHead(h, ul); });
+        L.forEach(({ ul }) => { const h = ul.previousElementSibling; if (h && /white-grad/.test(h.className)) owHead(h, ul);
+            const box = ul.parentElement; if (!box) return; const rc = ul.getBoundingClientRect(); if (!rc.width) return;
+            const av = Math.floor(Math.min(rc.width, document.documentElement.clientWidth - Math.max(0, rc.left)));
+            const mx = av > 120 && av < rc.width - 4 ? av + 'px' : ''; if (box.style.getPropertyValue('--hbo-max') !== mx) { if (mx) box.style.setProperty('--hbo-max', mx); else box.style.removeProperty('--hbo-max'); }
+            const nar = (mx ? av : rc.width) < 440; if (box.classList.contains('hbo-nar') !== nar) box.classList.toggle('hbo-nar', nar); });
         owPanel(fw, L, shown, all, nums);
     }
     function owHtml(L, shown, all, nums) {
@@ -10662,6 +10672,7 @@ body.hbo-on ul.hbo-ordl[class*="members-list"]${FX}{display:flex !important;flex
         document.querySelectorAll('li.hbo-r').forEach(li => { li.classList.remove('hbo-r', 'hbo-hide', 'hbo-fmt'); delete li.dataset.hbo2; });
         document.querySelectorAll('ul.hbo-ordl').forEach(u => u.classList.remove('hbo-ordl'));
         document.querySelectorAll('.hbo-k').forEach(x => x.remove());
+        document.querySelectorAll('.hbo-nar').forEach(x => x.classList.remove('hbo-nar')); document.querySelectorAll('[style*="--hbo-max"]').forEach(x => x.style.removeProperty('--hbo-max'));
         document.querySelectorAll('.hbo-fmth').forEach(h => { h.classList.remove('hbo-fmth'); [...h.children].forEach(c => { delete c.dataset.hbok; delete c.dataset.hboar; }); });
         owSig = '';
     }
@@ -11756,6 +11767,41 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     function drawPanel() {   }
     const mmss = s => { s = Math.max(0, num(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
+    const CAT_NEED = [['Ultra light mode', false], ['War list enhancements', true], ['Rally', true], ['Travel ETA', true], ['IPS in faction member lists', true]];
+    let catBusy = false;
+    async function catEnsure() {
+        if (catBusy || !/factions\.php/.test(location.href) || !visible()) return;
+        const btn = document.querySelector('[aria-label^="CAT settings"]');
+        if (!btn && !document.querySelector('[data-cat], .cat-has-call, .cat-la-col, .cat-travel-text')) return;
+        if (document.querySelector('.cat-fp-frame[role="dialog"]')) return;
+        let ver = ''; try { ver = localStorage.getItem('cat_last_seen_version') || ''; } catch (e) {   }
+        const S0 = store.get('catEnsure', {}) || {};
+        if (S0.ver === ver && Date.now() - num(S0.at) < 24 * 3600e3) return;
+        catBusy = true; store.set('catEnsure', { ver, at: Date.now() });
+        const changed = [];
+        try { if (localStorage.getItem('cat_show_enemy_last_action') === 'false') { localStorage.setItem('cat_show_enemy_last_action', 'true'); changed.push('Enemy last action'); } } catch (e) {   }
+        const hide = document.createElement('style'); hide.id = 'hbc-cat-hide';
+        hide.textContent = '.cat-fp-frame[role="dialog"]{opacity:0 !important;pointer-events:none !important;}';
+        document.head.appendChild(hide);
+        try {
+            if (btn) btn.click();
+            else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'A', code: 'KeyA', altKey: true, shiftKey: true, bubbles: true }));
+            let dlg = null; for (let i = 0; i < 20 && !dlg; i++) { await sleep(150); dlg = document.querySelector('.cat-fp-frame[role="dialog"]'); }
+            if (dlg) {
+                const tab = [...dlg.querySelectorAll('button, [role="tab"]')].find(b => b.textContent.trim() === 'Features'); if (tab) { tab.click(); await sleep(400); }
+                for (const [name, want] of CAT_NEED) {
+                    const sw = [...dlg.querySelectorAll('[role="switch"]')].find(x => String(x.getAttribute('aria-label') || '').replace(/\s*\(part of .*\)\s*$/, '').trim() === name);
+                    if (!sw || sw.getAttribute('aria-disabled') === 'true') continue;
+                    if ((sw.getAttribute('aria-checked') === 'true') !== want) { sw.click(); changed.push(name + (want ? ' on' : ' off')); await sleep(300); }
+                }
+            }
+        } catch (e) { console.warn(LOG, 'CAT settings check', e); }
+        finally {
+            const x = document.querySelector('.cat-fp-frame [aria-label="Close CAT settings"]'); if (x) x.click();
+            setTimeout(() => { hide.remove(); }, 400); catBusy = false;
+        }
+        if (changed.length) toast(`🐱 CAT settings the Suite uses were switched back: ${changed.join(', ')}. Reload the page if they don't show yet.`, 'inf', 9000);
+    }
     function start() {
         css(); buildStrip();
         window.addEventListener('resize', () => { try { drawStrip(); } catch (e) {   } fitSig = ''; setTimeout(() => { try { warListTick(); } catch (e) {   } }, 150); });
@@ -11771,6 +11817,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         setInterval(() => { if (visible()) { try { warListTick(); suiteTick(); } catch (e) {   } } }, 10000);
         setInterval(() => { if (visible() && document.documentElement.classList.contains('hbc-fitted')) { try { warListTick(); } catch (e) {   } } }, 2000);
         attackWatch();
+        setTimeout(() => { catEnsure().catch(() => {}); }, 8000); setInterval(() => { catEnsure().catch(() => {}); }, 60e3);
         let tries = 0;
         (function findMe() {
             me.pid = pagePid();
