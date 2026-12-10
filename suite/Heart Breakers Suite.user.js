@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.47.76
+// @version      0.3.47.77
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.47.76';
+    const VERSION = '0.3.47.77';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2353,6 +2353,17 @@
         warFF(); warMine();
         if (warVisible() && !cwBusy()) render(true);
     }
+    function spKeep(prev, row) {
+        if (prev && prev.state === row.state && (prev.desc || '') === (row.desc || '')) {
+            if (prev.sp) row.sp = prev.sp; if (prev.t) row.t = prev.t; if (prev.rv) row.rv = prev.rv; if (!row.dep && prev.dep) row.dep = prev.dep; }
+        return row;
+    }
+    const spMemo = { fid: 0, m: {} };
+    function spNote(side, id, x) {
+        if (String(x.state || '') !== 'Traveling' || /private|light/i.test(String(x.pt || ''))) return;
+        spMemo.m[side + ':' + num(id)] = String(x.sp || '') === 'biz';
+    }
+    const spOf = (side, id) => spMemo.m[side + ':' + num(id)] ? 'biz' : '';
     async function warRosterRead(fid) {
         let r = null, mem;
         // [HB Suite] Hub API — op "war_feed" get: the enemy faction list other Suites (or the Hub) already read (no Torn call)
@@ -2367,11 +2378,14 @@
             // [HB Suite] Hub API — op "war_feed" put: that list, for every other Suite (names, levels, status - no key)
             if (r && r.read && mem.length) hub('war_feed', { do: 'put', fid, members: mem }).catch(() => {});
         }
-        if (mem && mem.length) { const m = {}; mem.forEach(x => { m[num(x.pid)] = { lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until),
-                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }; });
+        const live = stLiveNow();
+        if (mem && mem.length && !(live && laF.fid === fid)) { const m = {}, old = laF.fid === fid ? laF.m || {} : {};
+            mem.forEach(x => { m[num(x.pid)] = spKeep(old[num(x.pid)], { lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }); });
             laF.fid = fid; laF.m = m; laF.at = Date.now(); }
-        if (r && r.ours && Array.isArray(r.ours.members)) { const o = {}; r.ours.members.forEach(x => { o[num(x.pid)] = { state: String(x.state || ''), until: num(x.until),
-                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }; }); laF.o = o; laF.oAt = num(r.ours.at) || Date.now(); }
+        else if (mem && mem.length) laF.at = Date.now();
+        if (!live && r && r.ours && Array.isArray(r.ours.members)) { const o = {}, old = laF.o || {}; r.ours.members.forEach(x => { o[num(x.pid)] = spKeep(old[num(x.pid)], { state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }); }); laF.o = o; laF.oAt = num(r.ours.at) || Date.now(); }
         return mem;
     }
     const laF = { fid: 0, m: {}, at: 0, busy: false };
@@ -2395,9 +2409,10 @@
             t: num(x.t), rv: String(x.rv || '') });
         fid = num(fid);
         if (fid && (full || laF.fid !== fid)) { laF.m = {}; laF.fid = fid; }
-        Object.entries(en || {}).forEach(([id, x]) => { laF.m[num(id)] = row(x); });
+        if (fid && spMemo.fid !== fid) { spMemo.fid = fid; spMemo.m = {}; }
+        Object.entries(en || {}).forEach(([id, x]) => { laF.m[num(id)] = row(x); spNote('en', id, x); });
         if (full) laF.o = {}; laF.o = laF.o || {};
-        Object.entries(ours || {}).forEach(([id, x]) => { laF.o[num(id)] = row(x); });
+        Object.entries(ours || {}).forEach(([id, x]) => { laF.o[num(id)] = row(x); spNote('ours', id, x); });
         laF.at = laF.oAt = laF.push = Date.now();
     }
     const wfB = { at: 0, d: null, busy: false };
@@ -9770,11 +9785,12 @@
         if (st === 'Traveling') {
             const d = same ? X.desc : '', home = /\breturning\b|\bto torn\b/i.test(d);
             const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
-            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, X.sp) : 0;
+            const sp = (same && X.sp) || spOf(r.side || 'en', r.tid);
+            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, sp) : 0;
             const end = same && X.dep && fl ? X.dep + fl : 0;
-            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && X.sp === 'biz',
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && sp === 'biz',
                 back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,
-                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt, X.sp) : ' - no ETA (the flight start wasn\'t seen)') };
+                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt, sp) : ' - no ETA (the flight start wasn\'t seen)') };
         }
         if (st === 'Abroad') { const p = stPlace(same ? X.desc : '') || (r && r.st === 'Abroad' ? stPlace(r.stTxt) : null);
             return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), pl: !!p, g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad - where isn\'t known yet' }; }
@@ -9798,7 +9814,7 @@
     function statusCell(li, r, X) {
         const SC = li.querySelector(':scope > [class*="status"]'); if (!SC) return;
         if (li.__pgSt !== r.st) { li.__pgAt = li.__pgSt === undefined ? PAGE_T0 : Date.now(); li.__pgSt = r.st; }
-        r = Object.assign({}, r, { pgAt: li.__pgAt });
+        r = Object.assign({}, r, { pgAt: li.__pgAt, side: li.classList.contains('hbc-ou') ? 'ours' : 'en' });
         const s = stInfo(r, X); li.__hbst = s;
         if (!SC.classList.contains('hbc-stx')) SC.classList.add('hbc-stx');
         let d = SC.querySelector(':scope > .hbc-st');
