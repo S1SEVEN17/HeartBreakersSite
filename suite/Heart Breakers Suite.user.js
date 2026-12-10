@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.74
+// @version      0.3.46.75
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.74';
+    const VERSION = '0.3.46.75';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -6201,8 +6201,38 @@
             #torn-dock-settings .done:hover{border-color:${CFG.accent};color:#fff;}
 
             @media (prefers-reduced-motion:reduce){#torn-dock *{transition:none !important;}}
+            /* (Suite 0.3.48) stepping aside for Torn's own open menus - see dockYield */
+            #torn-dock.hbs-dock-yield{visibility:hidden !important;pointer-events:none !important;}
           `;
           (document.head || document.documentElement).appendChild(s);
+          dockYieldWatch();
+        }
+        const DOCK_YIELD_Q = '#header-root ul.menu-items, #header-root [class*="dropdown"], #header-root [class*="Dropdown"], #header-root [class*="popup"], '
+          + '#header-root [class*="Popup"], #header-root [class*="settings-menu"], #header-root [class*="menu-list"], #header-root [role="menu"], [class*="dropdownList"]';
+        let dockYT = 0, dockYPoll = 0;
+        function dockYield() {
+          dockYT = 0;
+          if (!dock || !dock.isConnected) return;
+          const hidden = dock.classList.contains('hbs-dock-yield');
+          if (hidden) dock.classList.remove('hbs-dock-yield');
+          const d = dock.getBoundingClientRect();
+          let over = false;
+          if (d.width && d.height) for (const el of document.querySelectorAll(DOCK_YIELD_Q)) {
+            if (dock.contains(el) || !el.offsetWidth || !el.offsetHeight) continue;
+            const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) continue;
+            let fl = false; for (let a = el, i = 0; a && i < 5 && a.id !== 'header-root'; a = a.parentElement, i++) { const p = a === el ? cs.position : getComputedStyle(a).position; if (p === 'absolute' || p === 'fixed') { fl = true; break; } }
+            if (!fl) continue;
+            const r = el.getBoundingClientRect();
+            if (r.left < d.right && r.right > d.left && r.top < d.bottom && r.bottom > d.top) { over = true; break; }
+          }
+          dock.classList.toggle('hbs-dock-yield', over);
+          clearInterval(dockYPoll); dockYPoll = 0;
+          if (over) dockYPoll = setInterval(() => { if (!dockYT) dockYT = setTimeout(dockYield, 0); }, 400);
+        }
+        function dockYieldWatch() {
+          const soon = ev => { if (ev && ev.type === 'mouseover' && !(ev.target && ev.target.closest && ev.target.closest('#header-root'))) return;
+            if (!dockYT) dockYT = setTimeout(dockYield, 80); };
+          ['click', 'touchend', 'mouseover', 'keyup'].forEach(ev => document.addEventListener(ev, soon, { passive: true, capture: true }));
         }
 
         function buildSettings() {

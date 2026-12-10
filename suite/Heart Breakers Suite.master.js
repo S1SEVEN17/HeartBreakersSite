@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.48 (test) - Torn's own drop-down menus (☰ menu, search type, profile menus) are no longer covered by the dock:
+ *          the dock hides while one of them is open over it and comes back when it closes.
  *  v0.3.48 (test) - Chain Watch cooldown timers no longer jump back: a reading that arrives a little late (Torn's 30 s
  *          cache, or a re-sent reading) can't push a running cooldown's end later; re-sent readings are counted down by
  *          their age first.
@@ -8006,8 +8008,47 @@
             #torn-dock-settings .done:hover{border-color:${CFG.accent};color:#fff;}
 
             @media (prefers-reduced-motion:reduce){#torn-dock *{transition:none !important;}}
+            /* (Suite 0.3.48) stepping aside for Torn's own open menus - see dockYield */
+            #torn-dock.hbs-dock-yield{visibility:hidden !important;pointer-events:none !important;}
           `;
           (document.head || document.documentElement).appendChild(s);
+          dockYieldWatch();
+        }
+        // (Suite 0.3.48, user: "The dock impedes the view of the dropdown menus of Torns native UI. Fix this please" + PDA
+        // screenshot: the Top Mount sat on top of Torn's ☰ menu - Wiki / Forums / Discord / Staff / Credits) TORN'S MENUS
+        // COME FIRST: while one of Torn's own drop-down menus is open AND overlaps the dock, the dock is hidden (not moved,
+        // nothing saved); it's back the moment the menu closes. Torn's menus sit in its header (z-index auto / ~100), far
+        // under the dock's layer, so lowering the dock wouldn't do - it would fall behind the page. Checked a moment after
+        // every tap / click / hover (menus open on those), then every 0.4 s only while the dock is hidden. Reads nothing
+        // but the page's own layout.
+        const DOCK_YIELD_Q = '#header-root ul.menu-items, #header-root [class*="dropdown"], #header-root [class*="Dropdown"], #header-root [class*="popup"], '
+          + '#header-root [class*="Popup"], #header-root [class*="settings-menu"], #header-root [class*="menu-list"], #header-root [role="menu"], [class*="dropdownList"]';
+        let dockYT = 0, dockYPoll = 0;
+        function dockYield() {
+          dockYT = 0;
+          if (!dock || !dock.isConnected) return;
+          const hidden = dock.classList.contains('hbs-dock-yield');
+          if (hidden) dock.classList.remove('hbs-dock-yield');           // measure where the dock really is
+          const d = dock.getBoundingClientRect();
+          let over = false;
+          if (d.width && d.height) for (const el of document.querySelectorAll(DOCK_YIELD_Q)) {
+            if (dock.contains(el) || !el.offsetWidth || !el.offsetHeight) continue;
+            const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) continue;
+            // only menus that float over the page (absolute / fixed, or inside such a box) - Torn's always-there header
+            // links and search box are part of the page's normal flow and never make the dock step aside
+            let fl = false; for (let a = el, i = 0; a && i < 5 && a.id !== 'header-root'; a = a.parentElement, i++) { const p = a === el ? cs.position : getComputedStyle(a).position; if (p === 'absolute' || p === 'fixed') { fl = true; break; } }
+            if (!fl) continue;
+            const r = el.getBoundingClientRect();
+            if (r.left < d.right && r.right > d.left && r.top < d.bottom && r.bottom > d.top) { over = true; break; }
+          }
+          dock.classList.toggle('hbs-dock-yield', over);
+          clearInterval(dockYPoll); dockYPoll = 0;
+          if (over) dockYPoll = setInterval(() => { if (!dockYT) dockYT = setTimeout(dockYield, 0); }, 400);   // watch for the menu closing
+        }
+        function dockYieldWatch() {
+          const soon = ev => { if (ev && ev.type === 'mouseover' && !(ev.target && ev.target.closest && ev.target.closest('#header-root'))) return;   // hover menus are Torn's header's
+            if (!dockYT) dockYT = setTimeout(dockYield, 80); };
+          ['click', 'touchend', 'mouseover', 'keyup'].forEach(ev => document.addEventListener(ev, soon, { passive: true, capture: true }));
         }
 
         // ---------------------------------------------------------------------------
