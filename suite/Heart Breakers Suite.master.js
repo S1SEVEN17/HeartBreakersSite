@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - War pages: the FFScouter script's sort-arrow style rule is switched off (it slowed every row change the
+ *          same way); the Suite's sort is the only one.
  *  v0.3.50 (test) - War pages: the stutter fix - one assist-button style rule (:has) made every change to any war row cost
  *          ~80 ms of browser style work; replaced with a "~" rule (ASSIST link first in the attack cell), ~1 ms.
  *  v0.3.50 (test) - Other wars: FF from your FFScouter key now reaches the rows on TornPDA (its answer is kept in memory,
@@ -14980,6 +14982,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         setInterval(() => { if (visible()) { try { warListTick(); suiteTick(); } catch (e) { /* */ } } }, 10000);   // CAT report heartbeat + 🩹 minutes
         setInterval(() => { if (visible() && document.documentElement.classList.contains('hbc-fitted')) { try { warListTick(); } catch (e) { /* */ } } }, 2000);   // (0.3.41) fitted list + header labels
         attackWatch();
+        setTimeout(ffsSortOff, 1500); setInterval(ffsSortOff, 3000);   // (0.3.49 test 7) FFScouter's sort-arrow rule off
         setTimeout(() => { catEnsure().catch(() => {}); }, 8000); setInterval(() => { catEnsure().catch(() => {}); }, 60e3);   // (0.3.49 test) 🐱 CAT's switches the Suite reads
         let tries = 0;
         (function findMe() {
@@ -14987,6 +14990,54 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             if (!me.pid) { if (++tries < 30) setTimeout(findMe, 2000); return; }
             connect();
         })();
+    }
+    // (0.3.49 test 7, user: "Turn off FFScouters sort-arrow rules. All sorting should be handled under the Suite.") the
+    // FFScouter script's style rule ":is(.faction-war:has(.ffscouter-header[data-ffscouter-sort]) [class*=sortIcon___] ...)"
+    // (it hides Torn's sort arrows while FFScouter's own sort is on) made every change to any war row cost ~80 ms of style
+    // work - measured on Chrome. It is deleted from FFScouter's stylesheet on factions.php (looked for every 3 s; a
+    // stylesheet already checked is skipped until its text changes). FFScouter's own sort headers are already hidden by
+    // the Suite, so its sorting can't be started - the Suite's sort is the only one.
+    const ffsSeen = new WeakSet();
+    function ffsSortOff() {
+        if (!/factions\.php/.test(location.href) || !visible()) return 0;
+        let n = 0;
+        for (const sh of [...document.styleSheets]) { const o = sh.ownerNode; if (sh.href || !o || o.id === 'hbc-css' || o.id === 'hbs-styles') continue;
+            const len = (o.textContent || '').length; if (ffsSeen.has(o) && o.__hbFfsLen === len) continue;
+            let R; try { R = sh.cssRules; } catch (e) { continue; }
+            for (let i = R.length - 1; i >= 0; i--) { const t = R[i].selectorText || '';
+                if (t.includes('data-ffscouter-sort') && t.includes(':has(')) { try { sh.deleteRule(i); n++; } catch (e) { /* */ } } }
+            ffsSeen.add(o); o.__hbFfsLen = len; }
+        return n;
+    }
+    // (0.3.49 test 6) performance probe (see PF at the top): with localStorage hb_perf = 1 every function of this module is
+    // timed under its own name (f:name, inclusive of what it calls) - so the slow part of a war list pass shows by name.
+    // Off: nothing here runs.
+    if (PF.on) {
+        tapify = pfWrap('f:tapify', tapify); post = pfWrap('f:post', post); pagePid = pfWrap('f:pagePid', pagePid); session = pfWrap('f:session', session); callable = pfWrap('f:callable', callable); wsUrl = pfWrap('f:wsUrl', wsUrl);
+        connect = pfWrap('f:connect', connect); hbWorld = pfWrap('f:hbWorld', hbWorld); ping = pfWrap('f:ping', ping); heartbeat = pfWrap('f:heartbeat', heartbeat); startPolling = pfWrap('f:startPolling', startPolling); pollRun = pfWrap('f:pollRun', pollRun);
+        flushOut = pfWrap('f:flushOut', flushOut); send = pfWrap('f:send', send); ask = pfWrap('f:ask', ask); setLive = pfWrap('f:setLive', setLive); ensureLive = pfWrap('f:ensureLive', ensureLive); onIn = pfWrap('f:onIn', onIn);
+        onEvent = pfWrap('f:onEvent', onEvent); addLog = pfWrap('f:addLog', addLog); doCall = pfWrap('f:doCall', doCall); doCancel = pfWrap('f:doCancel', doCancel); catCancelOwn = pfWrap('f:catCancelOwn', catCancelOwn); doJoin = pfWrap('f:doJoin', doJoin);
+        doBonus = pfWrap('f:doBonus', doBonus); bonusInfo = pfWrap('f:bonusInfo', bonusInfo); bonusHtml = pfWrap('f:bonusHtml', bonusHtml); bonusCheck = pfWrap('f:bonusCheck', bonusCheck); nextTarget = pfWrap('f:nextTarget', nextTarget); offerNext = pfWrap('f:offerNext', offerNext);
+        askStill = pfWrap('f:askStill', askStill); closeAsk = pfWrap('f:closeAsk', closeAsk); leadCallsHtml = pfWrap('f:leadCallsHtml', leadCallsHtml); leadCallsBind = pfWrap('f:leadCallsBind', leadCallsBind); leadCallsDraw = pfWrap('f:leadCallsDraw', leadCallsDraw); doClear = pfWrap('f:doClear', doClear);
+        bestTarget = pfWrap('f:bestTarget', bestTarget); catRead = pfWrap('f:catRead', catRead); catNarrow = pfWrap('f:catNarrow', catNarrow); ourWarHere = pfWrap('f:ourWarHere', ourWarHere); ulSide = pfWrap('f:ulSide', ulSide); warRows = pfWrap('f:warRows', warRows);
+        catRow = pfWrap('f:catRow', catRow); catRaw = pfWrap('f:catRaw', catRaw); callOf = pfWrap('f:callOf', callOf); catPress = pfWrap('f:catPress', catPress); catMirror = pfWrap('f:catMirror', catMirror); catMirAdd = pfWrap('f:catMirAdd', catMirAdd);
+        catMirSync = pfWrap('f:catMirSync', catMirSync); catConflict = pfWrap('f:catConflict', catConflict); rowInfo = pfWrap('f:rowInfo', rowInfo); rowInfoRead = pfWrap('f:rowInfoRead', rowInfoRead); laCell = pfWrap('f:laCell', laCell); ffCell = pfWrap('f:ffCell', ffCell);
+        warOff = pfWrap('f:warOff', warOff); ffHue = pfWrap('f:ffHue', ffHue); nameCell = pfWrap('f:nameCell', nameCell); stInfo = pfWrap('f:stInfo', stInfo); stChars = pfWrap('f:stChars', stChars); stLine2 = pfWrap('f:stLine2', stLine2);
+        statusCell = pfWrap('f:statusCell', statusCell); fitFlush = pfWrap('f:fitFlush', fitFlush); stWatch = pfWrap('f:stWatch', stWatch); outPdaCancel = pfWrap('f:outPdaCancel', outPdaCancel); outNotify = pfWrap('f:outNotify', outNotify); outTick = pfWrap('f:outTick', outTick);
+        warListTick = pfWrap('f:warListTick', warListTick); warListPass = pfWrap('f:warListPass', warListPass); rallyBtn = pfWrap('f:rallyBtn', rallyBtn); doRally = pfWrap('f:doRally', doRally); wfPreset = pfWrap('f:wfPreset', wfPreset); wfMatch = pfWrap('f:wfMatch', wfMatch);
+        wfKey = pfWrap('f:wfKey', wfKey); wfHeadSort = pfWrap('f:wfHeadSort', wfHeadSort); wfKeyOfCell = pfWrap('f:wfKeyOfCell', wfKeyOfCell); wfTick = pfWrap('f:wfTick', wfTick); dupOff = pfWrap('f:dupOff', dupOff); wfHideInline = pfWrap('f:wfHideInline', wfHideInline);
+        wfColsInline = pfWrap('f:wfColsInline', wfColsInline); wfCss = pfWrap('f:wfCss', wfCss); wfHtml = pfWrap('f:wfHtml', wfHtml); wfPanel = pfWrap('f:wfPanel', wfPanel); owLists = pfWrap('f:owLists', owLists); owWith = pfWrap('f:owWith', owWith);
+        owPreset = pfWrap('f:owPreset', owPreset); owStatus = pfWrap('f:owStatus', owStatus); owCatFf = pfWrap('f:owCatFf', owCatFf); owFfRow = pfWrap('f:owFfRow', owFfRow); owRow = pfWrap('f:owRow', owRow); owHeadSort = pfWrap('f:owHeadSort', owHeadSort);
+        owHead = pfWrap('f:owHead', owHead); owFmtCss = pfWrap('f:owFmtCss', owFmtCss); owTick = pfWrap('f:owTick', owTick); owHtml = pfWrap('f:owHtml', owHtml); owFfLine = pfWrap('f:owFfLine', owFfLine); owPanel = pfWrap('f:owPanel', owPanel);
+        owCss = pfWrap('f:owCss', owCss); owOff = pfWrap('f:owOff', owOff); nameFit = pfWrap('f:nameFit', nameFit); nameGrip = pfWrap('f:nameGrip', nameGrip); fitWarList = pfWrap('f:fitWarList', fitWarList); fitName = pfWrap('f:fitName', fitName);
+        paintBtn = pfWrap('f:paintBtn', paintBtn); suiteTick = pfWrap('f:suiteTick', suiteTick); attackWatch = pfWrap('f:attackWatch', attackWatch); alertMe = pfWrap('f:alertMe', alertMe); updCheck = pfWrap('f:updCheck', updCheck); toast = pfWrap('f:toast', toast);
+        toastAct = pfWrap('f:toastAct', toastAct); buildStrip = pfWrap('f:buildStrip', buildStrip); suiteCallHtml = pfWrap('f:suiteCallHtml', suiteCallHtml); stripStatus = pfWrap('f:stripStatus', stripStatus); drawStrip = pfWrap('f:drawStrip', drawStrip); ensurePin = pfWrap('f:ensurePin', ensurePin);
+        placeStrip = pfWrap('f:placeStrip', placeStrip); drawAtk = pfWrap('f:drawAtk', drawAtk); doHelp = pfWrap('f:doHelp', doHelp); asFsGet = pfWrap('f:asFsGet', asFsGet); asFightStart = pfWrap('f:asFightStart', asFightStart); asSound = pfWrap('f:asSound', asSound);
+        asOpen = pfWrap('f:asOpen', asOpen); asEvent = pfWrap('f:asEvent', asEvent); asAsk = pfWrap('f:asAsk', asAsk); asEndMine = pfWrap('f:asEndMine', asEndMine); asTempHtml = pfWrap('f:asTempHtml', asTempHtml); asJoin = pfWrap('f:asJoin', asJoin);
+        asDrawAtk = pfWrap('f:asDrawAtk', asDrawAtk); asRow = pfWrap('f:asRow', asRow); asListHtml = pfWrap('f:asListHtml', asListHtml); asListBind = pfWrap('f:asListBind', asListBind); asListDraw = pfWrap('f:asListDraw', asListDraw); asStripRow = pfWrap('f:asStripRow', asStripRow);
+        asTick = pfWrap('f:asTick', asTick); termBadFor = pfWrap('f:termBadFor', termBadFor); termTag = pfWrap('f:termTag', termTag); doMo = pfWrap('f:doMo', doMo); doMoEnd = pfWrap('f:doMoEnd', doMoEnd); moBtn = pfWrap('f:moBtn', moBtn);
+        moBarHtml = pfWrap('f:moBarHtml', moBarHtml); moListHtml = pfWrap('f:moListHtml', moListHtml); toastBtns = pfWrap('f:toastBtns', toastBtns); termWarnToast = pfWrap('f:termWarnToast', termWarnToast); offerAfterCancel = pfWrap('f:offerAfterCancel', offerAfterCancel); termOnCall = pfWrap('f:termOnCall', termOnCall);
+        termWatch = pfWrap('f:termWatch', termWatch); css = pfWrap('f:css', css); drawAll = pfWrap('f:drawAll', drawAll); drawLauncher = pfWrap('f:drawLauncher', drawLauncher); drawPanel = pfWrap('f:drawPanel', drawPanel); catEnsure = pfWrap('f:catEnsure', catEnsure);
     }
     start();
     return {

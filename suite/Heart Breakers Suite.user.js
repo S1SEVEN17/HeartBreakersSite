@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.92
+// @version      0.3.49.93
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.92';
+    const VERSION = '0.3.49.93';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -11874,6 +11874,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         setInterval(() => { if (visible()) { try { warListTick(); suiteTick(); } catch (e) {   } } }, 10000);
         setInterval(() => { if (visible() && document.documentElement.classList.contains('hbc-fitted')) { try { warListTick(); } catch (e) {   } } }, 2000);
         attackWatch();
+        setTimeout(ffsSortOff, 1500); setInterval(ffsSortOff, 3000);
         setTimeout(() => { catEnsure().catch(() => {}); }, 8000); setInterval(() => { catEnsure().catch(() => {}); }, 60e3);
         let tries = 0;
         (function findMe() {
@@ -11881,6 +11882,45 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             if (!me.pid) { if (++tries < 30) setTimeout(findMe, 2000); return; }
             connect();
         })();
+    }
+    const ffsSeen = new WeakSet();
+    function ffsSortOff() {
+        if (!/factions\.php/.test(location.href) || !visible()) return 0;
+        let n = 0;
+        for (const sh of [...document.styleSheets]) { const o = sh.ownerNode; if (sh.href || !o || o.id === 'hbc-css' || o.id === 'hbs-styles') continue;
+            const len = (o.textContent || '').length; if (ffsSeen.has(o) && o.__hbFfsLen === len) continue;
+            let R; try { R = sh.cssRules; } catch (e) { continue; }
+            for (let i = R.length - 1; i >= 0; i--) { const t = R[i].selectorText || '';
+                if (t.includes('data-ffscouter-sort') && t.includes(':has(')) { try { sh.deleteRule(i); n++; } catch (e) {   } } }
+            ffsSeen.add(o); o.__hbFfsLen = len; }
+        return n;
+    }
+    if (PF.on) {
+        tapify = pfWrap('f:tapify', tapify); post = pfWrap('f:post', post); pagePid = pfWrap('f:pagePid', pagePid); session = pfWrap('f:session', session); callable = pfWrap('f:callable', callable); wsUrl = pfWrap('f:wsUrl', wsUrl);
+        connect = pfWrap('f:connect', connect); hbWorld = pfWrap('f:hbWorld', hbWorld); ping = pfWrap('f:ping', ping); heartbeat = pfWrap('f:heartbeat', heartbeat); startPolling = pfWrap('f:startPolling', startPolling); pollRun = pfWrap('f:pollRun', pollRun);
+        flushOut = pfWrap('f:flushOut', flushOut); send = pfWrap('f:send', send); ask = pfWrap('f:ask', ask); setLive = pfWrap('f:setLive', setLive); ensureLive = pfWrap('f:ensureLive', ensureLive); onIn = pfWrap('f:onIn', onIn);
+        onEvent = pfWrap('f:onEvent', onEvent); addLog = pfWrap('f:addLog', addLog); doCall = pfWrap('f:doCall', doCall); doCancel = pfWrap('f:doCancel', doCancel); catCancelOwn = pfWrap('f:catCancelOwn', catCancelOwn); doJoin = pfWrap('f:doJoin', doJoin);
+        doBonus = pfWrap('f:doBonus', doBonus); bonusInfo = pfWrap('f:bonusInfo', bonusInfo); bonusHtml = pfWrap('f:bonusHtml', bonusHtml); bonusCheck = pfWrap('f:bonusCheck', bonusCheck); nextTarget = pfWrap('f:nextTarget', nextTarget); offerNext = pfWrap('f:offerNext', offerNext);
+        askStill = pfWrap('f:askStill', askStill); closeAsk = pfWrap('f:closeAsk', closeAsk); leadCallsHtml = pfWrap('f:leadCallsHtml', leadCallsHtml); leadCallsBind = pfWrap('f:leadCallsBind', leadCallsBind); leadCallsDraw = pfWrap('f:leadCallsDraw', leadCallsDraw); doClear = pfWrap('f:doClear', doClear);
+        bestTarget = pfWrap('f:bestTarget', bestTarget); catRead = pfWrap('f:catRead', catRead); catNarrow = pfWrap('f:catNarrow', catNarrow); ourWarHere = pfWrap('f:ourWarHere', ourWarHere); ulSide = pfWrap('f:ulSide', ulSide); warRows = pfWrap('f:warRows', warRows);
+        catRow = pfWrap('f:catRow', catRow); catRaw = pfWrap('f:catRaw', catRaw); callOf = pfWrap('f:callOf', callOf); catPress = pfWrap('f:catPress', catPress); catMirror = pfWrap('f:catMirror', catMirror); catMirAdd = pfWrap('f:catMirAdd', catMirAdd);
+        catMirSync = pfWrap('f:catMirSync', catMirSync); catConflict = pfWrap('f:catConflict', catConflict); rowInfo = pfWrap('f:rowInfo', rowInfo); rowInfoRead = pfWrap('f:rowInfoRead', rowInfoRead); laCell = pfWrap('f:laCell', laCell); ffCell = pfWrap('f:ffCell', ffCell);
+        warOff = pfWrap('f:warOff', warOff); ffHue = pfWrap('f:ffHue', ffHue); nameCell = pfWrap('f:nameCell', nameCell); stInfo = pfWrap('f:stInfo', stInfo); stChars = pfWrap('f:stChars', stChars); stLine2 = pfWrap('f:stLine2', stLine2);
+        statusCell = pfWrap('f:statusCell', statusCell); fitFlush = pfWrap('f:fitFlush', fitFlush); stWatch = pfWrap('f:stWatch', stWatch); outPdaCancel = pfWrap('f:outPdaCancel', outPdaCancel); outNotify = pfWrap('f:outNotify', outNotify); outTick = pfWrap('f:outTick', outTick);
+        warListTick = pfWrap('f:warListTick', warListTick); warListPass = pfWrap('f:warListPass', warListPass); rallyBtn = pfWrap('f:rallyBtn', rallyBtn); doRally = pfWrap('f:doRally', doRally); wfPreset = pfWrap('f:wfPreset', wfPreset); wfMatch = pfWrap('f:wfMatch', wfMatch);
+        wfKey = pfWrap('f:wfKey', wfKey); wfHeadSort = pfWrap('f:wfHeadSort', wfHeadSort); wfKeyOfCell = pfWrap('f:wfKeyOfCell', wfKeyOfCell); wfTick = pfWrap('f:wfTick', wfTick); dupOff = pfWrap('f:dupOff', dupOff); wfHideInline = pfWrap('f:wfHideInline', wfHideInline);
+        wfColsInline = pfWrap('f:wfColsInline', wfColsInline); wfCss = pfWrap('f:wfCss', wfCss); wfHtml = pfWrap('f:wfHtml', wfHtml); wfPanel = pfWrap('f:wfPanel', wfPanel); owLists = pfWrap('f:owLists', owLists); owWith = pfWrap('f:owWith', owWith);
+        owPreset = pfWrap('f:owPreset', owPreset); owStatus = pfWrap('f:owStatus', owStatus); owCatFf = pfWrap('f:owCatFf', owCatFf); owFfRow = pfWrap('f:owFfRow', owFfRow); owRow = pfWrap('f:owRow', owRow); owHeadSort = pfWrap('f:owHeadSort', owHeadSort);
+        owHead = pfWrap('f:owHead', owHead); owFmtCss = pfWrap('f:owFmtCss', owFmtCss); owTick = pfWrap('f:owTick', owTick); owHtml = pfWrap('f:owHtml', owHtml); owFfLine = pfWrap('f:owFfLine', owFfLine); owPanel = pfWrap('f:owPanel', owPanel);
+        owCss = pfWrap('f:owCss', owCss); owOff = pfWrap('f:owOff', owOff); nameFit = pfWrap('f:nameFit', nameFit); nameGrip = pfWrap('f:nameGrip', nameGrip); fitWarList = pfWrap('f:fitWarList', fitWarList); fitName = pfWrap('f:fitName', fitName);
+        paintBtn = pfWrap('f:paintBtn', paintBtn); suiteTick = pfWrap('f:suiteTick', suiteTick); attackWatch = pfWrap('f:attackWatch', attackWatch); alertMe = pfWrap('f:alertMe', alertMe); updCheck = pfWrap('f:updCheck', updCheck); toast = pfWrap('f:toast', toast);
+        toastAct = pfWrap('f:toastAct', toastAct); buildStrip = pfWrap('f:buildStrip', buildStrip); suiteCallHtml = pfWrap('f:suiteCallHtml', suiteCallHtml); stripStatus = pfWrap('f:stripStatus', stripStatus); drawStrip = pfWrap('f:drawStrip', drawStrip); ensurePin = pfWrap('f:ensurePin', ensurePin);
+        placeStrip = pfWrap('f:placeStrip', placeStrip); drawAtk = pfWrap('f:drawAtk', drawAtk); doHelp = pfWrap('f:doHelp', doHelp); asFsGet = pfWrap('f:asFsGet', asFsGet); asFightStart = pfWrap('f:asFightStart', asFightStart); asSound = pfWrap('f:asSound', asSound);
+        asOpen = pfWrap('f:asOpen', asOpen); asEvent = pfWrap('f:asEvent', asEvent); asAsk = pfWrap('f:asAsk', asAsk); asEndMine = pfWrap('f:asEndMine', asEndMine); asTempHtml = pfWrap('f:asTempHtml', asTempHtml); asJoin = pfWrap('f:asJoin', asJoin);
+        asDrawAtk = pfWrap('f:asDrawAtk', asDrawAtk); asRow = pfWrap('f:asRow', asRow); asListHtml = pfWrap('f:asListHtml', asListHtml); asListBind = pfWrap('f:asListBind', asListBind); asListDraw = pfWrap('f:asListDraw', asListDraw); asStripRow = pfWrap('f:asStripRow', asStripRow);
+        asTick = pfWrap('f:asTick', asTick); termBadFor = pfWrap('f:termBadFor', termBadFor); termTag = pfWrap('f:termTag', termTag); doMo = pfWrap('f:doMo', doMo); doMoEnd = pfWrap('f:doMoEnd', doMoEnd); moBtn = pfWrap('f:moBtn', moBtn);
+        moBarHtml = pfWrap('f:moBarHtml', moBarHtml); moListHtml = pfWrap('f:moListHtml', moListHtml); toastBtns = pfWrap('f:toastBtns', toastBtns); termWarnToast = pfWrap('f:termWarnToast', termWarnToast); offerAfterCancel = pfWrap('f:offerAfterCancel', offerAfterCancel); termOnCall = pfWrap('f:termOnCall', termOnCall);
+        termWatch = pfWrap('f:termWatch', termWatch); css = pfWrap('f:css', css); drawAll = pfWrap('f:drawAll', drawAll); drawLauncher = pfWrap('f:drawLauncher', drawLauncher); drawPanel = pfWrap('f:drawPanel', drawPanel); catEnsure = pfWrap('f:catEnsure', catEnsure);
     }
     start();
     return {
