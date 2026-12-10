@@ -58,6 +58,17 @@
  *   attack page -> event {k:"help"} to every tester (Join = the caller's rally, or Attack when nobody called the target).
  *   One request per member every 2 minutes.
  *
+ * Suite 0.3.49 (Dec 10 2026) ASSIST REQUESTS replace NEED HELP. User: "CAT has "Assist" buttons ... How can we implement
+ *   these into Suite calling system" -> the approved mockups: from the attack page a member asks the faction for help on
+ *   that target - Smoke, Tear Gas, Pepper Spray, Flash Grenade or Help (S.as = {tid: {tid, tname, kind, pid, name, at,
+ *   fs, j}}). "Assist Requests end when the enemy dies, or when the fight ends. (All attackers die). Requests can also be
+ *   cleared by the person who initiated it." · "When an attack begins, it has 5 minutes to complete. People who join an
+ *   attack share that same 5 minute window and it does not increase." -> fs = when the asker's fight started (their
+ *   attack page reports it); the request ends at fs + 5 min (or 5 min after asking if their fight never starts). Members
+ *   who open the attack page for that target join it (j = {pid: name}); everyone in it who loses / stalemates / runs
+ *   out of time is "out" (o = {pid: 1}) - all of them out = the fight is over. Message "as" {do: ask|fs|join|out|end}
+ *   -> event {k:"as"} (on/off) and {k:"asj"} (someone joined). One request per member and one per target.
+ *
  * IDENTITY: the script gets a session token from /cw/hello (the Chain Watch hello - client-reported {pid, faction},
  *   checked against the Hub's member list; no Torn key is ever sent) and opens /calls/ws?token=... The same token is
  *   used by /calls/sync (the no-WebSocket fallback; since 0.2.4 a long poll - held up to 20 s until something changes).
@@ -105,6 +116,9 @@ const HELP_EVERY_MS = 120e3;                // (0.3.2) one "Need help" per membe
 // time." · the termed warnings stop only for the member who made the deal. S.mo = {pid: {tid, tname, name, at, until}};
 // a new deal replaces the member's old one; ends on "end", after 30 min, or when the war changes.
 const MO_MS = 30 * 60e3;
+// (Suite 0.3.49) ASSIST REQUESTS - see the header. A fight has 5 minutes; joiners share the asker's window.
+const AS_FIGHT_MS = 5 * 60e3;
+const AS_KINDS = { smoke: "Smoke", tear: "Tear Gas", pepper: "Pepper Spray", flash: "Flash Grenade", help: "Help" };
 
 const CORS = {
   "Access-Control-Allow-Origin": "https://www.torn.com",
@@ -221,7 +235,7 @@ export class CallRoom {
   async load() {
     if (this.s) return this.s;
     this.s = (await this.state.storage.get("s")) || {};
-    this.s = Object.assign({ seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, enAt: 0, ours: {}, oursAt: 0, log: [], cat: {}, catAt: 0, mo: {} }, this.s);
+    this.s = Object.assign({ seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, enAt: 0, ours: {}, oursAt: 0, log: [], cat: {}, catAt: 0, mo: {}, as: {} }, this.s);
     return this.s;
   }
   // (Suite 0.3.41) the leaders' caller timers (D1 oc_config 'calls'), kept a minute
@@ -349,7 +363,7 @@ export class CallRoom {
         const them = F.find(f => Number(f.id) !== facId(this.env)); fid = Number(them && them.id) || 0;
       }
       if (wid !== S.wid) {                               // a new war (or the war ended): start clean
-        S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.mo = {}; S.seq++;
+        S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.mo = {}; S.as = {}; S.seq++;
         S.stx = { en: {}, ours: {} }; S.sseq = (S.sseq || 0) + 1;                           // (Suite 0.3.48) a new war: a clean status table
         S.speed = {};                                    // (Suite 0.3.48, user: "No memory between wars. Every war should reset Business class markers.")
         await this.save(); this.broadcastState();
@@ -415,8 +429,10 @@ export class CallRoom {
       const tid = Number(m.tid) || 0, c = S.calls[tid];
       // the attacker's own fight result: the target is in hospital now - releases ANY live call on them
       S.en[tid] = Object.assign({}, S.en[tid] || { loc: "Torn" }, { st: "Hospital", t: now, src: "win" });
-      if (c) { await this.commit([this.release(tid, c.pid === pid ? "win" : "hit", pid, now)]); }
-      else { await this.save(); }
+      const ev = [];
+      if (c) ev.push(this.release(tid, c.pid === pid ? "win" : "hit", pid, now));
+      if (S.as && S.as[tid]) ev.push(this.asEnd(tid, "dead", pid, now));       // (Suite 0.3.49) the enemy is down: the assist is over
+      if (ev.length) await this.commit(ev); else await this.save();
       return res(true, {});
     }
     if (t === "join") {
@@ -458,6 +474,51 @@ export class CallRoom {
       await this.commit([{ k: "help", tid, tname: String(m.tname || (E && E.name) || (c && c.tname) || ("#" + tid)).slice(0, 40), by: name, byPid: pid,
         st: E ? E.st : "", loc: E ? E.loc : "", caller: c ? c.name : "", callerPid: c ? c.pid : 0, at: now }]);
       return res(true, {});
+    }
+    if (t === "as") {
+      // (Suite 0.3.49) ASSIST REQUESTS (see the header): ask / fs (the asker's fight started) / join / out / end
+      S.as = S.as || {}; this.asSweep(now);
+      const tid = Number(m.tid) || 0, d = String(m.do || ""), C = S.ours[pid], name = (C && C.name) || String(m.name || "").slice(0, 40) || ("#" + pid);
+      if (d === "ask") {
+        const kind = AS_KINDS[m.kind] ? String(m.kind) : ""; if (!tid || !kind) return res(false, { why: "bad" });
+        const cur = S.as[tid];
+        if (cur && cur.pid !== pid) return res(false, { why: "taken", by: cur.name, kind: cur.kind });
+        const ev = [];
+        // one request per member: a request on another target is ended first
+        Object.keys(S.as).forEach(k => { if (Number(k) !== tid && S.as[k].pid === pid) ev.push(this.asEnd(Number(k), "switch", pid, now)); });
+        const E = S.en[tid], fs = Math.min(now, Number(m.fs) || 0);
+        S.as[tid] = { tid, tname: String(m.tname || (E && E.name) || (cur && cur.tname) || ("#" + tid)).slice(0, 40), kind, pid, name,
+          at: cur ? cur.at : now, fs: fs > now - AS_FIGHT_MS ? fs : (cur ? cur.fs : 0), j: cur ? cur.j || {} : {}, o: cur ? cur.o || {} : {} };
+        const a = S.as[tid];
+        ev.push({ k: "as", on: true, tid, tname: a.tname, kind, by: name, byPid: pid, fs: a.fs, ch: !!cur, at: now });
+        await this.commit(ev);
+        return res(true, { tid, kind, fs: a.fs, end: this.asEndAt(a) });
+      }
+      const a = S.as[tid]; if (!a) return res(true, { none: true });
+      if (d === "fs") {                                   // the asker's fight started (their attack page saw it)
+        if (a.pid !== pid || a.fs) return res(true, {});
+        a.fs = Math.min(now, Math.max(now - AS_FIGHT_MS, Number(m.fs) || now));
+        await this.commit([]); return res(true, { end: this.asEndAt(a) });
+      }
+      if (d === "join") {                                 // a member opened the attack page for this target
+        if (a.pid === pid || (a.j && a.j[pid])) return res(true, { same: true });
+        a.j = a.j || {}; a.j[pid] = name;
+        await this.commit([{ k: "asj", tid, tname: a.tname, kind: a.kind, by: name, byPid: pid, owner: a.name, ownerPid: a.pid, n: Object.keys(a.j).length, at: now }]);
+        return res(true, { n: Object.keys(a.j).length });
+      }
+      if (d === "out") {                                  // lost / stalemate / ran out of time: out of this fight
+        if (a.pid !== pid && !(a.j && a.j[pid])) return res(true, {});
+        a.o = a.o || {}; a.o[pid] = 1;
+        const all = [a.pid].concat(Object.keys(a.j || {}).map(Number)).every(p => a.o[p]);
+        await this.commit(all ? [this.asEnd(tid, "fight", pid, now)] : []);
+        return res(true, { over: all });
+      }
+      if (d === "end") {                                  // the asker clears it (or a leader)
+        if (a.pid !== pid && !(C && C.lead)) return res(false, { why: "notyours" });
+        await this.commit([this.asEnd(tid, a.pid === pid ? "cleared" : "leader", pid, now)]);
+        return res(true, {});
+      }
+      return res(false, { why: "bad" });
     }
     if (t === "keep") {
       // (0.3.0) the caller answered "still on it?" - keep the call for another 10 minutes
@@ -653,8 +714,11 @@ export class CallRoom {
     }
   }
   onEnemyChange(tid, prev, cur, now, byPid) {
-    const S = this.s, c = S.calls[tid]; if (!c) return;
+    const S = this.s, c = S.calls[tid];
     this.pending = this.pending || [];
+    // (Suite 0.3.49) "Assist Requests end when the enemy dies": hospital (or jail / federal / travelling) ends it
+    if (S.as && S.as[tid] && !AVAIL.has(cur.st)) this.pending.push(this.asEnd(tid, cur.st === "Hospital" ? "dead" : "t_" + cur.st.toLowerCase(), 0, now));
+    if (!c) return;
     if (c.q) {
       if (AVAIL.has(cur.st)) {                                         // came out: the queued call is live now
         c.q = false; c.loc = cur.loc || c.loc;
@@ -680,7 +744,7 @@ export class CallRoom {
     ev.forEach(e => { S.log.unshift(e); });
     S.log = S.log.slice(0, MAX_LOG);
     await this.save();
-    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), cfg: this.cfgOut(), ev });
+    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), as: this.asOut(), cfg: this.cfgOut(), ev });
     for (const ws of this.state.getWebSockets()) { try { ws.send(msg); } catch (e) { /* closed */ } }
     // (0.2.4) answer every waiting long poll with the same update
     if (this.waiters && this.waiters.size) { const up = JSON.parse(msg); for (const w of this.waiters) { clearTimeout(w.t); w.res(up); } this.waiters.clear(); }
@@ -698,7 +762,7 @@ export class CallRoom {
     const en = {}; Object.entries(S.en).forEach(([id, e]) => { en[id] = [e.st, e.loc || "Torn", e.until || 0, e.name || ""]; });
     const ours = {}; Object.entries(S.ours).forEach(([id, o]) => { ours[id] = [o.st, o.loc]; });
     // (Suite 0.3.48) + the whole live status table (stx) with its number (sseq)
-    return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), en, ours,
+    return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), as: this.asOut(), en, ours,
              stx: { sseq: S.sseq || 0, fid: S.fid, en: (S.stx && S.stx.en) || {}, ours: (S.stx && S.stx.ours) || {} },
              me: { pid, lead: me ? !!me.lead : null, name: me ? me.name : "" } /* lead null = the member list isn't read yet */, log: S.log.slice(0, 20),
              testers: this.testerCount(), latest: CALLS_LATEST /* (Dec 4 2026) update prompt */, cfg: this.cfgOut() };
@@ -720,6 +784,22 @@ export class CallRoom {
     Object.keys(S.mo || {}).forEach(k => { const d = S.mo[k]; if (d && d.until > now) o[k] = d; else delete S.mo[k]; });
     return o; }
   catOut() { return this.catFresh(Date.now()) ? (this.s.cat || {}) : {}; }
+  // (Suite 0.3.49) ASSIST REQUESTS: when one ends (its 5-minute fight window; 5 min after asking while the fight hasn't
+  // started), ending one (-> an event), dropping the ones whose time is up, and the live list every script gets
+  asEndAt(a) { return (a.fs || a.at) + AS_FIGHT_MS; }
+  asEnd(tid, why, byPid, now) {
+    const S = this.s, a = S.as && S.as[tid]; if (!a) return null;
+    delete S.as[tid];
+    return { k: "as", on: false, tid, tname: a.tname, kind: a.kind, by: a.name, byPid: a.pid, why, who: byPid || 0, j: Object.keys(a.j || {}).map(Number), at: now };
+  }
+  asSweep(now) {
+    const S = this.s, ev = [];
+    Object.keys(S.as || {}).forEach(k => { if (now >= this.asEndAt(S.as[k])) ev.push(this.asEnd(Number(k), "time", 0, now)); });
+    return ev;
+  }
+  asOut() { const S = this.s, now = Date.now(), o = {};
+    Object.keys(S.as || {}).forEach(k => { const a = S.as[k]; if (now < this.asEndAt(a)) o[k] = Object.assign({}, a, { end: this.asEndAt(a) }); });
+    return o; }
 
   /* ---- the Hub's backup read (alarm) ---------------------------------------------- */
   async ensureAlarm() {
@@ -744,6 +824,7 @@ export class CallRoom {
       await this.readEnemy(now);
       await this.readOurs(now);
       this.checkCallers(now);
+      this.pending.push(...this.asSweep(now));                                     // (Suite 0.3.49) assist requests whose 5 min are up
       const ev = this.pending.filter(Boolean); this.pending = [];
       if (ev.length) await this.commit(ev);
       else { S.seq++; await this.save(); this.broadcastState(); }                  // new statuses / locations
