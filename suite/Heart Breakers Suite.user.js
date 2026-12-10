@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.67
+// @version      0.3.46.68
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.67';
+    const VERSION = '0.3.46.68';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9753,7 +9753,6 @@
         const end = endN ? String(endN) : ''; if (d.dataset.end !== end) d.dataset.end = end;
         const pl = s.pl ? '1' : ''; if (d.dataset.pl !== pl) d.dataset.pl = pl;
         const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
-        const wv = li.classList.contains('hbc-en') && watchGet()[r.tid] ? '1' : ''; if (d.dataset.w !== wv) d.dataset.w = wv;
         li.__hbX = X;
         if (d.title) d.title = '';
         const L1 = d.firstChild; let PF = L1.querySelector(':scope > .pf');
@@ -9794,20 +9793,6 @@
         });
         ul.__hbcStMO.observe(ul, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     }
-    const WATCH_K = 'hbc_watch';
-    function watchGet() { const w = store.get(WATCH_K, null); return w && num(w.wid) === num(S.wid) && w.ids ? w.ids : {}; }
-    function watchSet(ids) { store.set(WATCH_K, { wid: num(S.wid), ids }); }
-    function watchToggle(tid, name) {
-        const ids = watchGet();
-        if (ids[tid]) { delete ids[tid]; outPdaCancel(tid); toast(`Stopped watching ${name}.`, 'inf'); }
-        else { ids[tid] = name || ('#' + tid); toast(`🔔 Watching ${name}: you'll be alerted when they can be hit.`, 'inf'); }
-        watchSet(ids); drawAll();
-    }
-    document.addEventListener('click', ev => {
-        const d = ev.target && ev.target.closest && ev.target.closest('li.hbc-en .hbc-st'); if (!d) return;
-        const li = d.closest('li.hbc-en'), r = li && rowInfo(li); if (!r || !r.tid) return;
-        ev.preventDefault(); ev.stopPropagation(); watchToggle(r.tid, r.name);
-    }, true);
     const outPdaId = tid => 4900 + (num(tid) % 97);
     function outPdaCancel(tid) { if (isPDA()) { try { pdaCall('cancelNotification', { id: outPdaId(tid) }); } catch (e) {   } } }
     function outNotify(text, tid) {
@@ -9822,12 +9807,12 @@
     const outSeen = {}, outWarned = {}, outBooked = {}, relDone = {};
     function outTick() {
         if (!S.wid) return;
-        const M = (SU.laMap && SU.laMap()) || {}, watch = watchGet(), mine = myCall();
-        const ids = new Set(Object.keys(watch).map(num)); if (mine) ids.add(mine);
+        const M = (SU.laMap && SU.laMap()) || {}, mine = myCall();
+        const ids = new Set(); if (mine) ids.add(mine);
         const nowS = Date.now() / 1000 + num(S.offset) / 1000;
         ids.forEach(tid => {
             const X = M[tid]; if (!X || !X.state) return;
-            const name = watch[tid] || (S.calls[tid] && S.calls[tid].tname) || ('#' + tid), was = outSeen[tid];
+            const name = (S.calls[tid] && S.calls[tid].tname) || ('#' + tid), was = outSeen[tid];
             if (was && was !== 'Okay' && X.state === 'Okay') outNotify(`✅ ${name} ${was === 'Hospital' ? 'is out of hospital' : was === 'Jail' ? 'is out of jail' : 'is back in Torn'} - hit now!`, tid);
             if ((X.state === 'Hospital' || X.state === 'Jail') && X.until) {
                 const left = X.until - nowS, k = tid + ':' + X.until;
@@ -9844,7 +9829,7 @@
             if (X.state !== 'Traveling') delete relDone[tid];
             outSeen[tid] = X.state;
         });
-        Object.keys(outSeen).forEach(t => { if (!ids.has(num(t))) delete outSeen[t]; });
+        Object.keys(outSeen).forEach(t => { if (!ids.has(num(t))) { delete outSeen[t]; if (outBooked[t]) { delete outBooked[t]; outPdaCancel(t); } } });
     }
     setInterval(() => { try { outTick(); } catch (e) {   } }, 1000);
 
@@ -10931,8 +10916,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         li.hbc-en .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1){color:inherit !important;font-size:inherit !important;font-weight:inherit !important;line-height:inherit !important;font-family:inherit !important;}
         .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
         .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
-        li.hbc-en > .hbc-stx{position:relative;} li.hbc-en .hbc-st{cursor:pointer;}
-        .hbc-st[data-w="1"]::after{content:'🔔';position:absolute;top:0;right:1px;font-size:8px;line-height:1;}   /* (0.3.48) watched (tap the Status cell) */
+
         .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
         li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
         li.hbc-en .hbc-st.hosp:not(#hbcx0), li.hbc-ou .hbc-st.hosp:not(#hbcx0){color:#ff6b6b !important;}

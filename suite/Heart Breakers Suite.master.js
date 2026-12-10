@@ -26,8 +26,8 @@
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
  *  v0.3.48 (test) - no hover tooltips on the Status cells.
- *  v0.3.48 (test) - OUT ALERTS: tap an enemy's Status cell to watch them (🔔); watched + your called target alert when they
- *          can be hit (out of hospital / jail, back in Torn) and 30 s before a hospital / jail release - toast, sound,
+ *  v0.3.48 (test) - OUT ALERTS for your called target: when they can be hit (out of hospital / jail, back in Torn) and 30 s
+ *          before a hospital / jail release - toast, sound,
  *          desktop notification in the background, TornPDA notification (the 30 s one booked ahead with TornPDA).
  *          AUTO-RELEASE: your call is released when your target flies out of Torn. REVIVE ICON without CAT (the Hub's
  *          revive setting: green everyone / amber friends & faction / red no one). Call button: where they are as the
@@ -12251,7 +12251,6 @@
         const end = endN ? String(endN) : ''; if (d.dataset.end !== end) d.dataset.end = end;
         const pl = s.pl ? '1' : ''; if (d.dataset.pl !== pl) d.dataset.pl = pl;
         const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
-        const wv = li.classList.contains('hbc-en') && watchGet()[r.tid] ? '1' : ''; if (d.dataset.w !== wv) d.dataset.w = wv;   // (0.3.48) 🔔 watched
         li.__hbX = X;                                                  // for the re-draw when Torn redraws the cell (stWatch)
         // (0.3.48, user: "Can we remove the tooltips for statuses? These arent required.") no hover text on the Status cell
         // (s.tip is still worked out - kept for reference only); a cell that had one from before loses it
@@ -12311,32 +12310,18 @@
         ul.__hbcStMO.observe(ul, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     }
     // ===============================================================================================================
-    // (0.3.48) OUT ALERTS + WATCHING + AUTO-RELEASE
-    // user: "1. Implement, this needs to be a PDA alert as well." - an alert when an enemy you've CALLED or are WATCHING
-    //   becomes attackable: out of hospital / jail, or back in Torn (their state turns Okay), plus a heads-up 30 s before
-    //   a hospital / jail release (those times are exact). Toast + the Calls sound / vibration settings + a desktop
-    //   notification when the tab is in the background + on TornPDA a native notification (and the 30 s heads-up is
-    //   booked with TornPDA in advance, so it comes even while the app is in the background).
-    // WATCHING: tap an enemy's Status cell to watch them (🔔 in the cell), tap again to stop; kept for this war only.
+    // (0.3.48) OUT ALERTS + AUTO-RELEASE
+    // user: "1. Implement, this needs to be a PDA alert as well." -> "'Watching' should only be calls. Same alerts, but only
+    //   called targets." - an alert when the enemy YOU HAVE CALLED becomes attackable: out of hospital / jail, or back in
+    //   Torn (their state turns Okay), plus a heads-up 30 s before a hospital / jail release (those times are exact).
+    //   Toast + the Calls sound / vibration settings + a desktop notification when the tab is in the background + on
+    //   TornPDA a native notification (the 30 s heads-up is booked with TornPDA in advance, so it comes even while the
+    //   app is in the background; cancelled when the call ends).
     // user: "3. Yes." - AUTO-RELEASE: when the target you've called starts flying OUT of Torn, your call is released
     //   (you can't hit them until they're back) and a toast says so.
     // All from the live status data (the call room's pushes / the war feed) - a check once a second, on any Torn page.
+    // (No tap-to-watch: removed at the user's request - alerts are for your call only.)
     // ===============================================================================================================
-    const WATCH_K = 'hbc_watch';
-    function watchGet() { const w = store.get(WATCH_K, null); return w && num(w.wid) === num(S.wid) && w.ids ? w.ids : {}; }
-    function watchSet(ids) { store.set(WATCH_K, { wid: num(S.wid), ids }); }
-    function watchToggle(tid, name) {
-        const ids = watchGet();
-        if (ids[tid]) { delete ids[tid]; outPdaCancel(tid); toast(`Stopped watching ${name}.`, 'inf'); }
-        else { ids[tid] = name || ('#' + tid); toast(`🔔 Watching ${name}: you'll be alerted when they can be hit.`, 'inf'); }
-        watchSet(ids); drawAll();
-    }
-    // tap a Status cell on the enemy list = watch / stop watching
-    document.addEventListener('click', ev => {
-        const d = ev.target && ev.target.closest && ev.target.closest('li.hbc-en .hbc-st'); if (!d) return;
-        const li = d.closest('li.hbc-en'), r = li && rowInfo(li); if (!r || !r.tid) return;
-        ev.preventDefault(); ev.stopPropagation(); watchToggle(r.tid, r.name);
-    }, true);
     const outPdaId = tid => 4900 + (num(tid) % 97);
     function outPdaCancel(tid) { if (isPDA()) { try { pdaCall('cancelNotification', { id: outPdaId(tid) }); } catch (e) { /* */ } } }
     function outNotify(text, tid) {
@@ -12351,12 +12336,12 @@
     const outSeen = {}, outWarned = {}, outBooked = {}, relDone = {};
     function outTick() {
         if (!S.wid) return;
-        const M = (SU.laMap && SU.laMap()) || {}, watch = watchGet(), mine = myCall();
-        const ids = new Set(Object.keys(watch).map(num)); if (mine) ids.add(mine);
+        const M = (SU.laMap && SU.laMap()) || {}, mine = myCall();
+        const ids = new Set(); if (mine) ids.add(mine);                // your call only
         const nowS = Date.now() / 1000 + num(S.offset) / 1000;       // the Hub's clock (= Torn's)
         ids.forEach(tid => {
             const X = M[tid]; if (!X || !X.state) return;
-            const name = watch[tid] || (S.calls[tid] && S.calls[tid].tname) || ('#' + tid), was = outSeen[tid];
+            const name = (S.calls[tid] && S.calls[tid].tname) || ('#' + tid), was = outSeen[tid];
             // attackable again
             if (was && was !== 'Okay' && X.state === 'Okay') outNotify(`✅ ${name} ${was === 'Hospital' ? 'is out of hospital' : was === 'Jail' ? 'is out of jail' : 'is back in Torn'} - hit now!`, tid);
             // 30 s heads-up (exact release times)
@@ -12377,7 +12362,8 @@
             if (X.state !== 'Traveling') delete relDone[tid];
             outSeen[tid] = X.state;
         });
-        Object.keys(outSeen).forEach(t => { if (!ids.has(num(t))) delete outSeen[t]; });
+        // a call that ended: forget it, and take back a heads-up booked with TornPDA
+        Object.keys(outSeen).forEach(t => { if (!ids.has(num(t))) { delete outSeen[t]; if (outBooked[t]) { delete outBooked[t]; outPdaCancel(t); } } });
     }
     setInterval(() => { try { outTick(); } catch (e) { /* never in the way */ } }, 1000);
 
@@ -13762,8 +13748,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         li.hbc-en .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1){color:inherit !important;font-size:inherit !important;font-weight:inherit !important;line-height:inherit !important;font-family:inherit !important;}
         .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
         .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
-        li.hbc-en > .hbc-stx{position:relative;} li.hbc-en .hbc-st{cursor:pointer;}
-        .hbc-st[data-w="1"]::after{content:'🔔';position:absolute;top:0;right:1px;font-size:8px;line-height:1;}   /* (0.3.48) watched (tap the Status cell) */
+
         .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
         li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
         li.hbc-en .hbc-st.hosp:not(#hbcx0), li.hbc-ou .hbc-st.hosp:not(#hbcx0){color:#ff6b6b !important;}
