@@ -27,8 +27,8 @@
  * =====================================================================
  *  v0.3.49 (test) - 🆘 ASSIST REQUESTS replace "Need help". Attack page: a box above the enemy's fight panel - Smoke, Tear Gas,
  *          Pepper Spray, Flash Grenade, Help; your request shows who's joining, the fight's time left and ✕ End request; a
- *          teammate's request says what temp to bring and opening the page joins it (no out-of-call warning on that
- *          target). War page: "Assist requests" under Active calls (type, target, who asked, what to bring, joining, time
+ *          teammate's request says what temp to bring (no out-of-call warning on that target). Tapping ASSIST / Help on
+ *          the war page (or Help on the toast) joins the request ("N joining") and opens the attack page. War page: "Assist requests" under Active calls (type, target, who asked, what to bring, joining, time
  *          left from the asker's 5-minute fight window, Help), the target's row glows in the request's colour and its ⚔ + 🤝
  *          become one ASSIST button. Toasts + sound for new requests (and for the asker when someone joins). A request ends
  *          when the enemy is down, everyone in the fight is out, its 5 minutes are up, or the asker clears it.
@@ -13926,7 +13926,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         if (e.on) {
             addLog(`${e.by} asked for ${K.l} on ${e.tname}`, ms, 'Hub → you');
             if (num(e.byPid) === me.pid || e.ch) return;
-            toastAct(`${K.ic} <b>${esc(e.by)}</b> asks for <b>${esc(K.l)}</b> on <b>${esc(e.tname)}</b>${K.item ? ` · bring ${esc(K.item)}` : ''}`, 'Help', () => asOpen(e.tid), 'err', 20000);
+            toastAct(`${K.ic} <b>${esc(e.by)}</b> asks for <b>${esc(K.l)}</b> on <b>${esc(e.tname)}</b>${K.item ? ` · bring ${esc(K.item)}` : ''}`, 'Help', () => { asJoin(e.tid); asOpen(e.tid); }, 'err', 20000);
             asSound(false); return;
         }
         addLog(`${K.l} assist on ${e.tname} ended: ${AS_WHY[e.why] || e.why}`, ms, 'Hub → you');
@@ -13952,7 +13952,19 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     }
     const asTimer = (a, big) => { const s = asLeft(a); return `<span class="hbc-ascd ${asCol(s)}${s <= 60 ? ' low' : ''}${big ? ' big' : ''}" data-asend="${num(a.end)}">⏱ ${mmss(s)} left</span>`; };
     // ---- attack page: the box above the enemy's fight panel ----
-    let asx = null, asJoined = {};
+    let asx = null;
+    // (0.3.49 test 2, user: "Ensure that clicking the assist buttons on the war page acknowledge the request and opens the
+    // attack page.") a tap on ASSIST (row), Help (Assist requests bar) or Help (the toast) = join the request (the asker's
+    // "N joining") + the attack page in a new tab. Not for your own request; joined once per request.
+    const asJoined = {};
+    function asJoin(tid) {
+        const a = asOn(tid); if (!a || num(a.pid) === me.pid || (a.j && a.j[me.pid])) return;
+        const key = num(tid) + ':' + num(a.at); if (asJoined[key]) return; asJoined[key] = 1;
+        a.j = Object.assign({}, a.j || {}, { [me.pid]: me.name || 'you' });      // counted here at once; the Hub's update confirms it
+        // [HB Suite] Hub API (calling) — CallRoom "as" join: you tapped a teammate's assist request (Assist / Help)
+        if (!send({ t: 'as', do: 'join', tid: num(tid), name: me.name })) asJoined[key] = 0;
+        drawAll();
+    }
     function asDrawAtk(tid, tname) {
         const wrap = document.querySelector('[class*="playersModelWrap"]');
         if (!wrap || !me.pid) { if (asx) asx.remove(); return; }
@@ -13970,7 +13982,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const a = asOn(tid); let html, cls = 'hbc-asx';
         if (!a) {
             html = `<div class="h">🤝 Ask the faction for help on this target</div><div class="g">${AS_ORDER.map(k => { const K = AS_K[k];
-                return `<button type="button" data-ask="${k}" style="--c:${K.c};--bg:${K.bg}"><i>${K.ic}</i>${esc(K.l)}</button>`; }).join('')}</div>`;
+                return `<button type="button" data-ask="${k}" style="--c:${K.c};--bg:${K.bg}">${esc(K.l)}</button>`; }).join('')}</div>`;   // (0.3.49, user: "Remove icons for the attack page Assist Request buttons")
         } else {
             const K = AS_K[a.kind] || AS_K.help, n = Object.keys(a.j || {}).length;
             if (num(a.pid) === me.pid) { cls += ' sent';
@@ -13978,10 +13990,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             } else { cls += ' join';
                 html = `<div class="s"><b>🤝 Assisting ${esc(a.name)}</b><em>no call needed</em>${asTimer(a, true)}</div>`
                     + `<div class="t"><span class="tmp" style="--c:${K.c};--bg:${K.bg}">${K.ic} ${K.item ? `Bring ${esc(K.item)} (Temporary)` : 'Help requested'}</span></div>`;
-                // opening the attack page on a teammate's request = joining it (once per request)
-                const key = tid + ':' + num(a.at);
-                // [HB Suite] Hub API (calling) — CallRoom "as" join: you opened the attack page on a teammate's assist request
-                if (!asJoined[key] && !(a.j && a.j[me.pid]) && live && visible()) { asJoined[key] = 1; send({ t: 'as', do: 'join', tid, name: me.name }); }
+                // (0.3.49 test 2, user: ""2 joining" ... should be derived from people clicking these buttons to join") opening
+                // the attack page no longer joins - the war page's ASSIST / Help buttons (and the toast's Help) do (asJoin)
             }
             asx.style.setProperty('--c', K.c);
         }
@@ -14005,7 +14015,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             else ['--hbas', '--hbas2', '--hbas3'].forEach(p => li.style.removeProperty(p)); }
         let b = atk && atk.querySelector(':scope > .hbc-asb');
         if (!a || !atk) { if (b) b.remove(); return; }
-        if (!b) { b = document.createElement('a'); b.className = 'hbc-asb'; b.target = '_blank'; b.rel = 'noopener'; tapify(b); atk.appendChild(b); }
+        if (!b) { b = document.createElement('a'); b.className = 'hbc-asb'; b.target = '_blank'; b.rel = 'noopener';
+            b.addEventListener('click', () => asJoin(num(b.dataset.tid)));      // join + the link opens the attack page
+            tapify(b); atk.appendChild(b); }
+        if (b.dataset.tid !== String(tid)) b.dataset.tid = tid;
         const href = asAtkUrl(tid); if (b.getAttribute('href') !== href) b.setAttribute('href', href);
         const h = `<span class="s">ASSIST</span><span class="x${K.l.length > 8 ? ' two' : ''}">${esc(K.l)}</span>`;
         if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
@@ -14018,7 +14031,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         return `<div class="t">🆘 Assist requests (${L.length})</div>${L.map(a => { const K = AS_K[a.kind] || AS_K.help, s = asLeft(a), n = Object.keys(a.j || {}).length, mine = num(a.pid) === me.pid;
             return `<div class="r" style="--c:${K.c};--s:${K.s};--bg:${K.bg}"><span class="k">${K.ic} ${esc(K.l)}</span><b class="n">${esc(a.tname)}</b>${asTimer(a)}`
                 + `<span class="by">asked by <b>${esc(asWho(a))}</b>${K.item ? ` · bring ${esc(K.item)}` : ''} · ${n} joining</span>`
-                + (mine ? `<button type="button" class="hb" data-asclr="${num(a.tid)}">✕ End</button>` : `<a class="hb" href="${asAtkUrl(a.tid)}" target="_blank" rel="noopener">Help</a>`)
+                + (mine ? `<button type="button" class="hb" data-asclr="${num(a.tid)}">✕ End</button>` : `<a class="hb" data-asj="${num(a.tid)}" href="${asAtkUrl(a.tid)}" target="_blank" rel="noopener">${a.j && a.j[me.pid] ? 'Joined' : 'Help'}</a>`)
                 + `<span class="pb"><i class="${asCol(s)}" data-aspb="${num(a.end)}" style="width:${Math.min(100, s / 3).toFixed(1)}%"></i></span></div>`; }).join('')}`;
     }
     function asBarDraw(wrap) {
@@ -14026,7 +14039,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const html = asBarHtml();
         if (!html || !wrap) { if (el) el.remove(); return null; }
         if (!el) { el = document.createElement('div'); el.id = 'hbc-asw'; tapify(el);
-            el.addEventListener('click', ev => { const b = ev.target.closest('[data-asclr]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); asEndMine(num(b.dataset.asclr)); }); }
+            el.addEventListener('click', ev => { const j = ev.target.closest('[data-asj]'); if (j) { asJoin(num(j.dataset.asj)); return; }   // join; the link opens the page
+                const b = ev.target.closest('[data-asclr]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); asEndMine(num(b.dataset.asclr)); }); }
         if (el.parentNode !== wrap.parentNode || el.nextSibling !== wrap) wrap.parentNode.insertBefore(el, wrap);
         // the timers tick on their own (asTick) - the html is only rewritten when something else changes
         const key = html.replace(/⏱ [\d:]+ left/g, '').replace(/ class="hbc-ascd [^"]*"/g, '').replace(/<i class="[^"]*" data-aspb="(\d+)" style="[^"]*">/g, '<i $1>');
@@ -14457,7 +14471,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         .hbc-asx{box-sizing:border-box;max-width:100%;margin:0 0 8px;background:#1b1b1e;border:1px solid #3a3a40;border-radius:8px;padding:8px;font:12px Arial,sans-serif;color:#ddd;}
         .hbc-asx .h{font-weight:bold;color:#FFB454;text-align:center;margin-bottom:7px;}
         .hbc-asx .g{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;}
-        .hbc-asx .g button{min-height:46px;padding:3px 2px;border-radius:6px;border:1px solid var(--c);background:var(--bg);font:bold 11px/1.1 Arial,sans-serif;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;touch-action:manipulation;white-space:normal;text-align:center;}
+        .hbc-asx .g button{min-height:46px;padding:3px 2px;border-radius:6px;border:1px solid var(--c);background:var(--bg);font:bold 12px/1.15 Arial,sans-serif;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;touch-action:manipulation;white-space:normal;text-align:center;}
         .hbc-asx .g button i{font-style:normal;font-size:16px;line-height:1;} .hbc-asx .g button:hover{filter:brightness(1.25);}
         .hbc-asx.sent{border-color:var(--c);box-shadow:0 0 10px rgba(192,57,43,.35);} .hbc-asx.join{border-color:var(--c);background:#1d1a24;}
         .hbc-asx .s{display:flex;align-items:center;justify-content:center;gap:8px 10px;flex-wrap:wrap;}
@@ -14481,7 +14495,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             #hbc-asw .r{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"k n cd" "by by hb";justify-content:stretch;}
             #hbc-asw .k{grid-area:k;} #hbc-asw .n{grid-area:n;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #hbc-asw .hbc-ascd{grid-area:cd;}
             #hbc-asw .by{grid-area:by;font-size:11px;line-height:1.3;} #hbc-asw .hb{grid-area:hb;min-height:30px;padding:0 16px;font-size:12px;}
-            .hbc-asx .g button{min-height:44px;font-size:10.5px;}
+            .hbc-asx .g button{min-height:44px;font-size:11.5px;}
         }
         /* (0.3.49) war page rows: the request's colour glows on the row; ⚔ + 🤝 give way to one ASSIST button */
         ul[class*="members-list"] > li.hbc-en.hbc-as:not(#hbcx0):not(#hbcx1){box-shadow:inset 3px 0 0 var(--hbas),inset 0 0 14px var(--hbas2) !important;background-image:linear-gradient(var(--hbas3),var(--hbas3)) !important;}
