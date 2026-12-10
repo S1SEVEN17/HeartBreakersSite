@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.88
+// @version      0.3.49.89
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.88';
+    const VERSION = '0.3.49.89';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2451,7 +2451,7 @@
             && (Date.now() - num(C.at) > 24 * 3600e3 || ids.some(id => !m[id]))) ourFfLoad(ids);
         return m;
     }
-    const owfx = { busy: false, tried: 0 };
+    const owfx = { busy: false, tried: 0, err: '', okAt: 0 };
     async function owFfLoad(ids) {
         const key = ffKey(); if (!key || owfx.busy || !ids.length) return;
         owfx.busy = true; owfx.tried = Date.now();
@@ -2463,8 +2463,9 @@
                 rows.forEach(r => { if (r && r.player_id != null) m[r.player_id] = { ff: r.fair_fight != null ? Number(r.fair_fight) : null, est: r.bs_estimate_human || '', at }; });
                 ask.forEach(p => { if (!m[p]) m[p] = { ff: null, est: '', at }; });
                 const keep = Object.keys(m).sort((a, b) => num(m[b].at) - num(m[a].at)).slice(0, 600), o = {};
-                keep.forEach(k => { o[k] = m[k]; }); store.set(K.owFF, { at, m: o }); }
-        } catch (e) {   }
+                keep.forEach(k => { o[k] = m[k]; }); store.set(K.owFF, { at, m: o }); owfx.err = ''; owfx.okAt = at; }
+            else owfx.err = String((rows && (rows.error || rows.message)) || (rows && rows.code != null ? 'error code ' + rows.code : 'an answer it couldn\'t read')).slice(0, 80);
+        } catch (e) { owfx.err = String((e && e.message) || 'no answer').slice(0, 80); }
         owfx.busy = false;
     }
     function owFfMap(ids) {
@@ -10430,7 +10431,7 @@ ${WF_PANEL_CSS}`;
     const owSave = () => store.set('wfOther', OW);
     const OW_PRE = [['hit', '🎯 Hittable now'], ['hosp5', '⏱ Out of hosp <5m'], ['all', '👥 All']];
     const OW_SORT = WF_SORT;
-    let owSig = '', owOrdN = 0;
+    let owSig = '', owOrdN = 0, owFfStat = null;
     function owLists(fw) {
         const nm = q => { const e = document.querySelector(q); return e ? e.textContent.trim().slice(0, 40) : ''; };
         return [...fw.querySelectorAll('ul[class*="members-list"]')].map((ul, i) => { const cont = ul.closest('.tab-menu-cont');
@@ -10465,14 +10466,23 @@ ${WF_PANEL_CSS}`;
         if (st === 'Abroad') { const p = OW_PL.find(x => x[0].test(t)); return { k: 'abr', l1: '📍 ' + (p ? p[2] : 'Abroad'), l2: p ? 'abroad' : '', g: 2, v: 0 }; }
         return { k: 'ok', l1: 'Okay', g: 0, v: 0 };
     }
+    const owCatMemo = new Map();
+    function owCatFf(tid) {
+        const c = owCatMemo.get(tid); if (c && Date.now() - c.at < 30e3) return c.v;
+        let v = null; try { const o = JSON.parse(localStorage.getItem('cat_ffs_member_' + tid) || 'null'), d = o && o.data;
+            if (d && (d.ff != null || d.bs)) v = { ff: d.ff != null && isFinite(d.ff) ? Number(d.ff) : null, est: String(d.bs || '').toLowerCase() }; } catch (e) {   }
+        owCatMemo.set(tid, { at: Date.now(), v }); return v;
+    }
     function owFfRow(li, tid, KM) {
         const k = KM[tid]; if (k && (k.ff != null || k.est)) return { ff: k.ff != null ? Number(k.ff) : null, est: String(k.est || ''), src: 'a' };
+        const cc = owCatFf(tid);
         const b = li.querySelector('.ff-column'), bt = b ? b.textContent : '', n = /fair fight\s*([\d.]+)/i.exec(bt);
         const ti = (li.querySelector('.ti-column') || {}).textContent || '', cf = /FF\s*([\d.]+)/.exec(ti), ce = /^\s*([\d.]+\s*[KMBT])/i.exec(ti);
         const fs = ((li.querySelector('.ffscouter-cell') || {}).textContent || '').trim(), dv = num(li.getAttribute('data-est-value'));
         const be = /^\s*([\d.]+\s*[kmbt])/i.exec(bt);
         const est = fs || (be ? be[1].replace(/\s/g, '').toLowerCase() : '') || (dv > 0 ? shortMoney(dv).replace(/^\$/, '').toLowerCase() : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '');
-        return { ff: n ? Number(n[1]) : cf ? Number(cf[1]) : null, est, src: 'r' };
+        if (cc && cc.ff != null) return { ff: cc.ff, est: est || cc.est, src: 'c' };
+        return { ff: n ? Number(n[1]) : cf ? Number(cf[1]) : null, est: est || (cc ? cc.est : ''), src: 'r' };
     }
     function owRow(li, r, f) {
         if (!li.classList.contains('hbo-fmt')) li.classList.add('hbo-fmt');
@@ -10607,6 +10617,8 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             k.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo2 !== v) li.dataset.hbo2 = v; }); });
         if (keyed.length > owOrdN) { owOrdN = keyed.length + 20; const o = document.getElementById('hbo-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbo-ord' }));
             let t = ''; for (let n = 1; n <= owOrdN; n++) t += `body.hbo-on ul.hbo-ordl > li.hbo-r[data-hbo2="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+        const fs = { a: 0, c: 0, r: 0, n: 0 }; Object.keys(FM).forEach(id => { const f = FM[id]; if (!f || f.ff == null) fs.n++; else fs[f.src] = (fs[f.src] || 0) + 1; });
+        owFfStat = fs;
         L.forEach(({ ul }) => { const h = ul.previousElementSibling; if (h && /white-grad/.test(h.className)) owHead(h, ul);
             const box = ul.parentElement; if (!box) return; const rc = ul.getBoundingClientRect(); if (!rc.width) return;
             const av = Math.floor(Math.min(rc.width, document.documentElement.clientWidth - Math.max(0, rc.left)));
@@ -10630,7 +10642,14 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
               <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min')} – ${inp('sMax', 'Max')}</div></div>` : ''}
               <div class="sec"><div class="t">Sort</div><select data-ows="sort">${opt(OW_SORT, OW.sort)}</select></div>
               <div class="sec wide"><div class="t">Lists</div><div class="row">${sides.map(([k, l]) => `<button type="button" class="ch ${OW.side === k ? 'on' : 'off'}" data-owl="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>
-            </div></div></div>`;
+            </div>${owFfLine()}</div></div>`;
+    }
+    function owFfLine() {
+        const I = SU.ffOthersInfo ? SU.ffOthersInfo() : null, f = owFfStat || {}; if (!I) return '';
+        const parts = [];
+        if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
+        const key = !I.key ? 'no FFScouter key in ⚙ on this device' : I.err ? `FFScouter answered: ${esc(I.err)}` : I.busy ? 'reading FFScouter…' : I.okAt ? '' : 'waiting for FFScouter';
+        return `<div class="ffl">FF / Est: ${parts.join(' · ') || '–'}${key ? ` <span class="${I.err ? 'bad' : ''}">(${key})</span>` : ''}</div>`;
     }
     function owPanel(fw, L, shown, all, nums) {
         const host = fw.parentNode; if (!host) return;
@@ -10650,7 +10669,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
                 owSave(); owSig = ''; drawAll(); });
             tapify(P); }
         if (P.parentNode !== host || P.nextSibling !== fw) host.insertBefore(P, fw);
-        const sig = JSON.stringify([OW, all, nums, L.map(x => x.key + x.name)]);
+        const sig = JSON.stringify([OW, all, nums, L.map(x => x.key + x.name), owFfLine()]);
         const act = document.activeElement;
         if (sig !== owSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { owSig = sig; P.innerHTML = owHtml(L, shown, all, nums); }
         const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
@@ -10661,6 +10680,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         st.textContent = `${WF_PANEL_CSS}
 body.hbo-on #cat-war-filter${FX}, body.hbo-on #rankedWarFilter${FX}, body.hbo-on .tt-container.tt-filter${FX}, body.hbo-on [class*="_ff-filter-box"]${FX}{display:none !important;}
 body.hbo-on ul[class*="members-list"] > li.hbo-r.hbo-hide${FX}{display:none !important;}
+#hbo-panel .ffl{margin-top:6px;color:#9aa0a8;font-size:11px;} #hbo-panel .ffl .bad{color:#ff8a80;}
 body.hbo-on ul.hbo-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}`;
         document.head.appendChild(st);
     }
@@ -11850,6 +11870,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     ffRange: () => warRange(), ffMap: () => ffMerged(),
                     ffOthers: ids => owFfMap(ids),
+                    ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy }),
                     laMap: () => laMap(),
                     ourStMap: () => ourStMap(),
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),

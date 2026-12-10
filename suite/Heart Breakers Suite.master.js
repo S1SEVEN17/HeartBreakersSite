@@ -27,7 +27,8 @@
  * =====================================================================
  *  v0.3.50 (test) - 🐱 when CAT runs too, the CAT settings the Suite reads are kept on once a day (Ultra light off; War list
  *          enhancements, Rally, Travel ETA, IPS in faction member lists, enemy last action on) - a toast says what changed.
- *          Other wars on phones: narrower columns, and a list that runs past the screen's edge is held to what you see.
+ *          Other wars: FF from CAT's own saved FFScouter numbers when your key isn't there / isn't answering, and a line
+ *          on the Filters panel saying where FF / Est came from (+ FFScouter's error for your key). Other wars on phones: narrower columns, and a list that runs past the screen's edge is held to what you see.
  *  v0.3.50 (test) - 🧱 OTHER FACTIONS' WARS IN OUR ROW FORMAT: Members (online colours, level, profile link) | FF / Est (your
  *          FFScouter key, else the FFScouter / CAT numbers on the row) | Score | Status (CAT's / Torn's text converted:
  *          Hospital 2:12, ✈ Torn ~1:05 est, 📍 SAF abroad) | Attack (Torn's own) | LAct (CAT's, else Now / –). No Call /
@@ -3390,7 +3391,9 @@
     // FFScouter key (this device; the key never leaves it). One get-stats call (<= 200 ids) at most once a minute, only for
     // players not read in the last 6 h, only while the page is in view. Kept: newest 600 players (K.owFF). No key = the
     // war list falls back to the CAT / FFScouter numbers already on the rows (user: "Fallback to CAT or FFScouter").
-    const owfx = { busy: false, tried: 0 };
+    // (0.3.49 test 3, user: "I've added my FFScouter key, but still the same result." - on PDA) the last answer is kept
+    // (err = FFScouter's own message / no answer, okAt = last good read) and shown on the other-wars Filters panel
+    const owfx = { busy: false, tried: 0, err: '', okAt: 0 };
     async function owFfLoad(ids) {
         const key = ffKey(); if (!key || owfx.busy || !ids.length) return;
         owfx.busy = true; owfx.tried = Date.now();
@@ -3402,8 +3405,9 @@
                 rows.forEach(r => { if (r && r.player_id != null) m[r.player_id] = { ff: r.fair_fight != null ? Number(r.fair_fight) : null, est: r.bs_estimate_human || '', at }; });
                 ask.forEach(p => { if (!m[p]) m[p] = { ff: null, est: '', at }; });      // asked, no data: not asked again for 6 h
                 const keep = Object.keys(m).sort((a, b) => num(m[b].at) - num(m[a].at)).slice(0, 600), o = {};
-                keep.forEach(k => { o[k] = m[k]; }); store.set(K.owFF, { at, m: o }); }
-        } catch (e) { /* the next try in a minute */ }
+                keep.forEach(k => { o[k] = m[k]; }); store.set(K.owFF, { at, m: o }); owfx.err = ''; owfx.okAt = at; }
+            else owfx.err = String((rows && (rows.error || rows.message)) || (rows && rows.code != null ? 'error code ' + rows.code : 'an answer it couldn\'t read')).slice(0, 80);
+        } catch (e) { owfx.err = String((e && e.message) || 'no answer').slice(0, 80); }   // the next try in a minute
         owfx.busy = false;
     }
     function owFfMap(ids) {
@@ -13281,7 +13285,7 @@ ${WF_PANEL_CSS}`;
     const owSave = () => store.set('wfOther', OW);
     const OW_PRE = [['hit', '🎯 Hittable now'], ['hosp5', '⏱ Out of hosp <5m'], ['all', '👥 All']];
     const OW_SORT = WF_SORT;                                         // the same sorts (Last action uses CAT's L.Act where CAT draws it)
-    let owSig = '', owOrdN = 0;
+    let owSig = '', owOrdN = 0, owFfStat = null;
     // the war's two lists: [{ul, key ('ene' = the opponent, 'you' = this page's faction), name}]
     function owLists(fw) {
         const nm = q => { const e = document.querySelector(q); return e ? e.textContent.trim().slice(0, 40) : ''; };
@@ -13339,14 +13343,26 @@ ${WF_PANEL_CSS}`;
     }
     // FF + estimate for one row: your key (src a) > the FFScouter script's fair fight > CAT's FF; estimate: your key >
     // FFScouter's cell > the row's data-est-value > CAT's EST/IPS number
+    // (0.3.49 test 3) CAT's own saved FFScouter numbers (cat_ffs_member_<id> - {data: {ff, bs}}): CAT reads every player
+    // it shows from FFScouter, but its IPS column puts "FF x" on only some rows (a build tag on the rest). Only these saved
+    // player numbers are read - never CAT's key or login. Re-read at most every 30 s per player.
+    const owCatMemo = new Map();
+    function owCatFf(tid) {
+        const c = owCatMemo.get(tid); if (c && Date.now() - c.at < 30e3) return c.v;
+        let v = null; try { const o = JSON.parse(localStorage.getItem('cat_ffs_member_' + tid) || 'null'), d = o && o.data;
+            if (d && (d.ff != null || d.bs)) v = { ff: d.ff != null && isFinite(d.ff) ? Number(d.ff) : null, est: String(d.bs || '').toLowerCase() }; } catch (e) { /* */ }
+        owCatMemo.set(tid, { at: Date.now(), v }); return v;
+    }
     function owFfRow(li, tid, KM) {
         const k = KM[tid]; if (k && (k.ff != null || k.est)) return { ff: k.ff != null ? Number(k.ff) : null, est: String(k.est || ''), src: 'a' };
+        const cc = owCatFf(tid);
         const b = li.querySelector('.ff-column'), bt = b ? b.textContent : '', n = /fair fight\s*([\d.]+)/i.exec(bt);
         const ti = (li.querySelector('.ti-column') || {}).textContent || '', cf = /FF\s*([\d.]+)/.exec(ti), ce = /^\s*([\d.]+\s*[KMBT])/i.exec(ti);
         const fs = ((li.querySelector('.ffscouter-cell') || {}).textContent || '').trim(), dv = num(li.getAttribute('data-est-value'));
         const be = /^\s*([\d.]+\s*[kmbt])/i.exec(bt);
         const est = fs || (be ? be[1].replace(/\s/g, '').toLowerCase() : '') || (dv > 0 ? shortMoney(dv).replace(/^\$/, '').toLowerCase() : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '');
-        return { ff: n ? Number(n[1]) : cf ? Number(cf[1]) : null, est, src: 'r' };
+        if (cc && cc.ff != null) return { ff: cc.ff, est: est || cc.est, src: 'c' };                  // (test 3) CAT's saved FFScouter FF
+        return { ff: n ? Number(n[1]) : cf ? Number(cf[1]) : null, est: est || (cc ? cc.est : ''), src: 'r' };
     }
     // one row in our format (cells made once, rewritten only when they change)
     function owRow(li, r, f) {
@@ -13492,6 +13508,9 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             k.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo2 !== v) li.dataset.hbo2 = v; }); });
         if (keyed.length > owOrdN) { owOrdN = keyed.length + 20; const o = document.getElementById('hbo-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbo-ord' }));
             let t = ''; for (let n = 1; n <= owOrdN; n++) t += `body.hbo-on ul.hbo-ordl > li.hbo-r[data-hbo2="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+        // (0.3.49 test 3) where the FF numbers came from (shown on the panel): your key / CAT's saved FFScouter / the row / none
+        const fs = { a: 0, c: 0, r: 0, n: 0 }; Object.keys(FM).forEach(id => { const f = FM[id]; if (!f || f.ff == null) fs.n++; else fs[f.src] = (fs[f.src] || 0) + 1; });
+        owFfStat = fs;
         L.forEach(({ ul }) => { const h = ul.previousElementSibling; if (h && /white-grad/.test(h.className)) owHead(h, ul);   // (0.3.49 test)
             // (0.3.49 test 2) the width you can actually see of this list (PDA: it can run past the screen's edge) + narrow
             const box = ul.parentElement; if (!box) return; const rc = ul.getBoundingClientRect(); if (!rc.width) return;
@@ -13516,7 +13535,15 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
               <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min')} – ${inp('sMax', 'Max')}</div></div>` : ''}
               <div class="sec"><div class="t">Sort</div><select data-ows="sort">${opt(OW_SORT, OW.sort)}</select></div>
               <div class="sec wide"><div class="t">Lists</div><div class="row">${sides.map(([k, l]) => `<button type="button" class="ch ${OW.side === k ? 'on' : 'off'}" data-owl="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>
-            </div></div></div>`;
+            </div>${owFfLine()}</div></div>`;
+    }
+    // (0.3.49 test 3) one line under the panel: where FF / Est comes from on this page, and FFScouter's answer to your key
+    function owFfLine() {
+        const I = SU.ffOthersInfo ? SU.ffOthersInfo() : null, f = owFfStat || {}; if (!I) return '';
+        const parts = [];
+        if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
+        const key = !I.key ? 'no FFScouter key in ⚙ on this device' : I.err ? `FFScouter answered: ${esc(I.err)}` : I.busy ? 'reading FFScouter…' : I.okAt ? '' : 'waiting for FFScouter';
+        return `<div class="ffl">FF / Est: ${parts.join(' · ') || '–'}${key ? ` <span class="${I.err ? 'bad' : ''}">(${key})</span>` : ''}</div>`;
     }
     function owPanel(fw, L, shown, all, nums) {
         const host = fw.parentNode; if (!host) return;
@@ -13537,7 +13564,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             tapify(P); }
         // right above the war's lists - below the other scripts' (hidden) filters
         if (P.parentNode !== host || P.nextSibling !== fw) host.insertBefore(P, fw);
-        const sig = JSON.stringify([OW, all, nums, L.map(x => x.key + x.name)]);
+        const sig = JSON.stringify([OW, all, nums, L.map(x => x.key + x.name), owFfLine()]);   // (test 3) + the FF line
         const act = document.activeElement;
         if (sig !== owSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { owSig = sig; P.innerHTML = owHtml(L, shown, all, nums); }
         const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
@@ -13548,6 +13575,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         st.textContent = `${WF_PANEL_CSS}
 body.hbo-on #cat-war-filter${FX}, body.hbo-on #rankedWarFilter${FX}, body.hbo-on .tt-container.tt-filter${FX}, body.hbo-on [class*="_ff-filter-box"]${FX}{display:none !important;}
 body.hbo-on ul[class*="members-list"] > li.hbo-r.hbo-hide${FX}{display:none !important;}
+#hbo-panel .ffl{margin-top:6px;color:#9aa0a8;font-size:11px;} #hbo-panel .ffl .bad{color:#ff8a80;}
 body.hbo-on ul.hbo-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}`;
         document.head.appendChild(st);
     }
@@ -14932,6 +14960,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
                     ffOthers: ids => owFfMap(ids),                          // (0.3.49 test) other factions' war pages: your FFScouter key
+                    ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy }),   // (0.3.49 test 3) for the panel's FF line
                     laMap: () => laMap(),      // (0.3.41) Last action for the war list without CAT
                     ourStMap: () => ourStMap(),   // (0.3.47) our list's Status column (travel / abroad / hospital / jail)
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),   // (0.3.48) the call room's live status table
