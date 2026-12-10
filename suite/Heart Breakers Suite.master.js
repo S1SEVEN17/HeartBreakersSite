@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46
+// @version      0.3.47
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,69 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.47 (Dec 10 2026) - PUBLISHED as a REQUIRED update (user: "Publish as required update for main build as 0.3.47") -
+ *          every test change below (test builds 0.3.46.1 - 0.3.46.75).
+ *  v0.3.47 (Dec 10 2026) - Torn's own drop-down menus (☰ menu, search type, profile menus) are no longer covered by the dock:
+ *          the dock hides while one of them is open over it and comes back when it closes.
+ *  v0.3.47 (Dec 10 2026) - Chain Watch cooldown timers no longer jump back: a reading that arrives a little late (Torn's 30 s
+ *          cache, or a re-sent reading) can't push a running cooldown's end later; re-sent readings are counted down by
+ *          their age first.
+ *  v0.3.47 (Dec 10 2026) - NO REDRAW WITHOUT A CHANGE: the open tab, the status chips and the announcement tile are only redrawn
+ *          when what they show has actually changed (the Hub's frequent Chain Watch updates re-drew them every time,
+ *          which made parts of the panel flicker). Timers still count down on their own - your energy / cooldown line
+ *          and the queue cooldowns tick in place instead of the whole tab being redrawn every second or minute.
+ *  v0.3.47 (Dec 10 2026) - Chain Watch: "You're #N" no longer jumps to the right on its own line when the panel is a little
+ *          narrower - it stays on the left with your energy / cooldowns beside it (those wrap on their own if needed).
+ *  v0.3.47 (Dec 10 2026) - FILTERS ON OTHER FACTIONS' WARS: the same Filters panel on war pages that aren't ours - filter only
+ *          (Quick select Hittable now / Out of hosp <5m / All, Activity, Status, FF / Stats ranges when the rows carry
+ *          FFScouter / CAT numbers, Sort, and Lists: both factions or one). No calling, rally, name bars or extra cells -
+ *          rows are only hidden / shown / sorted. CAT's, FFScouter's and TornTools' filter panels are hidden while the
+ *          Suite's is on the page. Its own saved settings (separate from our war page's).
+ *  v0.3.47 (Dec 10 2026) - LAST ACTION ON OUR LIST: our own faction's list on our war page gets the Suite's LAct column too
+ *          (Now / minutes / hours since the last action, green online, amber idle), like the enemy list - CAT's own L.Act
+ *          wins wherever CAT draws one. Hidden with the enemy's when Last action is switched off in Columns.
+ *  v0.3.47 (Dec 10 2026) - CHAIN WATCH READS (with the Hub rework, Dec 10 2026): the Hub now reads the chain itself at least every
+ *          10 s (faster when the timer is low or has run out), so your Suite no longer reads the chain with your key on
+ *          a timer - only as a BACKUP while the Hub says its own reads are failing (hub_ok false), and those reads skip
+ *          Torn's 30 s cache. A fight you win (the attack page's result) asks the Hub for one quick chain read so the
+ *          new count shows sooner. "Chain timer" no longer listed under how you share (the opt-in was removed).
+ *  v0.3.47 (Dec 10 2026) - no hover tooltips on the Status cells.
+ *  v0.3.47 (Dec 10 2026) - OUT ALERTS for your called target: when they can be hit (out of hospital / jail, back in Torn) and 30 s
+ *          before a hospital / jail release - toast, sound,
+ *          desktop notification in the background, TornPDA notification (the 30 s one booked ahead with TornPDA).
+ *          AUTO-RELEASE: your call is released when your target flies out of Torn. REVIVE ICON without CAT (the Hub's
+ *          revive setting: green everyone / amber friends & faction / red no one). Call button: where they are as the
+ *          name (6 letters or less) or a 3-letter code - no "only", buttons line up. Status cell: the Hub's state wins
+ *          when it's newer than the page's (our own list doesn't update on Torn's page); abroad place from Torn's text.
+ *  v0.3.47 (Dec 10 2026) - names are coloured by online / idle / offline again (another war script's white text rule reached the name text).
+ *  v0.3.47 (Dec 10 2026) - ✈ business class: the Hub learns who flies it (an airliner flight that landed in a third of the standard
+ *          time or less) and their later airliner flights - the flight home too - use business-class times, marked
+ *          "biz" by the ETA; private jet / airstrip flights use their own times; landing at standard time clears it.
+ *          Markers last for the current war only - every new war starts with none.
+ *  v0.3.47 (Dec 10 2026) - ✉ mail fill on TornPDA: the message travels IN the compose link (?hbm=...), so the opened tab fills it
+ *          in without needing the opening tab's saved copy; the clipboard copy can't hold the tab up any more.
+ *  v0.3.47 (Dec 10 2026) - ✉ Notify / Recruit mail: subject + message are filled into Torn's compose page again (the message went
+ *          into Torn's hidden source box before its editor was ready); both are re-checked for 4 s and refilled if cleared.
+ *  v0.3.47 (Dec 10 2026) - LIVE STATUSES through the Hub: the call room keeps one status table per list, filled by its 30 s reads AND
+ *          by every member's war page (each change reported once, with what it changed from - a lagging page can't undo
+ *          a newer change; times on the Hub's clock); only the rows that change are pushed to every connected Suite, in
+ *          order (a gap = the full table again). While pushes are live the Suite doesn't poll the war feed (fallback
+ *          when the live connection is down). Our list's changes are reported too. Return flights show "✈ Torn" for
+ *          any wording ("... to Torn from Mexico"), with Mexico as the far end.
+ *  v0.3.47 (Dec 10 2026) - no more freeze when the war page opens: names / places are fitted in ONE measuring step after each
+ *          pass (was: shrink-and-measure row by row, each measure re-laying Torn's whole page - 22 s measured), and the
+ *          Suite's own timers / names no longer start a war list pass every second.
+ *  v0.3.47 (Dec 10 2026) - Status timers: only changed digits redraw, re-drawn at once when Torn redraws the cell (no flash), steady
+ *          (device clock corrected; a reading within 2 s keeps the running timer), tick while the tab isn't in focus;
+ *          Abroad with no known place = one line. Faster start: our own faction page / the enemy's or our profile count
+ *          as our war at once, the war-list module starts after 0.15 s (was 1.5 s).
+ *  v0.3.47 (Dec 10 2026) - Status column on both war lists without CAT (style A): Okay; Hospital / Jail + exact countdown; ✈ place +
+ *          "~1:38 est" ESTIMATED landing (flight start the Hub saw + flight time by plane type; no start seen = "ETA ?");
+ *          📍 place + "abroad". Full place names when they fit, 3-letter codes when narrow. Status sort: Okay -> soonest
+ *          available (hospital / jail / landing; flying out = landing + flight back) -> abroad -> no ETA. Needs the Hub's
+ *          war feed with status details (desc / dep / pt) + our statuses; without it: timers + "✈ Traveling" only.
+ *  v0.3.47 (Dec 10 2026) - test builds' update banner links the test channel's address (suite-test/.../Heart Breakers Suite.user.js),
+ *          never a commit address, and shows only once that address serves the new version (GitHub caches it up to 5 min).
  *  v0.3.46 (Dec 9 2026) - the Suite's war-list overrides only apply on our own war: other factions' wars keep CAT's IPS / cooldown
  *          columns, FFScouter's and TornTools' cells, CAT's loadout icon, CAT's divider and Torn's own list widths; and the
  *          Suite no longer switches off CAT's auto-sort / cooldown icons or FFScouter's filtering (their own saved settings,
@@ -628,7 +691,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46';
+    const VERSION = '0.3.47';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -904,8 +967,8 @@
         // the chat text (ocChatFill) - saved BEFORE the tab opens; the copy stays as the fallback. You press Send.
         if (chat) store.set(K.chatFill, { pid: Number(x.pid), text: m.chat, at: Date.now() });
         else store.set(K.mailFill, { pid: Number(x.pid), subject: m.subject, html: m.mailHtml, text: m.mail, at: Date.now() });
-        const ok = chat ? await copyText(m.chat) : await copyRich(m.mailHtml, m.mail);   // mail: clickable links
-        const url = chat ? `https://www.torn.com/profiles.php?XID=${x.pid}` : `https://www.torn.com/messages.php#/p=compose&XID=${x.pid}`;
+        const ok = chat ? await copyText(m.chat) : await copyRichQuick(m.mailHtml, m.mail);   // mail: clickable links (0.3.48: never holds the tab up)
+        const url = chat ? `https://www.torn.com/profiles.php?XID=${x.pid}` : mailUrl(x.pid, m.subject, m.mailHtml, m.mail);   // (0.3.48) the message rides in the link
         say(ok ? (chat ? `On ${x.name}'s profile tap Chat - the message is typed in for you; press Enter to send. (Also copied.)` : `Opening the mail - subject and message are filled in for you; check it and press Send. (Also copied.)`)
                : `Couldn't copy on this device - the message: ${chat ? m.chat : m.mail}`);
         const w = window.open(url, '_blank'); if (!w) location.href = url;   // PDA / popup blocked: same tab
@@ -1789,8 +1852,13 @@
             #hbs-panel [data-chips="hh"]{margin-top:10px;}
             /* (0.3.38) Chain tab layout A: badge, your spot line, the 4 equal buttons, one-line queue rows from #4 */
             #hbs-panel .hbs-cwbadge{font-size:11px;white-space:nowrap;} #hbs-panel .hbs-cwbadge.on{color:#7fd08a;border-color:#3d6b41;}
-            #hbs-panel .hbs-cwme{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;}
-            #hbs-panel .hbs-cwme .hbs-chip.on{color:var(--acc);border-color:var(--acc);} #hbs-panel .hbs-cwst{display:flex;gap:8px;flex-wrap:wrap;opacity:.9;}
+            #hbs-panel .hbs-cwme{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-top:8px;font-size:11.5px;}
+            #hbs-panel .hbs-cwme .hbs-chip.on{color:var(--acc);border-color:var(--acc);} #hbs-panel .hbs-cwst{display:flex;gap:8px;flex-wrap:wrap;opacity:.9;min-width:0;flex:1 1 auto;}
+            /* (0.3.48, user: "the layout of the chain Watch script keeps bugging out" - screenshots) the row wrapped whenever the
+               panel got a few px narrower (a scrollbar, a banner above): the energy / cooldowns dropped to their own line and
+               "You're #N" (every chip has margin-left:auto) jumped to the right edge. Now the chip stays first on the left
+               and only the readings wrap, inside their own box. */
+            #hbs-panel .hbs-cwme > .hbs-chip{margin-left:0;flex:none;}
             #hbs-panel .hbs-cwst span{display:inline-flex;align-items:center;gap:2px;} #hbs-panel .hbs-cwst svg{width:12px;height:12px;}
             #hbs-panel .hbs-cwhit{margin-top:7px;} #hbs-panel .hbs-cwhit .hbs-btn{flex:1;padding:9px;}
             #hbs-panel .hbs-cwbtns{display:flex;gap:5px;margin-top:5px;} #hbs-panel .hbs-cwbtns .hbs-btn{flex:1;display:flex;flex-direction:column;align-items:center;padding:5px 2px;font-size:14px;margin:0;}
@@ -2387,6 +2455,23 @@
     let renderSeq = 0;
     // quiet = a timed refresh (keeps the scroll position, no "Loading…")
     let userActAt = 0;                                      // (0.2.27) last tap / key / edit inside the panel
+    // (0.3.48, user: "It seems like information keeps trying to redraw itself on the panel when updating. If the
+    // information isn't actually being updated, it shouldn't be redrawn. This is causing flickering issues with different
+    // elements of the UI.") DRAW ONLY WHAT CHANGED: the Hub now pushes Chain Watch every few seconds, and every push
+    // re-drew the open tab, the status chips and the announcement tile even when nothing in them had changed. htmlSet
+    // writes an element's HTML only when it differs from what was last written there (and that content is still the one
+    // on the page - anything else that replaced it is noticed by its first node). Timers keep ticking on their own
+    // (data-exp / data-until), so an unchanged view is simply left alone - no flicker, no lost scroll / focus.
+    // Countdowns that are written into the HTML as text (the queue's cooldowns, your energy / cooldown line) are marked
+    // data-lt (their text) / data-cdend, data-cdx (their tooltip): those parts are left out of the comparison - the
+    // tickers (cwQueueTick) keep them counting, so a minute or a second passing alone never redraws a tab.
+    const htmlKey = h => String(h).replace(/<[^>]*\bdata-(?:cdend|cdx)="[^"]*"[^>]*>/g, t => t.replace(/\stitle="[^"]*"/, ''))
+        .replace(/(<[a-z]+\b[^>]*\bdata-lt\b[^>]*>)[^<]*/gi, '$1');
+    function htmlSet(el, html) {
+        const k = htmlKey(html);
+        if (el.__hbH === k && el.firstChild && el.__hbF === el.firstChild) return false;
+        el.innerHTML = html; el.__hbH = k; el.__hbF = el.firstChild; return true;
+    }
     async function render(quiet) {
         if (!panel || collapsed) return;
         if (quiet && showSettings && Date.now() - userActAt > 5000) return;   // (0.2.27) ⚙ open: no background redraws
@@ -2406,9 +2491,13 @@
             const T = VIEWS[tab];
             const html = await T.html();
             if (seq !== renderSeq) return;            // a newer render started (tab switch)
-            bodyEl.innerHTML = html;
-            if (quiet) bodyEl.scrollTop = top;
-            if (T.bind) T.bind();
+            // (0.3.48) a background redraw with the same HTML leaves the tab as it is (its buttons keep their handlers);
+            // a tab switch / first draw always writes (the "Loading…" above already replaced the old view)
+            if (!quiet) bodyEl.__hbH = null;
+            if (htmlSet(bodyEl, html)) {
+                if (quiet) bodyEl.scrollTop = top;
+                if (T.bind) T.bind();
+            }
             if (!quiet) viewRestore();                      // (0.2.4) back to this tab's saved scroll position
             tick(); drawPin(); drawBadges();
         } catch (e) {
@@ -2948,7 +3037,7 @@
         // how they share (v2.5.0) - leaders (any profile) and yourself (Me), when the Hub has it
         const via = pv && pv.optin && pv.optin.via;
         if (via && Object.values(via).some(v => v && v.length)) {
-            const K2 = [['bs', '💪 Battle stats'], ['ws', '🧰 Work stats'], ['oc', '🕵️ OC pass rates'], ['cw', '⛓️ Chain timer']];
+            const K2 = [['bs', '💪 Battle stats'], ['ws', '🧰 Work stats'], ['oc', '🕵️ OC pass rates']];   // (0.3.48) chain timer opt-in removed
             out += part('via', '🔗 How ' + (own ? 'you share' : 'they share'), '', K2.filter(([k]) => (via[k] || []).length)
                 .map(([k, l]) => `<div class="hbs-li"><span>${l}</span><b style="font-weight:normal">${srcNames(via[k])}</b></div>`).join(''));
         }
@@ -3138,12 +3227,18 @@
             // it - at most twice a minute)
             const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`);
             mem = Object.entries((d && d.members) || {}).map(([pid, m]) => ({ pid: num(pid), name: m.name || '#' + pid, level: num(m.level),
-                state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp) }));
+                state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp),
+                desc: String((m.status || {}).description || '').slice(0, 60) }));   // (0.3.47) + where they are / are going (the Hub works out the flight start)
             // [HB Suite] Hub API — op "war_feed" put: that list, for every other Suite (names, levels, status - no key)
             if (r && r.read && mem.length) hub('war_feed', { do: 'put', fid, members: mem }).catch(() => {});
         }
-        if (mem && mem.length) { const m = {}; mem.forEach(x => { m[num(x.pid)] = { lt: num(x.lt), la: String(x.la || '') }; });
+        // (0.3.47) + each member's status details for the war list's Status column (state, release time, description,
+        // flight start, plane type) - and our own members' (r.ours: the Hub's 30 s reading of our faction)
+        if (mem && mem.length) { const m = {}; mem.forEach(x => { m[num(x.pid)] = { lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }; });
             laF.fid = fid; laF.m = m; laF.at = Date.now(); }
+        if (r && r.ours && Array.isArray(r.ours.members)) { const o = {}; r.ours.members.forEach(x => { o[num(x.pid)] = { state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }; }); laF.o = o; laF.oAt = num(r.ours.at) || Date.now(); }
         return mem;
     }
     // (0.3.41, user: "Add a Last action column" for members without CAT - "I want to begin creating independent
@@ -3157,6 +3252,7 @@
         if (document.visibilityState !== 'visible' || !/factions\.php/.test(location.href)) return;
         const fid = num(W.opponent_id); if (!fid) return;
         if (laF.fid === fid && Date.now() - laF.at < 30000) return;
+        if (laF.fid === fid && stLiveNow()) return;                     // (0.3.48) the call room's pushes keep it up to date
         laF.busy = true; laF.at = Date.now();                           // also the retry gap after a failed read
         try { const mem = await warRosterRead(fid);
             // (0.3.41) the War tab's roster too - and your own FFScouter numbers (A) for this war, so the war list has them
@@ -3166,6 +3262,24 @@
         laF.busy = false;
     }
     function laMap() { laFeed(); const W = warNow(); return W && num(W.opponent_id) === laF.fid ? laF.m : {}; }
+    // (0.3.47) our members' statuses from the same reading (only while under 3 min old - else Torn's own status text)
+    // (0.3.48) or while the call room's live pushes are on (rows only come when they change, so their age says nothing)
+    function ourStMap() { laFeed(); return laF.o && (stLiveNow() || Date.now() - num(laF.oAt) < 180e3) ? laF.o : {}; }
+    // (0.3.48, user: "Build 1-3." - push / live reports / Suites keeping each other up to date through the Hub) the call
+    // room sends its live status table: in full when the connection starts ("snap"), then only the rows that changed
+    // ("stx"). They land in the same maps the war feed fills (enemy: laF.m, ours: laF.o); while they're live
+    // (stLiveNow: the room's live connection is up and its table has come in) the 30 s war feed isn't asked at all.
+    const stLiveNow = () => { try { return !!(HBC && HBC.stLive && HBC.stLive()); } catch (e) { return false; } };   // (try: HBC may not exist yet while the Suite starts)
+    function stPush(fid, en, ours, full) {
+        const row = x => ({ lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || ''), sp: String(x.sp || ''),
+            t: num(x.t), rv: String(x.rv || '') });                    // (0.3.48) t = when the Hub saw this state start (its clock); rv = revive setting
+        fid = num(fid);
+        if (fid && (full || laF.fid !== fid)) { laF.m = {}; laF.fid = fid; }
+        Object.entries(en || {}).forEach(([id, x]) => { laF.m[num(id)] = row(x); });
+        if (full) laF.o = {}; laF.o = laF.o || {};
+        Object.entries(ours || {}).forEach(([id, x]) => { laF.o[num(id)] = row(x); });
+        laF.at = laF.oAt = laF.push = Date.now();
+    }
     // (0.3.41, user: "A + B. The hub will always have an FFScouter key." + "phase out the EST/IPS estimates from CAT and
     // completely replace them with FFScouter reads.") FF + estimated stats for the war list / filters / War tab tiles:
     //   A = your own FFScouter key (K.warFF, read once per war on this device) - exact FF against YOU
@@ -4328,14 +4442,14 @@
         try { annStripDraw(); } catch (e) { /* (0.3.35) the Torn-page strips never break the panel */ }
         if (!annEl) return;
         const L = annShown();
-        if (!L.length) { annEl.style.display = 'none'; annEl.innerHTML = ''; return; }
+        if (!L.length) { annEl.style.display = 'none'; htmlSet(annEl, ''); return; }
         const one = a => { const urgent = a.type === 'urgent';
             return `<div class="hbs-ann${urgent ? ' urgent' : ' dis'}">${urgent ? '🚨' : '📢'} ${esc(a.text)}<small>${esc(String(a.by || '').replace(/\s*\[\d+\]$/, ''))}${a.at ? ' · ' + ago(Math.floor(a.at / 1000)) : ''}${a.until ? ` · until ${ocWhen(Math.floor(a.until / 1000))}` : ''}</small>`
                 + (urgent ? '' : `<button type="button" data-anndis="${esc(a.id)}" title="Dismiss">✕</button>`) + '</div>'; };
         const fold = CMP() && L.length > 1 && !annMore;
         annEl.style.display = '';
-        annEl.innerHTML = (fold ? one(L[0]) : L.map(one).join(''))
-            + (CMP() && L.length > 1 ? `<button type="button" class="hbs-annmore" data-annmore>${annMore ? 'Show less ▴' : `+${L.length - 1} more ▾`}</button>` : '');
+        htmlSet(annEl, (fold ? one(L[0]) : L.map(one).join(''))            // (0.3.48) only when it changed
+            + (CMP() && L.length > 1 ? `<button type="button" class="hbs-annmore" data-annmore>${annMore ? 'Show less ▴' : `+${L.length - 1} more ▾`}</button>` : ''));
     }
     // =====================================================================
     // 📢 ANNOUNCEMENT STRIPS ON TORN'S PAGES (0.3.35, user: "integrating those same announcements into the Torn UI, much
@@ -5030,8 +5144,7 @@
         if (w) out.push(w.kind === 'ongoing'
             ? `<button type="button" data-gotab="wars" class="hbs-chipb"><i class="hbs-dot warn"></i>⚔ ${int(w.our)}–${int(w.their)} vs ${esc(w.opponent)}</button>`
             : `<button type="button" data-gotab="wars" class="hbs-chipb"><i class="hbs-dot warn"></i>⚔ vs ${esc(w.opponent)} in <span data-until="${w.start}">-</span></button>`);
-        chipsEl.innerHTML = out.join('');
-        tickEl(chipsEl);
+        if (htmlSet(chipsEl, out.join(''))) tickEl(chipsEl);   // (0.3.48) only when the chips changed
         drawPin();
     }
 
@@ -5381,7 +5494,11 @@
     async function cwStats(force) {
         if (!getKey() || document.hidden) return null;         // stats are proof of life on the Hub - never from a hidden tab
         const last = store.get(K.cwStats, null), age = last ? Date.now() - num(last.at) : 9e9;
-        if (age < 29500) { if (force && last) cwSend(Object.assign({ t: 'stats' }, last.s)); return last && last.s; }   // within the 30 s key cache
+        // within the 30 s key cache: the kept reading is re-sent - (0.3.48) with its cooldowns counted down by its age, as
+        // the Hub stamps a reading with the time it arrives (an un-aged re-send made everyone's timers jump back)
+        if (age < 29500) { if (force && last) { const el = Math.floor(age / 1000), dn = v => v == null ? v : Math.max(0, num(v) - el);
+                cwSend(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) })); }
+            return last && last.s; }
         if (!force && !cw.queued && cw.statsSent) return null;   // not queued: once per page (on connect) is enough
         cw.statsSent = true;
         try {
@@ -5405,17 +5522,23 @@
     }
     setInterval(() => { if ((cw.ws || cw.syncT) && cw.queued) cwStats(false); }, 10000);   // queued: as fresh as the 30 s cache allows (4.20.6)
     // chain readings: while queued, or while the timer is under the 1st alert - once per 30 s at this device's phase offset
+    // (0.3.48, Dec 10 2026 Hub rework - user: "The hub should always run chain watch reads at least every 10 seconds,
+    // regardless of state") ONLY AS A BACKUP: the Hub reads the chain itself at least every 10 s, so this device reads
+    // with its own key only while the Hub says its own reads are failing (state hub_ok === false). A Hub from before the
+    // rework sends no hub_ok - then the old behaviour stays. The reads carry Torn's `timestamp` (skips the ~30 s cache).
     function cwReadPlan() {
         clearTimeout(cw.readT);
         const S = cw.state || {}, c = S.chain || {}, cfg = S.config || {};
         if (!getKey() || !(c.current > 0)) return;
+        if (S.hub_ok === true) return;                          // the Hub's own reads are working - nothing to do here
         const left = (num(c.expires_at) - cwNow()) / 1000;
         if (!cw.queued && !(left > 0 && left <= num(cfg.topAlertSeconds || 90))) return;
         const phase = num((S.me || {}).phase_ms) % 30000, wait = (30000 - ((cwNow() - phase) % 30000) + 30000) % 30000 || 30000;
         cw.readT = setTimeout(async () => {
             try {
-                // [HB Suite] Torn API — v2 faction/chain (the reading is sent to the Hub; the key stays here)
-                const d = await tornGet('https://api.torn.com/v2/faction/chain');
+                // [HB Suite] Torn API — v2 faction/chain, BACKUP only (the Hub's reads are failing - see above); the reading
+                // is sent to the Hub, the key stays here. `timestamp` = now: skips Torn's ~30 s response cache.
+                const d = await tornGet('https://api.torn.com/v2/faction/chain?timestamp=' + Math.floor(Date.now() / 1000));
                 const ch = (d && d.chain) || {};
                 if (num(ch.current) > 0) cwSend({ t: 'chain', current: num(ch.current), max: num(ch.max), timeout: num(ch.timeout), cooldown: num(ch.cooldown),
                                                   modifier: ch.modifier, start: num(ch.start), end: num(ch.end) });
@@ -5891,24 +6014,36 @@
         const h = Math.round(sec / 360) / 10; return (h % 1 ? h.toFixed(1) : String(h)) + 'h'; };
     // (0.2.90) booster icon: ✓ green at 0, amber = running but still usable (below the cap), red = capped - the time
     // shown is then until a booster can be used again (cooldown - cap)
-    function boostIco(sT, at) {
+    // (0.3.48, user: "Cooldown timers on the chain tab are out of sync. They end up reverting back to where they started over
+    // and over") a cooldown reading is stamped by the Hub when it ARRIVES, but its seconds can be up to ~30 s old (Torn's
+    // response cache) - and a Suite re-sending its kept reading made it older still - so each new reading pushed the end
+    // time later and the timer jumped back. Cooldowns only ever count down (a new drug / booster / medical item adds
+    // minutes to hours), so an end time that moves LATER by less than CD_STALE_MS is a stale reading: the earlier end is
+    // kept. A later end by more than that = a real new cooldown; an earlier one = a fresher reading (taken).
+    const CD_STALE_MS = 120e3, cdEnds = {};
+    function cdEnd(pid, k, endMs) {
+        const key = num(pid) + ':' + k, old = cdEnds[key];
+        if (old && endMs > old && endMs - old < CD_STALE_MS && old > Date.now()) return old;
+        cdEnds[key] = endMs; return endMs;
+    }
+    function boostIco(sT, at, pid) {
         if (sT.booster == null) return `<span class="hbs-ci off" title="Booster: not known">${CW_ICO.booster}</span>`;
-        const cap = boostCap(), endMs = at + num(sT.booster) * 1000, left = (endMs - Date.now()) / 1000, capH = Math.round(cap / 360) / 10;
+        const cap = boostCap(), endMs = cdEnd(pid, 'booster', at + num(sT.booster) * 1000), left = (endMs - Date.now()) / 1000, capH = Math.round(cap / 360) / 10;
         if (!(left > 0)) return `<span class="hbs-ci free" title="Booster: free (cap ${capH}h)">${CW_ICO.booster}</span>`;
-        if (left < cap) return `<span class="hbs-ci cd" title="Booster cooldown ${cwCdTxt(left)} of ${capH}h - still usable" data-cdend="${Math.round(endMs)}">${CW_ICO.booster}<em>${cwCdTxt(left)}</em></span>`;
-        return `<span class="hbs-ci blk" title="Booster capped (${capH}h) - usable again in ${cwCdTxt(left - cap)}" data-cdend="${Math.round(endMs - cap * 1000)}">${CW_ICO.booster}<em>${cwCdTxt(left - cap)}</em></span>`;
+        if (left < cap) return `<span class="hbs-ci cd" title="Booster cooldown ${cwCdTxt(left)} of ${capH}h - still usable" data-cdend="${Math.round(endMs)}">${CW_ICO.booster}<em data-lt>${cwCdTxt(left)}</em></span>`;
+        return `<span class="hbs-ci blk" title="Booster capped (${capH}h) - usable again in ${cwCdTxt(left - cap)}" data-cdend="${Math.round(endMs - cap * 1000)}">${CW_ICO.booster}<em data-lt>${cwCdTxt(left - cap)}</em></span>`;
     }
     function cwIcons(x) {
         const sT = x.stats, one = (k, title, endMs, known, offWhy) => {
             if (!known) return `<span class="hbs-ci off" title="${title}: ${offWhy}">${CW_ICO[k]}</span>`;
             const left = (endMs - Date.now()) / 1000;
-            return left > 0 ? `<span class="hbs-ci cd" title="${title} cooldown" data-cdend="${Math.round(endMs)}">${CW_ICO[k]}<em>${cwCdTxt(left)}</em></span>`
+            return left > 0 ? `<span class="hbs-ci cd" title="${title} cooldown" data-cdend="${Math.round(endMs)}">${CW_ICO[k]}<em data-lt>${cwCdTxt(left)}</em></span>`
                             : `<span class="hbs-ci free" title="${title}: free">${CW_ICO[k]}</span>`; };
         if (!sT) return ['drug', 'booster', 'medical', 'refill'].map(k => `<span class="hbs-ci off" title="not shared">${CW_ICO[k]}</span>`).join('');
         const at = num(sT.at);
-        return one('drug', 'Drug', at + num(sT.drug) * 1000, sT.drug != null, 'not known')
-            + boostIco(sT, at)
-            + one('medical', 'Medical', at + num(sT.medical) * 1000, sT.medical != null, 'not known (their script is older than 0.2.60)')
+        return one('drug', 'Drug', cdEnd(x.pid, 'drug', at + num(sT.drug) * 1000), sT.drug != null, 'not known')
+            + boostIco(sT, at, x.pid)
+            + one('medical', 'Medical', cdEnd(x.pid, 'medical', at + num(sT.medical) * 1000), sT.medical != null, 'not known (their script is older than 0.2.60)')
             + (num(sT.refill) === 1 ? `<span class="hbs-ci free" title="Energy refill available">${CW_ICO.refill}</span>` : `<span class="hbs-ci off" title="Energy refill used">${CW_ICO.refill}</span>`);
     }
     function cwQueueHtml(q, st, turn, bonus) {
@@ -5918,7 +6053,7 @@
             const up = num(turn.up) === num(x.pid), bk = num(turn.backup) === num(x.pid), bon = bonus.pid && num(bonus.pid) === num(x.pid);
             const hitting = x.hitting_until && x.hitting_until > cwNow(), cant = x.can_hit === false;
             const pres = x.presence === 'idle' ? 'idle' : ((x.presence && x.presence !== 'active') || x.inactive) ? 'off' : 'on';   // the dot: on / idle / offline
-            const urgent = cant ? `<span class="hbs-qt cant">${esc(s0.state || "Can't hit")}${s0.until && num(s0.until) * 1000 > Date.now() ? ` <em data-cdend="${num(s0.until) * 1000}">${cwCdTxt(num(s0.until) - Date.now() / 1000)}</em>` : ''}</span>`
+            const urgent = cant ? `<span class="hbs-qt cant">${esc(s0.state || "Can't hit")}${s0.until && num(s0.until) * 1000 > Date.now() ? ` <em data-lt data-cdend="${num(s0.until) * 1000}">${cwCdTxt(num(s0.until) - Date.now() / 1000)}</em>` : ''}</span>`
                 : hitting ? '<span class="hbs-qt hit">HITTING</span>'
                 : up ? `<span class="hbs-qt up">${turn.reason === 'bonus' ? '★ UP · BONUS' : 'UP'}</span>` : '';
             const rest = urgent ? [] : [bk ? '<span class="hbs-qt">BACKUP</span>' : '', bon ? '<span class="hbs-qt bon">★ BONUS</span>' : '',
@@ -5945,6 +6080,12 @@
         cwQT++;
         if (force || cwQT % 3 === 0) { if (!force) cwRotN++;
             bodyEl.querySelectorAll('[data-rot]').forEach(r => { const n = num(r.dataset.rot), k = cwRotN % n; [...r.children].forEach((c, i) => { c.hidden = i !== k; }); }); }
+        // (0.3.48) your own energy / cooldown line: every second (m:ss under an hour)
+        let cdxDone = false;
+        bodyEl.querySelectorAll('[data-cdx]').forEach(e => { const left = (num(e.dataset.cdx) - Date.now()) / 1000; const t = left > 0 ? cwFmtCd(left) : '0:00';
+            if (left <= 0) cdxDone = true;
+            if (e.textContent !== t) e.textContent = t; });
+        if (cdxDone) { cwShow(); return; }                       // a cooldown just ended: redraw once (it shows ✓ now)
         if (force || cwQT % 15 === 0) { let done = false;
             bodyEl.querySelectorAll('[data-cdend]').forEach(e => { const left = (num(e.dataset.cdend) - Date.now()) / 1000, em = e.tagName === 'EM' ? e : e.querySelector('em');
                 if (left <= 0) done = true; else if (em) em.textContent = cwCdTxt(left); });
@@ -5953,14 +6094,18 @@
     setInterval(() => { try { cwQueueTick(false); } catch (e) { /* never break the page */ } }, 1000);
     function cwStatsHtml(x) {
         const s = x.stats; if (!s) return '<span class="n">no energy / cooldown info shared</span>';
-        const en = cwEnergy(x), drug = cwCd(s.drug, s.at), boost = cwCd(s.booster, s.at), ref = num(s.refill) === 1;
+        // (0.3.48) a live countdown (cwQueueTick re-times it every second) - its end time, not its text, is what's drawn
+        // (the end is worked out from the reading itself - its time + the cooldown - so it's the same on every draw)
+        const cdx = endMs => `<em data-lt data-cdx="${Math.round(endMs)}">${cwFmtCd((endMs - Date.now()) / 1000)}</em>`;
+        const at0 = num(s.at), dEnd = cdEnd(x.pid, 'drug', at0 + num(s.drug) * 1000), bEnd = cdEnd(x.pid, 'booster', at0 + num(s.booster) * 1000);   // (0.3.48) see cdEnd
+        const en = cwEnergy(x), drug = Math.max(0, (dEnd - Date.now()) / 1000), boost = Math.max(0, (bEnd - Date.now()) / 1000), ref = num(s.refill) === 1;
         return (en ? `<span class="en"><span class="bolt${ref ? '' : ' off'}" title="${ref ? 'Energy refill available' : 'Energy refill used'}">⚡</span>${int(en.cur)}${en.max ? '/' + int(en.max) : ''}</span>` : '')
-            + `<span class="${drug > 0 ? 'cd' : 'ok'}" title="Drug cooldown">${CW_WEED}${drug > 0 ? cwFmtCd(drug) : '✓'}</span>`
+            + `<span class="${drug > 0 ? 'cd' : 'ok'}" title="Drug cooldown">${CW_WEED}${drug > 0 ? cdx(dEnd) : '✓'}</span>`
             // (0.2.90) ✓ at 0 · amber = still usable (below the cap) · red = capped, time until usable again
             + (() => { const cap = boostCap(), capH = Math.round(cap / 360) / 10;
                 return boost <= 0 ? `<span class="ok" title="Booster: free (cap ${capH}h)">${CW_CAN}✓</span>`
-                    : boost < cap ? `<span class="cd" title="Booster cooldown ${cwFmtCd(boost)} of ${capH}h - still usable">${CW_CAN}${cwFmtCd(boost)}</span>`
-                    : `<span class="blk" title="Booster capped (${capH}h) - usable again in ${cwFmtCd(boost - cap)}">${CW_CAN}${cwFmtCd(boost - cap)}</span>`; })();
+                    : boost < cap ? `<span class="cd" title="Booster cooldown - still usable (cap ${capH}h)">${CW_CAN}${cdx(bEnd)}</span>`
+                    : `<span class="blk" title="Booster capped (${capH}h) - time until usable again">${CW_CAN}${cdx(bEnd - cap * 1000)}</span>`; })();
     }
     async function cwAction(a, b) {
         // 🎯 FIND TARGET (0.2.27, user approved "a 'Find target' button that opens a weak target (the same pick as Panic Mode)
@@ -6988,10 +7133,12 @@
     const TEST_RAW = 'https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/suite-test/suite/';
     const TEST_INSTALL = TEST_RAW + 'Heart%20Breakers%20Suite.user.js';
     const isTestBuild = () => /^\d+\.\d+\.\d+\.\d+$/.test(VERSION);
-    function rawGet(url) {
+    // (0.3.47) head = only the first 4 KB (the script header) where the request allows a Range header
+    function rawGet(url, head) {
+        const H = head ? { Range: 'bytes=0-4095' } : undefined;
         return new Promise((resolve, reject) => {
-            if (typeof PDA_httpGet === 'function') { Promise.resolve(PDA_httpGet(url)).then(r => resolve((r && (r.responseText || r.response || r.body)) || '')).catch(reject); return; }
-            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url, timeout: 15000, onload: r => resolve(r.responseText || ''), onerror: reject, ontimeout: reject }); return; }
+            if (typeof PDA_httpGet === 'function') { Promise.resolve(H ? PDA_httpGet(url, H) : PDA_httpGet(url)).then(r => resolve((r && (r.responseText || r.response || r.body)) || '')).catch(reject); return; }
+            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url, headers: H, timeout: 15000, onload: r => resolve(r.responseText || ''), onerror: reject, ontimeout: reject }); return; }
             reject(new Error('no request'));
         });
     }
@@ -7011,11 +7158,18 @@
             // of the .js file, not a download.") the link must END in .user.js for Tampermonkey to offer the install - a
             // "?v=" after it made it plain text. The build's own commit gives a link that ends right and is never cached old.
             const parts = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Date.now())).trim().split(/\s+/);
-            const v = parts[0] || '', sha = /^[0-9a-f]{7,40}$/.test(parts[1] || '') ? parts[1] : '';
+            const v = parts[0] || '';
             if (!/^\d+(\.\d+){2,3}$/.test(v) || cmpVer(v, VERSION) <= 0) return;
             const U = store.get(K.upd, {}) || {};
-            const url = sha ? `https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/${sha}/suite/Heart%20Breakers%20Suite.user.js` : TEST_INSTALL;
+            // (0.3.47, user: "Banner update points to a different URL other than .../suite-test/suite/Heart%20Breakers%20Suite.user.js
+            // Fix this.") the banner always links the test channel's own address (TEST_INSTALL) - not the build's commit
+            // address any more. GitHub keeps that address cached for up to 5 min after a push, so the banner only shows once
+            // the address itself serves the new version (its @version line, first 4 KB); until then it's checked again
+            // next minute - a tester never taps Update now and gets the old build.
+            const url = TEST_INSTALL;
             if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === url) return;
+            const hd = String(await rawGet(TEST_INSTALL, true)), hv = (/@version\s+(\S+)/.exec(hd) || [])[1] || '';
+            if (!hv || cmpVer(hv, v) < 0) return;
             Object.assign(U, { at: Date.now(), ver: v, url }); store.set(K.upd, U); drawUpdate();
         } catch (e) { store.set(K.updT, 0); /* next time - not held back a minute by a failed read */ }
         finally { testBusy = false; }
@@ -7055,6 +7209,7 @@
     function drawUpdate() {
         if (!updEl) return;
         const U = store.get(K.upd, {}) || {};
+        if (isTestBuild()) U.url = TEST_INSTALL;                       // (0.3.47) a test build's banner: the test channel's address, always
         const newer = U.ver && cmpVer(U.ver, VERSION) > 0;
         // (0.2.39, user: "Add the Stronger banner for further out of date scripts. A 'required version' banner when any
         // major updates are pushed.") required = this Suite is older than the version leaders marked required;
@@ -7855,8 +8010,47 @@
             #torn-dock-settings .done:hover{border-color:${CFG.accent};color:#fff;}
 
             @media (prefers-reduced-motion:reduce){#torn-dock *{transition:none !important;}}
+            /* (Suite 0.3.48) stepping aside for Torn's own open menus - see dockYield */
+            #torn-dock.hbs-dock-yield{visibility:hidden !important;pointer-events:none !important;}
           `;
           (document.head || document.documentElement).appendChild(s);
+          dockYieldWatch();
+        }
+        // (Suite 0.3.48, user: "The dock impedes the view of the dropdown menus of Torns native UI. Fix this please" + PDA
+        // screenshot: the Top Mount sat on top of Torn's ☰ menu - Wiki / Forums / Discord / Staff / Credits) TORN'S MENUS
+        // COME FIRST: while one of Torn's own drop-down menus is open AND overlaps the dock, the dock is hidden (not moved,
+        // nothing saved); it's back the moment the menu closes. Torn's menus sit in its header (z-index auto / ~100), far
+        // under the dock's layer, so lowering the dock wouldn't do - it would fall behind the page. Checked a moment after
+        // every tap / click / hover (menus open on those), then every 0.4 s only while the dock is hidden. Reads nothing
+        // but the page's own layout.
+        const DOCK_YIELD_Q = '#header-root ul.menu-items, #header-root [class*="dropdown"], #header-root [class*="Dropdown"], #header-root [class*="popup"], '
+          + '#header-root [class*="Popup"], #header-root [class*="settings-menu"], #header-root [class*="menu-list"], #header-root [role="menu"], [class*="dropdownList"]';
+        let dockYT = 0, dockYPoll = 0;
+        function dockYield() {
+          dockYT = 0;
+          if (!dock || !dock.isConnected) return;
+          const hidden = dock.classList.contains('hbs-dock-yield');
+          if (hidden) dock.classList.remove('hbs-dock-yield');           // measure where the dock really is
+          const d = dock.getBoundingClientRect();
+          let over = false;
+          if (d.width && d.height) for (const el of document.querySelectorAll(DOCK_YIELD_Q)) {
+            if (dock.contains(el) || !el.offsetWidth || !el.offsetHeight) continue;
+            const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) continue;
+            // only menus that float over the page (absolute / fixed, or inside such a box) - Torn's always-there header
+            // links and search box are part of the page's normal flow and never make the dock step aside
+            let fl = false; for (let a = el, i = 0; a && i < 5 && a.id !== 'header-root'; a = a.parentElement, i++) { const p = a === el ? cs.position : getComputedStyle(a).position; if (p === 'absolute' || p === 'fixed') { fl = true; break; } }
+            if (!fl) continue;
+            const r = el.getBoundingClientRect();
+            if (r.left < d.right && r.right > d.left && r.top < d.bottom && r.bottom > d.top) { over = true; break; }
+          }
+          dock.classList.toggle('hbs-dock-yield', over);
+          clearInterval(dockYPoll); dockYPoll = 0;
+          if (over) dockYPoll = setInterval(() => { if (!dockYT) dockYT = setTimeout(dockYield, 0); }, 400);   // watch for the menu closing
+        }
+        function dockYieldWatch() {
+          const soon = ev => { if (ev && ev.type === 'mouseover' && !(ev.target && ev.target.closest && ev.target.closest('#header-root'))) return;   // hover menus are Torn's header's
+            if (!dockYT) dockYT = setTimeout(dockYield, 80); };
+          ['click', 'touchend', 'mouseover', 'keyup'].forEach(ev => document.addEventListener(ev, soon, { passive: true, capture: true }));
         }
 
         // ---------------------------------------------------------------------------
@@ -9144,12 +9338,12 @@
         const md = fill(T.mail || INVITE_DEFAULT.mail), subject = mdPlain(fill(T.subject || INVITE_DEFAULT.subject));
         const html = mdHtml(md), text = mdPlain(md);
         store.set(K.mailFill, { pid: Number(pid), subject, html, text, at: Date.now() });   // filled into Torn's compose page (rsMailFill) - never sent for you
-        await copyRich(html, text).catch(() => false);
+        await copyRichQuick(html, text);                                 // (0.3.48) never holds the tab up
         // [HB Suite] Hub API — op "cprnote": record that you notified this member (leaders; shown to every leader)
         hub('cprnote', { pid: Number(pid) }).then(r => { if (ocDep.d) { ocDep.d.cpr_notified = ocDep.d.cpr_notified || {}; ocDep.d.cpr_notified[String(pid)] = { ts: (r && r.ts) || Date.now(), by: (r && r.by) || (me && me.name) || '' }; }
             if (!collapsed && tab === 'oc') render(true); }, () => {});
         toast('Opening the mail - subject and message are filled in; check it and press Send. (Also copied.)', true);
-        const url = `https://www.torn.com/messages.php#/p=compose&XID=${Number(pid)}`;
+        const url = mailUrl(pid, subject, html, text);                  // (0.3.48) the message rides in the link
         const w = window.open(url, '_blank'); if (!w) location.href = url;   // PDA / popup blocked: same tab
     }
     const DEP_ST = { needs_spawn: ['needs spawning', 'hbs-red'], recruiting: ['recruiting', 'hbs-green'], spawned: ['spawned', ''] };
@@ -10090,7 +10284,8 @@
         // (0.2.12) the compose page fills itself in (subject + message) - see rsMailFill; the clipboard copy stays as the fallback
         store.set(K.mailFill, { pid: Number(c.id), subject, html, text, at: Date.now() });
         copyRich(html, text).then(ok => { rsSay(`Opening the mail to ${c.name || c.id} - subject and message are filled in for you; check it and press Send yourself.${ok ? ' (Also copied, in case the page needs a paste.)' : ''}`); });
-        const w = window.open(`https://www.torn.com/messages.php#/p=compose&XID=${c.id}`, '_blank'); if (!w) location.href = `https://www.torn.com/messages.php#/p=compose&XID=${c.id}`;
+        const mu = mailUrl(c.id, subject, html, text);                  // (0.3.48) the message rides in the link
+        const w = window.open(mu, '_blank'); if (!w) location.href = mu;
     }
 
     // ⚙ SHARED SETTINGS (0.2.17, user: "Share recruitment settings among leaders. Alert when changes are made."): the
@@ -10155,39 +10350,78 @@
     //   subject - input[name=subject] / any text input whose name, id or placeholder says "subject"
     //   message - a TinyMCE iframe body, a contenteditable editor, or a textarea in the form
     // If a field can't be found, the clipboard copy made on tap is still there to paste.
+    // (0.3.48, user: "This isn't working on PDA even after the update") the message rides IN the compose link
+    // (messages.php?hbm=<message>#/p=compose&XID=<pid>) - the tab / TornPDA view that opens it fills it in from there, so
+    // nothing depends on the opening tab's saved copy reaching the new one (TornPDA's tabs don't reliably share it).
+    // Torn keeps the ?hbm part (checked Dec 9 2026). Base64url of {s: subject, h: html, t: text}; the saved copy
+    // (K.mailFill) stays as a second way in. Not secret - it's the message itself.
+    function mailUrl(pid, subject, html, text) {
+        let q = '';
+        try { q = btoa(unescape(encodeURIComponent(JSON.stringify({ s: subject || '', h: html || '', t: text || '' })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { q = ''; }
+        return 'https://www.torn.com/messages.php' + (q ? '?hbm=' + q : '') + '#/p=compose&XID=' + Number(pid);
+    }
+    function mailFromUrl() {
+        const m = /[?&]hbm=([A-Za-z0-9_-]+)/.exec(location.search); if (!m) return null;
+        try { const b = m[1].replace(/-/g, '+').replace(/_/g, '/'); const o = JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4)))));
+            const x = /XID=(\d+)/.exec(location.hash); return x ? { pid: num(x[1]), subject: String(o.s || ''), html: String(o.h || ''), text: String(o.t || ''), at: Date.now(), url: 1 } : null; } catch (e) { return null; }
+    }
+    // a clipboard copy that never holds things up (some phones never answer)
+    const copyRichQuick = (h, t) => Promise.race([copyRich(h, t).catch(() => false), new Promise(r => setTimeout(() => r(false), 1200))]);
     function rsSetInput(el, v) {
         try { const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
               Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v); } catch (e) { el.value = v; }
         ['input', 'keyup', 'change'].forEach(t => { try { el.dispatchEvent(new Event(t, { bubbles: true })); } catch (e) { /* */ } });
     }
+    let mailUrlDone = '';
     function rsMailFill() {
-        const P = store.get(K.mailFill, null);
+        // (0.3.48) the message in this page's own link first (one fill per link), else the saved copy
+        const U = mailUrlDone === location.href ? null : mailFromUrl();
+        const P = U || store.get(K.mailFill, null);
+        if (U) mailUrlDone = location.href;
         if (!P || Date.now() - num(P.at) > 600000) return;
         if (!/messages\.php/.test(location.href) || !/compose/i.test(location.hash) || !new RegExp('XID=' + P.pid + '(\\D|$)').test(location.hash)) return;
-        let tries = 0, gotS = false, gotB = false;
+        // (0.3.48, user: "The Notify buttons aren't pasting the Subject and Content of the messages in the mail.") Torn's
+        // compose page has a TinyMCE 6 inline editor (div.mce-content-body, contenteditable) AND a hidden source <textarea>
+        // that exists before the editor is ready. The old fill took that hidden textarea when it came first, counted the
+        // message as done and stopped - nothing showed. Now: the message goes only into the ready editor (TinyMCE's
+        // mce-content-body mark; a plain visible textarea only if the page has no editor at all after ~8 s), and both fields
+        // are checked again for a few seconds after - anything the page cleared while it finished loading is filled again.
+        // Never sends - you press Send.
+        let tries = 0, okAt = 0, refills = 0;
         const vis = e => !!(e && e.getClientRects().length);
+        const plainTxt = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+        const want = plainTxt(P.html || P.text).slice(0, 20);
         const run = () => {
             if (document.hidden) { setTimeout(run, 800); return; }
             const subj = [...document.querySelectorAll('input[type="text"], input:not([type])')].find(i => vis(i) && !i.closest('#hbs-panel')
-                && /subject/i.test((i.name || '') + ' ' + (i.id || '') + ' ' + (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
-            if (subj && !gotS) { rsSetInput(subj, P.subject); gotS = true; }
-            if (!gotB) {
-                const ifr = [...document.querySelectorAll('iframe')].find(f => { try { return vis(f) && f.contentDocument && f.contentDocument.body && f.contentDocument.body.isContentEditable; } catch (e) { return false; } });
-                const ce = [...document.querySelectorAll('[contenteditable="true"]')].find(e => vis(e) && !e.closest('#hbs-panel') && !e.closest('[class*="chat"]'));
-                const ta = [...document.querySelectorAll('textarea')].find(t => vis(t) && !t.closest('#hbs-panel') && !t.closest('[class*="chat"]'));
-                if (ifr) { const b = ifr.contentDocument.body; b.innerHTML = P.html; b.dispatchEvent(new Event('input', { bubbles: true })); gotB = true; }
-                else if (ce) { ce.focus(); ce.innerHTML = P.html; ce.dispatchEvent(new Event('input', { bubbles: true })); gotB = true; }
-                else if (ta) { rsSetInput(ta, P.text); gotB = true; }
+                && /subject/i.test((i.name || '') + ' ' + (i.id || '') + ' ' + (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '') + ' ' + (i.className || '')));
+            const ed = [...document.querySelectorAll('.mce-content-body[contenteditable="true"]')].find(e => vis(e) && !e.closest('#hbs-panel') && !e.closest('[class*="chat"]'));
+            const ifr = [...document.querySelectorAll('iframe')].find(f => { try { return vis(f) && f.contentDocument && f.contentDocument.body && f.contentDocument.body.isContentEditable; } catch (e) { return false; } });
+            const ta = !ed && !ifr && tries > 10 && !document.querySelector('.mce-content-body, [class*="editorContent"]')
+                ? [...document.querySelectorAll('textarea')].find(t => vis(t) && !t.closest('#hbs-panel') && !t.closest('[class*="chat"]') && !/source|hidden/i.test(t.className || '')) : null;
+            const subjOk = !P.subject || (subj && subj.value === P.subject);
+            const bodyNow = ed ? ed.textContent : ifr ? ifr.contentDocument.body.textContent : ta ? ta.value : '';
+            const bodyOk = !want || plainTxt(bodyNow).indexOf(want) === 0 || plainTxt(bodyNow).includes(want);
+            if (subj && !subjOk) { rsSetInput(subj, P.subject); if (okAt) refills++; }
+            if (!bodyOk) {
+                if (ed) { ed.focus(); ed.innerHTML = P.html || esc(P.text).replace(/\n/g, '<br>'); ed.dispatchEvent(new Event('input', { bubbles: true })); if (okAt) refills++; }
+                else if (ifr) { const bd = ifr.contentDocument.body; bd.innerHTML = P.html; bd.dispatchEvent(new Event('input', { bubbles: true })); if (okAt) refills++; }
+                else if (ta) { rsSetInput(ta, P.text); if (okAt) refills++; }
             }
-            if (gotS && gotB || ++tries > 25) {
+            const gotS = !!subj, gotB = !!(ed || ifr || ta);
+            if (gotS && gotB && !okAt) {                                  // both filled: say so once, keep watching ~4 s
+                okAt = Date.now();
+                toast('✉ Subject and message filled in - check it and press Send.');
+            }
+            if (okAt && Date.now() - okAt > 4000) { store.set(K.mailFill, null); return; }   // stayed put: done
+            if (!okAt && ++tries > 30) {
                 store.set(K.mailFill, null);
-                toast(gotS || gotB ? `✉ ${gotS && gotB ? 'Subject and message' : gotS ? 'Subject' : 'Message'} filled in - check it and press Send.${gotS && gotB ? '' : ' Paste the rest (it was copied).'}`
-                    : '✉ Couldn\'t find the mail form - paste the copied message.', !(gotS && gotB));
+                toast(gotS || gotB ? `✉ ${gotS ? 'Subject' : 'Message'} filled in - paste the rest (it was copied).` : '✉ Couldn\'t find the mail form - paste the copied message.', true);
                 return;
             }
-            setTimeout(run, 800);
+            setTimeout(run, okAt ? 500 : 700);
         };
-        setTimeout(run, 600);
+        setTimeout(run, 400);
     }
     // 📨 (0.2.93) FILL HANDOFF from OC Management - see build_patch_0293.py
     let hbFillDone = '';
@@ -11262,7 +11496,11 @@
         const e = enOf(tid), st = domSt || (e && e.st) || 'Okay', loc = e ? e.loc : 'Torn';
         if (st === 'Traveling') return { ok: false, label: '—' };
         if (st === 'Federal' || st === 'Fallen') return { ok: false, label: '—' };
-        if (loc !== myLoc()) return { ok: false, label: (loc === 'Torn' ? 'Torn' : loc) + ' only' };
+        // (0.3.48, user: "Enhance the formatting of the status button for longer names. Use the shorter codes for location
+        // names when needed") the button shows where they are: the name when it's 6 letters or fewer (Hawaii, Mexico, UK),
+        // else the 3-letter code (SWI, SAF, ARG) - no "only", so the buttons line up; the full name stays in the message
+        if (loc !== myLoc()) { const P = loc === 'Torn' ? null : stPlace(loc), nm = loc === 'Torn' ? 'Torn' : P ? (P[1].length <= 6 ? P[1] : P[2]) : String(loc || '?').slice(0, 6);
+            return { ok: false, label: nm, place: loc === 'Torn' ? 'Torn' : P ? P[1] : loc }; }
         return { ok: true, queued: st === 'Hospital' || st === 'Jail' };
     }
 
@@ -11422,7 +11660,17 @@
                 if (m.cfg) S.cfg = m.cfg;                                          // (0.3.41) the leaders' caller timers
                 if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }   // null = the Hub hasn't read the member list yet
             }
+            // (0.3.48) the whole live status table
+            if (m.stx) { S.sseq = num(m.stx.sseq); S.stxAt = Date.now(); try { SU.stPush && SU.stPush(m.stx.fid, m.stx.en, m.stx.ours, true); } catch (e) { /* */ } }
             setLive(true); return;
+        }
+        // (0.3.48) only the status rows that changed - in order (sseq); a gap = ask for the whole table again
+        if (m.t === 'stx') {
+            const q = num(m.sseq); if (q <= num(S.sseq)) return;
+            const gap = S.sseq && q > num(S.sseq) + 1; S.sseq = q; S.stxAt = Date.now();
+            try { SU.stPush && SU.stPush(m.fid, m.en, m.ours, false); } catch (e) { /* */ }
+            if (gap) { helloT0 = Date.now(); send({ t: 'hello' }); }
+            drawAll(); return;
         }
         if (m.t === 'up') {
             if (num(m.seq) <= S.seq) return;                         // older than what we have
@@ -11522,7 +11770,7 @@
         if (c && c.src === 'HB') return doJoin(tid, tname);           // (0.3.0) rally
         if (c) return toast(`${tname} is called by ${c.name}${c.src === 'CAT' ? ' in CAT' : ''}.`, 'err');
         const can = callable(tid, domSt);
-        if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.label.replace(' only', '') === 'Torn' ? 'in Torn' : 'in ' + can.label.replace(' only', '')} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
+        if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.place === 'Torn' ? 'in Torn' : 'in ' + (can.place || can.label)} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
         const sw = armed.tid === tid && Date.now() < armed.until; armed = { tid: 0, until: 0 };
         pending[tid] = 'call'; delete pendUndo[tid]; drawAll();
         const t0 = Date.now();
@@ -11769,6 +12017,10 @@
     let owC = { at: 0, v: false };
     function ourWarHere() {
         if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
+        // (0.3.47, user: "There seems to be a large delay when Suite is opening ... How can we reduce this starting delay?")
+        // known at once, without waiting for the war box title / the call room: our OWN faction page shows our war, and a
+        // faction profile is ours when it's our enemy's (the saved war) or our own
+        if (SU.ourWarUrl && SU.ourWarUrl()) { owC = { at: Date.now(), v: true }; return true; }
         let v = !!(SU.ourWarPage && SU.ourWarPage() === true);
         if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
             document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
@@ -11884,7 +12136,8 @@
     const ST_OF = cl => /\bhospital\b/.test(cl) ? 'Hospital' : /\btraveling\b/.test(cl) ? 'Traveling' : /\babroad\b/.test(cl) ? 'Abroad'
         : /\bfederal\b/.test(cl) ? 'Federal' : /\bjail\b/.test(cl) ? 'Jail' : /\bokay\b/.test(cl) ? 'Okay' : '';
     const seen = {};                                    // tid -> last status this page showed (reports only real changes)
-    let repT = 0, repQ = {};
+    let repT = 0, repQ = {}, repO = {};
+    const seenO = {};                                   // (0.3.48) our list: tid -> last status this page showed
     let rowPass = 0; const rowMemo = new WeakMap();                    // (0.3.41) rowInfo once per row per pass
     function rowInfo(li) {
         const mm = rowMemo.get(li); if (mm && mm.p === rowPass) return mm.r;
@@ -11897,11 +12150,13 @@
         const nameA = li.querySelector('a[href*="profiles.php?XID="]');
         const nm = (nameA && (nameA.getAttribute('aria-label') || '').replace(/^View profile of /, '')) || (nameA && nameA.textContent.trim()) || ('#' + m[1]);
         // (0.3.0) live from Torn's own war list: the hospital timer in the status cell and Torn's online marker
-        const tm = sc && /(\d{1,2}):(\d{2}):(\d{2})/.exec(sc.textContent || '');
+        // (0.3.47) the Suite's own Status text (.hbc-st) is left out - its timer must never be read back as Torn's
+        let stx = ''; if (sc) sc.childNodes.forEach(n => { if (!(n.nodeType === 1 && n.classList.contains('hbc-st'))) stx += n.textContent || ''; });
+        const tm = sc && /(\d{1,2}):(\d{2}):(\d{2})/.exec(stx);
         const left = tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0;
         const onEl = li.querySelector('[aria-label$=" is online"], [aria-label$=" is idle"], [aria-label$=" is offline"]');
         const on = onEl ? (/ is (online|idle|offline)$/.exec(onEl.getAttribute('aria-label') || '') || [])[1] || '' : '';
-        return { tid: num(m[1]), name: nm, st: sc ? ST_OF(sc.className) : '', left, on, est: num(li.getAttribute('data-est-value')) };
+        return { tid: num(m[1]), name: nm, st: sc ? ST_OF(sc.className) : '', left, on, est: num(li.getAttribute('data-est-value')), stTxt: stx.trim().slice(0, 60) };   // (0.3.48) + Torn's own status text
     }
     // (0.3.41, user: "Add a Last action column" / "independent fallbacks for people not using CAT") our own L.Act cell
     // at the row's end - only when CAT's .cat-la-col isn't on the row (CAT's wins; ours is removed). Online (Torn's own
@@ -11951,9 +12206,12 @@
         document.querySelectorAll('.hbc-hl, .hbc-colh, .hbc-lach, .hbc-ffh').forEach(x => x.remove());
         document.querySelectorAll('.hbc-row:not(li)').forEach(h => h.classList.remove('hbc-row', 'hbc-cat', 'hbc-compact', 'hbc-fit'));
         document.querySelectorAll('ul.hbc-compact, ul.hbc-fit, ul.hbc-ordl').forEach(u => u.classList.remove('hbc-compact', 'hbc-fit', 'hbc-ordl'));
+        document.querySelectorAll('.hbc-lac').forEach(x => x.remove());   // (0.3.48) our L.Act cells (both lists) + headers
         document.querySelectorAll('li.hbc-ou').forEach(li => { li.classList.remove('hbc-ou', 'hbf-hide'); li.removeAttribute('data-hbo'); });   // (0.3.41) our list
         document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); ['hbc-namew', 'hbc-namew-ou'].forEach(id => { const nw = document.getElementById(id); if (nw) nw.textContent = ''; }); nameSig = { en: '', ou: '' };
-        document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh, .hbc-nm').forEach(x => x.remove());   // (0.3.44) + the Suite's name bars document.querySelectorAll('.hbc-ouh').forEach(h => h.classList.remove('hbc-ouh'));
+        document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh, .hbc-nm, .hbc-st').forEach(x => x.remove());   // (0.3.47) + the Status text
+        document.querySelectorAll('.hbc-stx').forEach(x => x.classList.remove('hbc-stx'));
+        document.querySelectorAll('ul[class*="members-list"]').forEach(u => { if (u.__hbcStMO) { u.__hbcStMO.disconnect(); u.__hbcStMO = null; } });   // (0.3.44) + the Suite's name bars document.querySelectorAll('.hbc-ouh').forEach(h => h.classList.remove('hbc-ouh'));
         document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
         fitSig = ''; fitOn = false; wfSig = '';
     }
@@ -11975,14 +12233,16 @@
         const [r, g, b] = h < 60 ? [1, x, 0] : h < 120 ? [x, 1, 0] : h < 180 ? [0, 1, x] : h < 240 ? [0, x, 1] : h < 300 ? [x, 0, 1] : [1, 0, x];
         return 'rgb(' + [r, g, b].map(v => Math.round(23 + v * 209)).join(',') + ')';
     }
-    function nameCell(li, r, FM) {
+    function nameCell(li, r, FM, X) {                                  // (0.3.48) X = the Hub's row (revive setting)
         const hw = li.querySelector(':scope > [class*="member"] [class*="honorWrap"]'), a = hw && hw.querySelector('a');
         if (!a) return;
         let n = a.querySelector(':scope > .hbc-nm');
         if (!n) { n = document.createElement('span'); n.className = 'hbc-nm';
-            n.innerHTML = '<i class="mk"><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1h10L6 7z"/></svg></i><b></b><small><span class="lv"></span><span class="rv"></span></small>'; a.appendChild(n); }
+            n.innerHTML = '<i class="mk"><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1h10L6 7z"/></svg></i><b><i class="nt"></i></b><small><span class="lv"></span><span class="rv"></span></small>'; a.appendChild(n); }
         const B = n.querySelector('b'), Lv = n.querySelector('.lv'), lv = wfLevel(li), lt = lv ? 'Lvl ' + lv : '';
-        if (B.textContent !== r.name) B.textContent = r.name;
+        // (0.3.47) the name sits in an inner <i class="nt"> - its own width is the text's full width (fitFlush measures it)
+        let NT = B.querySelector(':scope > .nt'); if (!NT) { B.textContent = ''; NT = document.createElement('i'); NT.className = 'nt'; B.appendChild(NT); }
+        if (NT.textContent !== r.name) { NT.textContent = r.name; fitDirty = true; }
         if (Lv.textContent !== lt) Lv.textContent = lt;
         // the FF marker (hidden while there's no FF for this player)
         const f = (FM && FM[r.tid]) || {}, ff = f.ff != null && isFinite(f.ff) ? Number(f.ff) : null, Mk = n.querySelector('.mk');
@@ -11990,19 +12250,252 @@
         if (Mk.dataset.k !== mk) { Mk.dataset.k = mk; Mk.hidden = !mk;
             if (mk) { Mk.style.setProperty('--b', ffBand(ff).toFixed(1)); Mk.style.setProperty('--c', ffHue(ff)); Mk.title = 'Fair fight ' + (ff >= 10 ? '9.9+' : ff.toFixed(2)); } }
         // CAT's revive icon (when CAT is on the page - its level tag is hidden, the icon is shown here next to the level)
-        const cr = li.querySelector('.cat-level-indicator .cat-rv-indicator-icon'), Rv = n.querySelector('.rv'), rk = cr ? (cr.getAttribute('data-cat-rv') || '') + cr.innerHTML.length : '';
-        if (Rv.dataset.k !== rk) { Rv.dataset.k = rk; Rv.innerHTML = cr ? cr.innerHTML : ''; Rv.title = cr ? 'Revives: ' + (cr.getAttribute('data-cat-rv') || '') : ''; }
+        const cr = li.querySelector('.cat-level-indicator .cat-rv-indicator-icon'), Rv = n.querySelector('.rv');
+        // (0.3.48, user: "5. Yes." - the revive icon without CAT) no CAT icon: the Hub's revive setting for the player
+        // (Torn's revive_setting, from the Hub's 30 s read) as a small cross - green everyone, amber friends & faction,
+        // red no one; nothing while it's unknown
+        const rvs = cr ? '' : String((X && X.rv) || ''), rvc = /every/i.test(rvs) ? '#57d98a' : /friend|faction/i.test(rvs) ? '#e8c547' : /no ?one|nobody/i.test(rvs) ? '#ff6b6b' : '';
+        const rk = cr ? 'cat' + (cr.getAttribute('data-cat-rv') || '') + cr.innerHTML.length : rvc ? 'hb' + rvc : '';
+        if (Rv.dataset.k !== rk) { Rv.dataset.k = rk;
+            Rv.innerHTML = cr ? cr.innerHTML : rvc ? `<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true"><path d="M3.6 0h2.8v3.6H10v2.8H6.4V10H3.6V6.4H0V3.6h3.6z" fill="${rvc}"/></svg>` : '';
+            Rv.title = cr ? 'Revives: ' + (cr.getAttribute('data-cat-rv') || '') : rvc ? 'Revives: ' + rvs : ''; }
         const on = r.on || '';
         if (n.dataset.on !== on) n.dataset.on = on;
-        // re-fit when the name or the space changes, or while it's still cut off above 9 px (fonts / other scripts' styles
-        // can settle after the first measure)
-        const w = B.clientWidth, k = r.name + '|' + w, cut = w && B.scrollWidth > w + 0.5 && parseFloat(B.style.fontSize) > 9;
-        if (w && (n.dataset.fit !== k || cut)) { n.dataset.fit = k;
-            // (inline !important: other war scripts force 11px on everything in the honor area with !important rules)
-            let fs = 13; B.style.setProperty('font-size', fs + 'px', 'important');
-            while (fs > 9 && B.scrollWidth > B.clientWidth + 0.5) { fs -= 0.5; B.style.setProperty('font-size', fs + 'px', 'important'); } }
+        // (0.3.47) sized to fit by fitFlush (after the pass, all rows at once)
     }
+    // (0.3.47, user: "CAT's Statuses for travelling, abroad, etc, hospital timers, etc. How can we implement these into the
+    // base Suite without CAT dependency?" -> "Both lists, ours and enemy." / "Style A would work best." / "Style A, full
+    // names when they fit, short names when too narrow.") The Status cell, two lines, on both war lists:
+    //   Okay            green, one line
+    //   Hospital/Jail   red / amber + exact countdown (Torn's own hospital timer on the row when it shows one, else the
+    //                   release time from the Hub's feed)
+    //   ✈ Place         blue + "~1:38 est" - ESTIMATED landing (user: "Ensure to notate estimated times for travelling,
+    //                   since these are not always accurate."): the flight start the Hub saw (+-15 s) + the flight time
+    //                   for that country and plane (private jet / airstrip; an airliner gets standard times - business
+    //                   class lands sooner). Flight start not seen = "ETA ?". "✈ Torn" = flying home.
+    //   📍 Place         purple + "abroad"
+    // The place is the full name when it fits the cell, else a 3-letter code (MEX, SWI...) - the full name on hover.
+    // Torn's live state on the row always decides the state; the feed (<= 30 s old) only adds the details when it agrees.
+    // CAT's own status text is hidden on these rows (our war only), Torn's text too - the Suite's replaces both.
+    // Flight minutes: standard (airliner) / airstrip (light aircraft) / private jet.
+    // (0.3.48) + business class (4th): an airliner too - the Hub LEARNS who flies it (an airliner flight that landed in a
+    // third of the standard time or less) and marks their later airliner flights sp "biz" (user: "If a user uses business
+    // class, and returns to torn, any additional 'Airliner' flights would be suggested at business class timers. Use the
+    // matching times if they switch back to private jet or airstrip"). A biz flight that lands at standard time clears it.
+    const STP = [[/mexic/i, 'Mexico', 'MEX', [26, 18, 13, 8]], [/cayman/i, 'Cayman', 'CAY', [35, 25, 18, 11]], [/canad/i, 'Canada', 'CAN', [41, 29, 20, 12]],
+        [/hawai/i, 'Hawaii', 'HAW', [134, 94, 67, 40]], [/united kingdom|\bUK\b|british/i, 'UK', 'UK', [159, 111, 80, 48]], [/argentin/i, 'Argentina', 'ARG', [167, 117, 83, 50]],
+        [/switzerland|swiss/i, 'Switzerland', 'SWI', [175, 123, 88, 53]], [/japan/i, 'Japan', 'JPN', [225, 158, 113, 68]], [/china|chinese/i, 'China', 'CHN', [242, 169, 121, 72]],
+        [/\bUAE\b|emirat/i, 'UAE', 'UAE', [271, 190, 135, 81]], [/south africa/i, 'South Africa', 'SAF', [297, 208, 149, 89]]];
+    const stPlace = t => STP.find(p => p[0].test(t || '')) || null;
+    const stFlight = (p, pt, sp) => p[3][/private/i.test(pt || '') ? 2 : /light/i.test(pt || '') ? 1 : sp === 'biz' ? 3 : 0] * 60;   // seconds
+    const stPlane = (pt, sp) => /private/i.test(pt || '') ? 'private jet' : /light/i.test(pt || '') ? 'airstrip plane'
+        : sp === 'biz' ? 'BUSINESS CLASS (learnt: their last airliner flight landed that fast)' : 'airliner (standard times - business class would land sooner)';
+    // one row's status: k (kind), l1 / l1s (full / short first line), end (unix s: release / estimated landing), g + v =
+    // the Status sort (group, seconds until available)
+    // (0.3.47, user: "The numbers also change back and fourth occasionally") the Hub's times are Torn's clock, the timers
+    // count on this device's clock - a phone a few seconds off made the page-timer and the Hub-time readings disagree, so
+    // the timer flipped between them. stOff = this device's clock minus Torn's, learnt from any row that shows BOTH Torn's
+    // own hospital timer and the Hub's release time (kept steady: small changes are averaged in); every Hub time is
+    // shifted by it - until the call room's own clock check (S.offset) is in, which then wins.
+    let stOff = 0, stOffN = 0;
+    function stInfo(r, X) {
+        const now = Date.now() / 1000;
+        // (0.3.48, user: "VMOZ has landed, but in the war tab it still shows him as flying.") Torn's war page doesn't always
+        // update a row (our own list stays as it was loaded) - when the Hub saw a NEWER state than the page's last change
+        // on that row (r.pgAt, this device's clock; X.t is the Hub's, S.offset converts), the Hub's state is shown
+        let st = (r && r.st) || (X && X.state) || '';
+        if (X && X.state && r && r.st && X.state !== r.st && num(X.t) && num(X.t) - num(S.offset) > num(r.pgAt) + 2000) st = X.state;
+        const same = !!(X && X.state === st);
+        if (st === 'Hospital' && r && r.left > 0 && same && X.until > now - 3600) { const o = (now + r.left) - X.until;
+            if (Math.abs(o) < 3600) { stOff = stOffN ? stOff + (o - stOff) / Math.min(10, stOffN + 1) : o; stOffN++; } }
+        // the call room's own clock check (S.offset, measured when it connects) wins; the page-timer one covers the time before
+        const off = S.offset ? -S.offset / 1000 : stOff;
+        if (X && off) X = Object.assign({}, X, { until: X.until ? X.until + off : 0, dep: X.dep ? X.dep + off : 0 });
+        if (st === 'Okay') return { k: 'ok', l1: 'Okay', g: 0, v: 0, tip: 'Available now' };
+        if (st === 'Hospital' || st === 'Jail') {
+            const end = st === 'Hospital' && r && r.left > 0 ? now + r.left : same && X.until > now - 60 ? X.until : 0;
+            return { k: st === 'Hospital' ? 'hosp' : 'jail', l1: st, end, g: 1, v: end ? Math.max(0, end - now) : 9e6,
+                tip: end ? (st === 'Hospital' ? 'Out of hospital' : 'Out of jail') + ' when this reaches 0:00 (exact)' : st + ' - release time not known yet' };
+        }
+        if (st === 'Traveling') {
+            // (0.3.48, user: "The player is flying FROM Mexico TO Torn. The plane indicator should indicate Torn for return
+            // flights.") a flight home is any wording that ends in Torn ("Returning to Torn from Mexico", "Traveling to
+            // Torn from Mexico"...); the place is the far end of the flight (from X on the way home, to X on the way out)
+            const d = same ? X.desc : '', home = /\breturning\b|\bto torn\b/i.test(d);
+            const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
+            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, X.sp) : 0;
+            const end = same && X.dep && fl ? X.dep + fl : 0;
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && X.sp === 'biz',
+                back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,   // flying out = landing + the flight back
+                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt, X.sp) : ' - no ETA (the flight start wasn\'t seen)') };
+        }
+        // (0.3.48) the place: the Hub's description, else Torn's own Status text (it shows the country, e.g. "UK")
+        if (st === 'Abroad') { const p = stPlace(same ? X.desc : '') || (r && r.st === 'Abroad' ? stPlace(r.stTxt) : null);
+            // (0.3.47, user: "Abroad only shows 'Abroad, Abroad'") place unknown = one line "📍 Abroad"
+            return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), pl: !!p, g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad - where isn\'t known yet' }; }
+        return { k: 'oth', l1: st || '–', g: 4, v: 0, tip: st };
+    }
+    const stClock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+        return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
+    const stHM = sec => { sec = Math.max(0, sec); const t = Math.ceil(sec / 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+    // the second line from the cell's own data (the 1 s ticker uses this too) - written only on change
+    // (0.3.47, user: "Hospital timers flash when they update ... Only the numbers that change should update") one span per
+    // character: each second only the characters that changed are rewritten (the rest of the cell is never touched)
+    function stChars(T, t) {
+        if (T.childNodes.length !== t.length || T.dataset.c !== '1') { T.textContent = ''; for (const ch of t) { const x = document.createElement('span'); x.textContent = ch; T.appendChild(x); } T.dataset.c = '1'; return; }
+        for (let i = 0; i < t.length; i++) if (T.childNodes[i].textContent !== t[i]) T.childNodes[i].textContent = t[i];
+    }
+    function stLine2(d) {
+        const T = d.querySelector('.t'), end = num(d.dataset.end), now = Date.now() / 1000, k = d.dataset.k;
+        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? '~' + stHM(end - now) : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
+        stChars(T, t);
+        const e = k === 'trav' && end ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
+        const two = t ? '1' : ''; if (d.dataset.two !== two) d.dataset.two = two;
+    }
+    const PAGE_T0 = (performance && performance.timeOrigin) || Date.now();   // the page's own load time
+    function statusCell(li, r, X) {
+        const SC = li.querySelector(':scope > [class*="status"]'); if (!SC) return;
+        // (0.3.48) when Torn's page last changed this row's state (its load time until it changes) - stInfo compares the Hub's
+        if (li.__pgSt !== r.st) { li.__pgAt = li.__pgSt === undefined ? PAGE_T0 : Date.now(); li.__pgSt = r.st; }
+        r = Object.assign({}, r, { pgAt: li.__pgAt });
+        const s = stInfo(r, X); li.__hbst = s;
+        if (!SC.classList.contains('hbc-stx')) SC.classList.add('hbc-stx');
+        let d = SC.querySelector(':scope > .hbc-st');
+        if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"><i class="pf"></i></span><span class="l2"><span class="t"></span><span class="est">est</span><span class="bz">biz</span></span>'; SC.appendChild(d); }
+        if (!d.querySelector('.bz')) { const bz = document.createElement('span'); bz.className = 'bz'; bz.textContent = 'biz'; d.querySelector('.l2').appendChild(bz); }   // (0.3.48) cells from before
+        const bzv = s.biz && s.end ? '1' : ''; if (d.dataset.bz !== bzv) d.dataset.bz = bzv;   // (0.3.48) business class (learnt)
+        const cls = 'hbc-st ' + s.k; if (d.className !== cls) d.className = cls;
+        // (0.3.47) a timer only moves when it's really off: a new reading within 2 s of the running one is the same time
+        // (whole-second page timers / reading moments), and a reading that's missing for a moment keeps the running one
+        const old = num(d.dataset.end), sameK = d.dataset.k === s.k, nowS = Date.now() / 1000;
+        let endN = s.end ? Math.round(s.end) : 0;
+        if (sameK && old && (endN ? Math.abs(endN - old) <= 2 : old > nowS - 5)) endN = old;
+        if (d.dataset.k !== s.k) d.dataset.k = s.k;
+        const end = endN ? String(endN) : ''; if (d.dataset.end !== end) d.dataset.end = end;
+        const pl = s.pl ? '1' : ''; if (d.dataset.pl !== pl) d.dataset.pl = pl;
+        const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
+        li.__hbX = X;                                                  // for the re-draw when Torn redraws the cell (stWatch)
+        // (0.3.48, user: "Can we remove the tooltips for statuses? These arent required.") no hover text on the Status cell
+        // (s.tip is still worked out - kept for reference only); a cell that had one from before loses it
+        if (d.title) d.title = '';
+        // first line: the full text now; fitFlush swaps in the short code where it doesn't fit (no measuring here)
+        const L1 = d.firstChild; let PF = L1.querySelector(':scope > .pf');
+        if (!PF) { L1.textContent = ''; PF = document.createElement('i'); PF.className = 'pf'; L1.appendChild(PF); L1.dataset.full = ''; }
+        if (L1.dataset.full !== s.l1) { L1.dataset.full = s.l1; L1.dataset.short = s.l1s || ''; L1.dataset.sh = ''; L1.dataset.fw = ''; PF.textContent = s.l1; fitDirty = true; }
+        stLine2(d);
+    }
+    // (0.3.47, user: "CAT loads originally, then the browser freezes while our rows eventually load in. This seems to take
+    // 3-5 seconds usually, if not longer.") FITTING WITHOUT FREEZING: names and places used to be fitted row by row -
+    // set a size, measure, shrink 0.5 px, measure again (up to 9 times a name) - and every measure right after a change
+    // makes the browser lay out Torn's whole page again: ~120 rows x several = seconds of frozen page (measured: 22 s on
+    // a test build). Now the pass only WRITES the text; fitFlush then READS every name / place width in one go (one
+    // layout for all) and WRITES the results. A name's size comes from one measure (text width grows with the font size:
+    // size = now x room / text width, 9-13 px); a place shows its short code when the full name is wider than the cell.
+    let fitDirty = true;
+    function fitFlush() {
+        const N = [...document.querySelectorAll('li.hbc-en .hbc-nm b > .nt, li.hbc-ou .hbc-nm b > .nt')];
+        const P = [...document.querySelectorAll('li.hbc-en .hbc-st .l1 > .pf, li.hbc-ou .hbc-st .l1 > .pf')];
+        // READ (one layout)
+        const RN = N.map(t => { const B = t.parentElement; return [B, B.clientWidth, t.offsetWidth]; });
+        const RP = P.map(t => { const L = t.parentElement; return [L, t, L.clientWidth, t.offsetWidth]; });
+        // WRITE
+        RN.forEach(([B, cw, iw]) => { if (!cw || !iw) return;
+            const fs = parseFloat(B.style.fontSize) || 13, want = Math.max(9, Math.min(13, Math.floor(fs * (cw - 1) / iw * 2) / 2));
+            if (Math.abs(want - fs) >= 0.5 || !B.style.fontSize) B.style.setProperty('font-size', want + 'px', 'important'); });
+        RP.forEach(([L, t, cw, iw]) => { if (!cw) return; const full = L.dataset.full || '', short = L.dataset.short || '';
+            if (L.dataset.sh === '1') { if (L.dataset.fw && num(L.dataset.fw) <= cw) { t.textContent = full; L.dataset.sh = ''; } return; }   // room again: the full name
+            if (iw) L.dataset.fw = String(Math.ceil(iw));
+            if (short && iw > cw + 0.5) { t.textContent = short; L.dataset.sh = '1'; } });
+        fitDirty = false;
+    }
+    // the Suite's own cells: changes inside them (timers, fitting) never start a war list pass / a re-draw by themselves
+    const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac')); };
+    // (0.3.47) the countdowns tick every second - also while the tab isn't in focus (user: "keep updating even when the
+    // page is not in focus"; only the Suite's own text from times it already has - nothing is read from the page)
+    setInterval(() => {
+        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); }); }, 1000);
+    // (0.3.47, user: "Hospital timers flash when they update") Torn redraws a row's Status cell (its own timer, a new
+    // state) and that wiped the Suite's text until the next pass (up to 2 s) - it flashed. A watcher on each war list puts
+    // it back straight away (before the screen is drawn), and a state change on Torn's row (Okay -> Hospital) shows at once.
+    function stWatch(ul) {
+        if (ul.__hbcStMO) return;
+        ul.__hbcStMO = new MutationObserver(muts => {
+            const L = new Set();
+            muts.forEach(m => { if (ownNode(m.target)) return;             // (0.3.47) the Suite's own timers / names: nothing to re-draw
+                const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; const li = t && t.closest && t.closest('li.hbc-en, li.hbc-ou');
+                if (li && li.parentElement === ul) L.add(li); });
+            L.forEach(li => { const SC = li.querySelector(':scope > [class*="status"]'); if (!SC) return;
+                const lost = !SC.classList.contains('hbc-stx') || !SC.querySelector(':scope > .hbc-st'), d = SC.querySelector(':scope > .hbc-st');
+                const r = rowInfoRead(li); if (!r) return;
+                if (lost || (d && d.dataset.st !== r.st)) { try { statusCell(li, r, li.__hbX); } catch (e) { /* the next pass */ } } });
+            if (fitDirty) { try { fitFlush(); } catch (e) { /* the next pass */ } }
+        });
+        ul.__hbcStMO.observe(ul, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    }
+    // ===============================================================================================================
+    // (0.3.48) OUT ALERTS + AUTO-RELEASE
+    // user: "1. Implement, this needs to be a PDA alert as well." -> "'Watching' should only be calls. Same alerts, but only
+    //   called targets." - an alert when the enemy YOU HAVE CALLED becomes attackable: out of hospital / jail, or back in
+    //   Torn (their state turns Okay), plus a heads-up 30 s before a hospital / jail release (those times are exact).
+    //   Toast + the Calls sound / vibration settings + a desktop notification when the tab is in the background + on
+    //   TornPDA a native notification (the 30 s heads-up is booked with TornPDA in advance, so it comes even while the
+    //   app is in the background; cancelled when the call ends).
+    // user: "3. Yes." - AUTO-RELEASE: when the target you've called starts flying OUT of Torn, your call is released
+    //   (you can't hit them until they're back) and a toast says so.
+    // All from the live status data (the call room's pushes / the war feed) - a check once a second, on any Torn page.
+    // (No tap-to-watch: removed at the user's request - alerts are for your call only.)
+    // ===============================================================================================================
+    const outPdaId = tid => 4900 + (num(tid) % 97);
+    function outPdaCancel(tid) { if (isPDA()) { try { pdaCall('cancelNotification', { id: outPdaId(tid) }); } catch (e) { /* */ } } }
+    function outNotify(text, tid) {
+        toast(text, 'inf'); try { alertMe(); } catch (e) { /* */ }
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+            try { const n = new Notification('⚔ Heart Breakers', { body: text, tag: 'hbc-out-' + tid, renotify: true }); n.onclick = () => { try { window.focus(); n.close(); } catch (e) { /* */ } }; } catch (e) { /* */ } }
+        if (isPDA()) { try {
+            pdaCall('showToast', { text: text.slice(0, 120), seconds: 5, clickClose: true, bgColor: { r: 17, g: 19, b: 24, a: 1 }, textColor: { r: 255, g: 180, b: 84, a: 1 } });
+            pdaCall('scheduleNotification', { id: outPdaId(tid), title: '⚔ Heart Breakers', subtitle: text.slice(0, 140), timestamp: Date.now() + 1000, overwriteID: true, launchNativeToast: false });
+        } catch (e) { /* */ } }
+    }
+    const outSeen = {}, outWarned = {}, outBooked = {}, relDone = {};
+    function outTick() {
+        if (!S.wid) return;
+        const M = (SU.laMap && SU.laMap()) || {}, mine = myCall();
+        const ids = new Set(); if (mine) ids.add(mine);                // your call only
+        const nowS = Date.now() / 1000 + num(S.offset) / 1000;       // the Hub's clock (= Torn's)
+        ids.forEach(tid => {
+            const X = M[tid]; if (!X || !X.state) return;
+            const name = (S.calls[tid] && S.calls[tid].tname) || ('#' + tid), was = outSeen[tid];
+            // attackable again
+            if (was && was !== 'Okay' && X.state === 'Okay') outNotify(`✅ ${name} ${was === 'Hospital' ? 'is out of hospital' : was === 'Jail' ? 'is out of jail' : 'is back in Torn'} - hit now!`, tid);
+            // 30 s heads-up (exact release times)
+            if ((X.state === 'Hospital' || X.state === 'Jail') && X.until) {
+                const left = X.until - nowS, k = tid + ':' + X.until;
+                if (left > 0 && left <= 30 && !outWarned[k]) { outWarned[k] = 1; outNotify(`⏱ ${name} is out of ${X.state === 'Hospital' ? 'hospital' : 'jail'} in ${Math.ceil(left)} s`, tid); }
+                // TornPDA: booked ahead, so it comes even with the app in the background
+                if (isPDA() && left > 35 && outBooked[tid] !== X.until) { outBooked[tid] = X.until;
+                    try { pdaCall('scheduleNotification', { id: outPdaId(tid), title: '⚔ Heart Breakers', subtitle: `⏱ ${name} is out of ${X.state === 'Hospital' ? 'hospital' : 'jail'} in 30 s`,
+                        timestamp: Math.round((X.until - 30) * 1000 - num(S.offset)), overwriteID: true, launchNativeToast: false }); } catch (e) { /* */ } }
+            }
+            // auto-release: your target flies OUT of Torn (flying home / unknown after being abroad = not out)
+            if (tid === mine && X.state === 'Traveling' && !relDone[tid]) {
+                const home = /\breturning\b|\bto torn\b/i.test(X.desc || '') || was === 'Abroad';
+                if (!home) { relDone[tid] = 1; const P = stPlace(String(X.desc || '').replace(/^.*\bto (?:the )?/i, ''));
+                    doCancel(true, tid).then(() => toast(`Released your call on ${name}: they're flying ${P ? 'to ' + P[1] : 'out of Torn'}.`, 'inf')).catch(() => { delete relDone[tid]; }); }
+            }
+            if (X.state !== 'Traveling') delete relDone[tid];
+            outSeen[tid] = X.state;
+        });
+        // a call that ended: forget it, and take back a heads-up booked with TornPDA
+        Object.keys(outSeen).forEach(t => { if (!ids.has(num(t))) { delete outSeen[t]; if (outBooked[t]) { delete outBooked[t]; outPdaCancel(t); } } });
+    }
+    setInterval(() => { try { outTick(); } catch (e) { /* never in the way */ } }, 1000);
+
+    // (0.3.47) a pass = all the writes (warListPass), then ONE measuring step for every name / place (fitFlush)
     function warListTick() {
+        warListPass();
+        if (document.querySelector('.hbc-nm, .hbc-st')) { try { fitFlush(); } catch (e) { /* never breaks Torn's page */ } }
+    }
+    function warListPass() {
         if (!/factions\.php/.test(location.href)) return;
         // (0.3.41) the 50 / 50 split only when Torn shows BOTH lists side by side (desktop); a phone's one-list-at-a-time
         // view (TornPDA, narrow windows) is left alone. Written only when it changes.
@@ -12014,7 +12507,8 @@
                 if (fw.classList.contains('hbc-two') !== two) fw.classList.toggle('hbc-two', two); } }
         rowPass++;                                                     // (0.3.41) fresh row readings for this pass
         const rows = warRows();
-        if (!rows.length) { warOff(); return; }
+        if (!rows.length) { warOff(); try { owTick(); } catch (e) { console.warn(LOG, 'other-war filter:', e); } return; }
+        owOff();                                                       // (0.3.48) our war: the other-wars filter steps aside
         const best = bestTarget();
         // (0.2.0) CAT's buttons on this page (read only while you're looking at it)
         const cLocal = {}; let cFound = 0;
@@ -12037,7 +12531,7 @@
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             // status change seen on this page -> the Hub (only while you're looking at it)
             if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
-                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0]; }
+                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }   // (0.3.48) + what it changed from
             // (0.1.1, user: "The UI is also kinda broken with the layout." - the button was squeezed into Torn's narrow
             // Attack cell) its OWN "Call" column before Attack: the row becomes a flex row, Level / Score / Status /
             // Attack get fixed widths and the member column gives up the space (see .hbc-row in css()).
@@ -12052,7 +12546,9 @@
             rallyBtn(col, r.tid, r.name, b, li);                         // (0.3.41) 🤝 Rally (wide lists: next to Call)
             laCell(li, r, LAM);                                          // (0.3.41) Last action without CAT
             ffCell(li, r, FMX);                                          // (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS)
-            nameCell(li, r, FMX);                                        // (0.3.44) plain-text name + level, coloured by activity, FF marker
+            nameCell(li, r, FMX, LAM[r.tid]);                            // (0.3.44) plain-text name + level, coloured by activity, FF marker (+ revive, 0.3.48)
+            statusCell(li, r, LAM[r.tid]);                               // (0.3.47) travel / abroad / hospital / jail details (fitted in fitFlush)
+            if (li.parentElement) stWatch(li.parentElement);             // (0.3.47) re-draws the cell the moment Torn does
             // (0.3.46, user: "Attacks should open in a new tab.") Torn's own ⚔ link in the row: new tab (set once)
             { const ta = li.querySelector(':scope > [class*="attack"] > a[href*="sid=attack"]'); if (ta && ta.getAttribute('target') !== '_blank') { ta.setAttribute('target', '_blank'); ta.setAttribute('rel', 'noopener'); } }
             const c = callOf(r.tid, cm), other = c && !c.mine;
@@ -12143,10 +12639,11 @@
         try { wfTick(rows, head); } catch (e) { console.warn(LOG, e); }      // (0.3.41) 🔎 the Suite's filters + sort
         try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!list); } catch (e) { /* never breaks Torn's page */ }
         try { nameGrip(head, list, 'en'); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, 'en'); } catch (e) { /* (0.3.41) ↔ name width */ }
-        if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
-            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};      // [tid, status, hospital until]
+        if ((Object.keys(repQ).length || Object.keys(repO).length) && live) { clearTimeout(repT); repT = setTimeout(() => {
+            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repQ = {};      // [tid, status, hospital until, changed from]
+            const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repO = {};      // (0.3.48) our list, the same
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
-            send({ t: 'st', list: list2 }); }, 300); }
+            send({ t: 'st', list: list2, ours: listO }); }, 300); }
         // (0.2.0, user "2. Yes") pass what CAT shows as called to the Hub - on a change, and every 30 s while anything
         // is called (so it doesn't go stale). Waits 3 s after CAT appears so its first load isn't sent as "nobody".
         try { catMirSync(); } catch (e) { /* */ }                          // (0.3.41) end CAT copies of ended Suite calls
@@ -12327,7 +12824,13 @@
         let v = null;
         if (k === 'ff') v = wfFF(li, r.tid, FM); else if (k === 'st') v = wfStats(li, r.tid, FM); else if (k === 'lv') v = wfLevel(li);
         else if (k === 'sc') v = wfNum((li.querySelector('[class*="points___"]') || {}).textContent);
-        else if (k === 'stat') { const st = r.st || 'Okay'; v = st === 'Okay' ? 0 : st === 'Hospital' ? 1 + (r.left || 99999) / 1e6 : 2; }
+        // (0.3.47, user: "soonest release first when sorting by status. Okay, Soonest Alive/Out of Jail/Arriving in Torn,
+        // etc. When sorting by status, the priority should always [be] available targets now, and the soonest available.")
+        // Okay -> hospital / jail / travel by the time until available (flying out = landing + the flight back; travel
+        // times estimated) -> abroad (shortest flight home first) -> travelling with no ETA -> anything else
+        else if (k === 'stat') { const s0 = li.__hbst || stInfo(r, null), now = Date.now() / 1000;   // (li.__hbst: set by statusCell on each pass)
+            const left = s0.g === 1 && s0.end ? Math.max(0, s0.end - now) + (s0.back || 0) : (s0.v || 0);   // worked out now - the timers run between passes
+            v = s0.g * 1e7 + Math.min(9.99e6, left); }
         else if (k === 'la') { const a = { online: 0, idle: 1, offline: 2 }[r.on]; const m = wfLA(li); v = (a == null ? 3 : a) * 1e6 + (m == null ? 9e5 : m); }
         return v == null ? null : v * d;
     }
@@ -12404,8 +12907,14 @@
             OLi.forEach(li => { const r = rowInfo(li); if (!r) return; const o = OM0[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
                 OF[r.tid] = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || humO(ev), src: 'a' }; });
             ours.forEach(u => { if (!u.classList.contains('hbc-ordl')) u.classList.add('hbc-ordl'); });   // (0.3.44) sortable without CAT
+            const OST = SU.ourStMap ? SU.ourStMap() : {};               // (0.3.47) our members' status details (the Hub's 30 s reading)
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
+                statusCell(li, r, OST[r.tid]);                           // (0.3.47) travel / abroad / hospital / jail details
+                // (0.3.48) a change on our list seen on this page -> the Hub's live table (only while you're looking at it)
+                if (r.st && visible() && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
+                    if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
+                stWatch(u);                                              // (0.3.47) re-draws the cell the moment Torn does
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
                 kO.push([li, WF.sort === 'torn' ? i : wfKey(li, r, OF, i), i]); }));
@@ -12416,7 +12925,10 @@
             // FFScouter key (SU.ourFfMap, once a day), else what the FFScouter script put on the row (data-ff-value / -est-).
             kO.forEach(([li]) => { const r = rowInfo(li); if (!r) return;
                 const FMo = {}; FMo[r.tid] = OF[r.tid] || {}; ffCell(li, r, FMo);
-                nameCell(li, r, FMo);                                    // (0.3.44, user: "same name bar for our faction") option A
+                nameCell(li, r, FMo, OST[r.tid]);                       // (0.3.44, user: "same name bar for our faction") option A (+ revive, 0.3.48)
+                // (0.3.48, user: "our own Last Action bar is missing for our faction in our war page") our L.Act cell on our
+                // list too - from our members' last action in the Hub's reading (OST rows carry la / lt); CAT's wins (laCell)
+                laCell(li, r, OST);
                 // + CAT's energy / drug / cooldown icons (user: "remove CATs icons for drug cooldown/etc.") - CAT sets them
                 // inline with !important, so they're hidden on the element itself (a stylesheet can't beat that)
                 // (their cells - CAT's IPS, FFScouter's, CAT's icons - are removed by the stylesheet: HB_GONE in css())
@@ -12427,6 +12939,12 @@
                     fh.setAttribute('role', 'button'); tapify(fh);
                     fh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); wfHeadSort('ff'); });
                     h.insertBefore(fh, h.querySelector(':scope > [class*="points"]') || null); }
+                // (0.3.48) "LAct" header over our list's L.Act cells (tap = the Last action sort), only while the cells are there
+                { const has = !!u.querySelector(':scope > li.hbc-ou > .hbc-lac'); let lh = h.querySelector(':scope > .hbc-lach');
+                  if (has && !lh) { lh = document.createElement('div'); lh.className = 'hbc-lac hbc-lach'; lh.textContent = 'LAct'; lh.setAttribute('role', 'button'); tapify(lh);
+                      lh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); wfHeadSort('la'); });
+                      h.insertBefore(lh, h.querySelector(':scope > .clear')); }
+                  if (!has && lh) lh.remove(); }
                 // header taps on our list sort with the Suite too (both lists follow the same sort); on PDA they press on
                 // the finger's lift like every Suite button (not Members - its edge is the ↔ grip)
                 [...h.children].forEach(c => { if (!c._hbTap && !c.classList.contains('hbc-ffh') && wfKeyOfCell(c) && wfKeyOfCell(c) !== 'member') tapify(c); });
@@ -12544,27 +13062,8 @@
                 if (x.style.display === 'none') { if (d) x.style.setProperty('display', d, 'important'); else x.style.removeProperty('display'); } }
         });
     }
-    function wfCss() {
-        let st = document.getElementById('hbf-css');
-        const off = WF_COLS.filter(c => WF.cols[c[0]] === 0);
-        const sig = JSON.stringify([off.map(c => c[0]), WF.show]);
-        if (st && st.dataset.sig === sig) return;
-        if (!st) { st = document.createElement('style'); st.id = 'hbf-css'; document.head.appendChild(st); }
-        st.dataset.sig = sig;
-        const L = `body.hbf-on ul[class*="members-list"] > li.hbc-en`, LO = `body.hbf-on ul[class*="members-list"] > li.hbc-ou`;   // (0.3.41) LO = our list
-        st.textContent = `
-body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-container.tt-filter, body.hbf-on [class*="_ff-filter-box"]{display:none !important;}
-${L}.hbf-hide${FX}, body.hbf-on ul[class*="members-list"] > li.hbc-ou.hbf-hide${FX}{display:none !important;}   /* (0.3.41) + our list */
-${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
-body.hbf-on ul.hbc-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}   /* (0.3.44) the sort ("order") works without CAT */
-${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
-${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}, body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{${HB_GONE}}
-html.hbc-fitted .hbc-row.hbc-fit > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-fit > .hbc-lach${FX}{display:none !important;}
-${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, ${LO} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}, .hbc-ouh > .hbc-ffh .e${FX}{display:none !important;}` : ''}
-${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, ${LO} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}, .hbc-ouh > .hbc-ffh .f${FX}{display:none !important;}` : ''}
-${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, ${LO} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}, .hbc-ouh > .hbc-ffh${FX}{display:none !important;}` : ''}
-${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i', '#ff5a5a']].map(([d, c]) => `${L} > .hbc-ffc[data-d="${d}"] .f${FX}, ${LO} > .hbc-ffc[data-d="${d}"] .f${FX}{color:${c} !important;}`).join('') : ''}
-#hbf-panel{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
+    // the Filters panel's own look - shared by our war page (wfCss) and other factions' wars (owCss, 0.3.48)
+    const WF_PANEL_CSS = `#hbf-panel,#hbo-panel{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
 .hbf{background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:7px 9px;color:#e6e6e6;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
 .hbf .hd{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;} .hbf .nm{font-weight:bold;color:#fff;font-size:13px;}
 .hbf .ct{color:#9aa0a8;font-size:11px;white-space:nowrap;} .hbf .ct b{color:#FFB454;}
@@ -12582,6 +13081,28 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
 .hbf.min .bd{display:none;}
 @container (max-width:560px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }
 @media (max-width:600px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }`;
+    function wfCss() {
+        let st = document.getElementById('hbf-css');
+        const off = WF_COLS.filter(c => WF.cols[c[0]] === 0);
+        const sig = JSON.stringify([off.map(c => c[0]), WF.show]);
+        if (st && st.dataset.sig === sig) return;
+        if (!st) { st = document.createElement('style'); st.id = 'hbf-css'; document.head.appendChild(st); }
+        st.dataset.sig = sig;
+        const L = `body.hbf-on ul[class*="members-list"] > li.hbc-en`, LO = `body.hbf-on ul[class*="members-list"] > li.hbc-ou`;   // (0.3.41) LO = our list
+        st.textContent = `
+body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-container.tt-filter, body.hbf-on [class*="_ff-filter-box"]{display:none !important;}
+${L}.hbf-hide${FX}, body.hbf-on ul[class*="members-list"] > li.hbc-ou.hbf-hide${FX}{display:none !important;}   /* (0.3.41) + our list */
+${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
+body.hbf-on ul.hbc-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}   /* (0.3.44) the sort ("order") works without CAT */
+${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',')
+    + (c[0] === 'la' ? `,${LO} > .hbc-lac${FX},body.hbf-on .hbc-ouh > .hbc-lach${FX}` : '') + '{display:none !important;}').join('\n')}
+${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}, body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{${HB_GONE}}
+html.hbc-fitted .hbc-row.hbc-fit > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-fit > .hbc-lach${FX}{display:none !important;}
+${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, ${LO} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}, .hbc-ouh > .hbc-ffh .e${FX}{display:none !important;}` : ''}
+${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, ${LO} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}, .hbc-ouh > .hbc-ffh .f${FX}{display:none !important;}` : ''}
+${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, ${LO} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}, .hbc-ouh > .hbc-ffh${FX}{display:none !important;}` : ''}
+${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i', '#ff5a5a']].map(([d, c]) => `${L} > .hbc-ffc[data-d="${d}"] .f${FX}, ${LO} > .hbc-ffc[data-d="${d}"] .f${FX}{color:${c} !important;}`).join('') : ''}
+${WF_PANEL_CSS}`;
     }
     function wfHtml(shown, all, termOn, cols, ffs) {
         const pl = WF.preset === 'custom' ? '⚙ Custom' : (WF_PRE.find(x => x[0] === WF.preset) || WF_PRE[4])[1];
@@ -12636,6 +13157,131 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
         const act = document.activeElement;
         if (sig !== wfSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { wfSig = sig; P.innerHTML = wfHtml(shown, rows.length, termOn, cols, ffs); }
         const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
+    }
+    // =================================================================================================================
+    // 🔎 FILTERS ON OTHER FACTIONS' WARS (0.3.48). User: "I would like to add our filtering system to other war pages, but
+    // remove the ability to call/rally on targets, etc. This should primarily be just a filter for showing/hiding certain
+    // members." -> picked the FULL PANEL (option A of the mockups), "Sort is fine also.", "Hide theirs while suite filter
+    // is shown." (CAT's / FFScouter's / TornTools' filter panels), "Save separately." (store 'wfOther').
+    // A war page that is NOT ours (ourWarHere false) gets the same Filters panel, filter-only: Quick select (Hittable now,
+    // Out of hosp <5m, All), Activity, Status, FF score / Stats (est.) ranges (only when FFScouter / CAT numbers are on
+    // the rows), Sort, and Lists (both factions or one). Nothing is added to the rows - no Call / rally / Best, no Suite
+    // name bars / Status / LAct / FF cells, no Show / Columns; rows are only hidden or shown (class .hbo-hide) and, for
+    // a sort, re-ordered with CSS order (data-hbo2). Our own war page keeps its own panel and settings (owOff there).
+    // DATA: the page only (Torn's status / timer / online marker, the FFScouter / CAT numbers already on the rows) - no
+    // API calls. Runs inside warListPass, which only reads the page while it's visible.
+    // =================================================================================================================
+    const OW_DEF = () => Object.assign(WF_DEF(), { side: 'both' });
+    let OW = (() => { const d = OW_DEF(), v = store.get('wfOther', null) || {};
+        return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}) }); })();
+    const owSave = () => store.set('wfOther', OW);
+    const OW_PRE = [['hit', '🎯 Hittable now'], ['hosp5', '⏱ Out of hosp <5m'], ['all', '👥 All']];
+    const OW_SORT = WF_SORT;                                         // the same sorts (Last action uses CAT's L.Act where CAT draws it)
+    let owSig = '', owOrdN = 0;
+    // the war's two lists: [{ul, key ('ene' = the opponent, 'you' = this page's faction), name}]
+    function owLists(fw) {
+        const nm = q => { const e = document.querySelector(q); return e ? e.textContent.trim().slice(0, 40) : ''; };
+        return [...fw.querySelectorAll('ul[class*="members-list"]')].map((ul, i) => { const cont = ul.closest('.tab-menu-cont');
+            const key = cont && cont.classList.contains('you') ? 'you' : cont && cont.classList.contains('ene') ? 'ene' : (i ? 'you' : 'ene');
+            return { ul, key, name: key === 'you' ? nm('[class*="currentFactionName"]') || 'This faction' : nm('[class*="opponentFactionName"]') || 'Opponent' }; });
+    }
+    // run one of the shared filter helpers (wfMatch / wfKey - they read WF) with the other-wars settings
+    function owWith(fn) { const keep = WF; WF = OW; try { return fn(); } finally { WF = keep; } }
+    function owPreset(k) {
+        const d = WF_DEF();
+        Object.assign(OW, { preset: k, act: d.act, st: d.st, ffMin: '', ffMax: '', sMin: '', sMax: '' });
+        if (k === 'hit') OW.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };   // in Torn and Okay (where they are abroad isn't known here)
+        if (k === 'hosp5') OW.st = { Okay: 1, Hospital: 1, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        owSave();
+    }
+    function owTick() {
+        const fw = !/war\/chain/.test(location.hash) && document.querySelector('.faction-war');
+        const L = fw ? owLists(fw) : [];
+        if (!L.length || ourWarHere()) { owOff(); return; }
+        if (!document.body.classList.contains('hbo-on')) document.body.classList.add('hbo-on');
+        owCss();
+        const FM = {};                                                 // other wars: no Suite FFScouter numbers - the rows' own
+        let shown = 0, all = 0, nums = false; const keyed = [];
+        L.forEach(({ ul, key }) => {
+            const on = OW.side === 'both' || OW.side === key;
+            if (ul.classList.contains('hbo-ordl') !== (OW.sort !== 'torn')) ul.classList.toggle('hbo-ordl', OW.sort !== 'torn');
+            [...ul.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
+                if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
+                if (!nums && (wfFF(li, r.tid, FM) != null || wfStats(li, r.tid, FM) != null)) nums = true;
+                const ok = !on || owWith(() => wfMatch(li, r, FM));
+                if (li.classList.contains('hbo-hide') !== !ok) li.classList.toggle('hbo-hide', !ok);
+                if (ok && li.style.display === 'none') li.style.removeProperty('display');   // hidden by another script's (now hidden) filter: the Suite decides
+                if (on) { all++; if (ok) shown++; }
+                keyed.push([li, OW.sort === 'torn' ? i : owWith(() => wfKey(li, r, FM, i)), i, ul]); });
+        });
+        // sort: each list on its own, by CSS order (the rows aren't moved)
+        L.forEach(({ ul }) => { const k = keyed.filter(x => x[3] === ul);
+            if (OW.sort !== 'torn') k.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
+            k.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo2 !== v) li.dataset.hbo2 = v; }); });
+        if (keyed.length > owOrdN) { owOrdN = keyed.length + 20; const o = document.getElementById('hbo-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbo-ord' }));
+            let t = ''; for (let n = 1; n <= owOrdN; n++) t += `body.hbo-on ul.hbo-ordl > li.hbo-r[data-hbo2="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+        owPanel(fw, L, shown, all, nums);
+    }
+    function owHtml(L, shown, all, nums) {
+        const pl = OW.preset === 'custom' ? '⚙ Custom' : (OW_PRE.find(x => x[0] === OW.preset) || OW_PRE[2])[1];
+        const ch = (grp, k, l, on) => `<button type="button" class="ch ${on ? 'on' : 'off'}" data-ow="${grp}:${k}">${esc(l)}</button>`;
+        const opt = (Lo, v) => Lo.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+        const inp = (k, ph) => `<input type="text" inputmode="decimal" autocomplete="off" data-owi="${k}" placeholder="${ph}" value="${esc(OW[k] || '')}">`;
+        const sides = [['both', 'Both']].concat(L.map(x => [x.key, x.name]));
+        return `<div class="hbf${OW.min ? ' min' : ''}"><div class="hd"><span class="nm">🔎 Filters</span><span class="ct"><b class="hbf-n">${shown}</b> / ${all} shown · ${esc(pl)}</span>
+            <button type="button" class="btn gh" data-owa="reset">Reset</button><button type="button" class="btn" data-owa="min">${OW.min ? '▾ Show' : '▴ Hide'}</button></div>
+            <div class="bd"><div class="sec qs"><div class="t">Quick select</div><div class="row ps">${OW_PRE.map(([k, l]) => `<button type="button" class="ch${OW.preset === k ? ' on' : ''}" data-owp="${k}">${esc(l)}</button>`).join('')}</div></div>
+            <div class="g">
+              <div class="sec"><div class="t">Activity</div><div class="row">${WF_ACT.map(([k, l]) => ch('act', k, l, OW.act[k] !== 0)).join('')}</div></div>
+              <div class="sec"><div class="t">Status</div><div class="row">${WF_ST.map(([k, l]) => ch('st', k, l, OW.st[k] !== 0)).join('')}</div></div>
+              ${nums ? `<div class="sec"><div class="t">FF score</div><div class="row">${inp('ffMin', 'Min')} – ${inp('ffMax', 'Max')}</div></div>
+              <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min')} – ${inp('sMax', 'Max')}</div></div>` : ''}
+              <div class="sec"><div class="t">Sort</div><select data-ows="sort">${opt(OW_SORT, OW.sort)}</select></div>
+              <div class="sec wide"><div class="t">Lists</div><div class="row">${sides.map(([k, l]) => `<button type="button" class="ch ${OW.side === k ? 'on' : 'off'}" data-owl="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>
+            </div></div></div>`;
+    }
+    function owPanel(fw, L, shown, all, nums) {
+        const host = fw.parentNode; if (!host) return;
+        let P = document.getElementById('hbo-panel');
+        if (!P) { P = document.createElement('div'); P.id = 'hbo-panel';
+            P.addEventListener('click', ev => {
+                const b = ev.target.closest('[data-ow], [data-owp], [data-owa], [data-owl]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
+                if (b.dataset.owp) owPreset(b.dataset.owp);
+                else if (b.dataset.owa === 'min') OW.min = !OW.min;
+                else if (b.dataset.owa === 'reset') { const keep = { sort: OW.sort, side: OW.side, min: OW.min }; OW = Object.assign(OW_DEF(), keep); }   // Reset = the filters (sort / lists stay)
+                else if (b.dataset.owl) OW.side = b.dataset.owl;
+                else { const [g, k] = b.dataset.ow.split(':'); const o = g === 'act' ? OW.act : OW.st; o[k] = o[k] === 0 ? 1 : 0; OW.preset = 'custom'; }
+                owSave(); owSig = ''; drawAll(); });
+            P.addEventListener('change', ev => { const t = ev.target;
+                if (t.dataset.owi) { OW[t.dataset.owi] = t.value.trim(); OW.preset = 'custom'; }
+                else if (t.dataset.ows) OW[t.dataset.ows] = t.value; else return;
+                owSave(); owSig = ''; drawAll(); });
+            tapify(P); }
+        // right above the war's lists - below the other scripts' (hidden) filters
+        if (P.parentNode !== host || P.nextSibling !== fw) host.insertBefore(P, fw);
+        const sig = JSON.stringify([OW, all, nums, L.map(x => x.key + x.name)]);
+        const act = document.activeElement;
+        if (sig !== owSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { owSig = sig; P.innerHTML = owHtml(L, shown, all, nums); }
+        const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
+    }
+    function owCss() {
+        if (document.getElementById('hbo-css')) return;
+        const st = document.createElement('style'); st.id = 'hbo-css';
+        st.textContent = `${WF_PANEL_CSS}
+body.hbo-on #cat-war-filter${FX}, body.hbo-on #rankedWarFilter${FX}, body.hbo-on .tt-container.tt-filter${FX}, body.hbo-on [class*="_ff-filter-box"]${FX}{display:none !important;}
+body.hbo-on ul[class*="members-list"] > li.hbo-r.hbo-hide${FX}{display:none !important;}
+body.hbo-on ul.hbo-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}`;
+        document.head.appendChild(st);
+    }
+    // not on another faction's war page (or it's ours): take everything back
+    function owOff() {
+        const P = document.getElementById('hbo-panel');
+        if (!P && !document.body.classList.contains('hbo-on')) return;
+        if (P) P.remove();
+        document.body.classList.remove('hbo-on');
+        document.querySelectorAll('li.hbo-r').forEach(li => { li.classList.remove('hbo-r', 'hbo-hide'); delete li.dataset.hbo2; });
+        document.querySelectorAll('ul.hbo-ordl').forEach(u => u.classList.remove('hbo-ordl'));
+        owSig = '';
     }
     let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null, fitCols = '', fitAt = 0;
     // =================================================================================================================
@@ -12989,6 +13635,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                 fightDone = true;
                 // [HB Suite] Hub API (calling) — CallRoom "win": your fight against this target ended in a win
                 send({ t: 'win', tid }); addLog('Fight result read: win', 0);
+                // (0.3.48, Dec 10 2026) a won fight is a chain hit: Chain Watch's Hub reads the chain ~3 s later
+                try { if (SU.chainHit) SU.chainHit(); } catch (e) { /* Chain Watch not running */ }
             } else if (/\b(stalemate|you lost|escaped|took too long)\b/i.test(txt)) { fightDone = true; addLog('Fight result read: not a win - call kept', 0); }
         };
         new MutationObserver(() => { if (lookT) return; lookT = setTimeout(() => { lookT = 0; look(); }, 250); }).observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -13352,6 +14000,25 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            the status cell lays the dot and the text side by side, the dot never shrinks */
         ul[class*="members-list"] > li.hbc-en > [class*="status"]:not(#hbcx0):not(#hbcx1){display:flex !important;align-items:center;white-space:nowrap;overflow:hidden;}
         li.hbc-en > [class*="status"]::before{flex:none;}
+        /* (0.3.47) the Suite's Status text (style A, both lists): Torn's / CAT's own status text in the cell is hidden */
+        ul[class*="members-list"] > li.hbc-en > .hbc-stx:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li.hbc-ou > .hbc-stx:not(#hbcx0):not(#hbcx1){display:flex !important;align-items:center !important;justify-content:center !important;font-size:0 !important;color:transparent !important;overflow:hidden !important;white-space:nowrap;}
+        li.hbc-en > .hbc-stx > :not(.hbc-st):not(#hbcx0):not(#hbcx1), li.hbc-ou > .hbc-stx > :not(.hbc-st):not(#hbcx0):not(#hbcx1){display:none !important;}
+        .hbc-st{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 1 auto;min-width:0;max-width:100%;line-height:1.15;font:bold 11px/1.15 Arial,sans-serif;text-transform:none;letter-spacing:0;text-align:center;}
+        .hbc-st .l1{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .hbc-st .l1 > .pf, .hbc-nm b > .nt{font-style:normal;font:inherit;}
+        /* (0.3.48, user: "Names of users should also match their online/idle/offline status.") the name text inside <b> takes
+           its colour and size from the <b> - other war scripts force white 11 px on everything in Torn's name area
+           (!important), which turned the inner text white and fixed its size (the fitting measures it) */
+        li.hbc-en .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1){color:inherit !important;font-size:inherit !important;font-weight:inherit !important;line-height:inherit !important;font-family:inherit !important;}
+        .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
+        .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
+
+        .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
+        li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
+        li.hbc-en .hbc-st.hosp:not(#hbcx0), li.hbc-ou .hbc-st.hosp:not(#hbcx0){color:#ff6b6b !important;}
+        li.hbc-en .hbc-st.jail:not(#hbcx0), li.hbc-ou .hbc-st.jail:not(#hbcx0){color:#d9a35a !important;}
+        li.hbc-en .hbc-st.trav:not(#hbcx0), li.hbc-ou .hbc-st.trav:not(#hbcx0){color:#6fb7ff !important;}
+        li.hbc-en .hbc-st.abr:not(#hbcx0), li.hbc-ou .hbc-st.abr:not(#hbcx0){color:#b99cff !important;}
+        li.hbc-en .hbc-st.oth:not(#hbcx0), li.hbc-ou .hbc-st.oth:not(#hbcx0){color:#9aa0a8 !important;}
         .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
         /* (0.3.41, Chrome check) a row grew to its contents' width (min-width:auto) and ran 10 px past the list's edge,
            clipping LAct - rows are never wider than the list; the member column gives up the space */
@@ -13387,6 +14054,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         /* (0.3.41) Last action without CAT - our own cell at the row's end */
         .hbc-row > .hbc-lac{flex:0 0 38px !important;width:38px !important;box-sizing:border-box;padding:0 2px;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;color:#8a929c;align-self:center;}
         .hbc-row > .hbc-lac[data-on="online"]{color:#5fd38a;font-weight:bold;} .hbc-row > .hbc-lac[data-on="idle"]{color:#e3a948;}
+        /* (0.3.48) the same L.Act column on our own list + its header */
+        ul[class*="members-list"] > li.hbc-ou > .hbc-lac:not(#hbcx0):not(#hbcx1), .hbc-ouh > .hbc-lach:not(#hbcx0):not(#hbcx1){flex:0 0 38px !important;width:38px !important;max-width:38px !important;box-sizing:border-box;padding:0 2px;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;color:#8a929c;align-self:center;}
+        ul[class*="members-list"] > li.hbc-ou > .hbc-lac[data-on="online"]:not(#hbcx0){color:#5fd38a;font-weight:bold;} ul[class*="members-list"] > li.hbc-ou > .hbc-lac[data-on="idle"]:not(#hbcx0){color:#e3a948;}
+        .hbc-ouh > .hbc-lach:not(#hbcx0):not(#hbcx1){font-weight:bold;color:inherit;cursor:pointer;touch-action:manipulation;}
         .hbc-row > .hbc-lach{font-weight:bold;color:inherit;cursor:pointer;touch-action:manipulation;} .hbc-row > .hbc-lach.hbc-hit{opacity:.5;}
         /* (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS) - two short lines */
         .hbc-row > .hbc-ffc{flex:0 0 46px !important;width:46px !important;box-sizing:border-box;padding:0 2px;display:flex !important;flex-direction:column;justify-content:center;align-items:center;
@@ -13554,7 +14225,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         // 2 s timer. The pass itself only writes what actually changed, so it doesn't set the other scripts off again.
         let obsT = 0, obsLast = 0;
         const obsRun = () => { obsT = 0; if (!visible()) return; obsLast = Date.now(); try { warListTick(); } catch (e) { /* */ } try { suiteTick(); } catch (e) { /* */ } };
-        new MutationObserver(() => { if (!obsT) obsT = setTimeout(obsRun, Math.max(150, 500 - (Date.now() - obsLast))); })
+        // (0.3.47) changes inside the Suite's own cells (the 1 s timers, name fitting) don't start a pass - they set it off
+        // every second before (on top of CAT's own churn), keeping the page busy
+        new MutationObserver(ms => { if (obsT) return; for (const m of ms) { if (ownNode(m.target)) continue; obsT = setTimeout(obsRun, Math.max(150, 500 - (Date.now() - obsLast))); return; } })
             .observe(document.body, { childList: true, subtree: true });
         document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
             if (visible() && polling && !lpBusy) { clearTimeout(pollT); pollRun(); }
@@ -13577,6 +14250,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
         ourWar: () => ourWarHere(),                                    // (0.3.41) this page's war confirmed as ours
+        stLive: () => !!(ws && ws.readyState === 1 && !polling && S.stxAt),   // (0.3.48) the live status table is coming in
+        // (0.3.47) our own faction page, or the enemy's / our faction profile (the saved war): ours without any check
+        ourWarUrl: () => { const W = warNow(); if (!W) return false; const u = location.href;
+            if (/factions\.php\?step=your/i.test(u)) return true;
+            const m = /factions\.php\?step=profile&ID=(\d+)/i.exec(u); return !!(m && (num(m[1]) === num(W.opponent_id) || num(m[1]) === FACTION_ID)); },
         moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
         cfg: () => S.cfg, lead: () => !!me.lead,                       // (0.3.41) the leaders' caller timers
         // (0.3.41, user: "Share information that's already available.") what Torn's war list shows right now, per enemy:
@@ -13592,18 +14270,24 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     function callsTestScript() { const p = document.getElementById('hbc-panel'); return !!((p && !p.dataset.suite) || document.querySelector('meta[name="hb-script"][content="HB Calls (Test)"]')); }
     function callsStart() {
         if (HBC) return;
+        // (0.3.47, user: "large delay when Suite is opening") was 1.5 s - only there to spot the retired HB Calls (Test)
+        // script; a short wait still catches its meta tag
         setTimeout(() => {
             if (HBC || callsTestScript()) return;
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
                     laMap: () => laMap(),      // (0.3.41) Last action for the war list without CAT
+                    ourStMap: () => ourStMap(),   // (0.3.47) our list's Status column (travel / abroad / hospital / jail)
+                    stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),   // (0.3.48) the call room's live status table
                     ourWarPage: () => warPageOurs(),
-                    ourFfMap: ids => ourFfMap(ids) });   // (0.3.41) FF / Est on our own list   // (0.3.41) nothing of ours on other factions' wars
+                    ourFfMap: ids => ourFfMap(ids),
+                    // (0.3.48) your fight ended in a win -> the Chain Watch Hub reads the chain ~3 s later (only while connected)
+                    chainHit: () => { if (cw.ws || cw.syncT) cwSend({ t: 'landed' }); } });   // (0.3.41) FF / Est on our own list   // (0.3.41) nothing of ours on other factions' wars
                 // the old test script quits when it finds #hbc-panel - so a copy that loads later stays off
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
-        }, 1500);
+        }, 150);
     }
     // =====================================================================================================================
     // 👆 TAPS ON THE SUITE'S OWN UI (0.3.41). User on PDA: "Overall the script seems to be having trouble with clicking the

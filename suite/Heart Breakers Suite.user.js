@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46
+// @version      0.3.47
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -26,7 +26,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46';
+    const VERSION = '0.3.47';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -279,8 +279,8 @@
         const m = notifyMsgs(x), chat = b.dataset.ntf === 'chat';
         if (chat) store.set(K.chatFill, { pid: Number(x.pid), text: m.chat, at: Date.now() });
         else store.set(K.mailFill, { pid: Number(x.pid), subject: m.subject, html: m.mailHtml, text: m.mail, at: Date.now() });
-        const ok = chat ? await copyText(m.chat) : await copyRich(m.mailHtml, m.mail);
-        const url = chat ? `https://www.torn.com/profiles.php?XID=${x.pid}` : `https://www.torn.com/messages.php#/p=compose&XID=${x.pid}`;
+        const ok = chat ? await copyText(m.chat) : await copyRichQuick(m.mailHtml, m.mail);
+        const url = chat ? `https://www.torn.com/profiles.php?XID=${x.pid}` : mailUrl(x.pid, m.subject, m.mailHtml, m.mail);
         say(ok ? (chat ? `On ${x.name}'s profile tap Chat - the message is typed in for you; press Enter to send. (Also copied.)` : `Opening the mail - subject and message are filled in for you; check it and press Send. (Also copied.)`)
                : `Couldn't copy on this device - the message: ${chat ? m.chat : m.mail}`);
         const w = window.open(url, '_blank'); if (!w) location.href = url;
@@ -1147,8 +1147,13 @@
             #hbs-panel [data-chips="hh"]{margin-top:10px;}
             /* (0.3.38) Chain tab layout A: badge, your spot line, the 4 equal buttons, one-line queue rows from #4 */
             #hbs-panel .hbs-cwbadge{font-size:11px;white-space:nowrap;} #hbs-panel .hbs-cwbadge.on{color:#7fd08a;border-color:#3d6b41;}
-            #hbs-panel .hbs-cwme{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;}
-            #hbs-panel .hbs-cwme .hbs-chip.on{color:var(--acc);border-color:var(--acc);} #hbs-panel .hbs-cwst{display:flex;gap:8px;flex-wrap:wrap;opacity:.9;}
+            #hbs-panel .hbs-cwme{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-top:8px;font-size:11.5px;}
+            #hbs-panel .hbs-cwme .hbs-chip.on{color:var(--acc);border-color:var(--acc);} #hbs-panel .hbs-cwst{display:flex;gap:8px;flex-wrap:wrap;opacity:.9;min-width:0;flex:1 1 auto;}
+            /* (0.3.48, user: "the layout of the chain Watch script keeps bugging out" - screenshots) the row wrapped whenever the
+               panel got a few px narrower (a scrollbar, a banner above): the energy / cooldowns dropped to their own line and
+               "You're #N" (every chip has margin-left:auto) jumped to the right edge. Now the chip stays first on the left
+               and only the readings wrap, inside their own box. */
+            #hbs-panel .hbs-cwme > .hbs-chip{margin-left:0;flex:none;}
             #hbs-panel .hbs-cwst span{display:inline-flex;align-items:center;gap:2px;} #hbs-panel .hbs-cwst svg{width:12px;height:12px;}
             #hbs-panel .hbs-cwhit{margin-top:7px;} #hbs-panel .hbs-cwhit .hbs-btn{flex:1;padding:9px;}
             #hbs-panel .hbs-cwbtns{display:flex;gap:5px;margin-top:5px;} #hbs-panel .hbs-cwbtns .hbs-btn{flex:1;display:flex;flex-direction:column;align-items:center;padding:5px 2px;font-size:14px;margin:0;}
@@ -1721,6 +1726,13 @@
 
     let renderSeq = 0;
     let userActAt = 0;
+    const htmlKey = h => String(h).replace(/<[^>]*\bdata-(?:cdend|cdx)="[^"]*"[^>]*>/g, t => t.replace(/\stitle="[^"]*"/, ''))
+        .replace(/(<[a-z]+\b[^>]*\bdata-lt\b[^>]*>)[^<]*/gi, '$1');
+    function htmlSet(el, html) {
+        const k = htmlKey(html);
+        if (el.__hbH === k && el.firstChild && el.__hbF === el.firstChild) return false;
+        el.innerHTML = html; el.__hbH = k; el.__hbF = el.firstChild; return true;
+    }
     async function render(quiet) {
         if (!panel || collapsed) return;
         if (quiet && showSettings && Date.now() - userActAt > 5000) return;
@@ -1740,9 +1752,11 @@
             const T = VIEWS[tab];
             const html = await T.html();
             if (seq !== renderSeq) return;
-            bodyEl.innerHTML = html;
-            if (quiet) bodyEl.scrollTop = top;
-            if (T.bind) T.bind();
+            if (!quiet) bodyEl.__hbH = null;
+            if (htmlSet(bodyEl, html)) {
+                if (quiet) bodyEl.scrollTop = top;
+                if (T.bind) T.bind();
+            }
             if (!quiet) viewRestore();
             tick(); drawPin(); drawBadges();
         } catch (e) {
@@ -2202,7 +2216,7 @@
         }
         const via = pv && pv.optin && pv.optin.via;
         if (via && Object.values(via).some(v => v && v.length)) {
-            const K2 = [['bs', '💪 Battle stats'], ['ws', '🧰 Work stats'], ['oc', '🕵️ OC pass rates'], ['cw', '⛓️ Chain timer']];
+            const K2 = [['bs', '💪 Battle stats'], ['ws', '🧰 Work stats'], ['oc', '🕵️ OC pass rates']];
             out += part('via', '🔗 How ' + (own ? 'you share' : 'they share'), '', K2.filter(([k]) => (via[k] || []).length)
                 .map(([k, l]) => `<div class="hbs-li"><span>${l}</span><b style="font-weight:normal">${srcNames(via[k])}</b></div>`).join(''));
         }
@@ -2347,12 +2361,16 @@
             // [HB Suite] Torn API — War tab / war list Last action: the enemy faction's members + status (your key; only
             const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`);
             mem = Object.entries((d && d.members) || {}).map(([pid, m]) => ({ pid: num(pid), name: m.name || '#' + pid, level: num(m.level),
-                state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp) }));
+                state: String((m.status || {}).state || ''), until: num((m.status || {}).until), la: String((m.last_action || {}).status || ''), lt: num((m.last_action || {}).timestamp),
+                desc: String((m.status || {}).description || '').slice(0, 60) }));
             // [HB Suite] Hub API — op "war_feed" put: that list, for every other Suite (names, levels, status - no key)
             if (r && r.read && mem.length) hub('war_feed', { do: 'put', fid, members: mem }).catch(() => {});
         }
-        if (mem && mem.length) { const m = {}; mem.forEach(x => { m[num(x.pid)] = { lt: num(x.lt), la: String(x.la || '') }; });
+        if (mem && mem.length) { const m = {}; mem.forEach(x => { m[num(x.pid)] = { lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }; });
             laF.fid = fid; laF.m = m; laF.at = Date.now(); }
+        if (r && r.ours && Array.isArray(r.ours.members)) { const o = {}; r.ours.members.forEach(x => { o[num(x.pid)] = { state: String(x.state || ''), until: num(x.until),
+                desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || '') }; }); laF.o = o; laF.oAt = num(r.ours.at) || Date.now(); }
         return mem;
     }
     const laF = { fid: 0, m: {}, at: 0, busy: false };
@@ -2361,6 +2379,7 @@
         if (document.visibilityState !== 'visible' || !/factions\.php/.test(location.href)) return;
         const fid = num(W.opponent_id); if (!fid) return;
         if (laF.fid === fid && Date.now() - laF.at < 30000) return;
+        if (laF.fid === fid && stLiveNow()) return;
         laF.busy = true; laF.at = Date.now();
         try { const mem = await warRosterRead(fid);
             if (mem && mem.length) { if (wt.fid !== fid) wt.fid = fid; wt.mem = mem; wt.memAt = Date.now(); warFF(); } }
@@ -2368,6 +2387,18 @@
         laF.busy = false;
     }
     function laMap() { laFeed(); const W = warNow(); return W && num(W.opponent_id) === laF.fid ? laF.m : {}; }
+    function ourStMap() { laFeed(); return laF.o && (stLiveNow() || Date.now() - num(laF.oAt) < 180e3) ? laF.o : {}; }
+    const stLiveNow = () => { try { return !!(HBC && HBC.stLive && HBC.stLive()); } catch (e) { return false; } };
+    function stPush(fid, en, ours, full) {
+        const row = x => ({ lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || ''), sp: String(x.sp || ''),
+            t: num(x.t), rv: String(x.rv || '') });
+        fid = num(fid);
+        if (fid && (full || laF.fid !== fid)) { laF.m = {}; laF.fid = fid; }
+        Object.entries(en || {}).forEach(([id, x]) => { laF.m[num(id)] = row(x); });
+        if (full) laF.o = {}; laF.o = laF.o || {};
+        Object.entries(ours || {}).forEach(([id, x]) => { laF.o[num(id)] = row(x); });
+        laF.at = laF.oAt = laF.push = Date.now();
+    }
     const wfB = { at: 0, d: null, busy: false };
     async function warFfHub() {
         const W = warNow(); if (!W || wfB.busy || !me || !getKey() || document.visibilityState !== 'visible') return;
@@ -3321,14 +3352,14 @@
         try { annStripDraw(); } catch (e) {   }
         if (!annEl) return;
         const L = annShown();
-        if (!L.length) { annEl.style.display = 'none'; annEl.innerHTML = ''; return; }
+        if (!L.length) { annEl.style.display = 'none'; htmlSet(annEl, ''); return; }
         const one = a => { const urgent = a.type === 'urgent';
             return `<div class="hbs-ann${urgent ? ' urgent' : ' dis'}">${urgent ? '🚨' : '📢'} ${esc(a.text)}<small>${esc(String(a.by || '').replace(/\s*\[\d+\]$/, ''))}${a.at ? ' · ' + ago(Math.floor(a.at / 1000)) : ''}${a.until ? ` · until ${ocWhen(Math.floor(a.until / 1000))}` : ''}</small>`
                 + (urgent ? '' : `<button type="button" data-anndis="${esc(a.id)}" title="Dismiss">✕</button>`) + '</div>'; };
         const fold = CMP() && L.length > 1 && !annMore;
         annEl.style.display = '';
-        annEl.innerHTML = (fold ? one(L[0]) : L.map(one).join(''))
-            + (CMP() && L.length > 1 ? `<button type="button" class="hbs-annmore" data-annmore>${annMore ? 'Show less ▴' : `+${L.length - 1} more ▾`}</button>` : '');
+        htmlSet(annEl, (fold ? one(L[0]) : L.map(one).join(''))
+            + (CMP() && L.length > 1 ? `<button type="button" class="hbs-annmore" data-annmore>${annMore ? 'Show less ▴' : `+${L.length - 1} more ▾`}</button>` : ''));
     }
     let annStripMore = false;
     function annStripHost() {
@@ -3884,8 +3915,7 @@
         if (w) out.push(w.kind === 'ongoing'
             ? `<button type="button" data-gotab="wars" class="hbs-chipb"><i class="hbs-dot warn"></i>⚔ ${int(w.our)}–${int(w.their)} vs ${esc(w.opponent)}</button>`
             : `<button type="button" data-gotab="wars" class="hbs-chipb"><i class="hbs-dot warn"></i>⚔ vs ${esc(w.opponent)} in <span data-until="${w.start}">-</span></button>`);
-        chipsEl.innerHTML = out.join('');
-        tickEl(chipsEl);
+        if (htmlSet(chipsEl, out.join(''))) tickEl(chipsEl);
         drawPin();
     }
 
@@ -4159,7 +4189,9 @@
     async function cwStats(force) {
         if (!getKey() || document.hidden) return null;
         const last = store.get(K.cwStats, null), age = last ? Date.now() - num(last.at) : 9e9;
-        if (age < 29500) { if (force && last) cwSend(Object.assign({ t: 'stats' }, last.s)); return last && last.s; }
+        if (age < 29500) { if (force && last) { const el = Math.floor(age / 1000), dn = v => v == null ? v : Math.max(0, num(v) - el);
+                cwSend(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) })); }
+            return last && last.s; }
         if (!force && !cw.queued && cw.statsSent) return null;
         cw.statsSent = true;
         try {
@@ -4183,13 +4215,14 @@
         clearTimeout(cw.readT);
         const S = cw.state || {}, c = S.chain || {}, cfg = S.config || {};
         if (!getKey() || !(c.current > 0)) return;
+        if (S.hub_ok === true) return;
         const left = (num(c.expires_at) - cwNow()) / 1000;
         if (!cw.queued && !(left > 0 && left <= num(cfg.topAlertSeconds || 90))) return;
         const phase = num((S.me || {}).phase_ms) % 30000, wait = (30000 - ((cwNow() - phase) % 30000) + 30000) % 30000 || 30000;
         cw.readT = setTimeout(async () => {
             try {
-                // [HB Suite] Torn API — v2 faction/chain (the reading is sent to the Hub; the key stays here)
-                const d = await tornGet('https://api.torn.com/v2/faction/chain');
+                // [HB Suite] Torn API — v2 faction/chain, BACKUP only (the Hub's reads are failing - see above); the reading
+                const d = await tornGet('https://api.torn.com/v2/faction/chain?timestamp=' + Math.floor(Date.now() / 1000));
                 const ch = (d && d.chain) || {};
                 if (num(ch.current) > 0) cwSend({ t: 'chain', current: num(ch.current), max: num(ch.max), timeout: num(ch.timeout), cooldown: num(ch.cooldown),
                                                   modifier: ch.modifier, start: num(ch.start), end: num(ch.end) });
@@ -4547,24 +4580,30 @@
     const cwCdTxt = sec => { sec = num(sec); if (!(sec > 0)) return '';
         if (sec < 3570) return Math.max(1, Math.ceil(sec / 60)) + 'm';
         const h = Math.round(sec / 360) / 10; return (h % 1 ? h.toFixed(1) : String(h)) + 'h'; };
-    function boostIco(sT, at) {
+    const CD_STALE_MS = 120e3, cdEnds = {};
+    function cdEnd(pid, k, endMs) {
+        const key = num(pid) + ':' + k, old = cdEnds[key];
+        if (old && endMs > old && endMs - old < CD_STALE_MS && old > Date.now()) return old;
+        cdEnds[key] = endMs; return endMs;
+    }
+    function boostIco(sT, at, pid) {
         if (sT.booster == null) return `<span class="hbs-ci off" title="Booster: not known">${CW_ICO.booster}</span>`;
-        const cap = boostCap(), endMs = at + num(sT.booster) * 1000, left = (endMs - Date.now()) / 1000, capH = Math.round(cap / 360) / 10;
+        const cap = boostCap(), endMs = cdEnd(pid, 'booster', at + num(sT.booster) * 1000), left = (endMs - Date.now()) / 1000, capH = Math.round(cap / 360) / 10;
         if (!(left > 0)) return `<span class="hbs-ci free" title="Booster: free (cap ${capH}h)">${CW_ICO.booster}</span>`;
-        if (left < cap) return `<span class="hbs-ci cd" title="Booster cooldown ${cwCdTxt(left)} of ${capH}h - still usable" data-cdend="${Math.round(endMs)}">${CW_ICO.booster}<em>${cwCdTxt(left)}</em></span>`;
-        return `<span class="hbs-ci blk" title="Booster capped (${capH}h) - usable again in ${cwCdTxt(left - cap)}" data-cdend="${Math.round(endMs - cap * 1000)}">${CW_ICO.booster}<em>${cwCdTxt(left - cap)}</em></span>`;
+        if (left < cap) return `<span class="hbs-ci cd" title="Booster cooldown ${cwCdTxt(left)} of ${capH}h - still usable" data-cdend="${Math.round(endMs)}">${CW_ICO.booster}<em data-lt>${cwCdTxt(left)}</em></span>`;
+        return `<span class="hbs-ci blk" title="Booster capped (${capH}h) - usable again in ${cwCdTxt(left - cap)}" data-cdend="${Math.round(endMs - cap * 1000)}">${CW_ICO.booster}<em data-lt>${cwCdTxt(left - cap)}</em></span>`;
     }
     function cwIcons(x) {
         const sT = x.stats, one = (k, title, endMs, known, offWhy) => {
             if (!known) return `<span class="hbs-ci off" title="${title}: ${offWhy}">${CW_ICO[k]}</span>`;
             const left = (endMs - Date.now()) / 1000;
-            return left > 0 ? `<span class="hbs-ci cd" title="${title} cooldown" data-cdend="${Math.round(endMs)}">${CW_ICO[k]}<em>${cwCdTxt(left)}</em></span>`
+            return left > 0 ? `<span class="hbs-ci cd" title="${title} cooldown" data-cdend="${Math.round(endMs)}">${CW_ICO[k]}<em data-lt>${cwCdTxt(left)}</em></span>`
                             : `<span class="hbs-ci free" title="${title}: free">${CW_ICO[k]}</span>`; };
         if (!sT) return ['drug', 'booster', 'medical', 'refill'].map(k => `<span class="hbs-ci off" title="not shared">${CW_ICO[k]}</span>`).join('');
         const at = num(sT.at);
-        return one('drug', 'Drug', at + num(sT.drug) * 1000, sT.drug != null, 'not known')
-            + boostIco(sT, at)
-            + one('medical', 'Medical', at + num(sT.medical) * 1000, sT.medical != null, 'not known (their script is older than 0.2.60)')
+        return one('drug', 'Drug', cdEnd(x.pid, 'drug', at + num(sT.drug) * 1000), sT.drug != null, 'not known')
+            + boostIco(sT, at, x.pid)
+            + one('medical', 'Medical', cdEnd(x.pid, 'medical', at + num(sT.medical) * 1000), sT.medical != null, 'not known (their script is older than 0.2.60)')
             + (num(sT.refill) === 1 ? `<span class="hbs-ci free" title="Energy refill available">${CW_ICO.refill}</span>` : `<span class="hbs-ci off" title="Energy refill used">${CW_ICO.refill}</span>`);
     }
     function cwQueueHtml(q, st, turn, bonus) {
@@ -4574,7 +4613,7 @@
             const up = num(turn.up) === num(x.pid), bk = num(turn.backup) === num(x.pid), bon = bonus.pid && num(bonus.pid) === num(x.pid);
             const hitting = x.hitting_until && x.hitting_until > cwNow(), cant = x.can_hit === false;
             const pres = x.presence === 'idle' ? 'idle' : ((x.presence && x.presence !== 'active') || x.inactive) ? 'off' : 'on';
-            const urgent = cant ? `<span class="hbs-qt cant">${esc(s0.state || "Can't hit")}${s0.until && num(s0.until) * 1000 > Date.now() ? ` <em data-cdend="${num(s0.until) * 1000}">${cwCdTxt(num(s0.until) - Date.now() / 1000)}</em>` : ''}</span>`
+            const urgent = cant ? `<span class="hbs-qt cant">${esc(s0.state || "Can't hit")}${s0.until && num(s0.until) * 1000 > Date.now() ? ` <em data-lt data-cdend="${num(s0.until) * 1000}">${cwCdTxt(num(s0.until) - Date.now() / 1000)}</em>` : ''}</span>`
                 : hitting ? '<span class="hbs-qt hit">HITTING</span>'
                 : up ? `<span class="hbs-qt up">${turn.reason === 'bonus' ? '★ UP · BONUS' : 'UP'}</span>` : '';
             const rest = urgent ? [] : [bk ? '<span class="hbs-qt">BACKUP</span>' : '', bon ? '<span class="hbs-qt bon">★ BONUS</span>' : '',
@@ -4599,6 +4638,11 @@
         cwQT++;
         if (force || cwQT % 3 === 0) { if (!force) cwRotN++;
             bodyEl.querySelectorAll('[data-rot]').forEach(r => { const n = num(r.dataset.rot), k = cwRotN % n; [...r.children].forEach((c, i) => { c.hidden = i !== k; }); }); }
+        let cdxDone = false;
+        bodyEl.querySelectorAll('[data-cdx]').forEach(e => { const left = (num(e.dataset.cdx) - Date.now()) / 1000; const t = left > 0 ? cwFmtCd(left) : '0:00';
+            if (left <= 0) cdxDone = true;
+            if (e.textContent !== t) e.textContent = t; });
+        if (cdxDone) { cwShow(); return; }
         if (force || cwQT % 15 === 0) { let done = false;
             bodyEl.querySelectorAll('[data-cdend]').forEach(e => { const left = (num(e.dataset.cdend) - Date.now()) / 1000, em = e.tagName === 'EM' ? e : e.querySelector('em');
                 if (left <= 0) done = true; else if (em) em.textContent = cwCdTxt(left); });
@@ -4607,13 +4651,15 @@
     setInterval(() => { try { cwQueueTick(false); } catch (e) {   } }, 1000);
     function cwStatsHtml(x) {
         const s = x.stats; if (!s) return '<span class="n">no energy / cooldown info shared</span>';
-        const en = cwEnergy(x), drug = cwCd(s.drug, s.at), boost = cwCd(s.booster, s.at), ref = num(s.refill) === 1;
+        const cdx = endMs => `<em data-lt data-cdx="${Math.round(endMs)}">${cwFmtCd((endMs - Date.now()) / 1000)}</em>`;
+        const at0 = num(s.at), dEnd = cdEnd(x.pid, 'drug', at0 + num(s.drug) * 1000), bEnd = cdEnd(x.pid, 'booster', at0 + num(s.booster) * 1000);
+        const en = cwEnergy(x), drug = Math.max(0, (dEnd - Date.now()) / 1000), boost = Math.max(0, (bEnd - Date.now()) / 1000), ref = num(s.refill) === 1;
         return (en ? `<span class="en"><span class="bolt${ref ? '' : ' off'}" title="${ref ? 'Energy refill available' : 'Energy refill used'}">⚡</span>${int(en.cur)}${en.max ? '/' + int(en.max) : ''}</span>` : '')
-            + `<span class="${drug > 0 ? 'cd' : 'ok'}" title="Drug cooldown">${CW_WEED}${drug > 0 ? cwFmtCd(drug) : '✓'}</span>`
+            + `<span class="${drug > 0 ? 'cd' : 'ok'}" title="Drug cooldown">${CW_WEED}${drug > 0 ? cdx(dEnd) : '✓'}</span>`
             + (() => { const cap = boostCap(), capH = Math.round(cap / 360) / 10;
                 return boost <= 0 ? `<span class="ok" title="Booster: free (cap ${capH}h)">${CW_CAN}✓</span>`
-                    : boost < cap ? `<span class="cd" title="Booster cooldown ${cwFmtCd(boost)} of ${capH}h - still usable">${CW_CAN}${cwFmtCd(boost)}</span>`
-                    : `<span class="blk" title="Booster capped (${capH}h) - usable again in ${cwFmtCd(boost - cap)}">${CW_CAN}${cwFmtCd(boost - cap)}</span>`; })();
+                    : boost < cap ? `<span class="cd" title="Booster cooldown - still usable (cap ${capH}h)">${CW_CAN}${cdx(bEnd)}</span>`
+                    : `<span class="blk" title="Booster capped (${capH}h) - time until usable again">${CW_CAN}${cdx(bEnd - cap * 1000)}</span>`; })();
     }
     async function cwAction(a, b) {
         if (a === 'target') { const G = bonusGuard();
@@ -5437,10 +5483,11 @@
     const TEST_RAW = 'https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/suite-test/suite/';
     const TEST_INSTALL = TEST_RAW + 'Heart%20Breakers%20Suite.user.js';
     const isTestBuild = () => /^\d+\.\d+\.\d+\.\d+$/.test(VERSION);
-    function rawGet(url) {
+    function rawGet(url, head) {
+        const H = head ? { Range: 'bytes=0-4095' } : undefined;
         return new Promise((resolve, reject) => {
-            if (typeof PDA_httpGet === 'function') { Promise.resolve(PDA_httpGet(url)).then(r => resolve((r && (r.responseText || r.response || r.body)) || '')).catch(reject); return; }
-            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url, timeout: 15000, onload: r => resolve(r.responseText || ''), onerror: reject, ontimeout: reject }); return; }
+            if (typeof PDA_httpGet === 'function') { Promise.resolve(H ? PDA_httpGet(url, H) : PDA_httpGet(url)).then(r => resolve((r && (r.responseText || r.response || r.body)) || '')).catch(reject); return; }
+            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url, headers: H, timeout: 15000, onload: r => resolve(r.responseText || ''), onerror: reject, ontimeout: reject }); return; }
             reject(new Error('no request'));
         });
     }
@@ -5453,11 +5500,13 @@
         try {
             // [HB Suite] GitHub (test channel) — suite-test/suite/test_version.txt: the newest test build's version
             const parts = String(await rawGet(TEST_RAW + 'test_version.txt?t=' + Date.now())).trim().split(/\s+/);
-            const v = parts[0] || '', sha = /^[0-9a-f]{7,40}$/.test(parts[1] || '') ? parts[1] : '';
+            const v = parts[0] || '';
             if (!/^\d+(\.\d+){2,3}$/.test(v) || cmpVer(v, VERSION) <= 0) return;
             const U = store.get(K.upd, {}) || {};
-            const url = sha ? `https://raw.githubusercontent.com/S1SEVEN17/HeartBreakersSite/${sha}/suite/Heart%20Breakers%20Suite.user.js` : TEST_INSTALL;
+            const url = TEST_INSTALL;
             if (U.ver && cmpVer(v, U.ver) <= 0 && U.url === url) return;
+            const hd = String(await rawGet(TEST_INSTALL, true)), hv = (/@version\s+(\S+)/.exec(hd) || [])[1] || '';
+            if (!hv || cmpVer(hv, v) < 0) return;
             Object.assign(U, { at: Date.now(), ver: v, url }); store.set(K.upd, U); drawUpdate();
         } catch (e) { store.set(K.updT, 0);   }
         finally { testBusy = false; }
@@ -5491,6 +5540,7 @@
     function drawUpdate() {
         if (!updEl) return;
         const U = store.get(K.upd, {}) || {};
+        if (isTestBuild()) U.url = TEST_INSTALL;
         const newer = U.ver && cmpVer(U.ver, VERSION) > 0;
         const required = !!(U.req && cmpVer(VERSION, U.req) < 0), strong = newer && verBehind(VERSION, U.ver) >= 3;
         if (required || strong) {
@@ -6150,8 +6200,38 @@
             #torn-dock-settings .done:hover{border-color:${CFG.accent};color:#fff;}
 
             @media (prefers-reduced-motion:reduce){#torn-dock *{transition:none !important;}}
+            /* (Suite 0.3.48) stepping aside for Torn's own open menus - see dockYield */
+            #torn-dock.hbs-dock-yield{visibility:hidden !important;pointer-events:none !important;}
           `;
           (document.head || document.documentElement).appendChild(s);
+          dockYieldWatch();
+        }
+        const DOCK_YIELD_Q = '#header-root ul.menu-items, #header-root [class*="dropdown"], #header-root [class*="Dropdown"], #header-root [class*="popup"], '
+          + '#header-root [class*="Popup"], #header-root [class*="settings-menu"], #header-root [class*="menu-list"], #header-root [role="menu"], [class*="dropdownList"]';
+        let dockYT = 0, dockYPoll = 0;
+        function dockYield() {
+          dockYT = 0;
+          if (!dock || !dock.isConnected) return;
+          const hidden = dock.classList.contains('hbs-dock-yield');
+          if (hidden) dock.classList.remove('hbs-dock-yield');
+          const d = dock.getBoundingClientRect();
+          let over = false;
+          if (d.width && d.height) for (const el of document.querySelectorAll(DOCK_YIELD_Q)) {
+            if (dock.contains(el) || !el.offsetWidth || !el.offsetHeight) continue;
+            const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) continue;
+            let fl = false; for (let a = el, i = 0; a && i < 5 && a.id !== 'header-root'; a = a.parentElement, i++) { const p = a === el ? cs.position : getComputedStyle(a).position; if (p === 'absolute' || p === 'fixed') { fl = true; break; } }
+            if (!fl) continue;
+            const r = el.getBoundingClientRect();
+            if (r.left < d.right && r.right > d.left && r.top < d.bottom && r.bottom > d.top) { over = true; break; }
+          }
+          dock.classList.toggle('hbs-dock-yield', over);
+          clearInterval(dockYPoll); dockYPoll = 0;
+          if (over) dockYPoll = setInterval(() => { if (!dockYT) dockYT = setTimeout(dockYield, 0); }, 400);
+        }
+        function dockYieldWatch() {
+          const soon = ev => { if (ev && ev.type === 'mouseover' && !(ev.target && ev.target.closest && ev.target.closest('#header-root'))) return;
+            if (!dockYT) dockYT = setTimeout(dockYield, 80); };
+          ['click', 'touchend', 'mouseover', 'keyup'].forEach(ev => document.addEventListener(ev, soon, { passive: true, capture: true }));
         }
 
         function buildSettings() {
@@ -7233,12 +7313,12 @@
         const md = fill(T.mail || INVITE_DEFAULT.mail), subject = mdPlain(fill(T.subject || INVITE_DEFAULT.subject));
         const html = mdHtml(md), text = mdPlain(md);
         store.set(K.mailFill, { pid: Number(pid), subject, html, text, at: Date.now() });
-        await copyRich(html, text).catch(() => false);
+        await copyRichQuick(html, text);
         // [HB Suite] Hub API — op "cprnote": record that you notified this member (leaders; shown to every leader)
         hub('cprnote', { pid: Number(pid) }).then(r => { if (ocDep.d) { ocDep.d.cpr_notified = ocDep.d.cpr_notified || {}; ocDep.d.cpr_notified[String(pid)] = { ts: (r && r.ts) || Date.now(), by: (r && r.by) || (me && me.name) || '' }; }
             if (!collapsed && tab === 'oc') render(true); }, () => {});
         toast('Opening the mail - subject and message are filled in; check it and press Send. (Also copied.)', true);
-        const url = `https://www.torn.com/messages.php#/p=compose&XID=${Number(pid)}`;
+        const url = mailUrl(pid, subject, html, text);
         const w = window.open(url, '_blank'); if (!w) location.href = url;
     }
     const DEP_ST = { needs_spawn: ['needs spawning', 'hbs-red'], recruiting: ['recruiting', 'hbs-green'], spawned: ['spawned', ''] };
@@ -8010,7 +8090,8 @@
         rsHub({ do: 'contact', pid: Number(c.id), name: c.name || '' }).catch(() => {});
         store.set(K.mailFill, { pid: Number(c.id), subject, html, text, at: Date.now() });
         copyRich(html, text).then(ok => { rsSay(`Opening the mail to ${c.name || c.id} - subject and message are filled in for you; check it and press Send yourself.${ok ? ' (Also copied, in case the page needs a paste.)' : ''}`); });
-        const w = window.open(`https://www.torn.com/messages.php#/p=compose&XID=${c.id}`, '_blank'); if (!w) location.href = `https://www.torn.com/messages.php#/p=compose&XID=${c.id}`;
+        const mu = mailUrl(c.id, subject, html, text);
+        const w = window.open(mu, '_blank'); if (!w) location.href = mu;
     }
 
     const RS_SHARED_KEYS = [[K.rsCrit, 'crit'], [K.rsTpl, 'tpl'], [K.rsSubj, 'subj'], [K.rsHubAuto, 'hubAuto'], [K.rsHubPct, 'hubPct']];
@@ -8057,39 +8138,64 @@
         store.set(K.rsSetAt, num(r.updated)); store.set(K.rsSetAt0, 1); return true;
     }
 
+    function mailUrl(pid, subject, html, text) {
+        let q = '';
+        try { q = btoa(unescape(encodeURIComponent(JSON.stringify({ s: subject || '', h: html || '', t: text || '' })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { q = ''; }
+        return 'https://www.torn.com/messages.php' + (q ? '?hbm=' + q : '') + '#/p=compose&XID=' + Number(pid);
+    }
+    function mailFromUrl() {
+        const m = /[?&]hbm=([A-Za-z0-9_-]+)/.exec(location.search); if (!m) return null;
+        try { const b = m[1].replace(/-/g, '+').replace(/_/g, '/'); const o = JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4)))));
+            const x = /XID=(\d+)/.exec(location.hash); return x ? { pid: num(x[1]), subject: String(o.s || ''), html: String(o.h || ''), text: String(o.t || ''), at: Date.now(), url: 1 } : null; } catch (e) { return null; }
+    }
+    const copyRichQuick = (h, t) => Promise.race([copyRich(h, t).catch(() => false), new Promise(r => setTimeout(() => r(false), 1200))]);
     function rsSetInput(el, v) {
         try { const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
               Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v); } catch (e) { el.value = v; }
         ['input', 'keyup', 'change'].forEach(t => { try { el.dispatchEvent(new Event(t, { bubbles: true })); } catch (e) {   } });
     }
+    let mailUrlDone = '';
     function rsMailFill() {
-        const P = store.get(K.mailFill, null);
+        const U = mailUrlDone === location.href ? null : mailFromUrl();
+        const P = U || store.get(K.mailFill, null);
+        if (U) mailUrlDone = location.href;
         if (!P || Date.now() - num(P.at) > 600000) return;
         if (!/messages\.php/.test(location.href) || !/compose/i.test(location.hash) || !new RegExp('XID=' + P.pid + '(\\D|$)').test(location.hash)) return;
-        let tries = 0, gotS = false, gotB = false;
+        let tries = 0, okAt = 0, refills = 0;
         const vis = e => !!(e && e.getClientRects().length);
+        const plainTxt = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+        const want = plainTxt(P.html || P.text).slice(0, 20);
         const run = () => {
             if (document.hidden) { setTimeout(run, 800); return; }
             const subj = [...document.querySelectorAll('input[type="text"], input:not([type])')].find(i => vis(i) && !i.closest('#hbs-panel')
-                && /subject/i.test((i.name || '') + ' ' + (i.id || '') + ' ' + (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
-            if (subj && !gotS) { rsSetInput(subj, P.subject); gotS = true; }
-            if (!gotB) {
-                const ifr = [...document.querySelectorAll('iframe')].find(f => { try { return vis(f) && f.contentDocument && f.contentDocument.body && f.contentDocument.body.isContentEditable; } catch (e) { return false; } });
-                const ce = [...document.querySelectorAll('[contenteditable="true"]')].find(e => vis(e) && !e.closest('#hbs-panel') && !e.closest('[class*="chat"]'));
-                const ta = [...document.querySelectorAll('textarea')].find(t => vis(t) && !t.closest('#hbs-panel') && !t.closest('[class*="chat"]'));
-                if (ifr) { const b = ifr.contentDocument.body; b.innerHTML = P.html; b.dispatchEvent(new Event('input', { bubbles: true })); gotB = true; }
-                else if (ce) { ce.focus(); ce.innerHTML = P.html; ce.dispatchEvent(new Event('input', { bubbles: true })); gotB = true; }
-                else if (ta) { rsSetInput(ta, P.text); gotB = true; }
+                && /subject/i.test((i.name || '') + ' ' + (i.id || '') + ' ' + (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '') + ' ' + (i.className || '')));
+            const ed = [...document.querySelectorAll('.mce-content-body[contenteditable="true"]')].find(e => vis(e) && !e.closest('#hbs-panel') && !e.closest('[class*="chat"]'));
+            const ifr = [...document.querySelectorAll('iframe')].find(f => { try { return vis(f) && f.contentDocument && f.contentDocument.body && f.contentDocument.body.isContentEditable; } catch (e) { return false; } });
+            const ta = !ed && !ifr && tries > 10 && !document.querySelector('.mce-content-body, [class*="editorContent"]')
+                ? [...document.querySelectorAll('textarea')].find(t => vis(t) && !t.closest('#hbs-panel') && !t.closest('[class*="chat"]') && !/source|hidden/i.test(t.className || '')) : null;
+            const subjOk = !P.subject || (subj && subj.value === P.subject);
+            const bodyNow = ed ? ed.textContent : ifr ? ifr.contentDocument.body.textContent : ta ? ta.value : '';
+            const bodyOk = !want || plainTxt(bodyNow).indexOf(want) === 0 || plainTxt(bodyNow).includes(want);
+            if (subj && !subjOk) { rsSetInput(subj, P.subject); if (okAt) refills++; }
+            if (!bodyOk) {
+                if (ed) { ed.focus(); ed.innerHTML = P.html || esc(P.text).replace(/\n/g, '<br>'); ed.dispatchEvent(new Event('input', { bubbles: true })); if (okAt) refills++; }
+                else if (ifr) { const bd = ifr.contentDocument.body; bd.innerHTML = P.html; bd.dispatchEvent(new Event('input', { bubbles: true })); if (okAt) refills++; }
+                else if (ta) { rsSetInput(ta, P.text); if (okAt) refills++; }
             }
-            if (gotS && gotB || ++tries > 25) {
+            const gotS = !!subj, gotB = !!(ed || ifr || ta);
+            if (gotS && gotB && !okAt) {
+                okAt = Date.now();
+                toast('✉ Subject and message filled in - check it and press Send.');
+            }
+            if (okAt && Date.now() - okAt > 4000) { store.set(K.mailFill, null); return; }
+            if (!okAt && ++tries > 30) {
                 store.set(K.mailFill, null);
-                toast(gotS || gotB ? `✉ ${gotS && gotB ? 'Subject and message' : gotS ? 'Subject' : 'Message'} filled in - check it and press Send.${gotS && gotB ? '' : ' Paste the rest (it was copied).'}`
-                    : '✉ Couldn\'t find the mail form - paste the copied message.', !(gotS && gotB));
+                toast(gotS || gotB ? `✉ ${gotS ? 'Subject' : 'Message'} filled in - paste the rest (it was copied).` : '✉ Couldn\'t find the mail form - paste the copied message.', true);
                 return;
             }
-            setTimeout(run, 800);
+            setTimeout(run, okAt ? 500 : 700);
         };
-        setTimeout(run, 600);
+        setTimeout(run, 400);
     }
     let hbFillDone = '';
     async function hbFillPull() {
@@ -9010,7 +9116,8 @@
         const e = enOf(tid), st = domSt || (e && e.st) || 'Okay', loc = e ? e.loc : 'Torn';
         if (st === 'Traveling') return { ok: false, label: '—' };
         if (st === 'Federal' || st === 'Fallen') return { ok: false, label: '—' };
-        if (loc !== myLoc()) return { ok: false, label: (loc === 'Torn' ? 'Torn' : loc) + ' only' };
+        if (loc !== myLoc()) { const P = loc === 'Torn' ? null : stPlace(loc), nm = loc === 'Torn' ? 'Torn' : P ? (P[1].length <= 6 ? P[1] : P[2]) : String(loc || '?').slice(0, 6);
+            return { ok: false, label: nm, place: loc === 'Torn' ? 'Torn' : P ? P[1] : loc }; }
         return { ok: true, queued: st === 'Hospital' || st === 'Jail' };
     }
 
@@ -9143,7 +9250,15 @@
                 if (m.cfg) S.cfg = m.cfg;
                 if (m.me) { if (m.me.lead != null) me.lead = !!m.me.lead; if (m.me.name) me.name = m.me.name; }
             }
+            if (m.stx) { S.sseq = num(m.stx.sseq); S.stxAt = Date.now(); try { SU.stPush && SU.stPush(m.stx.fid, m.stx.en, m.stx.ours, true); } catch (e) {   } }
             setLive(true); return;
+        }
+        if (m.t === 'stx') {
+            const q = num(m.sseq); if (q <= num(S.sseq)) return;
+            const gap = S.sseq && q > num(S.sseq) + 1; S.sseq = q; S.stxAt = Date.now();
+            try { SU.stPush && SU.stPush(m.fid, m.en, m.ours, false); } catch (e) {   }
+            if (gap) { helloT0 = Date.now(); send({ t: 'hello' }); }
+            drawAll(); return;
         }
         if (m.t === 'up') {
             if (num(m.seq) <= S.seq) return;
@@ -9236,7 +9351,7 @@
         if (c && c.src === 'HB') return doJoin(tid, tname);
         if (c) return toast(`${tname} is called by ${c.name}${c.src === 'CAT' ? ' in CAT' : ''}.`, 'err');
         const can = callable(tid, domSt);
-        if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.label.replace(' only', '') === 'Torn' ? 'in Torn' : 'in ' + can.label.replace(' only', '')} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
+        if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.place === 'Torn' ? 'in Torn' : 'in ' + (can.place || can.label)} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
         const sw = armed.tid === tid && Date.now() < armed.until; armed = { tid: 0, until: 0 };
         pending[tid] = 'call'; delete pendUndo[tid]; drawAll();
         const t0 = Date.now();
@@ -9432,6 +9547,7 @@
     let owC = { at: 0, v: false };
     function ourWarHere() {
         if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
+        if (SU.ourWarUrl && SU.ourWarUrl()) { owC = { at: Date.now(), v: true }; return true; }
         let v = !!(SU.ourWarPage && SU.ourWarPage() === true);
         if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
             document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
@@ -9535,7 +9651,8 @@
     const ST_OF = cl => /\bhospital\b/.test(cl) ? 'Hospital' : /\btraveling\b/.test(cl) ? 'Traveling' : /\babroad\b/.test(cl) ? 'Abroad'
         : /\bfederal\b/.test(cl) ? 'Federal' : /\bjail\b/.test(cl) ? 'Jail' : /\bokay\b/.test(cl) ? 'Okay' : '';
     const seen = {};
-    let repT = 0, repQ = {};
+    let repT = 0, repQ = {}, repO = {};
+    const seenO = {};
     let rowPass = 0; const rowMemo = new WeakMap();
     function rowInfo(li) {
         const mm = rowMemo.get(li); if (mm && mm.p === rowPass) return mm.r;
@@ -9547,11 +9664,12 @@
         const sc = li.querySelector('[class*="status"]');
         const nameA = li.querySelector('a[href*="profiles.php?XID="]');
         const nm = (nameA && (nameA.getAttribute('aria-label') || '').replace(/^View profile of /, '')) || (nameA && nameA.textContent.trim()) || ('#' + m[1]);
-        const tm = sc && /(\d{1,2}):(\d{2}):(\d{2})/.exec(sc.textContent || '');
+        let stx = ''; if (sc) sc.childNodes.forEach(n => { if (!(n.nodeType === 1 && n.classList.contains('hbc-st'))) stx += n.textContent || ''; });
+        const tm = sc && /(\d{1,2}):(\d{2}):(\d{2})/.exec(stx);
         const left = tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0;
         const onEl = li.querySelector('[aria-label$=" is online"], [aria-label$=" is idle"], [aria-label$=" is offline"]');
         const on = onEl ? (/ is (online|idle|offline)$/.exec(onEl.getAttribute('aria-label') || '') || [])[1] || '' : '';
-        return { tid: num(m[1]), name: nm, st: sc ? ST_OF(sc.className) : '', left, on, est: num(li.getAttribute('data-est-value')) };
+        return { tid: num(m[1]), name: nm, st: sc ? ST_OF(sc.className) : '', left, on, est: num(li.getAttribute('data-est-value')), stTxt: stx.trim().slice(0, 60) };
     }
     const laTxt = m => m == null ? '–' : m < 1 ? 'Now' : m < 60 ? m + 'm' : m < 2880 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd';
     function laCell(li, r, LAM) {
@@ -9586,9 +9704,12 @@
         document.querySelectorAll('.hbc-hl, .hbc-colh, .hbc-lach, .hbc-ffh').forEach(x => x.remove());
         document.querySelectorAll('.hbc-row:not(li)').forEach(h => h.classList.remove('hbc-row', 'hbc-cat', 'hbc-compact', 'hbc-fit'));
         document.querySelectorAll('ul.hbc-compact, ul.hbc-fit, ul.hbc-ordl').forEach(u => u.classList.remove('hbc-compact', 'hbc-fit', 'hbc-ordl'));
+        document.querySelectorAll('.hbc-lac').forEach(x => x.remove());
         document.querySelectorAll('li.hbc-ou').forEach(li => { li.classList.remove('hbc-ou', 'hbf-hide'); li.removeAttribute('data-hbo'); });
         document.querySelectorAll('.hbc-ngrip').forEach(g => g.remove()); ['hbc-namew', 'hbc-namew-ou'].forEach(id => { const nw = document.getElementById(id); if (nw) nw.textContent = ''; }); nameSig = { en: '', ou: '' };
-        document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh, .hbc-nm').forEach(x => x.remove());
+        document.querySelectorAll('li.hbc-ou > .hbc-ffc, .hbc-ouh > .hbc-ffh, .hbc-nm, .hbc-st').forEach(x => x.remove());
+        document.querySelectorAll('.hbc-stx').forEach(x => x.classList.remove('hbc-stx'));
+        document.querySelectorAll('ul[class*="members-list"]').forEach(u => { if (u.__hbcStMO) { u.__hbcStMO.disconnect(); u.__hbcStMO = null; } });
         document.documentElement.classList.remove('hbc-fitted'); const ft = document.getElementById('hbc-fit'); if (ft) ft.textContent = '';
         fitSig = ''; fitOn = false; wfSig = '';
     }
@@ -9598,29 +9719,184 @@
         const [r, g, b] = h < 60 ? [1, x, 0] : h < 120 ? [x, 1, 0] : h < 180 ? [0, 1, x] : h < 240 ? [0, x, 1] : h < 300 ? [x, 0, 1] : [1, 0, x];
         return 'rgb(' + [r, g, b].map(v => Math.round(23 + v * 209)).join(',') + ')';
     }
-    function nameCell(li, r, FM) {
+    function nameCell(li, r, FM, X) {
         const hw = li.querySelector(':scope > [class*="member"] [class*="honorWrap"]'), a = hw && hw.querySelector('a');
         if (!a) return;
         let n = a.querySelector(':scope > .hbc-nm');
         if (!n) { n = document.createElement('span'); n.className = 'hbc-nm';
-            n.innerHTML = '<i class="mk"><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1h10L6 7z"/></svg></i><b></b><small><span class="lv"></span><span class="rv"></span></small>'; a.appendChild(n); }
+            n.innerHTML = '<i class="mk"><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1h10L6 7z"/></svg></i><b><i class="nt"></i></b><small><span class="lv"></span><span class="rv"></span></small>'; a.appendChild(n); }
         const B = n.querySelector('b'), Lv = n.querySelector('.lv'), lv = wfLevel(li), lt = lv ? 'Lvl ' + lv : '';
-        if (B.textContent !== r.name) B.textContent = r.name;
+        let NT = B.querySelector(':scope > .nt'); if (!NT) { B.textContent = ''; NT = document.createElement('i'); NT.className = 'nt'; B.appendChild(NT); }
+        if (NT.textContent !== r.name) { NT.textContent = r.name; fitDirty = true; }
         if (Lv.textContent !== lt) Lv.textContent = lt;
         const f = (FM && FM[r.tid]) || {}, ff = f.ff != null && isFinite(f.ff) ? Number(f.ff) : null, Mk = n.querySelector('.mk');
         const mk = ff == null ? '' : ffBand(ff).toFixed(1) + '|' + ffHue(ff);
         if (Mk.dataset.k !== mk) { Mk.dataset.k = mk; Mk.hidden = !mk;
             if (mk) { Mk.style.setProperty('--b', ffBand(ff).toFixed(1)); Mk.style.setProperty('--c', ffHue(ff)); Mk.title = 'Fair fight ' + (ff >= 10 ? '9.9+' : ff.toFixed(2)); } }
-        const cr = li.querySelector('.cat-level-indicator .cat-rv-indicator-icon'), Rv = n.querySelector('.rv'), rk = cr ? (cr.getAttribute('data-cat-rv') || '') + cr.innerHTML.length : '';
-        if (Rv.dataset.k !== rk) { Rv.dataset.k = rk; Rv.innerHTML = cr ? cr.innerHTML : ''; Rv.title = cr ? 'Revives: ' + (cr.getAttribute('data-cat-rv') || '') : ''; }
+        const cr = li.querySelector('.cat-level-indicator .cat-rv-indicator-icon'), Rv = n.querySelector('.rv');
+        const rvs = cr ? '' : String((X && X.rv) || ''), rvc = /every/i.test(rvs) ? '#57d98a' : /friend|faction/i.test(rvs) ? '#e8c547' : /no ?one|nobody/i.test(rvs) ? '#ff6b6b' : '';
+        const rk = cr ? 'cat' + (cr.getAttribute('data-cat-rv') || '') + cr.innerHTML.length : rvc ? 'hb' + rvc : '';
+        if (Rv.dataset.k !== rk) { Rv.dataset.k = rk;
+            Rv.innerHTML = cr ? cr.innerHTML : rvc ? `<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true"><path d="M3.6 0h2.8v3.6H10v2.8H6.4V10H3.6V6.4H0V3.6h3.6z" fill="${rvc}"/></svg>` : '';
+            Rv.title = cr ? 'Revives: ' + (cr.getAttribute('data-cat-rv') || '') : rvc ? 'Revives: ' + rvs : ''; }
         const on = r.on || '';
         if (n.dataset.on !== on) n.dataset.on = on;
-        const w = B.clientWidth, k = r.name + '|' + w, cut = w && B.scrollWidth > w + 0.5 && parseFloat(B.style.fontSize) > 9;
-        if (w && (n.dataset.fit !== k || cut)) { n.dataset.fit = k;
-            let fs = 13; B.style.setProperty('font-size', fs + 'px', 'important');
-            while (fs > 9 && B.scrollWidth > B.clientWidth + 0.5) { fs -= 0.5; B.style.setProperty('font-size', fs + 'px', 'important'); } }
     }
+    const STP = [[/mexic/i, 'Mexico', 'MEX', [26, 18, 13, 8]], [/cayman/i, 'Cayman', 'CAY', [35, 25, 18, 11]], [/canad/i, 'Canada', 'CAN', [41, 29, 20, 12]],
+        [/hawai/i, 'Hawaii', 'HAW', [134, 94, 67, 40]], [/united kingdom|\bUK\b|british/i, 'UK', 'UK', [159, 111, 80, 48]], [/argentin/i, 'Argentina', 'ARG', [167, 117, 83, 50]],
+        [/switzerland|swiss/i, 'Switzerland', 'SWI', [175, 123, 88, 53]], [/japan/i, 'Japan', 'JPN', [225, 158, 113, 68]], [/china|chinese/i, 'China', 'CHN', [242, 169, 121, 72]],
+        [/\bUAE\b|emirat/i, 'UAE', 'UAE', [271, 190, 135, 81]], [/south africa/i, 'South Africa', 'SAF', [297, 208, 149, 89]]];
+    const stPlace = t => STP.find(p => p[0].test(t || '')) || null;
+    const stFlight = (p, pt, sp) => p[3][/private/i.test(pt || '') ? 2 : /light/i.test(pt || '') ? 1 : sp === 'biz' ? 3 : 0] * 60;
+    const stPlane = (pt, sp) => /private/i.test(pt || '') ? 'private jet' : /light/i.test(pt || '') ? 'airstrip plane'
+        : sp === 'biz' ? 'BUSINESS CLASS (learnt: their last airliner flight landed that fast)' : 'airliner (standard times - business class would land sooner)';
+    let stOff = 0, stOffN = 0;
+    function stInfo(r, X) {
+        const now = Date.now() / 1000;
+        let st = (r && r.st) || (X && X.state) || '';
+        if (X && X.state && r && r.st && X.state !== r.st && num(X.t) && num(X.t) - num(S.offset) > num(r.pgAt) + 2000) st = X.state;
+        const same = !!(X && X.state === st);
+        if (st === 'Hospital' && r && r.left > 0 && same && X.until > now - 3600) { const o = (now + r.left) - X.until;
+            if (Math.abs(o) < 3600) { stOff = stOffN ? stOff + (o - stOff) / Math.min(10, stOffN + 1) : o; stOffN++; } }
+        const off = S.offset ? -S.offset / 1000 : stOff;
+        if (X && off) X = Object.assign({}, X, { until: X.until ? X.until + off : 0, dep: X.dep ? X.dep + off : 0 });
+        if (st === 'Okay') return { k: 'ok', l1: 'Okay', g: 0, v: 0, tip: 'Available now' };
+        if (st === 'Hospital' || st === 'Jail') {
+            const end = st === 'Hospital' && r && r.left > 0 ? now + r.left : same && X.until > now - 60 ? X.until : 0;
+            return { k: st === 'Hospital' ? 'hosp' : 'jail', l1: st, end, g: 1, v: end ? Math.max(0, end - now) : 9e6,
+                tip: end ? (st === 'Hospital' ? 'Out of hospital' : 'Out of jail') + ' when this reaches 0:00 (exact)' : st + ' - release time not known yet' };
+        }
+        if (st === 'Traveling') {
+            const d = same ? X.desc : '', home = /\breturning\b|\bto torn\b/i.test(d);
+            const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
+            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, X.sp) : 0;
+            const end = same && X.dep && fl ? X.dep + fl : 0;
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && X.sp === 'biz',
+                back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,
+                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt, X.sp) : ' - no ETA (the flight start wasn\'t seen)') };
+        }
+        if (st === 'Abroad') { const p = stPlace(same ? X.desc : '') || (r && r.st === 'Abroad' ? stPlace(r.stTxt) : null);
+            return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), pl: !!p, g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad - where isn\'t known yet' }; }
+        return { k: 'oth', l1: st || '–', g: 4, v: 0, tip: st };
+    }
+    const stClock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+        return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
+    const stHM = sec => { sec = Math.max(0, sec); const t = Math.ceil(sec / 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+    function stChars(T, t) {
+        if (T.childNodes.length !== t.length || T.dataset.c !== '1') { T.textContent = ''; for (const ch of t) { const x = document.createElement('span'); x.textContent = ch; T.appendChild(x); } T.dataset.c = '1'; return; }
+        for (let i = 0; i < t.length; i++) if (T.childNodes[i].textContent !== t[i]) T.childNodes[i].textContent = t[i];
+    }
+    function stLine2(d) {
+        const T = d.querySelector('.t'), end = num(d.dataset.end), now = Date.now() / 1000, k = d.dataset.k;
+        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? '~' + stHM(end - now) : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
+        stChars(T, t);
+        const e = k === 'trav' && end ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
+        const two = t ? '1' : ''; if (d.dataset.two !== two) d.dataset.two = two;
+    }
+    const PAGE_T0 = (performance && performance.timeOrigin) || Date.now();
+    function statusCell(li, r, X) {
+        const SC = li.querySelector(':scope > [class*="status"]'); if (!SC) return;
+        if (li.__pgSt !== r.st) { li.__pgAt = li.__pgSt === undefined ? PAGE_T0 : Date.now(); li.__pgSt = r.st; }
+        r = Object.assign({}, r, { pgAt: li.__pgAt });
+        const s = stInfo(r, X); li.__hbst = s;
+        if (!SC.classList.contains('hbc-stx')) SC.classList.add('hbc-stx');
+        let d = SC.querySelector(':scope > .hbc-st');
+        if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"><i class="pf"></i></span><span class="l2"><span class="t"></span><span class="est">est</span><span class="bz">biz</span></span>'; SC.appendChild(d); }
+        if (!d.querySelector('.bz')) { const bz = document.createElement('span'); bz.className = 'bz'; bz.textContent = 'biz'; d.querySelector('.l2').appendChild(bz); }
+        const bzv = s.biz && s.end ? '1' : ''; if (d.dataset.bz !== bzv) d.dataset.bz = bzv;
+        const cls = 'hbc-st ' + s.k; if (d.className !== cls) d.className = cls;
+        const old = num(d.dataset.end), sameK = d.dataset.k === s.k, nowS = Date.now() / 1000;
+        let endN = s.end ? Math.round(s.end) : 0;
+        if (sameK && old && (endN ? Math.abs(endN - old) <= 2 : old > nowS - 5)) endN = old;
+        if (d.dataset.k !== s.k) d.dataset.k = s.k;
+        const end = endN ? String(endN) : ''; if (d.dataset.end !== end) d.dataset.end = end;
+        const pl = s.pl ? '1' : ''; if (d.dataset.pl !== pl) d.dataset.pl = pl;
+        const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
+        li.__hbX = X;
+        if (d.title) d.title = '';
+        const L1 = d.firstChild; let PF = L1.querySelector(':scope > .pf');
+        if (!PF) { L1.textContent = ''; PF = document.createElement('i'); PF.className = 'pf'; L1.appendChild(PF); L1.dataset.full = ''; }
+        if (L1.dataset.full !== s.l1) { L1.dataset.full = s.l1; L1.dataset.short = s.l1s || ''; L1.dataset.sh = ''; L1.dataset.fw = ''; PF.textContent = s.l1; fitDirty = true; }
+        stLine2(d);
+    }
+    let fitDirty = true;
+    function fitFlush() {
+        const N = [...document.querySelectorAll('li.hbc-en .hbc-nm b > .nt, li.hbc-ou .hbc-nm b > .nt')];
+        const P = [...document.querySelectorAll('li.hbc-en .hbc-st .l1 > .pf, li.hbc-ou .hbc-st .l1 > .pf')];
+        const RN = N.map(t => { const B = t.parentElement; return [B, B.clientWidth, t.offsetWidth]; });
+        const RP = P.map(t => { const L = t.parentElement; return [L, t, L.clientWidth, t.offsetWidth]; });
+        RN.forEach(([B, cw, iw]) => { if (!cw || !iw) return;
+            const fs = parseFloat(B.style.fontSize) || 13, want = Math.max(9, Math.min(13, Math.floor(fs * (cw - 1) / iw * 2) / 2));
+            if (Math.abs(want - fs) >= 0.5 || !B.style.fontSize) B.style.setProperty('font-size', want + 'px', 'important'); });
+        RP.forEach(([L, t, cw, iw]) => { if (!cw) return; const full = L.dataset.full || '', short = L.dataset.short || '';
+            if (L.dataset.sh === '1') { if (L.dataset.fw && num(L.dataset.fw) <= cw) { t.textContent = full; L.dataset.sh = ''; } return; }
+            if (iw) L.dataset.fw = String(Math.ceil(iw));
+            if (short && iw > cw + 0.5) { t.textContent = short; L.dataset.sh = '1'; } });
+        fitDirty = false;
+    }
+    const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac')); };
+    setInterval(() => {
+        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); }); }, 1000);
+    function stWatch(ul) {
+        if (ul.__hbcStMO) return;
+        ul.__hbcStMO = new MutationObserver(muts => {
+            const L = new Set();
+            muts.forEach(m => { if (ownNode(m.target)) return;
+                const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; const li = t && t.closest && t.closest('li.hbc-en, li.hbc-ou');
+                if (li && li.parentElement === ul) L.add(li); });
+            L.forEach(li => { const SC = li.querySelector(':scope > [class*="status"]'); if (!SC) return;
+                const lost = !SC.classList.contains('hbc-stx') || !SC.querySelector(':scope > .hbc-st'), d = SC.querySelector(':scope > .hbc-st');
+                const r = rowInfoRead(li); if (!r) return;
+                if (lost || (d && d.dataset.st !== r.st)) { try { statusCell(li, r, li.__hbX); } catch (e) {   } } });
+            if (fitDirty) { try { fitFlush(); } catch (e) {   } }
+        });
+        ul.__hbcStMO.observe(ul, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    }
+    const outPdaId = tid => 4900 + (num(tid) % 97);
+    function outPdaCancel(tid) { if (isPDA()) { try { pdaCall('cancelNotification', { id: outPdaId(tid) }); } catch (e) {   } } }
+    function outNotify(text, tid) {
+        toast(text, 'inf'); try { alertMe(); } catch (e) {   }
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+            try { const n = new Notification('⚔ Heart Breakers', { body: text, tag: 'hbc-out-' + tid, renotify: true }); n.onclick = () => { try { window.focus(); n.close(); } catch (e) {   } }; } catch (e) {   } }
+        if (isPDA()) { try {
+            pdaCall('showToast', { text: text.slice(0, 120), seconds: 5, clickClose: true, bgColor: { r: 17, g: 19, b: 24, a: 1 }, textColor: { r: 255, g: 180, b: 84, a: 1 } });
+            pdaCall('scheduleNotification', { id: outPdaId(tid), title: '⚔ Heart Breakers', subtitle: text.slice(0, 140), timestamp: Date.now() + 1000, overwriteID: true, launchNativeToast: false });
+        } catch (e) {   } }
+    }
+    const outSeen = {}, outWarned = {}, outBooked = {}, relDone = {};
+    function outTick() {
+        if (!S.wid) return;
+        const M = (SU.laMap && SU.laMap()) || {}, mine = myCall();
+        const ids = new Set(); if (mine) ids.add(mine);
+        const nowS = Date.now() / 1000 + num(S.offset) / 1000;
+        ids.forEach(tid => {
+            const X = M[tid]; if (!X || !X.state) return;
+            const name = (S.calls[tid] && S.calls[tid].tname) || ('#' + tid), was = outSeen[tid];
+            if (was && was !== 'Okay' && X.state === 'Okay') outNotify(`✅ ${name} ${was === 'Hospital' ? 'is out of hospital' : was === 'Jail' ? 'is out of jail' : 'is back in Torn'} - hit now!`, tid);
+            if ((X.state === 'Hospital' || X.state === 'Jail') && X.until) {
+                const left = X.until - nowS, k = tid + ':' + X.until;
+                if (left > 0 && left <= 30 && !outWarned[k]) { outWarned[k] = 1; outNotify(`⏱ ${name} is out of ${X.state === 'Hospital' ? 'hospital' : 'jail'} in ${Math.ceil(left)} s`, tid); }
+                if (isPDA() && left > 35 && outBooked[tid] !== X.until) { outBooked[tid] = X.until;
+                    try { pdaCall('scheduleNotification', { id: outPdaId(tid), title: '⚔ Heart Breakers', subtitle: `⏱ ${name} is out of ${X.state === 'Hospital' ? 'hospital' : 'jail'} in 30 s`,
+                        timestamp: Math.round((X.until - 30) * 1000 - num(S.offset)), overwriteID: true, launchNativeToast: false }); } catch (e) {   } }
+            }
+            if (tid === mine && X.state === 'Traveling' && !relDone[tid]) {
+                const home = /\breturning\b|\bto torn\b/i.test(X.desc || '') || was === 'Abroad';
+                if (!home) { relDone[tid] = 1; const P = stPlace(String(X.desc || '').replace(/^.*\bto (?:the )?/i, ''));
+                    doCancel(true, tid).then(() => toast(`Released your call on ${name}: they're flying ${P ? 'to ' + P[1] : 'out of Torn'}.`, 'inf')).catch(() => { delete relDone[tid]; }); }
+            }
+            if (X.state !== 'Traveling') delete relDone[tid];
+            outSeen[tid] = X.state;
+        });
+        Object.keys(outSeen).forEach(t => { if (!ids.has(num(t))) { delete outSeen[t]; if (outBooked[t]) { delete outBooked[t]; outPdaCancel(t); } } });
+    }
+    setInterval(() => { try { outTick(); } catch (e) {   } }, 1000);
+
     function warListTick() {
+        warListPass();
+        if (document.querySelector('.hbc-nm, .hbc-st')) { try { fitFlush(); } catch (e) {   } }
+    }
+    function warListPass() {
         if (!/factions\.php/.test(location.href)) return;
         { const fw = document.querySelector('.faction-war');
             if (fw) { const T = [...fw.querySelectorAll(':scope > .tab-menu-cont')];
@@ -9629,7 +9905,8 @@
                 if (fw.classList.contains('hbc-two') !== two) fw.classList.toggle('hbc-two', two); } }
         rowPass++;
         const rows = warRows();
-        if (!rows.length) { warOff(); return; }
+        if (!rows.length) { warOff(); try { owTick(); } catch (e) { console.warn(LOG, 'other-war filter:', e); } return; }
+        owOff();
         const best = bestTarget();
         const cLocal = {}; let cFound = 0;
         rows.forEach(li => { const cb = catBtn(li); if (!cb) return; cFound++; const r = rowInfo(li); const c = r && catRead(cb);
@@ -9649,7 +9926,7 @@
             if (r.on) { cnt[r.on]++; }
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
-                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0]; }
+                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
             let col = li.querySelector(':scope > .hbc-col'), b = col && col.querySelector('.hbc-cb');
             if (!col) { col = document.createElement('div'); col.className = 'hbc-col';
                 b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-cb'; col.appendChild(b);
@@ -9661,7 +9938,9 @@
             rallyBtn(col, r.tid, r.name, b, li);
             laCell(li, r, LAM);
             ffCell(li, r, FMX);
-            nameCell(li, r, FMX);
+            nameCell(li, r, FMX, LAM[r.tid]);
+            statusCell(li, r, LAM[r.tid]);
+            if (li.parentElement) stWatch(li.parentElement);
             { const ta = li.querySelector(':scope > [class*="attack"] > a[href*="sid=attack"]'); if (ta && ta.getAttribute('target') !== '_blank') { ta.setAttribute('target', '_blank'); ta.setAttribute('rel', 'noopener'); } }
             const c = callOf(r.tid, cm), other = c && !c.mine;
             li.classList.toggle('hbc-hide', !!(set.hide && other && !(c && c.joined)));
@@ -9727,10 +10006,11 @@
         try { wfTick(rows, head); } catch (e) { console.warn(LOG, e); }
         try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!list); } catch (e) {   }
         try { nameGrip(head, list, 'en'); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, 'en'); } catch (e) {   }
-        if (Object.keys(repQ).length && live) { clearTimeout(repT); repT = setTimeout(() => {
-            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0]); repQ = {};
+        if ((Object.keys(repQ).length || Object.keys(repO).length) && live) { clearTimeout(repT); repT = setTimeout(() => {
+            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repQ = {};
+            const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repO = {};
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
-            send({ t: 'st', list: list2 }); }, 300); }
+            send({ t: 'st', list: list2, ours: listO }); }, 300); }
         try { catMirSync(); } catch (e) {   }
         if (CAT.on && visible() && live && Date.now() - CAT.since > 3000) {
             const list3 = Object.entries(cLocal).map(([t, c]) => [num(t), c.mine ? '' : c.name, c.mine ? 1 : 0, c.tname]).sort((a, b) => a[0] - b[0]);
@@ -9837,7 +10117,9 @@
         let v = null;
         if (k === 'ff') v = wfFF(li, r.tid, FM); else if (k === 'st') v = wfStats(li, r.tid, FM); else if (k === 'lv') v = wfLevel(li);
         else if (k === 'sc') v = wfNum((li.querySelector('[class*="points___"]') || {}).textContent);
-        else if (k === 'stat') { const st = r.st || 'Okay'; v = st === 'Okay' ? 0 : st === 'Hospital' ? 1 + (r.left || 99999) / 1e6 : 2; }
+        else if (k === 'stat') { const s0 = li.__hbst || stInfo(r, null), now = Date.now() / 1000;
+            const left = s0.g === 1 && s0.end ? Math.max(0, s0.end - now) + (s0.back || 0) : (s0.v || 0);
+            v = s0.g * 1e7 + Math.min(9.99e6, left); }
         else if (k === 'la') { const a = { online: 0, idle: 1, offline: 2 }[r.on]; const m = wfLA(li); v = (a == null ? 3 : a) * 1e6 + (m == null ? 9e5 : m); }
         return v == null ? null : v * d;
     }
@@ -9898,8 +10180,13 @@
             OLi.forEach(li => { const r = rowInfo(li); if (!r) return; const o = OM0[r.tid] || {}, fv = li.getAttribute('data-ff-value'), ev = li.getAttribute('data-est-value');
                 OF[r.tid] = { ff: o.ff != null ? o.ff : (fv && isFinite(Number(fv)) ? Number(fv) : null), est: o.est || humO(ev), src: 'a' }; });
             ours.forEach(u => { if (!u.classList.contains('hbc-ordl')) u.classList.add('hbc-ordl'); });
+            const OST = SU.ourStMap ? SU.ourStMap() : {};
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
+                statusCell(li, r, OST[r.tid]);
+                if (r.st && visible() && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
+                    if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
+                stWatch(u);
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
                 kO.push([li, WF.sort === 'torn' ? i : wfKey(li, r, OF, i), i]); }));
@@ -9907,7 +10194,8 @@
             kO.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo !== v) li.dataset.hbo = v; });
             kO.forEach(([li]) => { const r = rowInfo(li); if (!r) return;
                 const FMo = {}; FMo[r.tid] = OF[r.tid] || {}; ffCell(li, r, FMo);
-                nameCell(li, r, FMo);
+                nameCell(li, r, FMo, OST[r.tid]);
+                laCell(li, r, OST);
                 });
             ours.forEach(u => { const h = u.previousElementSibling; if (!h || h.tagName === 'UL') return;
                 if (!h.classList.contains('hbc-ouh')) h.classList.add('hbc-ouh');
@@ -9915,6 +10203,11 @@
                     fh.setAttribute('role', 'button'); tapify(fh);
                     fh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); wfHeadSort('ff'); });
                     h.insertBefore(fh, h.querySelector(':scope > [class*="points"]') || null); }
+                { const has = !!u.querySelector(':scope > li.hbc-ou > .hbc-lac'); let lh = h.querySelector(':scope > .hbc-lach');
+                  if (has && !lh) { lh = document.createElement('div'); lh.className = 'hbc-lac hbc-lach'; lh.textContent = 'LAct'; lh.setAttribute('role', 'button'); tapify(lh);
+                      lh.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); wfHeadSort('la'); });
+                      h.insertBefore(lh, h.querySelector(':scope > .clear')); }
+                  if (!has && lh) lh.remove(); }
                 [...h.children].forEach(c => { if (!c._hbTap && !c.classList.contains('hbc-ffh') && wfKeyOfCell(c) && wfKeyOfCell(c) !== 'member') tapify(c); });
                 if (!h.__hbfH) { h.__hbfH = true;
                     h.addEventListener('click', ev => { if (ev.target.closest('.hbc-ffh, .hbc-ngrip')) return;
@@ -9984,27 +10277,7 @@
                 if (x.style.display === 'none') { if (d) x.style.setProperty('display', d, 'important'); else x.style.removeProperty('display'); } }
         });
     }
-    function wfCss() {
-        let st = document.getElementById('hbf-css');
-        const off = WF_COLS.filter(c => WF.cols[c[0]] === 0);
-        const sig = JSON.stringify([off.map(c => c[0]), WF.show]);
-        if (st && st.dataset.sig === sig) return;
-        if (!st) { st = document.createElement('style'); st.id = 'hbf-css'; document.head.appendChild(st); }
-        st.dataset.sig = sig;
-        const L = `body.hbf-on ul[class*="members-list"] > li.hbc-en`, LO = `body.hbf-on ul[class*="members-list"] > li.hbc-ou`;
-        st.textContent = `
-body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-container.tt-filter, body.hbf-on [class*="_ff-filter-box"]{display:none !important;}
-${L}.hbf-hide${FX}, body.hbf-on ul[class*="members-list"] > li.hbc-ou.hbf-hide${FX}{display:none !important;}   /* (0.3.41) + our list */
-${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
-body.hbf-on ul.hbc-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}   /* (0.3.44) the sort ("order") works without CAT */
-${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',') + '{display:none !important;}').join('\n')}
-${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}, body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{${HB_GONE}}
-html.hbc-fitted .hbc-row.hbc-fit > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-fit > .hbc-lach${FX}{display:none !important;}
-${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, ${LO} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}, .hbc-ouh > .hbc-ffh .e${FX}{display:none !important;}` : ''}
-${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, ${LO} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}, .hbc-ouh > .hbc-ffh .f${FX}{display:none !important;}` : ''}
-${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, ${LO} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}, .hbc-ouh > .hbc-ffh${FX}{display:none !important;}` : ''}
-${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i', '#ff5a5a']].map(([d, c]) => `${L} > .hbc-ffc[data-d="${d}"] .f${FX}, ${LO} > .hbc-ffc[data-d="${d}"] .f${FX}{color:${c} !important;}`).join('') : ''}
-#hbf-panel{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
+    const WF_PANEL_CSS = `#hbf-panel,#hbo-panel{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
 .hbf{background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:7px 9px;color:#e6e6e6;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
 .hbf .hd{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;} .hbf .nm{font-weight:bold;color:#fff;font-size:13px;}
 .hbf .ct{color:#9aa0a8;font-size:11px;white-space:nowrap;} .hbf .ct b{color:#FFB454;}
@@ -10022,6 +10295,28 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
 .hbf.min .bd{display:none;}
 @container (max-width:560px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }
 @media (max-width:600px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }`;
+    function wfCss() {
+        let st = document.getElementById('hbf-css');
+        const off = WF_COLS.filter(c => WF.cols[c[0]] === 0);
+        const sig = JSON.stringify([off.map(c => c[0]), WF.show]);
+        if (st && st.dataset.sig === sig) return;
+        if (!st) { st = document.createElement('style'); st.id = 'hbf-css'; document.head.appendChild(st); }
+        st.dataset.sig = sig;
+        const L = `body.hbf-on ul[class*="members-list"] > li.hbc-en`, LO = `body.hbf-on ul[class*="members-list"] > li.hbc-ou`;
+        st.textContent = `
+body.hbf-on #cat-war-filter, body.hbf-on #rankedWarFilter, body.hbf-on .tt-container.tt-filter, body.hbf-on [class*="_ff-filter-box"]{display:none !important;}
+${L}.hbf-hide${FX}, body.hbf-on ul[class*="members-list"] > li.hbc-ou.hbf-hide${FX}{display:none !important;}   /* (0.3.41) + our list */
+${L}:not(.hbf-hide):not(.hbc-hide){display:flex !important;}
+body.hbf-on ul.hbc-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}   /* (0.3.44) the sort ("order") works without CAT */
+${off.map(c => c[2].split(',').map(x => `${L} > ${x.trim()}${FX}`).join(',') + ',' + c[3].split(',').map(x => `body.hbf-on .hbc-row > ${x.trim()}${FX}`).join(',')
+    + (c[0] === 'la' ? `,${LO} > .hbc-lac${FX},body.hbf-on .hbc-ouh > .hbc-lach${FX}` : '') + '{display:none !important;}').join('\n')}
+${L} > ${WF_KEEP_ROW.map(q => `:not(${q.replace(':scope > ', '')})`).join('')}${FX}, ${L} .cat-loadout-btn${FX}, body.hbf-on .hbc-row:not(li) > ${WF_KEEP_HEAD.map(q => `:not(${q})`).join('')}${FX}{${HB_GONE}}
+html.hbc-fitted .hbc-row.hbc-fit > .hbc-ffh${FX}, html.hbc-fitted .hbc-row.hbc-fit > .hbc-lach${FX}{display:none !important;}
+${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, ${LO} > .hbc-ffc .e${FX}, body.hbf-on .hbc-row > .hbc-ffh .e${FX}, .hbc-ouh > .hbc-ffh .e${FX}{display:none !important;}` : ''}
+${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, ${LO} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}, .hbc-ouh > .hbc-ffh .f${FX}{display:none !important;}` : ''}
+${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, ${LO} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}, .hbc-ouh > .hbc-ffh${FX}{display:none !important;}` : ''}
+${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i', '#ff5a5a']].map(([d, c]) => `${L} > .hbc-ffc[data-d="${d}"] .f${FX}, ${LO} > .hbc-ffc[data-d="${d}"] .f${FX}{color:${c} !important;}`).join('') : ''}
+${WF_PANEL_CSS}`;
     }
     function wfHtml(shown, all, termOn, cols, ffs) {
         const pl = WF.preset === 'custom' ? '⚙ Custom' : (WF_PRE.find(x => x[0] === WF.preset) || WF_PRE[4])[1];
@@ -10071,6 +10366,113 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
         const act = document.activeElement;
         if (sig !== wfSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { wfSig = sig; P.innerHTML = wfHtml(shown, rows.length, termOn, cols, ffs); }
         const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
+    }
+    const OW_DEF = () => Object.assign(WF_DEF(), { side: 'both' });
+    let OW = (() => { const d = OW_DEF(), v = store.get('wfOther', null) || {};
+        return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}) }); })();
+    const owSave = () => store.set('wfOther', OW);
+    const OW_PRE = [['hit', '🎯 Hittable now'], ['hosp5', '⏱ Out of hosp <5m'], ['all', '👥 All']];
+    const OW_SORT = WF_SORT;
+    let owSig = '', owOrdN = 0;
+    function owLists(fw) {
+        const nm = q => { const e = document.querySelector(q); return e ? e.textContent.trim().slice(0, 40) : ''; };
+        return [...fw.querySelectorAll('ul[class*="members-list"]')].map((ul, i) => { const cont = ul.closest('.tab-menu-cont');
+            const key = cont && cont.classList.contains('you') ? 'you' : cont && cont.classList.contains('ene') ? 'ene' : (i ? 'you' : 'ene');
+            return { ul, key, name: key === 'you' ? nm('[class*="currentFactionName"]') || 'This faction' : nm('[class*="opponentFactionName"]') || 'Opponent' }; });
+    }
+    function owWith(fn) { const keep = WF; WF = OW; try { return fn(); } finally { WF = keep; } }
+    function owPreset(k) {
+        const d = WF_DEF();
+        Object.assign(OW, { preset: k, act: d.act, st: d.st, ffMin: '', ffMax: '', sMin: '', sMax: '' });
+        if (k === 'hit') OW.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        if (k === 'hosp5') OW.st = { Okay: 1, Hospital: 1, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        owSave();
+    }
+    function owTick() {
+        const fw = !/war\/chain/.test(location.hash) && document.querySelector('.faction-war');
+        const L = fw ? owLists(fw) : [];
+        if (!L.length || ourWarHere()) { owOff(); return; }
+        if (!document.body.classList.contains('hbo-on')) document.body.classList.add('hbo-on');
+        owCss();
+        const FM = {};
+        let shown = 0, all = 0, nums = false; const keyed = [];
+        L.forEach(({ ul, key }) => {
+            const on = OW.side === 'both' || OW.side === key;
+            if (ul.classList.contains('hbo-ordl') !== (OW.sort !== 'torn')) ul.classList.toggle('hbo-ordl', OW.sort !== 'torn');
+            [...ul.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
+                if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
+                if (!nums && (wfFF(li, r.tid, FM) != null || wfStats(li, r.tid, FM) != null)) nums = true;
+                const ok = !on || owWith(() => wfMatch(li, r, FM));
+                if (li.classList.contains('hbo-hide') !== !ok) li.classList.toggle('hbo-hide', !ok);
+                if (ok && li.style.display === 'none') li.style.removeProperty('display');
+                if (on) { all++; if (ok) shown++; }
+                keyed.push([li, OW.sort === 'torn' ? i : owWith(() => wfKey(li, r, FM, i)), i, ul]); });
+        });
+        L.forEach(({ ul }) => { const k = keyed.filter(x => x[3] === ul);
+            if (OW.sort !== 'torn') k.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
+            k.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo2 !== v) li.dataset.hbo2 = v; }); });
+        if (keyed.length > owOrdN) { owOrdN = keyed.length + 20; const o = document.getElementById('hbo-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbo-ord' }));
+            let t = ''; for (let n = 1; n <= owOrdN; n++) t += `body.hbo-on ul.hbo-ordl > li.hbo-r[data-hbo2="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+        owPanel(fw, L, shown, all, nums);
+    }
+    function owHtml(L, shown, all, nums) {
+        const pl = OW.preset === 'custom' ? '⚙ Custom' : (OW_PRE.find(x => x[0] === OW.preset) || OW_PRE[2])[1];
+        const ch = (grp, k, l, on) => `<button type="button" class="ch ${on ? 'on' : 'off'}" data-ow="${grp}:${k}">${esc(l)}</button>`;
+        const opt = (Lo, v) => Lo.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+        const inp = (k, ph) => `<input type="text" inputmode="decimal" autocomplete="off" data-owi="${k}" placeholder="${ph}" value="${esc(OW[k] || '')}">`;
+        const sides = [['both', 'Both']].concat(L.map(x => [x.key, x.name]));
+        return `<div class="hbf${OW.min ? ' min' : ''}"><div class="hd"><span class="nm">🔎 Filters</span><span class="ct"><b class="hbf-n">${shown}</b> / ${all} shown · ${esc(pl)}</span>
+            <button type="button" class="btn gh" data-owa="reset">Reset</button><button type="button" class="btn" data-owa="min">${OW.min ? '▾ Show' : '▴ Hide'}</button></div>
+            <div class="bd"><div class="sec qs"><div class="t">Quick select</div><div class="row ps">${OW_PRE.map(([k, l]) => `<button type="button" class="ch${OW.preset === k ? ' on' : ''}" data-owp="${k}">${esc(l)}</button>`).join('')}</div></div>
+            <div class="g">
+              <div class="sec"><div class="t">Activity</div><div class="row">${WF_ACT.map(([k, l]) => ch('act', k, l, OW.act[k] !== 0)).join('')}</div></div>
+              <div class="sec"><div class="t">Status</div><div class="row">${WF_ST.map(([k, l]) => ch('st', k, l, OW.st[k] !== 0)).join('')}</div></div>
+              ${nums ? `<div class="sec"><div class="t">FF score</div><div class="row">${inp('ffMin', 'Min')} – ${inp('ffMax', 'Max')}</div></div>
+              <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min')} – ${inp('sMax', 'Max')}</div></div>` : ''}
+              <div class="sec"><div class="t">Sort</div><select data-ows="sort">${opt(OW_SORT, OW.sort)}</select></div>
+              <div class="sec wide"><div class="t">Lists</div><div class="row">${sides.map(([k, l]) => `<button type="button" class="ch ${OW.side === k ? 'on' : 'off'}" data-owl="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>
+            </div></div></div>`;
+    }
+    function owPanel(fw, L, shown, all, nums) {
+        const host = fw.parentNode; if (!host) return;
+        let P = document.getElementById('hbo-panel');
+        if (!P) { P = document.createElement('div'); P.id = 'hbo-panel';
+            P.addEventListener('click', ev => {
+                const b = ev.target.closest('[data-ow], [data-owp], [data-owa], [data-owl]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
+                if (b.dataset.owp) owPreset(b.dataset.owp);
+                else if (b.dataset.owa === 'min') OW.min = !OW.min;
+                else if (b.dataset.owa === 'reset') { const keep = { sort: OW.sort, side: OW.side, min: OW.min }; OW = Object.assign(OW_DEF(), keep); }
+                else if (b.dataset.owl) OW.side = b.dataset.owl;
+                else { const [g, k] = b.dataset.ow.split(':'); const o = g === 'act' ? OW.act : OW.st; o[k] = o[k] === 0 ? 1 : 0; OW.preset = 'custom'; }
+                owSave(); owSig = ''; drawAll(); });
+            P.addEventListener('change', ev => { const t = ev.target;
+                if (t.dataset.owi) { OW[t.dataset.owi] = t.value.trim(); OW.preset = 'custom'; }
+                else if (t.dataset.ows) OW[t.dataset.ows] = t.value; else return;
+                owSave(); owSig = ''; drawAll(); });
+            tapify(P); }
+        if (P.parentNode !== host || P.nextSibling !== fw) host.insertBefore(P, fw);
+        const sig = JSON.stringify([OW, all, nums, L.map(x => x.key + x.name)]);
+        const act = document.activeElement;
+        if (sig !== owSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { owSig = sig; P.innerHTML = owHtml(L, shown, all, nums); }
+        const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
+    }
+    function owCss() {
+        if (document.getElementById('hbo-css')) return;
+        const st = document.createElement('style'); st.id = 'hbo-css';
+        st.textContent = `${WF_PANEL_CSS}
+body.hbo-on #cat-war-filter${FX}, body.hbo-on #rankedWarFilter${FX}, body.hbo-on .tt-container.tt-filter${FX}, body.hbo-on [class*="_ff-filter-box"]${FX}{display:none !important;}
+body.hbo-on ul[class*="members-list"] > li.hbo-r.hbo-hide${FX}{display:none !important;}
+body.hbo-on ul.hbo-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}`;
+        document.head.appendChild(st);
+    }
+    function owOff() {
+        const P = document.getElementById('hbo-panel');
+        if (!P && !document.body.classList.contains('hbo-on')) return;
+        if (P) P.remove();
+        document.body.classList.remove('hbo-on');
+        document.querySelectorAll('li.hbo-r').forEach(li => { li.classList.remove('hbo-r', 'hbo-hide'); delete li.dataset.hbo2; });
+        document.querySelectorAll('ul.hbo-ordl').forEach(u => u.classList.remove('hbo-ordl'));
+        owSig = '';
     }
     let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null, fitCols = '', fitAt = 0;
     const NAME_SIDE = {
@@ -10358,6 +10760,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                 fightDone = true;
                 // [HB Suite] Hub API (calling) — CallRoom "win": your fight against this target ended in a win
                 send({ t: 'win', tid }); addLog('Fight result read: win', 0);
+                try { if (SU.chainHit) SU.chainHit(); } catch (e) {   }
             } else if (/\b(stalemate|you lost|escaped|took too long)\b/i.test(txt)) { fightDone = true; addLog('Fight result read: not a win - call kept', 0); }
         };
         new MutationObserver(() => { if (lookT) return; lookT = setTimeout(() => { lookT = 0; look(); }, 250); }).observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -10678,6 +11081,25 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            the status cell lays the dot and the text side by side, the dot never shrinks */
         ul[class*="members-list"] > li.hbc-en > [class*="status"]:not(#hbcx0):not(#hbcx1){display:flex !important;align-items:center;white-space:nowrap;overflow:hidden;}
         li.hbc-en > [class*="status"]::before{flex:none;}
+        /* (0.3.47) the Suite's Status text (style A, both lists): Torn's / CAT's own status text in the cell is hidden */
+        ul[class*="members-list"] > li.hbc-en > .hbc-stx:not(#hbcx0):not(#hbcx1), ul[class*="members-list"] > li.hbc-ou > .hbc-stx:not(#hbcx0):not(#hbcx1){display:flex !important;align-items:center !important;justify-content:center !important;font-size:0 !important;color:transparent !important;overflow:hidden !important;white-space:nowrap;}
+        li.hbc-en > .hbc-stx > :not(.hbc-st):not(#hbcx0):not(#hbcx1), li.hbc-ou > .hbc-stx > :not(.hbc-st):not(#hbcx0):not(#hbcx1){display:none !important;}
+        .hbc-st{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 1 auto;min-width:0;max-width:100%;line-height:1.15;font:bold 11px/1.15 Arial,sans-serif;text-transform:none;letter-spacing:0;text-align:center;}
+        .hbc-st .l1{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .hbc-st .l1 > .pf, .hbc-nm b > .nt{font-style:normal;font:inherit;}
+        /* (0.3.48, user: "Names of users should also match their online/idle/offline status.") the name text inside <b> takes
+           its colour and size from the <b> - other war scripts force white 11 px on everything in Torn's name area
+           (!important), which turned the inner text white and fixed its size (the fitting measures it) */
+        li.hbc-en .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1){color:inherit !important;font-size:inherit !important;font-weight:inherit !important;line-height:inherit !important;font-family:inherit !important;}
+        .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
+        .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
+
+        .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
+        li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
+        li.hbc-en .hbc-st.hosp:not(#hbcx0), li.hbc-ou .hbc-st.hosp:not(#hbcx0){color:#ff6b6b !important;}
+        li.hbc-en .hbc-st.jail:not(#hbcx0), li.hbc-ou .hbc-st.jail:not(#hbcx0){color:#d9a35a !important;}
+        li.hbc-en .hbc-st.trav:not(#hbcx0), li.hbc-ou .hbc-st.trav:not(#hbcx0){color:#6fb7ff !important;}
+        li.hbc-en .hbc-st.abr:not(#hbcx0), li.hbc-ou .hbc-st.abr:not(#hbcx0){color:#b99cff !important;}
+        li.hbc-en .hbc-st.oth:not(#hbcx0), li.hbc-ou .hbc-st.oth:not(#hbcx0){color:#9aa0a8 !important;}
         .hbc-row{display:flex !important;flex-wrap:wrap;align-items:center;}
         /* (0.3.41, Chrome check) a row grew to its contents' width (min-width:auto) and ran 10 px past the list's edge,
            clipping LAct - rows are never wider than the list; the member column gives up the space */
@@ -10713,6 +11135,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         /* (0.3.41) Last action without CAT - our own cell at the row's end */
         .hbc-row > .hbc-lac{flex:0 0 38px !important;width:38px !important;box-sizing:border-box;padding:0 2px;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;color:#8a929c;align-self:center;}
         .hbc-row > .hbc-lac[data-on="online"]{color:#5fd38a;font-weight:bold;} .hbc-row > .hbc-lac[data-on="idle"]{color:#e3a948;}
+        /* (0.3.48) the same L.Act column on our own list + its header */
+        ul[class*="members-list"] > li.hbc-ou > .hbc-lac:not(#hbcx0):not(#hbcx1), .hbc-ouh > .hbc-lach:not(#hbcx0):not(#hbcx1){flex:0 0 38px !important;width:38px !important;max-width:38px !important;box-sizing:border-box;padding:0 2px;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;color:#8a929c;align-self:center;}
+        ul[class*="members-list"] > li.hbc-ou > .hbc-lac[data-on="online"]:not(#hbcx0){color:#5fd38a;font-weight:bold;} ul[class*="members-list"] > li.hbc-ou > .hbc-lac[data-on="idle"]:not(#hbcx0){color:#e3a948;}
+        .hbc-ouh > .hbc-lach:not(#hbcx0):not(#hbcx1){font-weight:bold;color:inherit;cursor:pointer;touch-action:manipulation;}
         .hbc-row > .hbc-lach{font-weight:bold;color:inherit;cursor:pointer;touch-action:manipulation;} .hbc-row > .hbc-lach.hbc-hit{opacity:.5;}
         /* (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS) - two short lines */
         .hbc-row > .hbc-ffc{flex:0 0 46px !important;width:46px !important;box-sizing:border-box;padding:0 2px;display:flex !important;flex-direction:column;justify-content:center;align-items:center;
@@ -10870,7 +11296,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         window.addEventListener('resize', () => { try { drawStrip(); } catch (e) {   } fitSig = ''; setTimeout(() => { try { warListTick(); } catch (e) {   } }, 150); });
         let obsT = 0, obsLast = 0;
         const obsRun = () => { obsT = 0; if (!visible()) return; obsLast = Date.now(); try { warListTick(); } catch (e) {   } try { suiteTick(); } catch (e) {   } };
-        new MutationObserver(() => { if (!obsT) obsT = setTimeout(obsRun, Math.max(150, 500 - (Date.now() - obsLast))); })
+        new MutationObserver(ms => { if (obsT) return; for (const m of ms) { if (ownNode(m.target)) continue; obsT = setTimeout(obsRun, Math.max(150, 500 - (Date.now() - obsLast))); return; } })
             .observe(document.body, { childList: true, subtree: true });
         document.addEventListener('visibilitychange', () => { if (visible() && (ws && ws.readyState === 1)) { helloT0 = Date.now(); send({ t: 'hello' }); }
             if (visible() && polling && !lpBusy) { clearTimeout(pollT); pollRun(); }
@@ -10893,6 +11319,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
         ourWar: () => ourWarHere(),
+        stLive: () => !!(ws && ws.readyState === 1 && !polling && S.stxAt),
+        ourWarUrl: () => { const W = warNow(); if (!W) return false; const u = location.href;
+            if (/factions\.php\?step=your/i.test(u)) return true;
+            const m = /factions\.php\?step=profile&ID=(\d+)/i.exec(u); return !!(m && (num(m[1]) === num(W.opponent_id) || num(m[1]) === FACTION_ID)); },
         moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
         cfg: () => S.cfg, lead: () => !!me.lead,
         pageInfo: () => { const o = {}, t = Date.now(); Object.keys(DOMEN).forEach(k => { const d = DOMEN[k]; if (d && t - d.at < 90000) o[k] = d; }); return o; },
@@ -10908,11 +11338,14 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     ffRange: () => warRange(), ffMap: () => ffMerged(),
                     laMap: () => laMap(),
+                    ourStMap: () => ourStMap(),
+                    stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),
                     ourWarPage: () => warPageOurs(),
-                    ourFfMap: ids => ourFfMap(ids) });
+                    ourFfMap: ids => ourFfMap(ids),
+                    chainHit: () => { if (cw.ws || cw.syncT) cwSend({ t: 'landed' }); } });
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
             } catch (e) { console.warn(LOG, 'calls:', e.message); }
-        }, 1500);
+        }, 150);
     }
     function suiteTaps() {
         const ROOTS = '#hbs-panel, #hbs-launcher, #torn-dock, #torn-dock-settings, #hbs-compact, #hbs-annstrip, #hbs-toast, #hbs-full, #hbs-dmcover, #hbs-dmwarn, #hbs-tatk, '
