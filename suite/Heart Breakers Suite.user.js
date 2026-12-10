@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.64
+// @version      0.3.46.65
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.64';
+    const VERSION = '0.3.46.65';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9742,7 +9742,7 @@
         const pl = s.pl ? '1' : ''; if (d.dataset.pl !== pl) d.dataset.pl = pl;
         const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
         li.__hbX = X;
-        if (d.title !== s.tip) d.title = s.tip;
+        if (d.title) d.title = '';
         const L1 = d.firstChild; let PF = L1.querySelector(':scope > .pf');
         if (!PF) { L1.textContent = ''; PF = document.createElement('i'); PF.className = 'pf'; L1.appendChild(PF); L1.dataset.full = ''; }
         if (L1.dataset.full !== s.l1) { L1.dataset.full = s.l1; L1.dataset.short = s.l1s || ''; L1.dataset.sh = ''; L1.dataset.fw = ''; PF.textContent = s.l1; fitDirty = true; }

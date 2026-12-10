@@ -25,6 +25,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.48 (test) - no hover tooltips on the Status cells.
  *  v0.3.48 (test) - ✈ business class: the Hub learns who flies it (an airliner flight that landed in a third of the standard
  *          time or less) and their later airliner flights - the flight home too - use business-class times, marked
  *          "biz" by the ETA; private jet / airstrip flights use their own times; landing at standard time clears it.
@@ -12220,7 +12221,9 @@
         const pl = s.pl ? '1' : ''; if (d.dataset.pl !== pl) d.dataset.pl = pl;
         const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
         li.__hbX = X;                                                  // for the re-draw when Torn redraws the cell (stWatch)
-        if (d.title !== s.tip) d.title = s.tip;
+        // (0.3.48, user: "Can we remove the tooltips for statuses? These arent required.") no hover text on the Status cell
+        // (s.tip is still worked out - kept for reference only); a cell that had one from before loses it
+        if (d.title) d.title = '';
         // first line: the full text now; fitFlush swaps in the short code where it doesn't fit (no measuring here)
         const L1 = d.firstChild; let PF = L1.querySelector(':scope > .pf');
         if (!PF) { L1.textContent = ''; PF = document.createElement('i'); PF.className = 'pf'; L1.appendChild(PF); L1.dataset.full = ''; }
