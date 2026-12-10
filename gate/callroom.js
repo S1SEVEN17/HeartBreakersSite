@@ -381,10 +381,18 @@ export class CallRoom {
     if (!m || !pid) return null;
     const S = this.s, now = Date.now(), t = String(m.t || "");
     if (t === "hello") { await this.warCtx(); await this.cfgLoad(); return await this.snap(pid); }
-    if (t === "st") { await this.warCtx(); const L = Array.isArray(m.list) ? m.list.slice(0, 120) : [];
+    if (t === "st") { await this.warCtx();
+      // (Dec 10 2026, user: "Why is this happening? This is not my faction or my war." - VANTREX vs MAHABHARATA showed Calls)
+      // a report only counts for players on the Hub's OWN read of the enemy faction / of our faction. Before, any row a
+      // Suite reported was added to the enemy list, so one Suite that took another war's page for ours put those players
+      // in S.en - and then every Suite saw that page as our war (and reported more of it). Until the first read is in,
+      // nothing is taken.
+      const okEn = r => { const id = Number(r && r[0]) || 0; return !!(id && S.en[id] && S.en[id].name); };   // name = on the Hub's read
+      const okOu = r => { const id = Number(r && r[0]) || 0; return !!(id && S.ours[id]); };
+      const L = (Array.isArray(m.list) ? m.list.slice(0, 120) : []).filter(okEn);
       this.applyReports(pid, L, now);
       // (Suite 0.3.48) + the live status table (enemy rows) and our list's rows (m.ours)
-      this.stFromReports("en", L, now); if (Array.isArray(m.ours)) this.stFromReports("ours", m.ours.slice(0, 120), now);
+      this.stFromReports("en", L, now); if (Array.isArray(m.ours)) this.stFromReports("ours", m.ours.slice(0, 120).filter(okOu), now);
       await this.commitIfChanged(); return null; }
     const res = (ok, extra) => Object.assign({ t: "res", rid: m.rid || null, ok, at: now }, extra || {});
     if (t === "call") {
@@ -432,7 +440,7 @@ export class CallRoom {
     if (t === "win") {
       const tid = Number(m.tid) || 0, c = S.calls[tid];
       // the attacker's own fight result: the target is in hospital now - releases ANY live call on them
-      S.en[tid] = Object.assign({}, S.en[tid] || { loc: "Torn" }, { st: "Hospital", t: now, src: "win" });
+      if (S.en[tid]) S.en[tid] = Object.assign({}, S.en[tid], { st: "Hospital", t: now, src: "win" });   // (Dec 10 2026) only a player on the enemy list
       const ev = [];
       if (c) ev.push(this.release(tid, c.pid === pid ? "win" : "hit", pid, now));
       if (S.as && S.as[tid]) ev.push(this.asEnd(tid, "dead", pid, now));       // (Suite 0.3.49) the enemy is down: the assist is over
@@ -890,6 +898,11 @@ export class CallRoom {
       S.en[id] = cur;
       if (prev && (prev.st !== st || prev.loc !== loc)) this.onEnemyChange(id, prev, cur, now, 0);
     });
+    // (Dec 10 2026) the enemy list = this read: players who aren't in the enemy faction (left it, or put there by a
+    // report from another war's page before the check above) are dropped - from S.en and the live status table
+    if (M.length) { const ids = new Set(M.map(m => String(Number(m.id) || 0)));
+      Object.keys(S.en).forEach(id => { if (!ids.has(String(id))) delete S.en[id]; });
+      const T = (S.stx || {}).en; if (T) Object.keys(T).forEach(id => { if (!ids.has(String(id))) delete T[id]; }); }
     S.enAt = now;
   }
   async readOurs(now) {
