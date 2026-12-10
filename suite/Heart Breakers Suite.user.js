@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.50.106
+// @version      0.3.50.107
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.50.106';
+    const VERSION = '0.3.50.107';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2021,9 +2021,8 @@
             const NT = (S && S.oc_top) || [];
             notifyList = NT; notifyTplS = (S && S.notify_tpl) || null;
             const todo = ntfTodo(NT).length;
-            const n = lines.length + bad.length + todo; alertN = n;
-            alertKeys = lines.map(t => String(t).replace(/<[^>]+>/g, '')).concat(ntfTodo(NT)
-                .map(x => 'ntf:' + x.pid + ':' + ((x.crimes || [])[0] || {}).crime_id));
+            const n = lines.length + bad.length; alertN = n;
+            alertKeys = lines.map(t => String(t).replace(/<[^>]+>/g, ''));
             out += `<div class="hbs-card ${n ? 'hbs-red' : 'hbs-green'}"><div class="hbs-r1"><span class="hbs-name">🔔 Leader alerts</span><span class="hbs-chip">${n}</span></div>`
                 + (n ? '' : '<div class="hbs-hint">✅ Nothing needs you right now.</div>')
                 + lines.map(t => `<div class="hbs-li"><span>${t}</span></div>`).join('')
@@ -6665,7 +6664,7 @@
         const M = typeof myOc !== 'undefined' ? myOc : null, as = M && M.assignment, cur = M && M.current;
         const join = !!(modOn('oc') && M && !cur), joinMine = !!(join && as && !as.joined && as.crime_id);
         const oc = modOn('oc') && cur && as && !as.joined && as.crime_id && String(as.crime_id) !== String(cur.crime_id || cur.id) ? String(as.crime_id) + ':' + String(as.position || '') : '';
-        const ntf = me && me.leader && Array.isArray(notifyList) ? ntfTodo(notifyList).map(x => x.pid + ':' + (((x.crimes || [])[0] || {}).crime_id || 'inv')) : [];
+        const ntf = [];
         return { oc, ntf, join, joinMine };
     }
     let ocAlReadAt = 0;
@@ -7299,7 +7298,7 @@
         const todo = ntfTodo(NT).length;
         const lastAt = c => c && c.at ? ` · last contact ${new Date(c.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '';
         ocParts.n.notify = todo;
-        out += cmCardP('notify', 'ocntf', '📣', 'Notify (no Suite)', `<b class="hbs-foldn">${todo}</b><small>to do</small>`, todo > 0, `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">📣 Notify (no Suite)</span><span class="hbs-chip">${todo} to do</span></div>`
+        out += cmCardP('notify', 'ocntf', '📣', 'Notify (no Suite)', `<b class="hbs-foldn">${todo}</b><small>to do</small>`, false  , `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">📣 Notify (no Suite)</span><span class="hbs-chip">${todo} to do</span></div>`
             + (NT.length ? `<div class="hbs-hint">Members without the Suite who aren't in a crime: their top 3 open crimes and the roles they qualify for (nobody is reserved - first to join gets the seat). ✉️ opens the mail with the subject and message filled in; 💬 opens their profile - tap Chat and the message is typed in. You press Send. ✓ just logs it. Every leader sees the contact.</div>`
                 + ntfListHtml(NT, x => pl(x.pid, x.name), 0)
                 + '<div class="hbs-hint" data-ntfmsg></div>'

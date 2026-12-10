@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.51 (test) - 📣 OC Notify (members without the Suite) no longer alerts: no launcher / dock / pill light, not counted in
+ *          🔔 Leader alerts, its OC card isn't red. The lists stay as they were.
  *  v0.3.50 (Dec 10 2026) - PUBLISHED (user: "Publish to the main build.") - every test change below (test builds 0.3.49.86 - 0.3.49.104).
  *  v0.3.50 - Assist requests + rallies work on the enlisted war's enemies from the moment the war is matched (not
  *          only once it starts) - "non-war" = anyone outside that war.
@@ -2885,10 +2887,11 @@
             const NT = (S && S.oc_top) || [];                 // (0.2.92) top crimes per member without the Suite
             notifyList = NT; notifyTplS = (S && S.notify_tpl) || null;
             const todo = ntfTodo(NT).length;
-            const n = lines.length + bad.length + todo; alertN = n;   // total on the page (0.2.1) (0.2.33: + each low-reliability member)
+            // (0.3.50 test, user: "No longer notify ... for members who refuse to install") the 📣 Notify list is still shown
+            // below, but no longer counts as an alert (badge / red card)
+            const n = lines.length + bad.length; alertN = n;   // total on the page (0.2.1) (0.2.33: + each low-reliability member)
             // what each alert is (0.2.2: the badge counts only the ones not seen yet)
-            alertKeys = lines.map(t => String(t).replace(/<[^>]+>/g, '')).concat(ntfTodo(NT)
-                .map(x => 'ntf:' + x.pid + ':' + ((x.crimes || [])[0] || {}).crime_id));
+            alertKeys = lines.map(t => String(t).replace(/<[^>]+>/g, ''));
             out += `<div class="hbs-card ${n ? 'hbs-red' : 'hbs-green'}"><div class="hbs-r1"><span class="hbs-name">🔔 Leader alerts</span><span class="hbs-chip">${n}</span></div>`
                 + (n ? '' : '<div class="hbs-hint">✅ Nothing needs you right now.</div>')
                 + lines.map(t => `<div class="hbs-li"><span>${t}</span></div>`).join('')
@@ -8631,7 +8634,10 @@
         const join = !!(modOn('oc') && M && !cur), joinMine = !!(join && as && !as.joined && as.crime_id);
         // (0.2.95) green "New OC" only while you ARE in a crime and the Hub assigned you a different one
         const oc = modOn('oc') && cur && as && !as.joined && as.crime_id && String(as.crime_id) !== String(cur.crime_id || cur.id) ? String(as.crime_id) + ':' + String(as.position || '') : '';
-        const ntf = me && me.leader && Array.isArray(notifyList) ? ntfTodo(notifyList).map(x => x.pid + ':' + (((x.crimes || [])[0] || {}).crime_id || 'inv')) : [];
+        // (0.3.50 test, user: "No longer notify when notifications need to go out to Non-Suite users for OCs. Keep the lists,
+        // but constantly having alerts for members who refuse to install is annoying.") the 📣 Notify list no longer lights the
+        // launcher / dock / pill - the list itself stays (🔔 Alerts, 🕵 OC -> Leaders)
+        const ntf = [];
         return { oc, ntf, join, joinMine };
     }
     let ocAlReadAt = 0;
@@ -9406,7 +9412,7 @@
         const todo = ntfTodo(NT).length;
         const lastAt = c => c && c.at ? ` · last contact ${new Date(c.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '';
         ocParts.n.notify = todo;
-        out += cmCardP('notify', 'ocntf', '📣', 'Notify (no Suite)', `<b class="hbs-foldn">${todo}</b><small>to do</small>`, todo > 0, `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">📣 Notify (no Suite)</span><span class="hbs-chip">${todo} to do</span></div>`
+        out += cmCardP('notify', 'ocntf', '📣', 'Notify (no Suite)', `<b class="hbs-foldn">${todo}</b><small>to do</small>`, false /* (0.3.50 test) never an alert */, `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">📣 Notify (no Suite)</span><span class="hbs-chip">${todo} to do</span></div>`
             + (NT.length ? `<div class="hbs-hint">Members without the Suite who aren't in a crime: their top 3 open crimes and the roles they qualify for (nobody is reserved - first to join gets the seat). ✉️ opens the mail with the subject and message filled in; 💬 opens their profile - tap Chat and the message is typed in. You press Send. ✓ just logs it. Every leader sees the contact.</div>`
                 + ntfListHtml(NT, x => pl(x.pid, x.name), 0)     // (0.2.81) grouped, one-line rows
                 + '<div class="hbs-hint" data-ntfmsg></div>'
