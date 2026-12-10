@@ -13602,8 +13602,8 @@ ${R} > .hbo-nm${FX}, ${H} > [class*="member"]${FX}{min-width:64px !important;}
 body.hbo-on:not(.cat-row-c) ul[class*="members-list"] > li.hbo-r.hbo-fmt[data-hbo-on="online"]${FX}{background-image:linear-gradient(rgba(76,175,80,.22),rgba(76,175,80,.22)) !important;}
 body.hbo-on:not(.cat-row-c) ul[class*="members-list"] > li.hbo-r.hbo-fmt[data-hbo-on="idle"]${FX}{background-image:linear-gradient(rgba(240,165,40,.18),rgba(240,165,40,.18)) !important;}
 ${R} > [class*="points"]${FX}, ${R} > [class*="attack"]${FX}, ${H} > *${FX}{border-left:0 !important;border-right:0 !important;}
-/* (test 14) the name's difficulty marker (as on our war's names) */
-${R} > .hbo-nm${FX}{position:relative !important;}
+/* (test 14) the name's difficulty marker (as on our war's names) - its box is the name cell (position:relative is set in the
+   name cell's own rule below: the shared "fix" there sets position:static, and a later rule's static won over this one) */
 ${R} > .hbo-nm .mk${FX}{position:absolute;top:0;left:calc(6px + var(--b,0) * (100% - 12px) / 100);transform:translateX(-50%);line-height:0;z-index:1;}
 ${R} > .hbo-nm .mk svg${FX}{display:block;width:12px;height:8px;}
 ${R} > .hbo-nm .mk path${FX}{fill:var(--c,#888) !important;stroke:#111 !important;stroke-width:1 !important;stroke-linejoin:round;}
@@ -13614,7 +13614,7 @@ ${R} > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9c
 ${R} > [class*="attack"] > span${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;margin:0 !important;display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444 !important;border-radius:3px;background:transparent !important;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
 ${R} > [class*="attack"] > span${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
 ${R} > :not(.hbo-k):not([class*="points"]):not([class*="attack"])${FX}{${HB_GONE}}
-${R} > .hbo-nm${FX}{${fix}${name}order:0 !important;display:flex !important;flex-direction:column !important;justify-content:center;padding:0 4px 0 8px !important;line-height:1.15;text-align:left;text-decoration:none !important;}
+${R} > .hbo-nm${FX}{${fix}${name}position:relative !important;order:0 !important;display:flex !important;flex-direction:column !important;justify-content:center;padding:0 4px 0 8px !important;line-height:1.15;text-align:left;text-decoration:none !important;}
 ${R} > .hbo-nm b${FX}{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:bold 13px/1.15 Arial,sans-serif !important;color:#80868e !important;}
 ${R} > .hbo-nm[data-on="online"] b${FX}{color:#57d98a !important;} ${R} > .hbo-nm[data-on="idle"] b${FX}{color:#e3a948 !important;}
 ${R} > .hbo-nm small${FX}{display:block;font:9.5px Arial,sans-serif !important;color:#7d848c !important;white-space:nowrap;}
