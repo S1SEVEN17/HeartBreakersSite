@@ -26,6 +26,13 @@
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
  *  v0.3.48 (test) - no hover tooltips on the Status cells.
+ *  v0.3.48 (test) - OUT ALERTS: tap an enemy's Status cell to watch them (🔔); watched + your called target alert when they
+ *          can be hit (out of hospital / jail, back in Torn) and 30 s before a hospital / jail release - toast, sound,
+ *          desktop notification in the background, TornPDA notification (the 30 s one booked ahead with TornPDA).
+ *          AUTO-RELEASE: your call is released when your target flies out of Torn. REVIVE ICON without CAT (the Hub's
+ *          revive setting: green everyone / amber friends & faction / red no one). Call button: where they are as the
+ *          name (6 letters or less) or a 3-letter code - no "only", buttons line up. Status cell: the Hub's state wins
+ *          when it's newer than the page's (our own list doesn't update on Torn's page); abroad place from Torn's text.
  *  v0.3.48 (test) - names are coloured by online / idle / offline again (another war script's white text rule reached the name text).
  *  v0.3.48 (test) - ✈ business class: the Hub learns who flies it (an airliner flight that landed in a third of the standard
  *          time or less) and their later airliner flights - the flight home too - use business-class times, marked
@@ -3212,7 +3219,8 @@
     // (stLiveNow: the room's live connection is up and its table has come in) the 30 s war feed isn't asked at all.
     const stLiveNow = () => { try { return !!(HBC && HBC.stLive && HBC.stLive()); } catch (e) { return false; } };   // (try: HBC may not exist yet while the Suite starts)
     function stPush(fid, en, ours, full) {
-        const row = x => ({ lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || ''), sp: String(x.sp || '') });
+        const row = x => ({ lt: num(x.lt), la: String(x.la || ''), state: String(x.state || ''), until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), pt: String(x.pt || ''), sp: String(x.sp || ''),
+            t: num(x.t), rv: String(x.rv || '') });                    // (0.3.48) t = when the Hub saw this state start (its clock); rv = revive setting
         fid = num(fid);
         if (fid && (full || laF.fid !== fid)) { laF.m = {}; laF.fid = fid; }
         Object.entries(en || {}).forEach(([id, x]) => { laF.m[num(id)] = row(x); });
@@ -11366,7 +11374,11 @@
         const e = enOf(tid), st = domSt || (e && e.st) || 'Okay', loc = e ? e.loc : 'Torn';
         if (st === 'Traveling') return { ok: false, label: '—' };
         if (st === 'Federal' || st === 'Fallen') return { ok: false, label: '—' };
-        if (loc !== myLoc()) return { ok: false, label: (loc === 'Torn' ? 'Torn' : loc) + ' only' };
+        // (0.3.48, user: "Enhance the formatting of the status button for longer names. Use the shorter codes for location
+        // names when needed") the button shows where they are: the name when it's 6 letters or fewer (Hawaii, Mexico, UK),
+        // else the 3-letter code (SWI, SAF, ARG) - no "only", so the buttons line up; the full name stays in the message
+        if (loc !== myLoc()) { const P = loc === 'Torn' ? null : stPlace(loc), nm = loc === 'Torn' ? 'Torn' : P ? (P[1].length <= 6 ? P[1] : P[2]) : String(loc || '?').slice(0, 6);
+            return { ok: false, label: nm, place: loc === 'Torn' ? 'Torn' : P ? P[1] : loc }; }
         return { ok: true, queued: st === 'Hospital' || st === 'Jail' };
     }
 
@@ -11636,7 +11648,7 @@
         if (c && c.src === 'HB') return doJoin(tid, tname);           // (0.3.0) rally
         if (c) return toast(`${tname} is called by ${c.name}${c.src === 'CAT' ? ' in CAT' : ''}.`, 'err');
         const can = callable(tid, domSt);
-        if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.label.replace(' only', '') === 'Torn' ? 'in Torn' : 'in ' + can.label.replace(' only', '')} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
+        if (!can.ok) return toast(can.label === '—' ? `Can't call ${tname}: travelling.` : `Can't call ${tname}: they're ${can.place === 'Torn' ? 'in Torn' : 'in ' + (can.place || can.label)} and you're ${myLoc() === 'Torn' ? 'in Torn' : 'in ' + myLoc()}.`, 'err');
         const sw = armed.tid === tid && Date.now() < armed.until; armed = { tid: 0, until: 0 };
         pending[tid] = 'call'; delete pendUndo[tid]; drawAll();
         const t0 = Date.now();
@@ -12022,7 +12034,7 @@
         const left = tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0;
         const onEl = li.querySelector('[aria-label$=" is online"], [aria-label$=" is idle"], [aria-label$=" is offline"]');
         const on = onEl ? (/ is (online|idle|offline)$/.exec(onEl.getAttribute('aria-label') || '') || [])[1] || '' : '';
-        return { tid: num(m[1]), name: nm, st: sc ? ST_OF(sc.className) : '', left, on, est: num(li.getAttribute('data-est-value')) };
+        return { tid: num(m[1]), name: nm, st: sc ? ST_OF(sc.className) : '', left, on, est: num(li.getAttribute('data-est-value')), stTxt: stx.trim().slice(0, 60) };   // (0.3.48) + Torn's own status text
     }
     // (0.3.41, user: "Add a Last action column" / "independent fallbacks for people not using CAT") our own L.Act cell
     // at the row's end - only when CAT's .cat-la-col isn't on the row (CAT's wins; ours is removed). Online (Torn's own
@@ -12098,7 +12110,7 @@
         const [r, g, b] = h < 60 ? [1, x, 0] : h < 120 ? [x, 1, 0] : h < 180 ? [0, 1, x] : h < 240 ? [0, x, 1] : h < 300 ? [x, 0, 1] : [1, 0, x];
         return 'rgb(' + [r, g, b].map(v => Math.round(23 + v * 209)).join(',') + ')';
     }
-    function nameCell(li, r, FM) {
+    function nameCell(li, r, FM, X) {                                  // (0.3.48) X = the Hub's row (revive setting)
         const hw = li.querySelector(':scope > [class*="member"] [class*="honorWrap"]'), a = hw && hw.querySelector('a');
         if (!a) return;
         let n = a.querySelector(':scope > .hbc-nm');
@@ -12115,8 +12127,15 @@
         if (Mk.dataset.k !== mk) { Mk.dataset.k = mk; Mk.hidden = !mk;
             if (mk) { Mk.style.setProperty('--b', ffBand(ff).toFixed(1)); Mk.style.setProperty('--c', ffHue(ff)); Mk.title = 'Fair fight ' + (ff >= 10 ? '9.9+' : ff.toFixed(2)); } }
         // CAT's revive icon (when CAT is on the page - its level tag is hidden, the icon is shown here next to the level)
-        const cr = li.querySelector('.cat-level-indicator .cat-rv-indicator-icon'), Rv = n.querySelector('.rv'), rk = cr ? (cr.getAttribute('data-cat-rv') || '') + cr.innerHTML.length : '';
-        if (Rv.dataset.k !== rk) { Rv.dataset.k = rk; Rv.innerHTML = cr ? cr.innerHTML : ''; Rv.title = cr ? 'Revives: ' + (cr.getAttribute('data-cat-rv') || '') : ''; }
+        const cr = li.querySelector('.cat-level-indicator .cat-rv-indicator-icon'), Rv = n.querySelector('.rv');
+        // (0.3.48, user: "5. Yes." - the revive icon without CAT) no CAT icon: the Hub's revive setting for the player
+        // (Torn's revive_setting, from the Hub's 30 s read) as a small cross - green everyone, amber friends & faction,
+        // red no one; nothing while it's unknown
+        const rvs = cr ? '' : String((X && X.rv) || ''), rvc = /every/i.test(rvs) ? '#57d98a' : /friend|faction/i.test(rvs) ? '#e8c547' : /no ?one|nobody/i.test(rvs) ? '#ff6b6b' : '';
+        const rk = cr ? 'cat' + (cr.getAttribute('data-cat-rv') || '') + cr.innerHTML.length : rvc ? 'hb' + rvc : '';
+        if (Rv.dataset.k !== rk) { Rv.dataset.k = rk;
+            Rv.innerHTML = cr ? cr.innerHTML : rvc ? `<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true"><path d="M3.6 0h2.8v3.6H10v2.8H6.4V10H3.6V6.4H0V3.6h3.6z" fill="${rvc}"/></svg>` : '';
+            Rv.title = cr ? 'Revives: ' + (cr.getAttribute('data-cat-rv') || '') : rvc ? 'Revives: ' + rvs : ''; }
         const on = r.on || '';
         if (n.dataset.on !== on) n.dataset.on = on;
         // (0.3.47) sized to fit by fitFlush (after the pass, all rows at once)
@@ -12157,7 +12176,13 @@
     // shifted by it - until the call room's own clock check (S.offset) is in, which then wins.
     let stOff = 0, stOffN = 0;
     function stInfo(r, X) {
-        const now = Date.now() / 1000, st = (r && r.st) || (X && X.state) || '', same = !!(X && X.state === st);
+        const now = Date.now() / 1000;
+        // (0.3.48, user: "VMOZ has landed, but in the war tab it still shows him as flying.") Torn's war page doesn't always
+        // update a row (our own list stays as it was loaded) - when the Hub saw a NEWER state than the page's last change
+        // on that row (r.pgAt, this device's clock; X.t is the Hub's, S.offset converts), the Hub's state is shown
+        let st = (r && r.st) || (X && X.state) || '';
+        if (X && X.state && r && r.st && X.state !== r.st && num(X.t) && num(X.t) - num(S.offset) > num(r.pgAt) + 2000) st = X.state;
+        const same = !!(X && X.state === st);
         if (st === 'Hospital' && r && r.left > 0 && same && X.until > now - 3600) { const o = (now + r.left) - X.until;
             if (Math.abs(o) < 3600) { stOff = stOffN ? stOff + (o - stOff) / Math.min(10, stOffN + 1) : o; stOffN++; } }
         // the call room's own clock check (S.offset, measured when it connects) wins; the page-timer one covers the time before
@@ -12181,7 +12206,8 @@
                 back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,   // flying out = landing + the flight back
                 tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt, X.sp) : ' - no ETA (the flight start wasn\'t seen)') };
         }
-        if (st === 'Abroad') { const p = stPlace(same ? X.desc : '');
+        // (0.3.48) the place: the Hub's description, else Torn's own Status text (it shows the country, e.g. "UK")
+        if (st === 'Abroad') { const p = stPlace(same ? X.desc : '') || (r && r.st === 'Abroad' ? stPlace(r.stTxt) : null);
             // (0.3.47, user: "Abroad only shows 'Abroad, Abroad'") place unknown = one line "📍 Abroad"
             return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), pl: !!p, g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad - where isn\'t known yet' }; }
         return { k: 'oth', l1: st || '–', g: 4, v: 0, tip: st };
@@ -12203,8 +12229,12 @@
         const e = k === 'trav' && end ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
         const two = t ? '1' : ''; if (d.dataset.two !== two) d.dataset.two = two;
     }
+    const PAGE_T0 = (performance && performance.timeOrigin) || Date.now();   // the page's own load time
     function statusCell(li, r, X) {
         const SC = li.querySelector(':scope > [class*="status"]'); if (!SC) return;
+        // (0.3.48) when Torn's page last changed this row's state (its load time until it changes) - stInfo compares the Hub's
+        if (li.__pgSt !== r.st) { li.__pgAt = li.__pgSt === undefined ? PAGE_T0 : Date.now(); li.__pgSt = r.st; }
+        r = Object.assign({}, r, { pgAt: li.__pgAt });
         const s = stInfo(r, X); li.__hbst = s;
         if (!SC.classList.contains('hbc-stx')) SC.classList.add('hbc-stx');
         let d = SC.querySelector(':scope > .hbc-st');
@@ -12221,6 +12251,7 @@
         const end = endN ? String(endN) : ''; if (d.dataset.end !== end) d.dataset.end = end;
         const pl = s.pl ? '1' : ''; if (d.dataset.pl !== pl) d.dataset.pl = pl;
         const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
+        const wv = li.classList.contains('hbc-en') && watchGet()[r.tid] ? '1' : ''; if (d.dataset.w !== wv) d.dataset.w = wv;   // (0.3.48) 🔔 watched
         li.__hbX = X;                                                  // for the re-draw when Torn redraws the cell (stWatch)
         // (0.3.48, user: "Can we remove the tooltips for statuses? These arent required.") no hover text on the Status cell
         // (s.tip is still worked out - kept for reference only); a cell that had one from before loses it
@@ -12279,6 +12310,77 @@
         });
         ul.__hbcStMO.observe(ul, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     }
+    // ===============================================================================================================
+    // (0.3.48) OUT ALERTS + WATCHING + AUTO-RELEASE
+    // user: "1. Implement, this needs to be a PDA alert as well." - an alert when an enemy you've CALLED or are WATCHING
+    //   becomes attackable: out of hospital / jail, or back in Torn (their state turns Okay), plus a heads-up 30 s before
+    //   a hospital / jail release (those times are exact). Toast + the Calls sound / vibration settings + a desktop
+    //   notification when the tab is in the background + on TornPDA a native notification (and the 30 s heads-up is
+    //   booked with TornPDA in advance, so it comes even while the app is in the background).
+    // WATCHING: tap an enemy's Status cell to watch them (🔔 in the cell), tap again to stop; kept for this war only.
+    // user: "3. Yes." - AUTO-RELEASE: when the target you've called starts flying OUT of Torn, your call is released
+    //   (you can't hit them until they're back) and a toast says so.
+    // All from the live status data (the call room's pushes / the war feed) - a check once a second, on any Torn page.
+    // ===============================================================================================================
+    const WATCH_K = 'hbc_watch';
+    function watchGet() { const w = store.get(WATCH_K, null); return w && num(w.wid) === num(S.wid) && w.ids ? w.ids : {}; }
+    function watchSet(ids) { store.set(WATCH_K, { wid: num(S.wid), ids }); }
+    function watchToggle(tid, name) {
+        const ids = watchGet();
+        if (ids[tid]) { delete ids[tid]; outPdaCancel(tid); toast(`Stopped watching ${name}.`, 'inf'); }
+        else { ids[tid] = name || ('#' + tid); toast(`🔔 Watching ${name}: you'll be alerted when they can be hit.`, 'inf'); }
+        watchSet(ids); drawAll();
+    }
+    // tap a Status cell on the enemy list = watch / stop watching
+    document.addEventListener('click', ev => {
+        const d = ev.target && ev.target.closest && ev.target.closest('li.hbc-en .hbc-st'); if (!d) return;
+        const li = d.closest('li.hbc-en'), r = li && rowInfo(li); if (!r || !r.tid) return;
+        ev.preventDefault(); ev.stopPropagation(); watchToggle(r.tid, r.name);
+    }, true);
+    const outPdaId = tid => 4900 + (num(tid) % 97);
+    function outPdaCancel(tid) { if (isPDA()) { try { pdaCall('cancelNotification', { id: outPdaId(tid) }); } catch (e) { /* */ } } }
+    function outNotify(text, tid) {
+        toast(text, 'inf'); try { alertMe(); } catch (e) { /* */ }
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+            try { const n = new Notification('⚔ Heart Breakers', { body: text, tag: 'hbc-out-' + tid, renotify: true }); n.onclick = () => { try { window.focus(); n.close(); } catch (e) { /* */ } }; } catch (e) { /* */ } }
+        if (isPDA()) { try {
+            pdaCall('showToast', { text: text.slice(0, 120), seconds: 5, clickClose: true, bgColor: { r: 17, g: 19, b: 24, a: 1 }, textColor: { r: 255, g: 180, b: 84, a: 1 } });
+            pdaCall('scheduleNotification', { id: outPdaId(tid), title: '⚔ Heart Breakers', subtitle: text.slice(0, 140), timestamp: Date.now() + 1000, overwriteID: true, launchNativeToast: false });
+        } catch (e) { /* */ } }
+    }
+    const outSeen = {}, outWarned = {}, outBooked = {}, relDone = {};
+    function outTick() {
+        if (!S.wid) return;
+        const M = (SU.laMap && SU.laMap()) || {}, watch = watchGet(), mine = myCall();
+        const ids = new Set(Object.keys(watch).map(num)); if (mine) ids.add(mine);
+        const nowS = Date.now() / 1000 + num(S.offset) / 1000;       // the Hub's clock (= Torn's)
+        ids.forEach(tid => {
+            const X = M[tid]; if (!X || !X.state) return;
+            const name = watch[tid] || (S.calls[tid] && S.calls[tid].tname) || ('#' + tid), was = outSeen[tid];
+            // attackable again
+            if (was && was !== 'Okay' && X.state === 'Okay') outNotify(`✅ ${name} ${was === 'Hospital' ? 'is out of hospital' : was === 'Jail' ? 'is out of jail' : 'is back in Torn'} - hit now!`, tid);
+            // 30 s heads-up (exact release times)
+            if ((X.state === 'Hospital' || X.state === 'Jail') && X.until) {
+                const left = X.until - nowS, k = tid + ':' + X.until;
+                if (left > 0 && left <= 30 && !outWarned[k]) { outWarned[k] = 1; outNotify(`⏱ ${name} is out of ${X.state === 'Hospital' ? 'hospital' : 'jail'} in ${Math.ceil(left)} s`, tid); }
+                // TornPDA: booked ahead, so it comes even with the app in the background
+                if (isPDA() && left > 35 && outBooked[tid] !== X.until) { outBooked[tid] = X.until;
+                    try { pdaCall('scheduleNotification', { id: outPdaId(tid), title: '⚔ Heart Breakers', subtitle: `⏱ ${name} is out of ${X.state === 'Hospital' ? 'hospital' : 'jail'} in 30 s`,
+                        timestamp: Math.round((X.until - 30) * 1000 - num(S.offset)), overwriteID: true, launchNativeToast: false }); } catch (e) { /* */ } }
+            }
+            // auto-release: your target flies OUT of Torn (flying home / unknown after being abroad = not out)
+            if (tid === mine && X.state === 'Traveling' && !relDone[tid]) {
+                const home = /\breturning\b|\bto torn\b/i.test(X.desc || '') || was === 'Abroad';
+                if (!home) { relDone[tid] = 1; const P = stPlace(String(X.desc || '').replace(/^.*\bto (?:the )?/i, ''));
+                    doCancel(true, tid).then(() => toast(`Released your call on ${name}: they're flying ${P ? 'to ' + P[1] : 'out of Torn'}.`, 'inf')).catch(() => { delete relDone[tid]; }); }
+            }
+            if (X.state !== 'Traveling') delete relDone[tid];
+            outSeen[tid] = X.state;
+        });
+        Object.keys(outSeen).forEach(t => { if (!ids.has(num(t))) delete outSeen[t]; });
+    }
+    setInterval(() => { try { outTick(); } catch (e) { /* never in the way */ } }, 1000);
+
     // (0.3.47) a pass = all the writes (warListPass), then ONE measuring step for every name / place (fitFlush)
     function warListTick() {
         warListPass();
@@ -12334,7 +12436,7 @@
             rallyBtn(col, r.tid, r.name, b, li);                         // (0.3.41) 🤝 Rally (wide lists: next to Call)
             laCell(li, r, LAM);                                          // (0.3.41) Last action without CAT
             ffCell(li, r, FMX);                                          // (0.3.41) FF / Est from FFScouter (replaces CAT's EST/IPS)
-            nameCell(li, r, FMX);                                        // (0.3.44) plain-text name + level, coloured by activity, FF marker
+            nameCell(li, r, FMX, LAM[r.tid]);                            // (0.3.44) plain-text name + level, coloured by activity, FF marker (+ revive, 0.3.48)
             statusCell(li, r, LAM[r.tid]);                               // (0.3.47) travel / abroad / hospital / jail details (fitted in fitFlush)
             if (li.parentElement) stWatch(li.parentElement);             // (0.3.47) re-draws the cell the moment Torn does
             // (0.3.46, user: "Attacks should open in a new tab.") Torn's own ⚔ link in the row: new tab (set once)
@@ -12713,7 +12815,7 @@
             // FFScouter key (SU.ourFfMap, once a day), else what the FFScouter script put on the row (data-ff-value / -est-).
             kO.forEach(([li]) => { const r = rowInfo(li); if (!r) return;
                 const FMo = {}; FMo[r.tid] = OF[r.tid] || {}; ffCell(li, r, FMo);
-                nameCell(li, r, FMo);                                    // (0.3.44, user: "same name bar for our faction") option A
+                nameCell(li, r, FMo, OST[r.tid]);                       // (0.3.44, user: "same name bar for our faction") option A (+ revive, 0.3.48)
                 // + CAT's energy / drug / cooldown icons (user: "remove CATs icons for drug cooldown/etc.") - CAT sets them
                 // inline with !important, so they're hidden on the element itself (a stylesheet can't beat that)
                 // (their cells - CAT's IPS, FFScouter's, CAT's icons - are removed by the stylesheet: HB_GONE in css())
@@ -13660,6 +13762,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         li.hbc-en .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1){color:inherit !important;font-size:inherit !important;font-weight:inherit !important;line-height:inherit !important;font-family:inherit !important;}
         .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
         .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
+        li.hbc-en > .hbc-stx{position:relative;} li.hbc-en .hbc-st{cursor:pointer;}
+        .hbc-st[data-w="1"]::after{content:'🔔';position:absolute;top:0;right:1px;font-size:8px;line-height:1;}   /* (0.3.48) watched (tap the Status cell) */
         .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
         li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
         li.hbc-en .hbc-st.hosp:not(#hbcx0), li.hbc-ou .hbc-st.hosp:not(#hbcx0){color:#ff6b6b !important;}
