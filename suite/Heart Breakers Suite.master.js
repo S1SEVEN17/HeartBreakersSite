@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - 🤝 THE SUITE'S OWN RALLY (works without CAT): tap 🤝 on any enemy in our war to rally (others tap to
+ *          join; a teammate's call is still joined as before). Ends when the target is hospitalized / jailed / flies or
+ *          everyone has left. 🤝N + names on hover, the row glows green. With CAT on the page CAT's rally is pressed too.
  *  v0.3.50 (test) - Other factions' wars: FFScouter difficulty marker on names; Attack as the ⚔ button; without CAT: rows
  *          get CAT's online / idle tint, no Torn cell dividers, hospital times + travel places from the same faction read
  *          as jail times (only for a new stay / flight the read doesn't cover, at most once a minute per faction).
@@ -11689,7 +11692,7 @@
     // ---------------------------------------------------------------------------------------------------------------
     // STATE (from the Hub) + the local test log
     // ---------------------------------------------------------------------------------------------------------------
-    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, cat: {}, en: {}, ours: {}, testers: 0, offset: 0, chain: null, mo: {}, cfg: null, as: {} };   // mo = (0.3.41) 🩹 med-out deals · as = (0.3.49) assist requests
+    const S = { seq: 0, wid: 0, fid: 0, start: 0, calls: {}, cat: {}, en: {}, ours: {}, testers: 0, offset: 0, chain: null, mo: {}, cfg: null, as: {}, ra: {} };   // ra = (0.3.50 test) the Suite's own rallies   // mo = (0.3.41) 🩹 med-out deals · as = (0.3.49) assist requests
     // (0.3.0) what Torn's own war list shows right now: tid -> {st, until (epoch s), on: online|idle|offline, name, est, at}
     const DOMEN = {};
     const srvNow = () => Math.floor((Date.now() + S.offset) / 1000);
@@ -11870,7 +11873,7 @@
             // clock offset only from a quick answer (a held long poll would skew it)
             const t1 = Date.now(); if (helloT0 && t1 - helloT0 < 3000) S.offset = num(m.now) - (helloT0 + t1) / 2; helloT0 = 0;
             if (num(m.seq) >= S.seq || !S.seq) {
-                Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, cat: m.cat || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers), mo: m.mo || {}, as: m.as || {} });
+                Object.assign(S, { seq: num(m.seq), wid: num(m.wid), fid: num(m.fid), start: num(m.start), calls: m.calls || {}, cat: m.cat || {}, en: m.en || {}, ours: m.ours || {}, testers: num(m.testers), mo: m.mo || {}, as: m.as || {}, ra: m.ra || {} });
                 if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
                 if (m.latest) { S.latest = String(m.latest); updCheck(); }          // (0.3.8) update prompt
                 if (m.cfg) S.cfg = m.cfg;                                          // (0.3.41) the leaders' caller timers
@@ -11891,7 +11894,7 @@
         if (m.t === 'up') {
             if (num(m.seq) <= S.seq) return;                         // older than what we have
             const gap = num(m.seq) > S.seq + 1 && S.seq;
-            S.seq = num(m.seq); S.calls = m.calls || {}; if (m.cat) S.cat = m.cat; if (m.mo) S.mo = m.mo; if (m.cfg) S.cfg = m.cfg; if (m.as) S.as = m.as;
+            S.seq = num(m.seq); S.calls = m.calls || {}; if (m.cat) S.cat = m.cat; if (m.mo) S.mo = m.mo; if (m.cfg) S.cfg = m.cfg; if (m.as) S.as = m.as; if (m.ra) S.ra = m.ra;
             if ('chain' in m) { S.chain = m.chain; bonusCheck(); }
             (m.ev || []).forEach(onEvent);
             if (gap) { helloT0 = Date.now(); send({ t: 'hello' }); }  // missed something: full state again
@@ -12800,6 +12803,8 @@
             if (bi) paintBtn(bi, r.tid, r.st, cm);
             if (bi) rallyBtn(atk, r.tid, r.name, bi, li);                // (0.3.41) 🤝 Rally (narrow / CAT lists: between Call and ⚔)
             asRow(li, r.tid, atk);                                       // (0.3.49) assist request: red row + ⚔ and 🤝 become one "ASSIST" button
+            { const rl = !!(raOf(r.tid) || (S.calls[r.tid] && Object.keys(S.calls[r.tid].j || {}).length));   // (0.3.50 test) a rally on them: the row glows
+                if (li.classList.contains('hbc-rly') !== rl) li.classList.toggle('hbc-rly', rl); }
         });
         // (0.2.1) Option A: one list at a time - HB's own column when there's room, CAT's CALL slot when there isn't
         // (or always, with "One Call column" on)
@@ -12895,8 +12900,18 @@
     //   - your own call -> nothing to rally (greyed); no CAT and no call -> greyed.
     // Lit green while you're in either rally; "+N" = how many joined the Suite call. One tap = one action, as always.
     // ---------------------------------------------------------------------------------------------------------------
+    // (0.3.50 test, user: "Rally button doesn't work when CAT is disabled. Create our own Rally system. Include Rally call on
+    // CAT when available." - picked: anyone can rally ANY enemy; it ends when the target is hospitalized / jailed / flies or
+    // when everyone has left; count + names on the button and a glow on the row; with CAT on the page your tap also presses
+    // CAT's rally on that row.) THE SUITE'S OWN RALLY (CallRoom "ra", S.ra = {tid: {tname, by, j: {pid: name}}}):
+    //   - a teammate's Suite call on the target -> join / leave their call, as before (the call IS the rally);
+    //   - otherwise -> join / leave the Suite's rally on that target (started by the first tap) - war only, enemies only,
+    //     one rally per member (joining another leaves the first);
+    //   - CAT on the page + "Also call / cancel in CAT" on -> CAT's rally on the row is pressed to match.
+    // 🤝N = how many are in it (names on hover). Your own call -> nothing to rally (greyed).
     const catRally = li => li ? li.querySelector('.rally-button') : null;
     const catRallyOn = b => !!b && (b.getAttribute('aria-pressed') === 'true' || b.classList.contains('active') || b.classList.contains('rallied'));
+    const raOf = tid => { const r = S.ra && S.ra[tid]; return r && r.j && Object.keys(r.j).length ? r : null; };
     function rallyBtn(host, tid, tname, after, li) {
         if (!host) return;
         let b = host.querySelector(':scope > .hbc-ra');
@@ -12906,31 +12921,42 @@
         // (0.3.41) attributes are written only when they change: every write (even the same value) wakes the other
         // scripts' page watchers - CAT re-laid its columns thousands of times a minute, which PDA felt (slow taps / sorting)
         if (b.dataset.tid !== String(tid)) b.dataset.tid = tid; if (b.dataset.tn !== String(tname)) b.dataset.tn = tname;
-        const h = S.calls[tid], mine = !!(h && num(h.pid) === me.pid), joined = !!(h && h.j && h.j[me.pid]);
-        const cb = catRally(li), on = joined || catRallyOn(cb), n = h ? Object.keys(h.j || {}).length : 0;
-        const dis = mine || (!h && !cb);
+        const h = S.calls[tid], mine = !!(h && num(h.pid) === me.pid), R = !h ? raOf(tid) : null;
+        const joined = h ? !!(h.j && h.j[me.pid]) : !!(R && R.j[me.pid]);
+        const cb = catRally(li), on = joined || (!h && !R && catRallyOn(cb));
+        const names = h ? Object.values(h.j || {}) : R ? Object.values(R.j) : [], n = names.length;
+        const dis = mine;
         const cls = 'hbc-ra' + (on ? ' on' : '') + (dis ? ' off' : '');
         if (b.className !== cls) b.className = cls;
         const t = '🤝' + (n ? n : '');
         if (b.textContent !== t) b.textContent = t;
         if (b.disabled !== dis) b.disabled = dis;
         const al = on ? 'Leave the rally' : 'Rally'; if (b.getAttribute('aria-label') !== al) b.setAttribute('aria-label', al);
+        const tt = n ? (h ? `With ${h.name}: ` : 'Rallying: ') + names.join(', ') : ''; if ((b.getAttribute('title') || '') !== tt) b.setAttribute('title', tt);
     }
     async function doRally(tid, tname, li) {
         tid = num(tid); if (!tid) return;
         const h = S.calls[tid], cb = catRally(li);
-        if (h && num(h.pid) !== me.pid) {
-            const was = !!(h.j && h.j[me.pid]);
-            await doJoin(tid, tname);                                    // the Suite's rally (toggles)
-            const now = !!(S.calls[tid] && S.calls[tid].j && S.calls[tid].j[me.pid]);
-            // [HB Suite] CAT (calling) — presses CAT's rally on this row so CAT-only members see you rallying too
-            if (cb && set.catMirror && now !== was && catRallyOn(cb) !== now) cb.click();
-            drawAll(); return;
-        }
         if (h && num(h.pid) === me.pid) return toast(`${tname} is your call - teammates rally on you.`, 'inf');
-        // [HB Suite] CAT (calling) — CAT's own rally on an enemy nobody has called in the Suite
-        if (cb) { cb.click(); setTimeout(drawAll, 300); return; }
-        toast(`Nobody has called ${tname} yet - rally once a teammate calls them.`, 'inf');
+        let was, now;
+        if (h) {
+            was = !!(h.j && h.j[me.pid]);
+            await doJoin(tid, tname);                                    // a teammate's call: their rally (toggles)
+            now = !!(S.calls[tid] && S.calls[tid].j && S.calls[tid].j[me.pid]);
+        } else {
+            if (!asWarOk(tid)) return toast('Rallies are for enemies in our ranked war, once it has started.', 'err');
+            if (!(await ensureLive(4000))) return toast('Not live - try again in a moment.', 'err');
+            const R = raOf(tid); was = !!(R && R.j[me.pid]);
+            // [HB Suite] Hub API (calling) — CallRoom "ra" tog: join / leave the Suite's rally on this enemy
+            const r = await ask({ t: 'ra', do: 'tog', tid, tname, name: me.name });
+            if (r.ok) { now = !!r.on; toast(r.on ? `🤝 Rallying on ${tname}${r.n > 1 ? ` (${r.n} in)` : ''}. Tap again to leave.` : `Left the rally on ${tname}.`, r.on ? 'ok' : 'inf'); }
+            else { now = was; toast({ nowar: 'Rallies are for enemies in our ranked war, once it has started.', notenemy: 'Rallies are for enemies in our ranked war.',
+                down: `${tname} is ${String(r.st || 'not available').toLowerCase()} - no rally right now.`, offline: 'Not live - try again in a moment.',
+                timeout: 'The Hub didn\'t answer - try again.' }[r.why] || 'Couldn\'t rally - try again.', 'err'); }
+        }
+        // [HB Suite] CAT (calling) — presses CAT's rally on this row so CAT users see you rallying too
+        if (cb && set.catMirror && now !== was && catRallyOn(cb) !== now) cb.click();
+        drawAll();
     }
     // ---------------------------------------------------------------------------------------------------------------
     // (0.3.41) FITTED WAR LIST (user, Dec 8 2026: "Each column should be resized to fit the information displayed.
@@ -15020,6 +15046,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         }
         /* (0.3.49 test 5) the strip line while you're in a teammate's assist request */
         #hbc-strip .hbc-sas{border-left:3px solid var(--c);padding-left:6px;} #hbc-strip .hbc-sas .hbc-ascd{font-size:11px;padding:2px 5px;}
+        /* (0.3.50 test) a rally on the target (the Suite's own, or teammates joined on a call): a green glow on the row (an
+           assist request's glow, below, wins on the same row) */
+        ul[class*="members-list"] > li.hbc-en.hbc-rly:not(#hbcx0):not(#hbcx1){box-shadow:inset 3px 0 0 #4caf50,inset 0 0 12px rgba(76,175,80,.35) !important;}
         /* (0.3.49) war page rows: the request's colour glows on the row; ⚔ + 🤝 give way to one ASSIST button */
         ul[class*="members-list"] > li.hbc-en.hbc-as:not(#hbcx0):not(#hbcx1){box-shadow:inset 3px 0 0 var(--hbas),inset 0 0 14px var(--hbas2) !important;background-image:linear-gradient(var(--hbas3),var(--hbas3)) !important;}
         /* (0.3.49 test 4) Torn redraws the row's class list now and then (hbc-as is gone until the Suite's next pass, up to ~2 s):
