@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49
+// @version      0.3.50
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,44 +25,45 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.50 (test) - Assist requests + rallies work on the enlisted war's enemies from the moment the war is matched (not
+ *  v0.3.50 (Dec 10 2026) - PUBLISHED (user: "Publish to the main build.") - every test change below (test builds 0.3.49.86 - 0.3.49.104).
+ *  v0.3.50 - Assist requests + rallies work on the enlisted war's enemies from the moment the war is matched (not
  *          only once it starts) - "non-war" = anyone outside that war.
- *  v0.3.50 (test) - War pages look the same everywhere (with or without CAT, desktop and PDA): our own list on our war page
+ *  v0.3.50 - War pages look the same everywhere (with or without CAT, desktop and PDA): our own list on our war page
  *          is Members | FF/Est | Score | Status | LAct in one row (it wrapped without CAT; header labels lined up), TornTools'
  *          estimate line no longer leaves gaps, rows tinted by activity without CAT; other wars' headers line up.
- *  v0.3.50 (test) - 🤝 THE SUITE'S OWN RALLY (works without CAT): tap 🤝 on any enemy in our war to rally (others tap to
+ *  v0.3.50 - 🤝 THE SUITE'S OWN RALLY (works without CAT): tap 🤝 on any enemy in our war to rally (others tap to
  *          join; a teammate's call is still joined as before). Ends when the target is hospitalized / jailed / flies or
  *          everyone has left. 🤝N + names on hover, the row glows green. With CAT on the page CAT's rally is pressed too.
- *  v0.3.50 (test) - Other factions' wars: FFScouter difficulty marker on names; Attack as the ⚔ button; without CAT: rows
+ *  v0.3.50 - Other factions' wars: FFScouter difficulty marker on names; Attack as the ⚔ button; without CAT: rows
  *          get CAT's online / idle tint, no Torn cell dividers, hospital times + travel places from the same faction read
  *          as jail times (only for a new stay / flight the read doesn't cover, at most once a minute per faction).
- *  v0.3.50 (test) - Another faction's war no longer turns into "our war" (Calls, filters): only players from the Hub's own
+ *  v0.3.50 - Another faction's war no longer turns into "our war" (Calls, filters): only players from the Hub's own
  *          read of the enemy faction count as enemies, and only those are reported (Hub: reports of anyone else ignored,
  *          strays dropped on its next read).
- *  v0.3.50 (test) - Other factions' wars: LAct for a list CAT shows "?" on (CAT only keeps the side it treats as the enemy)
+ *  v0.3.50 - Other factions' wars: LAct for a list CAT shows "?" on (CAT only keeps the side it treats as the enemy)
  *          comes from Torn with your key - the same faction read as jail times, at most once every 2 min per faction.
- *  v0.3.50 (test) - Other factions' wars: LAct keeps CAT's last reading (aged) when CAT's column shows "?" for a while.
- *  v0.3.50 (test) - Other factions' wars: with both lists side by side each takes half the width (no black gap between).
- *  v0.3.50 (test) - War pages: CAT's "Resizable war tables" is kept OFF (it made CAT re-measure the whole war list every
+ *  v0.3.50 - Other factions' wars: LAct keeps CAT's last reading (aged) when CAT's column shows "?" for a while.
+ *  v0.3.50 - Other factions' wars: with both lists side by side each takes half the width (no black gap between).
+ *  v0.3.50 - War pages: CAT's "Resizable war tables" is kept OFF (it made CAT re-measure the whole war list every
  *          ~0.6 s on other factions' wars - the stutter); switched off whenever a war page is open and CAT has it on.
- *  v0.3.50 (test) - Sorting: Status and Last action flip direction on a second tap too (and in the Sort list); other
+ *  v0.3.50 - Sorting: Status and Last action flip direction on a second tap too (and in the Sort list); other
  *          wars: a player the page shows going into jail gets their jail time read fresh.
- *  v0.3.50 (test) - Other factions' wars: jail timers. Torn's list shows only "Jail" (no time), so the release time is read
+ *  v0.3.50 - Other factions' wars: jail timers. Torn's list shows only "Jail" (no time), so the release time is read
  *          from Torn with your key (one faction call, at most once a minute per faction, only while a jailed player
  *          without a time is on screen) and counts down every second like hospital; Status sort uses it.
- *  v0.3.50 (test) - War pages: the FFScouter script's sort-arrow style rule is switched off (it slowed every row change the
+ *  v0.3.50 - War pages: the FFScouter script's sort-arrow style rule is switched off (it slowed every row change the
  *          same way); the Suite's sort is the only one.
- *  v0.3.50 (test) - War pages: the stutter fix - one assist-button style rule (:has) made every change to any war row cost
+ *  v0.3.50 - War pages: the stutter fix - one assist-button style rule (:has) made every change to any war row cost
  *          ~80 ms of browser style work; replaced with a "~" rule (ASSIST link first in the attack cell), ~1 ms.
- *  v0.3.50 (test) - Other wars: FF from your FFScouter key now reaches the rows on TornPDA (its answer is kept in memory,
+ *  v0.3.50 - Other wars: FF from your FFScouter key now reaches the rows on TornPDA (its answer is kept in memory,
  *          and in a backup store when TornPDA's saved copy doesn't read back).
- *  v0.3.50 (test) - Other wars: the FF line also shows FFScouter's last answer (asked · sent · with FF); players FFScouter
+ *  v0.3.50 - Other wars: the FF line also shows FFScouter's last answer (asked · sent · with FF); players FFScouter
  *          didn't send back are asked again next minute, players with no FF after 30 min (was 6 h).
- *  v0.3.50 (test) - 🐱 when CAT runs too, the CAT settings the Suite reads are kept on once a day (Ultra light off; War list
+ *  v0.3.50 - 🐱 when CAT runs too, the CAT settings the Suite reads are kept on once a day (Ultra light off; War list
  *          enhancements, Rally, Travel ETA, IPS in faction member lists, enemy last action on) - a toast says what changed.
  *          Other wars: FF from CAT's own saved FFScouter numbers when your key isn't there / isn't answering, and a line
  *          on the Filters panel saying where FF / Est came from (+ FFScouter's error for your key). Other wars on phones: narrower columns, and a list that runs past the screen's edge is held to what you see.
- *  v0.3.50 (test) - 🧱 OTHER FACTIONS' WARS IN OUR ROW FORMAT: Members (online colours, level, profile link) | FF / Est (your
+ *  v0.3.50 - 🧱 OTHER FACTIONS' WARS IN OUR ROW FORMAT: Members (online colours, level, profile link) | FF / Est (your
  *          FFScouter key, else the FFScouter / CAT numbers on the row) | Score | Status (CAT's / Torn's text converted:
  *          Hospital 2:12, ✈ Torn ~1:05 est, 📍 SAF abroad) | Attack (Torn's own) | LAct (CAT's, else Now / –). No Call /
  *          rally. Header taps sort (one setting with the Filters panel's Sort), name-width grip on Members (desktop).
@@ -773,7 +774,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49';
+    const VERSION = '0.3.50';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
