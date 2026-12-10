@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.72
+// @version      0.3.46.73
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.72';
+    const VERSION = '0.3.46.73';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1727,6 +1727,13 @@
 
     let renderSeq = 0;
     let userActAt = 0;
+    const htmlKey = h => String(h).replace(/<[^>]*\bdata-(?:cdend|cdx)="[^"]*"[^>]*>/g, t => t.replace(/\stitle="[^"]*"/, ''))
+        .replace(/(<[a-z]+\b[^>]*\bdata-lt\b[^>]*>)[^<]*/gi, '$1');
+    function htmlSet(el, html) {
+        const k = htmlKey(html);
+        if (el.__hbH === k && el.firstChild && el.__hbF === el.firstChild) return false;
+        el.innerHTML = html; el.__hbH = k; el.__hbF = el.firstChild; return true;
+    }
     async function render(quiet) {
         if (!panel || collapsed) return;
         if (quiet && showSettings && Date.now() - userActAt > 5000) return;
@@ -1746,9 +1753,11 @@
             const T = VIEWS[tab];
             const html = await T.html();
             if (seq !== renderSeq) return;
-            bodyEl.innerHTML = html;
-            if (quiet) bodyEl.scrollTop = top;
-            if (T.bind) T.bind();
+            if (!quiet) bodyEl.__hbH = null;
+            if (htmlSet(bodyEl, html)) {
+                if (quiet) bodyEl.scrollTop = top;
+                if (T.bind) T.bind();
+            }
             if (!quiet) viewRestore();
             tick(); drawPin(); drawBadges();
         } catch (e) {
@@ -3344,14 +3353,14 @@
         try { annStripDraw(); } catch (e) {   }
         if (!annEl) return;
         const L = annShown();
-        if (!L.length) { annEl.style.display = 'none'; annEl.innerHTML = ''; return; }
+        if (!L.length) { annEl.style.display = 'none'; htmlSet(annEl, ''); return; }
         const one = a => { const urgent = a.type === 'urgent';
             return `<div class="hbs-ann${urgent ? ' urgent' : ' dis'}">${urgent ? '🚨' : '📢'} ${esc(a.text)}<small>${esc(String(a.by || '').replace(/\s*\[\d+\]$/, ''))}${a.at ? ' · ' + ago(Math.floor(a.at / 1000)) : ''}${a.until ? ` · until ${ocWhen(Math.floor(a.until / 1000))}` : ''}</small>`
                 + (urgent ? '' : `<button type="button" data-anndis="${esc(a.id)}" title="Dismiss">✕</button>`) + '</div>'; };
         const fold = CMP() && L.length > 1 && !annMore;
         annEl.style.display = '';
-        annEl.innerHTML = (fold ? one(L[0]) : L.map(one).join(''))
-            + (CMP() && L.length > 1 ? `<button type="button" class="hbs-annmore" data-annmore>${annMore ? 'Show less ▴' : `+${L.length - 1} more ▾`}</button>` : '');
+        htmlSet(annEl, (fold ? one(L[0]) : L.map(one).join(''))
+            + (CMP() && L.length > 1 ? `<button type="button" class="hbs-annmore" data-annmore>${annMore ? 'Show less ▴' : `+${L.length - 1} more ▾`}</button>` : ''));
     }
     let annStripMore = false;
     function annStripHost() {
@@ -3907,8 +3916,7 @@
         if (w) out.push(w.kind === 'ongoing'
             ? `<button type="button" data-gotab="wars" class="hbs-chipb"><i class="hbs-dot warn"></i>⚔ ${int(w.our)}–${int(w.their)} vs ${esc(w.opponent)}</button>`
             : `<button type="button" data-gotab="wars" class="hbs-chipb"><i class="hbs-dot warn"></i>⚔ vs ${esc(w.opponent)} in <span data-until="${w.start}">-</span></button>`);
-        chipsEl.innerHTML = out.join('');
-        tickEl(chipsEl);
+        if (htmlSet(chipsEl, out.join(''))) tickEl(chipsEl);
         drawPin();
     }
 
@@ -4575,14 +4583,14 @@
         if (sT.booster == null) return `<span class="hbs-ci off" title="Booster: not known">${CW_ICO.booster}</span>`;
         const cap = boostCap(), endMs = at + num(sT.booster) * 1000, left = (endMs - Date.now()) / 1000, capH = Math.round(cap / 360) / 10;
         if (!(left > 0)) return `<span class="hbs-ci free" title="Booster: free (cap ${capH}h)">${CW_ICO.booster}</span>`;
-        if (left < cap) return `<span class="hbs-ci cd" title="Booster cooldown ${cwCdTxt(left)} of ${capH}h - still usable" data-cdend="${Math.round(endMs)}">${CW_ICO.booster}<em>${cwCdTxt(left)}</em></span>`;
-        return `<span class="hbs-ci blk" title="Booster capped (${capH}h) - usable again in ${cwCdTxt(left - cap)}" data-cdend="${Math.round(endMs - cap * 1000)}">${CW_ICO.booster}<em>${cwCdTxt(left - cap)}</em></span>`;
+        if (left < cap) return `<span class="hbs-ci cd" title="Booster cooldown ${cwCdTxt(left)} of ${capH}h - still usable" data-cdend="${Math.round(endMs)}">${CW_ICO.booster}<em data-lt>${cwCdTxt(left)}</em></span>`;
+        return `<span class="hbs-ci blk" title="Booster capped (${capH}h) - usable again in ${cwCdTxt(left - cap)}" data-cdend="${Math.round(endMs - cap * 1000)}">${CW_ICO.booster}<em data-lt>${cwCdTxt(left - cap)}</em></span>`;
     }
     function cwIcons(x) {
         const sT = x.stats, one = (k, title, endMs, known, offWhy) => {
             if (!known) return `<span class="hbs-ci off" title="${title}: ${offWhy}">${CW_ICO[k]}</span>`;
             const left = (endMs - Date.now()) / 1000;
-            return left > 0 ? `<span class="hbs-ci cd" title="${title} cooldown" data-cdend="${Math.round(endMs)}">${CW_ICO[k]}<em>${cwCdTxt(left)}</em></span>`
+            return left > 0 ? `<span class="hbs-ci cd" title="${title} cooldown" data-cdend="${Math.round(endMs)}">${CW_ICO[k]}<em data-lt>${cwCdTxt(left)}</em></span>`
                             : `<span class="hbs-ci free" title="${title}: free">${CW_ICO[k]}</span>`; };
         if (!sT) return ['drug', 'booster', 'medical', 'refill'].map(k => `<span class="hbs-ci off" title="not shared">${CW_ICO[k]}</span>`).join('');
         const at = num(sT.at);
@@ -4598,7 +4606,7 @@
             const up = num(turn.up) === num(x.pid), bk = num(turn.backup) === num(x.pid), bon = bonus.pid && num(bonus.pid) === num(x.pid);
             const hitting = x.hitting_until && x.hitting_until > cwNow(), cant = x.can_hit === false;
             const pres = x.presence === 'idle' ? 'idle' : ((x.presence && x.presence !== 'active') || x.inactive) ? 'off' : 'on';
-            const urgent = cant ? `<span class="hbs-qt cant">${esc(s0.state || "Can't hit")}${s0.until && num(s0.until) * 1000 > Date.now() ? ` <em data-cdend="${num(s0.until) * 1000}">${cwCdTxt(num(s0.until) - Date.now() / 1000)}</em>` : ''}</span>`
+            const urgent = cant ? `<span class="hbs-qt cant">${esc(s0.state || "Can't hit")}${s0.until && num(s0.until) * 1000 > Date.now() ? ` <em data-lt data-cdend="${num(s0.until) * 1000}">${cwCdTxt(num(s0.until) - Date.now() / 1000)}</em>` : ''}</span>`
                 : hitting ? '<span class="hbs-qt hit">HITTING</span>'
                 : up ? `<span class="hbs-qt up">${turn.reason === 'bonus' ? '★ UP · BONUS' : 'UP'}</span>` : '';
             const rest = urgent ? [] : [bk ? '<span class="hbs-qt">BACKUP</span>' : '', bon ? '<span class="hbs-qt bon">★ BONUS</span>' : '',
@@ -4623,6 +4631,8 @@
         cwQT++;
         if (force || cwQT % 3 === 0) { if (!force) cwRotN++;
             bodyEl.querySelectorAll('[data-rot]').forEach(r => { const n = num(r.dataset.rot), k = cwRotN % n; [...r.children].forEach((c, i) => { c.hidden = i !== k; }); }); }
+        bodyEl.querySelectorAll('[data-cdx]').forEach(e => { const left = (num(e.dataset.cdx) - Date.now()) / 1000; const t = left > 0 ? cwFmtCd(left) : '0:00';
+            if (e.textContent !== t) e.textContent = t; });
         if (force || cwQT % 15 === 0) { let done = false;
             bodyEl.querySelectorAll('[data-cdend]').forEach(e => { const left = (num(e.dataset.cdend) - Date.now()) / 1000, em = e.tagName === 'EM' ? e : e.querySelector('em');
                 if (left <= 0) done = true; else if (em) em.textContent = cwCdTxt(left); });
@@ -4631,13 +4641,14 @@
     setInterval(() => { try { cwQueueTick(false); } catch (e) {   } }, 1000);
     function cwStatsHtml(x) {
         const s = x.stats; if (!s) return '<span class="n">no energy / cooldown info shared</span>';
+        const cdx = endMs => `<em data-lt data-cdx="${Math.round(endMs)}">${cwFmtCd((endMs - Date.now()) / 1000)}</em>`, at0 = num(s.at);
         const en = cwEnergy(x), drug = cwCd(s.drug, s.at), boost = cwCd(s.booster, s.at), ref = num(s.refill) === 1;
         return (en ? `<span class="en"><span class="bolt${ref ? '' : ' off'}" title="${ref ? 'Energy refill available' : 'Energy refill used'}">⚡</span>${int(en.cur)}${en.max ? '/' + int(en.max) : ''}</span>` : '')
-            + `<span class="${drug > 0 ? 'cd' : 'ok'}" title="Drug cooldown">${CW_WEED}${drug > 0 ? cwFmtCd(drug) : '✓'}</span>`
+            + `<span class="${drug > 0 ? 'cd' : 'ok'}" title="Drug cooldown">${CW_WEED}${drug > 0 ? cdx(at0 + num(s.drug) * 1000) : '✓'}</span>`
             + (() => { const cap = boostCap(), capH = Math.round(cap / 360) / 10;
                 return boost <= 0 ? `<span class="ok" title="Booster: free (cap ${capH}h)">${CW_CAN}✓</span>`
-                    : boost < cap ? `<span class="cd" title="Booster cooldown ${cwFmtCd(boost)} of ${capH}h - still usable">${CW_CAN}${cwFmtCd(boost)}</span>`
-                    : `<span class="blk" title="Booster capped (${capH}h) - usable again in ${cwFmtCd(boost - cap)}">${CW_CAN}${cwFmtCd(boost - cap)}</span>`; })();
+                    : boost < cap ? `<span class="cd" title="Booster cooldown - still usable (cap ${capH}h)">${CW_CAN}${cdx(at0 + num(s.booster) * 1000)}</span>`
+                    : `<span class="blk" title="Booster capped (${capH}h) - time until usable again">${CW_CAN}${cdx(at0 + (num(s.booster) - cap) * 1000)}</span>`; })();
     }
     async function cwAction(a, b) {
         if (a === 'target') { const G = bonusGuard();
