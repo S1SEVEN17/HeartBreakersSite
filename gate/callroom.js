@@ -239,7 +239,7 @@ export class CallRoom {
   async load() {
     if (this.s) return this.s;
     this.s = (await this.state.storage.get("s")) || {};
-    this.s = Object.assign({ seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, enAt: 0, ours: {}, oursAt: 0, log: [], cat: {}, catAt: 0, mo: {}, as: {} }, this.s);
+    this.s = Object.assign({ seq: 0, wid: 0, fid: 0, start: 0, calls: {}, en: {}, enAt: 0, ours: {}, oursAt: 0, log: [], cat: {}, catAt: 0, mo: {}, as: {}, ra: {} }, this.s);
     return this.s;
   }
   // (Suite 0.3.41) the leaders' caller timers (D1 oc_config 'calls'), kept a minute
@@ -367,7 +367,7 @@ export class CallRoom {
         const them = F.find(f => Number(f.id) !== facId(this.env)); fid = Number(them && them.id) || 0;
       }
       if (wid !== S.wid) {                               // a new war (or the war ended): start clean
-        S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.mo = {}; S.as = {}; S.seq++;
+        S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.mo = {}; S.as = {}; S.ra = {}; S.seq++;
         S.stx = { en: {}, ours: {} }; S.sseq = (S.sseq || 0) + 1;                           // (Suite 0.3.48) a new war: a clean status table
         S.speed = {};                                    // (Suite 0.3.48, user: "No memory between wars. Every war should reset Business class markers.")
         await this.save(); this.broadcastState();
@@ -444,6 +444,7 @@ export class CallRoom {
       const ev = [];
       if (c) ev.push(this.release(tid, c.pid === pid ? "win" : "hit", pid, now));
       if (S.as && S.as[tid]) ev.push(this.asEnd(tid, "dead", pid, now));       // (Suite 0.3.49) the enemy is down: the assist is over
+      if (S.ra && S.ra[tid]) ev.push(this.raEnd(tid, "dead", now));            // (Suite 0.3.50) ... and so is a rally on them
       if (ev.length) await this.commit(ev); else await this.save();
       return res(true, {});
     }
@@ -536,6 +537,33 @@ export class CallRoom {
         return res(true, {});
       }
       return res(false, { why: "bad" });
+    }
+    if (t === "ra") {
+      // (Suite 0.3.50 test, user: "Rally button doesn't work when CAT is disabled. Create our own Rally system." - picked:
+      // anyone can rally ANY enemy (not only called ones; a teammate's call is still joined with "join"), ends when the
+      // target is hospitalized / jailed / flies or when everyone has left; count + names on the button, row glow).
+      // S.ra = {tid: {tid, tname, by, byPid, at, j: {pid: name}}} - "ra" {do: "tog"} joins / leaves; one rally per member
+      // (joining another target leaves the previous one). Events {k:"ra", on} (started / ended) and {k:"raj"} (joined / left).
+      S.ra = S.ra || {};
+      const tid = Number(m.tid) || 0, C = S.ours[pid], name = (C && C.name) || String(m.name || "").slice(0, 40) || ("#" + pid);
+      if (!tid || String(m.do || "") !== "tog") return res(false, { why: "bad" });
+      await this.warCtx();
+      if (!S.wid || !S.fid || !(S.start && S.start <= Math.floor(now / 1000))) return res(false, { why: "nowar" });
+      const E = S.en[tid]; if (!E || !E.name) return res(false, { why: "notenemy" });
+      if (!AVAIL.has(E.st)) return res(false, { why: "down", st: E.st });
+      const ev = [], cur = S.ra[tid];
+      if (cur && cur.j && cur.j[pid]) {                                 // in it: leave (the last one out ends it)
+        delete cur.j[pid];
+        ev.push(Object.keys(cur.j).length ? { k: "raj", on: false, tid, tname: cur.tname, by: name, byPid: pid, n: Object.keys(cur.j).length, at: now } : this.raEnd(tid, "left", now));
+        await this.commit(ev); return res(true, { on: false, n: S.ra[tid] ? Object.keys(S.ra[tid].j).length : 0 });
+      }
+      // one rally per member: leave any other first
+      Object.keys(S.ra).forEach(k => { const r = S.ra[k]; if (Number(k) === tid || !r.j || !r.j[pid]) return; delete r.j[pid];
+        ev.push(Object.keys(r.j).length ? { k: "raj", on: false, tid: Number(k), tname: r.tname, by: name, byPid: pid, n: Object.keys(r.j).length, at: now } : this.raEnd(Number(k), "left", now)); });
+      if (!cur) { S.ra[tid] = { tid, tname: String(m.tname || E.name || ("#" + tid)).slice(0, 40), by: name, byPid: pid, at: now, j: { [pid]: name } };
+        ev.push({ k: "ra", on: true, tid, tname: S.ra[tid].tname, by: name, byPid: pid, n: 1, at: now }); }
+      else { cur.j = cur.j || {}; cur.j[pid] = name; ev.push({ k: "raj", on: true, tid, tname: cur.tname, by: name, byPid: pid, n: Object.keys(cur.j).length, at: now }); }
+      await this.commit(ev); return res(true, { on: true, n: Object.keys(S.ra[tid].j).length });
     }
     if (t === "keep") {
       // (0.3.0) the caller answered "still on it?" - keep the call for another 10 minutes
@@ -735,6 +763,8 @@ export class CallRoom {
     this.pending = this.pending || [];
     // (Suite 0.3.49) "Assist Requests end when the enemy dies": hospital (or jail / federal / travelling) ends it
     if (S.as && S.as[tid] && !AVAIL.has(cur.st)) this.pending.push(this.asEnd(tid, cur.st === "Hospital" ? "dead" : "t_" + cur.st.toLowerCase(), 0, now));
+    // (Suite 0.3.50) a rally ends the same way: the target hospitalized / jailed / gone travelling
+    if (S.ra && S.ra[tid] && !AVAIL.has(cur.st)) this.pending.push(this.raEnd(tid, cur.st === "Hospital" ? "dead" : "t_" + cur.st.toLowerCase(), now));
     if (!c) return;
     if (c.q) {
       if (AVAIL.has(cur.st)) {                                         // came out: the queued call is live now
@@ -761,7 +791,7 @@ export class CallRoom {
     ev.forEach(e => { S.log.unshift(e); });
     S.log = S.log.slice(0, MAX_LOG);
     await this.save();
-    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), as: this.asOut(), cfg: this.cfgOut(), ev });
+    const msg = JSON.stringify({ t: "up", seq: S.seq, now: Date.now(), calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), as: this.asOut(), ra: S.ra || {}, cfg: this.cfgOut(), ev });
     for (const ws of this.state.getWebSockets()) { try { ws.send(msg); } catch (e) { /* closed */ } }
     // (0.2.4) answer every waiting long poll with the same update
     if (this.waiters && this.waiters.size) { const up = JSON.parse(msg); for (const w of this.waiters) { clearTimeout(w.t); w.res(up); } this.waiters.clear(); }
@@ -779,7 +809,7 @@ export class CallRoom {
     const en = {}; Object.entries(S.en).forEach(([id, e]) => { en[id] = [e.st, e.loc || "Torn", e.until || 0, e.name || ""]; });
     const ours = {}; Object.entries(S.ours).forEach(([id, o]) => { ours[id] = [o.st, o.loc]; });
     // (Suite 0.3.48) + the whole live status table (stx) with its number (sseq)
-    return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), as: this.asOut(), en, ours,
+    return { t: "snap", seq: S.seq, now: Date.now(), wid: S.wid, fid: S.fid, start: S.start, calls: S.calls, cat: this.catOut(), chain: S.chain || null, mo: this.moOut(), as: this.asOut(), ra: S.ra || {}, en, ours,
              stx: { sseq: S.sseq || 0, fid: S.fid, en: (S.stx && S.stx.en) || {}, ours: (S.stx && S.stx.ours) || {} },
              me: { pid, lead: me ? !!me.lead : null, name: me ? me.name : "" } /* lead null = the member list isn't read yet */, log: S.log.slice(0, 20),
              testers: this.testerCount(), latest: CALLS_LATEST /* (Dec 4 2026) update prompt */, cfg: this.cfgOut() };
@@ -803,6 +833,11 @@ export class CallRoom {
   catOut() { return this.catFresh(Date.now()) ? (this.s.cat || {}) : {}; }
   // (Suite 0.3.49) ASSIST REQUESTS: when one ends (its 5-minute fight window; 5 min after asking while the fight hasn't
   // started), ending one (-> an event), dropping the ones whose time is up, and the live list every script gets
+  raEnd(tid, why, now) {                  // (Suite 0.3.50) a rally is over -> {k:"ra", on:false}
+    const S = this.s, r = S.ra && S.ra[tid]; if (!r) return null;
+    delete S.ra[tid];
+    return { k: "ra", on: false, tid, tname: r.tname, by: r.by, byPid: r.byPid, why, j: Object.keys(r.j || {}).map(Number), at: now };
+  }
   asEndAt(a) { return a.fs ? a.fs + AS_FIGHT_MS : a.at + AS_WAIT_MS; }   // (test 5) paused until the fight starts
   asEnd(tid, why, byPid, now) {
     const S = this.s, a = S.as && S.as[tid]; if (!a) return null;
