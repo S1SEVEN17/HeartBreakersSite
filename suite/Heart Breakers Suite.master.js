@@ -26,6 +26,7 @@
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
  *  v0.3.48 (test) - no hover tooltips on the Status cells.
+ *  v0.3.48 (test) - names are coloured by online / idle / offline again (another war script's white text rule reached the name text).
  *  v0.3.48 (test) - ✈ business class: the Hub learns who flies it (an airliner flight that landed in a third of the standard
  *          time or less) and their later airliner flights - the flight home too - use business-class times, marked
  *          "biz" by the ETA; private jet / airstrip flights use their own times; landing at standard time clears it.
@@ -13653,6 +13654,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         li.hbc-en > .hbc-stx > :not(.hbc-st):not(#hbcx0):not(#hbcx1), li.hbc-ou > .hbc-stx > :not(.hbc-st):not(#hbcx0):not(#hbcx1){display:none !important;}
         .hbc-st{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 1 auto;min-width:0;max-width:100%;line-height:1.15;font:bold 11px/1.15 Arial,sans-serif;text-transform:none;letter-spacing:0;text-align:center;}
         .hbc-st .l1{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .hbc-st .l1 > .pf, .hbc-nm b > .nt{font-style:normal;font:inherit;}
+        /* (0.3.48, user: "Names of users should also match their online/idle/offline status.") the name text inside <b> takes
+           its colour and size from the <b> - other war scripts force white 11 px on everything in Torn's name area
+           (!important), which turned the inner text white and fixed its size (the fitting measures it) */
+        li.hbc-en .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1){color:inherit !important;font-size:inherit !important;font-weight:inherit !important;line-height:inherit !important;font-family:inherit !important;}
         .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
         .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
         .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
