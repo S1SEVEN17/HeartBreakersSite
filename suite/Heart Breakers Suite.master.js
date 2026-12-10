@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - Other factions' wars: jail timers. Torn's list shows only "Jail" (no time), so the release time is read
+ *          from Torn with your key (one faction call, at most once a minute per faction, only while a jailed player
+ *          without a time is on screen) and counts down every second like hospital; Status sort uses it.
  *  v0.3.50 (test) - War pages: the FFScouter script's sort-arrow style rule is switched off (it slowed every row change the
  *          same way); the Suite's sort is the only one.
  *  v0.3.50 (test) - War pages: the stutter fix - one assist-button style rule (:has) made every change to any war row cost
@@ -3470,6 +3473,28 @@
             owfx.saved = !need.length;                       // (test 4) every player on the page already read (panel line)
             if (need.length) owFfLoad(need); }
         return m;
+    }
+    // (0.3.49 test 8, user: "Jail timers also need to be shown, like the Hospital timers.") OTHER FACTIONS' WARS: Torn's
+    // war list shows the hospital time but only "Jail" for jail (checked on Chrome - no time anywhere on the row), so the
+    // release time comes from Torn: ONE faction call (faction/<id>?selections=basic, your key) per faction on the page, at
+    // most once a minute per faction, only while a jailed player without a known time is on screen and the page is in
+    // view. Jail times are exact, so one read covers that player until they're out (a bust / longer stay = read again).
+    // Kept in memory only (this page): {fid: {at, m: {player id: until (unix s)}}}. No key (desktop, none in ⚙) = no read.
+    const owjx = { f: {}, busy: false };
+    async function owJailLoad(fid) {
+        owjx.busy = true; const F = owjx.f[fid] = owjx.f[fid] || { at: 0, m: {} }; F.at = Date.now();
+        try {
+            // [HB Suite] Torn API — other factions' war lists: jail release times of that faction's members (your key, at most once a minute per faction)
+            const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`), m = {};
+            Object.entries((d && d.members) || {}).forEach(([pid, x]) => { const st = x && x.status || {}; if (st.state === 'Jail' && num(st.until)) m[pid] = num(st.until); });
+            F.m = m;
+        } catch (e) { /* the next try in a minute */ }
+        owjx.busy = false;
+    }
+    function owJailMap(fids, need) {
+        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+            const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
+        const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].m)); return o;
     }
     let ffmSig = '', ffmV = {};
     function ffMerged() {
@@ -12570,7 +12595,10 @@
     // (0.3.47) the countdowns tick every second - also while the tab isn't in focus (user: "keep updating even when the
     // page is not in focus"; only the Suite's own text from times it already has - nothing is read from the page)
     setInterval(() => {
-        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); }); }, 1000);
+        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); });
+        // (0.3.49 test 8) other factions' wars: jail timers (Torn's release time) count down between passes, like hospital
+        document.querySelectorAll('li.hbo-fmt > .hbo-st.jail[data-end] > .l2').forEach(t => { const d = t.parentElement;
+            const v = owClock(num(d.dataset.end) - Date.now() / 1000); if (t.textContent !== v) { t.textContent = v; d.dataset.h = ''; } }); }, 1000);
     // (0.3.47, user: "Hospital timers flash when they update") Torn redraws a row's Status cell (its own timer, a new
     // state) and that wiped the Suite's text until the next pass (up to 2 s) - it flashed. A watcher on each war list puts
     // it back straight away (before the screen is drawn), and a state change on Torn's row (Okay -> Hospital) shows at once.
@@ -13382,7 +13410,8 @@ ${WF_PANEL_CSS}`;
         const t = String(r.stTxt || '').replace(/\s+/g, ' '), st = r.st || 'Okay';
         const tm = /(\d{1,2}):(\d{2}):(\d{2})/.exec(t), left = r.left || (tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0);
         if (st === 'Hospital') return { k: 'hosp', l1: 'Hospital', l2: left ? owClock(left) : '', g: 3, v: left };
-        if (st === 'Jail') return { k: 'jail', l1: 'Jail', l2: left ? owClock(left) : '', g: 4, v: left };
+        if (st === 'Jail') { const jl = r.jUntil ? Math.max(0, Math.round(r.jUntil - Date.now() / 1000)) : left;   // (test 8) Torn's release time
+            return { k: 'jail', l1: 'Jail', l2: jl ? owClock(jl) : '', end: r.jUntil || 0, g: 4, v: jl || 9e6 }; }
         if (st === 'Federal') return { k: 'oth', l1: 'Federal', g: 6, v: 0 };
         if (st === 'Traveling') {
             // CAT: "➤ Argentina ETA ~01:32" / "➤ Torn" + "ETA ~49min" (two spans - read as "➤ TornETA ~49min"; Torn alone:
@@ -13436,6 +13465,7 @@ ${WF_PANEL_CSS}`;
         const s = owStatus(r); li.__hbost = s;
         const sc = cell('hbo-st'); set(sc, `<span class="l1">${esc(s.l1)}</span>${s.l2 ? `<span class="l2">${esc(s.l2)}${s.est ? '<span class="est">est</span>' : ''}</span>` : ''}`);
         const sk = 'hbo-k hbo-st ' + s.k; if (sc.className !== sk) sc.className = sk;
+        const je = s.end ? String(Math.round(s.end)) : ''; if ((sc.dataset.end || '') !== je) { if (je) sc.dataset.end = je; else delete sc.dataset.end; }   // (test 8) jail: the 1 s ticker
         // LAct: CAT's reading (user: "Use CAT where available."), else Torn's online marker = Now, else "–"
         const a = li.querySelector('.cat-la-col'), at = a ? a.textContent.toLowerCase() : '', am = /(\d+)\s*(m|h|d)/.exec(at);
         const m = /now|online/.test(at) || on === 'online' ? 0 : am ? num(am[1]) * ({ m: 1, h: 60, d: 1440 }[am[2]]) : null;
@@ -13540,6 +13570,9 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         // (0.3.49 test) FF / Est: your FFScouter key (SU.ffOthers) for the players on this page, else the rows' own numbers
         const ids = []; L.forEach(({ ul }) => [...ul.children].forEach(li => { const r = li.tagName === 'LI' && rowInfo(li); if (r) ids.push(r.tid); }));
         const KM = SU.ffOthers ? SU.ffOthers(ids) || {} : {};
+        // (0.3.49 test 8) jail release times: read from Torn only for the faction of a jailed player without a time (the
+        // row's own faction link - Torn puts one on every member row)
+        const JMp = SU.owJail ? SU.owJail([], false) || {} : {}; const jFids = [];
         const FM = {};
         let shown = 0, all = 0, nums = false; const keyed = [];
         L.forEach(({ ul, key }) => {
@@ -13548,6 +13581,9 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             [...ul.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
                 FM[r.tid] = owFfRow(li, r.tid, KM);
+                if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;   // (test 8) no time (or past it) = read that faction
+                    else { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+                        if (fid && !jFids.includes(fid)) jFids.push(fid); } }
                 try { owRow(li, r, FM[r.tid]); } catch (e) { /* one row never stops the rest */ }
                 if (!nums && (wfFF(li, r.tid, FM) != null || wfStats(li, r.tid, FM) != null)) nums = true;
                 const ok = !on || owWith(() => wfMatch(li, r, FM));
@@ -13565,6 +13601,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         // (0.3.49 test 3) where the FF numbers came from (shown on the panel): your key / CAT's saved FFScouter / the row / none
         const fs = { a: 0, c: 0, r: 0, n: 0 }; Object.keys(FM).forEach(id => { const f = FM[id]; if (!f || f.ff == null) fs.n++; else fs[f.src] = (fs[f.src] || 0) + 1; });
         owFfStat = fs;
+        if (jFids.length && SU.owJail) SU.owJail(jFids, true);           // (test 8) at most once a minute per faction
         L.forEach(({ ul }) => { const h = ul.previousElementSibling; if (h && /white-grad/.test(h.className)) owHead(h, ul);   // (0.3.49 test)
             // (0.3.49 test 2) the width you can actually see of this list (PDA: it can run past the screen's edge) + narrow
             const box = ul.parentElement; if (!box) return; const rc = ul.getBoundingClientRect(); if (!rc.width) return;
@@ -15072,6 +15109,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
+                    owJail: (fids, need) => owJailMap(fids, need),          // (0.3.49 test 8) other wars: jail release times (Torn, your key)
                     ffOthers: ids => owFfMap(ids),                          // (0.3.49 test) other factions' war pages: your FFScouter key
                     ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),   // (0.3.49 test 3) for the panel's FF line; (test 4) + the last answer's counts
                     laMap: () => laMap(),      // (0.3.41) Last action for the war list without CAT

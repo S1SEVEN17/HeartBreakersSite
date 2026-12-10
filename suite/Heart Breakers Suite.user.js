@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.93
+// @version      0.3.49.94
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.93';
+    const VERSION = '0.3.49.94';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2504,6 +2504,22 @@
             owfx.saved = !need.length;
             if (need.length) owFfLoad(need); }
         return m;
+    }
+    const owjx = { f: {}, busy: false };
+    async function owJailLoad(fid) {
+        owjx.busy = true; const F = owjx.f[fid] = owjx.f[fid] || { at: 0, m: {} }; F.at = Date.now();
+        try {
+            // [HB Suite] Torn API — other factions' war lists: jail release times of that faction's members (your key, at most once a minute per faction)
+            const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`), m = {};
+            Object.entries((d && d.members) || {}).forEach(([pid, x]) => { const st = x && x.status || {}; if (st.state === 'Jail' && num(st.until)) m[pid] = num(st.until); });
+            F.m = m;
+        } catch (e) {   }
+        owjx.busy = false;
+    }
+    function owJailMap(fids, need) {
+        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+            const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
+        const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].m)); return o;
     }
     let ffmSig = '', ffmV = {};
     function ffMerged() {
@@ -9919,7 +9935,9 @@
     }
     const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac, .hbc-asl, .hbc-asx, .hbc-asb, .hbo-k')); };
     setInterval(() => {
-        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); }); }, 1000);
+        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); });
+        document.querySelectorAll('li.hbo-fmt > .hbo-st.jail[data-end] > .l2').forEach(t => { const d = t.parentElement;
+            const v = owClock(num(d.dataset.end) - Date.now() / 1000); if (t.textContent !== v) { t.textContent = v; d.dataset.h = ''; } }); }, 1000);
     function stWatch(ul) {
         if (ul.__hbcStMO) return;
         ul.__hbcStMO = new MutationObserver(muts => {
@@ -10485,7 +10503,8 @@ ${WF_PANEL_CSS}`;
         const t = String(r.stTxt || '').replace(/\s+/g, ' '), st = r.st || 'Okay';
         const tm = /(\d{1,2}):(\d{2}):(\d{2})/.exec(t), left = r.left || (tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0);
         if (st === 'Hospital') return { k: 'hosp', l1: 'Hospital', l2: left ? owClock(left) : '', g: 3, v: left };
-        if (st === 'Jail') return { k: 'jail', l1: 'Jail', l2: left ? owClock(left) : '', g: 4, v: left };
+        if (st === 'Jail') { const jl = r.jUntil ? Math.max(0, Math.round(r.jUntil - Date.now() / 1000)) : left;
+            return { k: 'jail', l1: 'Jail', l2: jl ? owClock(jl) : '', end: r.jUntil || 0, g: 4, v: jl || 9e6 }; }
         if (st === 'Federal') return { k: 'oth', l1: 'Federal', g: 6, v: 0 };
         if (st === 'Traveling') {
             const pl = t.replace(/ETA.*$/i, ''), home = /\btorn\b/i.test(pl), p = OW_PL.find(x => x[0].test(pl));
@@ -10531,6 +10550,7 @@ ${WF_PANEL_CSS}`;
         const s = owStatus(r); li.__hbost = s;
         const sc = cell('hbo-st'); set(sc, `<span class="l1">${esc(s.l1)}</span>${s.l2 ? `<span class="l2">${esc(s.l2)}${s.est ? '<span class="est">est</span>' : ''}</span>` : ''}`);
         const sk = 'hbo-k hbo-st ' + s.k; if (sc.className !== sk) sc.className = sk;
+        const je = s.end ? String(Math.round(s.end)) : ''; if ((sc.dataset.end || '') !== je) { if (je) sc.dataset.end = je; else delete sc.dataset.end; }
         const a = li.querySelector('.cat-la-col'), at = a ? a.textContent.toLowerCase() : '', am = /(\d+)\s*(m|h|d)/.exec(at);
         const m = /now|online/.test(at) || on === 'online' ? 0 : am ? num(am[1]) * ({ m: 1, h: 60, d: 1440 }[am[2]]) : null;
         const la = cell('hbo-la'); const lt = laTxt(m); if (la.textContent !== lt) la.textContent = lt;
@@ -10626,6 +10646,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         owCss(); owFmtCss();
         const ids = []; L.forEach(({ ul }) => [...ul.children].forEach(li => { const r = li.tagName === 'LI' && rowInfo(li); if (r) ids.push(r.tid); }));
         const KM = SU.ffOthers ? SU.ffOthers(ids) || {} : {};
+        const JMp = SU.owJail ? SU.owJail([], false) || {} : {}; const jFids = [];
         const FM = {};
         let shown = 0, all = 0, nums = false; const keyed = [];
         L.forEach(({ ul, key }) => {
@@ -10634,6 +10655,9 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             [...ul.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
                 FM[r.tid] = owFfRow(li, r.tid, KM);
+                if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;
+                    else { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+                        if (fid && !jFids.includes(fid)) jFids.push(fid); } }
                 try { owRow(li, r, FM[r.tid]); } catch (e) {   }
                 if (!nums && (wfFF(li, r.tid, FM) != null || wfStats(li, r.tid, FM) != null)) nums = true;
                 const ok = !on || owWith(() => wfMatch(li, r, FM));
@@ -10649,6 +10673,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             let t = ''; for (let n = 1; n <= owOrdN; n++) t += `body.hbo-on ul.hbo-ordl > li.hbo-r[data-hbo2="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
         const fs = { a: 0, c: 0, r: 0, n: 0 }; Object.keys(FM).forEach(id => { const f = FM[id]; if (!f || f.ff == null) fs.n++; else fs[f.src] = (fs[f.src] || 0) + 1; });
         owFfStat = fs;
+        if (jFids.length && SU.owJail) SU.owJail(jFids, true);
         L.forEach(({ ul }) => { const h = ul.previousElementSibling; if (h && /white-grad/.test(h.className)) owHead(h, ul);
             const box = ul.parentElement; if (!box) return; const rc = ul.getBoundingClientRect(); if (!rc.width) return;
             const av = Math.floor(Math.min(rc.width, document.documentElement.clientWidth - Math.max(0, rc.left)));
@@ -11946,6 +11971,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             if (HBC || callsTestScript()) return;
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     ffRange: () => warRange(), ffMap: () => ffMerged(),
+                    owJail: (fids, need) => owJailMap(fids, need),
                     ffOthers: ids => owFfMap(ids),
                     ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),
                     laMap: () => laMap(),
