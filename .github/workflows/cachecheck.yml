@@ -15,6 +15,14 @@ on:
         description: "Enemy faction id (blank = the current ranked war's opponent)"
         required: false
         default: ""
+      minutes:
+        description: "How long to read each list, in minutes (1-10)"
+        required: false
+        default: "2"
+      lists:
+        description: "both = enemy + ours + the no-timestamp comparison; enemy = the enemy list only"
+        required: false
+        default: "both"
 permissions:
   contents: read
 jobs:
@@ -28,6 +36,8 @@ jobs:
         env:
           TORN_API_KEY: ${{ secrets.TORN_API_KEY }}
           ENEMY: ${{ inputs.enemy }}
+          MINUTES: ${{ inputs.minutes }}
+          LISTS: ${{ inputs.lists }}
         run: |
           python3 - <<'PY'
           import json, os, time, statistics as st, urllib.request, urllib.error
@@ -98,12 +108,24 @@ jobs:
               if changed and gaps and min(gaps) < 25: print('   -> changes seen less than 25 s apart: NOT held by a 30 s global cache - faster reads are fresher')
               elif changed: print('   -> changes only in jumps of 25 s or more: looks like a cache of about that length')
               else: print('   -> no change at all: too quiet to tell (try again when more members are online)')
-          print('Reading with a timestamp (bypasses the service cache)...')
-          en = run(f'faction/{enemy}/members', 24, 5, True)
-          ours = run('faction/members', 24, 5, True)
+          mins = max(1, min(10, int(float(os.environ.get('MINUTES') or 2))))
+          n = mins * 12                                   # a read every 5 s
+          only_enemy = (os.environ.get('LISTS') or 'both').strip().lower() == 'enemy'
+          print(f'Reading with a timestamp (bypasses the service cache) for {mins} min per list...')
+          en = run(f'faction/{enemy}/members', n, 5, True)
           report('Enemy list - faction/{id}/members, with timestamp', en, 5)
-          report('Our list - faction/members, with timestamp', ours, 5)
-          print('\nComparison: our list WITHOUT timestamp (the normal service cache)...')
-          plain = run('faction/members', 8, 5, False)
-          report('Our list - faction/members, no timestamp', plain, 5)
+          # the change-by-change timeline (seconds from the start, how many members changed) - counts only
+          ok = [(t, f) for t, f, e in en if f is not None]
+          if ok:
+              t0 = ok[0][0]; tl = []
+              for (ta, a), (tb, b) in zip(ok, ok[1:]):
+                  c = sum(1 for k in set(a) | set(b) if a.get(k) != b.get(k))
+                  if c: tl.append(f"{round(tb - t0)}s:{c}")
+              print('   timeline (s from start : members changed): ' + (' '.join(tl) if tl else 'none'))
+          if not only_enemy:
+              ours = run('faction/members', n, 5, True)
+              report('Our list - faction/members, with timestamp', ours, 5)
+              print('\nComparison: our list WITHOUT timestamp (the normal service cache)...')
+              plain = run('faction/members', 8, 5, False)
+              report('Our list - faction/members, no timestamp', plain, 5)
           PY
