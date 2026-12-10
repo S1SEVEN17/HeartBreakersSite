@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46
+// @version      0.3.47
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,66 +25,68 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.48 (test) - Torn's own drop-down menus (☰ menu, search type, profile menus) are no longer covered by the dock:
+ *  v0.3.47 (Dec 10 2026) - PUBLISHED as a REQUIRED update (user: "Publish as required update for main build as 0.3.47") -
+ *          every test change below (test builds 0.3.46.1 - 0.3.46.75).
+ *  v0.3.47 (Dec 10 2026) - Torn's own drop-down menus (☰ menu, search type, profile menus) are no longer covered by the dock:
  *          the dock hides while one of them is open over it and comes back when it closes.
- *  v0.3.48 (test) - Chain Watch cooldown timers no longer jump back: a reading that arrives a little late (Torn's 30 s
+ *  v0.3.47 (Dec 10 2026) - Chain Watch cooldown timers no longer jump back: a reading that arrives a little late (Torn's 30 s
  *          cache, or a re-sent reading) can't push a running cooldown's end later; re-sent readings are counted down by
  *          their age first.
- *  v0.3.48 (test) - NO REDRAW WITHOUT A CHANGE: the open tab, the status chips and the announcement tile are only redrawn
+ *  v0.3.47 (Dec 10 2026) - NO REDRAW WITHOUT A CHANGE: the open tab, the status chips and the announcement tile are only redrawn
  *          when what they show has actually changed (the Hub's frequent Chain Watch updates re-drew them every time,
  *          which made parts of the panel flicker). Timers still count down on their own - your energy / cooldown line
  *          and the queue cooldowns tick in place instead of the whole tab being redrawn every second or minute.
- *  v0.3.48 (test) - Chain Watch: "You're #N" no longer jumps to the right on its own line when the panel is a little
+ *  v0.3.47 (Dec 10 2026) - Chain Watch: "You're #N" no longer jumps to the right on its own line when the panel is a little
  *          narrower - it stays on the left with your energy / cooldowns beside it (those wrap on their own if needed).
- *  v0.3.48 (test) - FILTERS ON OTHER FACTIONS' WARS: the same Filters panel on war pages that aren't ours - filter only
+ *  v0.3.47 (Dec 10 2026) - FILTERS ON OTHER FACTIONS' WARS: the same Filters panel on war pages that aren't ours - filter only
  *          (Quick select Hittable now / Out of hosp <5m / All, Activity, Status, FF / Stats ranges when the rows carry
  *          FFScouter / CAT numbers, Sort, and Lists: both factions or one). No calling, rally, name bars or extra cells -
  *          rows are only hidden / shown / sorted. CAT's, FFScouter's and TornTools' filter panels are hidden while the
  *          Suite's is on the page. Its own saved settings (separate from our war page's).
- *  v0.3.48 (test) - LAST ACTION ON OUR LIST: our own faction's list on our war page gets the Suite's LAct column too
+ *  v0.3.47 (Dec 10 2026) - LAST ACTION ON OUR LIST: our own faction's list on our war page gets the Suite's LAct column too
  *          (Now / minutes / hours since the last action, green online, amber idle), like the enemy list - CAT's own L.Act
  *          wins wherever CAT draws one. Hidden with the enemy's when Last action is switched off in Columns.
- *  v0.3.48 (test) - CHAIN WATCH READS (with the Hub rework, Dec 10 2026): the Hub now reads the chain itself at least every
+ *  v0.3.47 (Dec 10 2026) - CHAIN WATCH READS (with the Hub rework, Dec 10 2026): the Hub now reads the chain itself at least every
  *          10 s (faster when the timer is low or has run out), so your Suite no longer reads the chain with your key on
  *          a timer - only as a BACKUP while the Hub says its own reads are failing (hub_ok false), and those reads skip
  *          Torn's 30 s cache. A fight you win (the attack page's result) asks the Hub for one quick chain read so the
  *          new count shows sooner. "Chain timer" no longer listed under how you share (the opt-in was removed).
- *  v0.3.48 (test) - no hover tooltips on the Status cells.
- *  v0.3.48 (test) - OUT ALERTS for your called target: when they can be hit (out of hospital / jail, back in Torn) and 30 s
+ *  v0.3.47 (Dec 10 2026) - no hover tooltips on the Status cells.
+ *  v0.3.47 (Dec 10 2026) - OUT ALERTS for your called target: when they can be hit (out of hospital / jail, back in Torn) and 30 s
  *          before a hospital / jail release - toast, sound,
  *          desktop notification in the background, TornPDA notification (the 30 s one booked ahead with TornPDA).
  *          AUTO-RELEASE: your call is released when your target flies out of Torn. REVIVE ICON without CAT (the Hub's
  *          revive setting: green everyone / amber friends & faction / red no one). Call button: where they are as the
  *          name (6 letters or less) or a 3-letter code - no "only", buttons line up. Status cell: the Hub's state wins
  *          when it's newer than the page's (our own list doesn't update on Torn's page); abroad place from Torn's text.
- *  v0.3.48 (test) - names are coloured by online / idle / offline again (another war script's white text rule reached the name text).
- *  v0.3.48 (test) - ✈ business class: the Hub learns who flies it (an airliner flight that landed in a third of the standard
+ *  v0.3.47 (Dec 10 2026) - names are coloured by online / idle / offline again (another war script's white text rule reached the name text).
+ *  v0.3.47 (Dec 10 2026) - ✈ business class: the Hub learns who flies it (an airliner flight that landed in a third of the standard
  *          time or less) and their later airliner flights - the flight home too - use business-class times, marked
  *          "biz" by the ETA; private jet / airstrip flights use their own times; landing at standard time clears it.
  *          Markers last for the current war only - every new war starts with none.
- *  v0.3.48 (test) - ✉ mail fill on TornPDA: the message travels IN the compose link (?hbm=...), so the opened tab fills it
+ *  v0.3.47 (Dec 10 2026) - ✉ mail fill on TornPDA: the message travels IN the compose link (?hbm=...), so the opened tab fills it
  *          in without needing the opening tab's saved copy; the clipboard copy can't hold the tab up any more.
- *  v0.3.48 (test) - ✉ Notify / Recruit mail: subject + message are filled into Torn's compose page again (the message went
+ *  v0.3.47 (Dec 10 2026) - ✉ Notify / Recruit mail: subject + message are filled into Torn's compose page again (the message went
  *          into Torn's hidden source box before its editor was ready); both are re-checked for 4 s and refilled if cleared.
- *  v0.3.48 (test) - LIVE STATUSES through the Hub: the call room keeps one status table per list, filled by its 30 s reads AND
+ *  v0.3.47 (Dec 10 2026) - LIVE STATUSES through the Hub: the call room keeps one status table per list, filled by its 30 s reads AND
  *          by every member's war page (each change reported once, with what it changed from - a lagging page can't undo
  *          a newer change; times on the Hub's clock); only the rows that change are pushed to every connected Suite, in
  *          order (a gap = the full table again). While pushes are live the Suite doesn't poll the war feed (fallback
  *          when the live connection is down). Our list's changes are reported too. Return flights show "✈ Torn" for
  *          any wording ("... to Torn from Mexico"), with Mexico as the far end.
- *  v0.3.47 (test) - no more freeze when the war page opens: names / places are fitted in ONE measuring step after each
+ *  v0.3.47 (Dec 10 2026) - no more freeze when the war page opens: names / places are fitted in ONE measuring step after each
  *          pass (was: shrink-and-measure row by row, each measure re-laying Torn's whole page - 22 s measured), and the
  *          Suite's own timers / names no longer start a war list pass every second.
- *  v0.3.47 (test) - Status timers: only changed digits redraw, re-drawn at once when Torn redraws the cell (no flash), steady
+ *  v0.3.47 (Dec 10 2026) - Status timers: only changed digits redraw, re-drawn at once when Torn redraws the cell (no flash), steady
  *          (device clock corrected; a reading within 2 s keeps the running timer), tick while the tab isn't in focus;
  *          Abroad with no known place = one line. Faster start: our own faction page / the enemy's or our profile count
  *          as our war at once, the war-list module starts after 0.15 s (was 1.5 s).
- *  v0.3.47 (test) - Status column on both war lists without CAT (style A): Okay; Hospital / Jail + exact countdown; ✈ place +
+ *  v0.3.47 (Dec 10 2026) - Status column on both war lists without CAT (style A): Okay; Hospital / Jail + exact countdown; ✈ place +
  *          "~1:38 est" ESTIMATED landing (flight start the Hub saw + flight time by plane type; no start seen = "ETA ?");
  *          📍 place + "abroad". Full place names when they fit, 3-letter codes when narrow. Status sort: Okay -> soonest
  *          available (hospital / jail / landing; flying out = landing + flight back) -> abroad -> no ETA. Needs the Hub's
  *          war feed with status details (desc / dep / pt) + our statuses; without it: timers + "✈ Traveling" only.
- *  v0.3.47 (test) - test builds' update banner links the test channel's address (suite-test/.../Heart Breakers Suite.user.js),
+ *  v0.3.47 (Dec 10 2026) - test builds' update banner links the test channel's address (suite-test/.../Heart Breakers Suite.user.js),
  *          never a commit address, and shows only once that address serves the new version (GitHub caches it up to 5 min).
  *  v0.3.46 (Dec 9 2026) - the Suite's war-list overrides only apply on our own war: other factions' wars keep CAT's IPS / cooldown
  *          columns, FFScouter's and TornTools' cells, CAT's loadout icon, CAT's divider and Torn's own list widths; and the
@@ -689,7 +691,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46';
+    const VERSION = '0.3.47';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
