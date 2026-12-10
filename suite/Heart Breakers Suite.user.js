@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.102
+// @version      0.3.49.103
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.102';
+    const VERSION = '0.3.49.103';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -10316,6 +10316,7 @@
             const OST = SU.ourStMap ? SU.ourStMap() : {};
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
+                ['online', 'idle', 'offline'].forEach(k => { if (li.classList.contains('hbc-la-' + k) !== (r.on === k)) li.classList.toggle('hbc-la-' + k, r.on === k); });
                 statusCell(li, r, OST[r.tid]);
                 if (r.st && visible() && S.ours && S.ours[r.tid] && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
                     if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
@@ -10636,7 +10637,7 @@ ${WF_PANEL_CSS}`;
         if (!st) { st = document.createElement('style'); st.id = 'hbo-fmt-css'; document.head.appendChild(st); }
         st.dataset.sig = sig;
         const R = 'body.hbo-on ul[class*="members-list"] > li.hbo-r.hbo-fmt', H = 'body.hbo-on .white-grad.hbo-fmth';
-        const col = w => nw ? `flex:1 1 ${w}px !important;width:auto !important;min-width:0 !important;` : `flex:0 1 ${w}px !important;width:${w}px !important;min-width:0 !important;`;
+        const col = w => nw ? `flex:1 1 ${w}px !important;width:auto !important;min-width:0 !important;` : `flex:0 0 ${w}px !important;width:${w}px !important;min-width:0 !important;`;
         const NARW = { 46: 40, 74: 62, 50: 36, 38: 32 };
         const name = nw ? `flex:0 0 ${nw}px !important;width:${nw}px !important;max-width:none !important;min-width:0 !important;` : 'flex:1 1 0px !important;width:auto !important;max-width:none !important;min-width:0 !important;';
         const fix = 'position:static !important;visibility:visible !important;float:none !important;margin:0 !important;box-sizing:border-box !important;height:auto !important;clip-path:none !important;overflow:hidden;';
@@ -10648,8 +10649,9 @@ ${WF_PANEL_CSS}`;
 ${R}:not(.hbo-hide)${FX}{display:flex !important;align-items:center !important;}
 ${R}${FX}, ${H}${FX}{max-width:var(--hbo-max, none) !important;box-sizing:border-box !important;}
 ${Object.entries({ 'hbo-ff': 46, 'points': 46, 'hbo-st': 74, 'attack': 50, 'hbo-la': 38 }).map(([c, w]) => { const q = c === 'points' || c === 'attack' ? `[class*="${c}"]` : '.' + c;
-    return `body.hbo-on .hbo-nar > ul[class*="members-list"] > li.hbo-r.hbo-fmt > ${q}${FX}, body.hbo-on .hbo-nar > .white-grad.hbo-fmth > ${q}${FX}{flex:0 1 ${NARW[w]}px !important;width:${NARW[w]}px !important;}`; }).join('\n')}
-body.hbo-on .hbo-nar > .white-grad.hbo-fmth > .hbo-fh${FX}{flex:0 1 40px !important;width:40px !important;} body.hbo-on .hbo-nar > .white-grad.hbo-fmth > .hbo-lh${FX}{flex:0 1 32px !important;width:32px !important;}
+    const qh = c === 'hbo-st' ? '[class*="status"]' : c === 'hbo-ff' ? '.hbo-fh' : c === 'hbo-la' ? '.hbo-lh' : q;
+    return `body.hbo-on .hbo-nar > ul[class*="members-list"] > li.hbo-r.hbo-fmt > ${q}${FX}, body.hbo-on .hbo-nar > .white-grad.hbo-fmth > ${qh}${FX}{flex:0 0 ${NARW[w]}px !important;width:${NARW[w]}px !important;}`; }).join('\n')}
+
 ${R} > .hbo-nm${FX}, ${H} > [class*="member"]${FX}{min-width:64px !important;}
 /* (0.3.49 test 14, user: "Without CAT, the styling of rows changes. Fix this back to match the style with CAT.") without CAT
    (no body.cat-row-c) the rows get CAT's activity tint (online green, idle amber) and Torn's cell dividers go */
@@ -11925,7 +11927,33 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0):not(#hbcx1):not(#hbcx2)::before{content:none !important;display:none !important;}
         ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .s{display:block !important;flex:0 0 9px;height:9px;width:100%;box-sizing:border-box;background:var(--s);color:#fff;font:bold 8px/9px Arial,sans-serif !important;letter-spacing:1px;text-align:center;text-shadow:0 1px 0 rgba(0,0,0,.55);}
         ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x{flex:1 1 auto;width:100%;box-sizing:border-box;display:flex !important;align-items:center;justify-content:center;text-align:center;color:#fff;font:bold 10px/10px Arial,sans-serif !important;padding:0 1px;white-space:normal;}
-        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x.two{font:bold 9px/9px Arial,sans-serif !important;}`;
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x.two{font:bold 9px/9px Arial,sans-serif !important;}
+        /* (0.3.50 test, user: "All war pages should share the same styles. Our war page should only display the current columns.
+           ... Fix the headers to align correctly with their columns. Our war page header bars become warped without CAT" +
+           "Ensure PDA styles/headers/etc also work correctly without CAT installed.") OUR LIST on our war page (Heart
+           Breakers' side, li.hbc-ou / header .hbc-ouh) in the same fixed row format as the other wars: Members | FF/Est |
+           Score | Status | LAct - everything else (Level, the faction tag, FFScouter's / TornTools' extras) put away. Without
+           CAT Torn's own float layout wrapped these rows onto two lines and the header labels piled up. One :not(#id) only,
+           so the Columns chips and the name-width grip (two) still win. */
+        ul[class*="members-list"] > li.hbc-ou:not(#hbcx0), .white-grad.hbc-ouh:not(#hbcx0){display:flex !important;flex-wrap:nowrap !important;align-items:center !important;}
+        ul[class*="members-list"] > li.hbc-ou > :not([class*="member"]):not(.hbc-ffc):not([class*="points"]):not([class*="status"]):not(.hbc-lac):not(.cat-la-col):not(#hbcx0),
+        .white-grad.hbc-ouh > :not([class*="member"]):not(.hbc-ffh):not([class*="points"]):not([class*="status"]):not(.hbc-lach):not(.cat-la-header):not(#hbcx0){display:none !important;}
+        ul[class*="members-list"] > li.hbc-ou > [class*="member"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="member"]:not(#hbcx0){flex:1 1 0 !important;width:0 !important;min-width:64px !important;max-width:none !important;float:none !important;}
+        ul[class*="members-list"] > li.hbc-ou > .hbc-ffc:not(#hbcx0), .white-grad.hbc-ouh > .hbc-ffh:not(#hbcx0){flex:0 0 46px !important;width:46px !important;min-width:0 !important;max-width:46px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:1 !important;}
+        ul[class*="members-list"] > li.hbc-ou > [class*="points"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="points"]:not(#hbcx0){flex:0 0 46px !important;width:46px !important;min-width:0 !important;max-width:46px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:2 !important;text-align:center !important;padding:0 !important;border-left:0 !important;border-right:0 !important;}
+        ul[class*="members-list"] > li.hbc-ou > [class*="status"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="status"]:not(#hbcx0){flex:0 0 74px !important;width:74px !important;min-width:0 !important;max-width:74px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:3 !important;text-align:center !important;padding:0 !important;border-left:0 !important;border-right:0 !important;}
+        ul[class*="members-list"] > li.hbc-ou > .hbc-lac:not(#hbcx0), ul[class*="members-list"] > li.hbc-ou > .cat-la-col:not(#hbcx0), .white-grad.hbc-ouh > .hbc-lach:not(#hbcx0), .white-grad.hbc-ouh > .cat-la-header:not(#hbcx0){flex:0 0 38px !important;width:38px !important;min-width:0 !important;max-width:38px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:5 !important;text-align:center !important;padding:0 2px !important;}
+        .white-grad.hbc-ouh > .hbc-ffh:not(#hbcx0){flex-direction:row !important;justify-content:center !important;align-items:center !important;}
+        .white-grad.hbc-ouh > .hbc-ffh .e:not(#hbcx0)::before{content:"/";}
+        ul[class*="members-list"] > li.hbc-ou > [class*="member"] [class*="factionWrap"]:not(#hbcx0){display:none !important;}
+        /* the TornTools stats-estimate line under a row (it pads the row 22 px taller - the empty gaps) - FF / Est says it */
+        ul[class*="members-list"] > li > .tt-stats-estimate:not(#hbcx0){display:none !important;}
+        ul[class*="members-list"] > li.tt-estimated:not(#hbcx0){padding-bottom:0 !important;}
+        /* the same row colours on every war page: without CAT's own (body.cat-row-c) the lists lose Torn's red / green
+           backgrounds and a row is tinted by activity - online green, idle amber - as CAT does */
+        body:not(.cat-row-c) .faction-war ul[class*="members-list"]:not(#hbcx0){background-image:none !important;}
+        body:not(.cat-row-c) ul[class*="members-list"] > li.hbc-la-online:not(#hbcx0){background-image:linear-gradient(rgba(76,175,80,.22),rgba(76,175,80,.22)) !important;}
+        body:not(.cat-row-c) ul[class*="members-list"] > li.hbc-la-idle:not(#hbcx0){background-image:linear-gradient(rgba(240,165,40,.18),rgba(240,165,40,.18)) !important;}`;
         document.head.appendChild(s);
     }
     let drawT = 0;
