@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - War pages: CAT's "Resizable war tables" is kept OFF (it made CAT re-measure the whole war list every
+ *          ~0.6 s on other factions' wars - the stutter); switched off whenever a war page is open and CAT has it on.
  *  v0.3.50 (test) - Sorting: Status and Last action flip direction on a second tap too (and in the Sort list); other
  *          wars: a player the page shows going into jail gets their jail time read fresh.
  *  v0.3.50 (test) - Other factions' wars: jail timers. Torn's list shows only "Jail" (no time), so the release time is read
@@ -14972,9 +14974,21 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     // Once a day per CAT version, on a faction page you're looking at, never while you have CAT's settings open; a toast
     // says what was switched back.
     // =================================================================================================================
-    const CAT_NEED = [['Ultra light mode', false], ['War list enhancements', true], ['Rally', true], ['Travel ETA', true], ['IPS in faction member lists', true]];
-    let catBusy = false;
-    async function catEnsure() {
+    // (0.3.49 test 10, user: "Disable resizable war tables on CAT when viewing all war pages.") measured on Chrome: with
+    // CAT's "Resizable war tables" on, CAT re-measured the whole war list every ~0.6 s on other factions' war pages (each
+    // pass ~0.35 s - the page was busy ~60% of the time = the stutter); off = ~1%. Hiding its divider didn't help - only
+    // the switch does. It's kept OFF: in the daily check below, and on any war page whenever CAT's own stored setting
+    // (localStorage cat_mod_war_split - read only) says it's on (catSplitCheck, every 3 s; at most one try a minute).
+    const CAT_NEED = [['Ultra light mode', false], ['War list enhancements', true], ['Rally', true], ['Travel ETA', true], ['IPS in faction member lists', true],
+        ['Resizable war tables', false]];
+    let catBusy = false, catSplitAt = 0;
+    function catSplitCheck() {
+        if (catBusy || !visible() || !/factions\.php/.test(location.href) || !document.querySelector('.faction-war')) return;
+        let on = false; try { on = localStorage.getItem('cat_mod_war_split') === 'true'; } catch (e) { /* */ }
+        if (!on || Date.now() - catSplitAt < 60e3) return;
+        catSplitAt = Date.now(); catEnsure(true).catch(() => {});
+    }
+    async function catEnsure(force) {
         if (catBusy || !/factions\.php/.test(location.href) || !visible()) return;
         // CAT's settings link in Torn's sidebar (an <a role="button">); on PDA (no sidebar) CAT's own shortcut, Alt+Shift+A
         const btn = document.querySelector('[aria-label^="CAT settings"]');
@@ -14982,7 +14996,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         if (document.querySelector('.cat-fp-frame[role="dialog"]')) return;                                // you have CAT's settings open
         let ver = ''; try { ver = localStorage.getItem('cat_last_seen_version') || ''; } catch (e) { /* */ }
         const S0 = store.get('catEnsure', {}) || {};
-        if (S0.ver === ver && Date.now() - num(S0.at) < 24 * 3600e3) return;
+        if (!force && S0.ver === ver && Date.now() - num(S0.at) < 24 * 3600e3) return;   // (test 10) force = the war-page split check
         catBusy = true; store.set('catEnsure', { ver, at: Date.now() });
         const changed = [];
         // CAT's "last action" column for the enemy list (a CAT preference in the page's storage)
@@ -15032,7 +15046,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         setInterval(() => { if (visible()) { try { warListTick(); suiteTick(); } catch (e) { /* */ } } }, 10000);   // CAT report heartbeat + 🩹 minutes
         setInterval(() => { if (visible() && document.documentElement.classList.contains('hbc-fitted')) { try { warListTick(); } catch (e) { /* */ } } }, 2000);   // (0.3.41) fitted list + header labels
         attackWatch();
-        setTimeout(ffsSortOff, 1500); setInterval(ffsSortOff, 3000);   // (0.3.49 test 7) FFScouter's sort-arrow rule off
+        setTimeout(ffsSortOff, 1500); setInterval(() => { ffsSortOff(); catSplitCheck(); }, 3000);   // (test 10) + CAT's Resizable war tables off on war pages   // (0.3.49 test 7) FFScouter's sort-arrow rule off
         setTimeout(() => { catEnsure().catch(() => {}); }, 8000); setInterval(() => { catEnsure().catch(() => {}); }, 60e3);   // (0.3.49 test) 🐱 CAT's switches the Suite reads
         let tries = 0;
         (function findMe() {

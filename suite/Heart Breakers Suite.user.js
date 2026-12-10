@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.95
+// @version      0.3.49.96
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.95';
+    const VERSION = '0.3.49.96';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -11856,16 +11856,23 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     function drawPanel() {   }
     const mmss = s => { s = Math.max(0, num(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
-    const CAT_NEED = [['Ultra light mode', false], ['War list enhancements', true], ['Rally', true], ['Travel ETA', true], ['IPS in faction member lists', true]];
-    let catBusy = false;
-    async function catEnsure() {
+    const CAT_NEED = [['Ultra light mode', false], ['War list enhancements', true], ['Rally', true], ['Travel ETA', true], ['IPS in faction member lists', true],
+        ['Resizable war tables', false]];
+    let catBusy = false, catSplitAt = 0;
+    function catSplitCheck() {
+        if (catBusy || !visible() || !/factions\.php/.test(location.href) || !document.querySelector('.faction-war')) return;
+        let on = false; try { on = localStorage.getItem('cat_mod_war_split') === 'true'; } catch (e) {   }
+        if (!on || Date.now() - catSplitAt < 60e3) return;
+        catSplitAt = Date.now(); catEnsure(true).catch(() => {});
+    }
+    async function catEnsure(force) {
         if (catBusy || !/factions\.php/.test(location.href) || !visible()) return;
         const btn = document.querySelector('[aria-label^="CAT settings"]');
         if (!btn && !document.querySelector('[data-cat], .cat-has-call, .cat-la-col, .cat-travel-text')) return;
         if (document.querySelector('.cat-fp-frame[role="dialog"]')) return;
         let ver = ''; try { ver = localStorage.getItem('cat_last_seen_version') || ''; } catch (e) {   }
         const S0 = store.get('catEnsure', {}) || {};
-        if (S0.ver === ver && Date.now() - num(S0.at) < 24 * 3600e3) return;
+        if (!force && S0.ver === ver && Date.now() - num(S0.at) < 24 * 3600e3) return;
         catBusy = true; store.set('catEnsure', { ver, at: Date.now() });
         const changed = [];
         try { if (localStorage.getItem('cat_show_enemy_last_action') === 'false') { localStorage.setItem('cat_show_enemy_last_action', 'true'); changed.push('Enemy last action'); } } catch (e) {   }
@@ -11906,7 +11913,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         setInterval(() => { if (visible()) { try { warListTick(); suiteTick(); } catch (e) {   } } }, 10000);
         setInterval(() => { if (visible() && document.documentElement.classList.contains('hbc-fitted')) { try { warListTick(); } catch (e) {   } } }, 2000);
         attackWatch();
-        setTimeout(ffsSortOff, 1500); setInterval(ffsSortOff, 3000);
+        setTimeout(ffsSortOff, 1500); setInterval(() => { ffsSortOff(); catSplitCheck(); }, 3000);
         setTimeout(() => { catEnsure().catch(() => {}); }, 8000); setInterval(() => { catEnsure().catch(() => {}); }, 60e3);
         let tries = 0;
         (function findMe() {
