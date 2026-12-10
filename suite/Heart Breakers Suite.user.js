@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.96
+// @version      0.3.49.97
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.96';
+    const VERSION = '0.3.49.97';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -10483,6 +10483,7 @@ ${WF_PANEL_CSS}`;
     const OW_PRE = [['hit', '🎯 Hittable now'], ['hosp5', '⏱ Out of hosp <5m'], ['all', '👥 All']];
     const OW_SORT = WF_SORT;
     let owSig = '', owOrdN = 0, owFfStat = null;
+    const owLaMem = new Map();
     const owPrevSt = new Map();
     function owLists(fw) {
         const nm = q => { const e = document.querySelector(q); return e ? e.textContent.trim().slice(0, 40) : ''; };
@@ -10556,7 +10557,9 @@ ${WF_PANEL_CSS}`;
         const sk = 'hbo-k hbo-st ' + s.k; if (sc.className !== sk) sc.className = sk;
         const je = s.end ? String(Math.round(s.end)) : ''; if ((sc.dataset.end || '') !== je) { if (je) sc.dataset.end = je; else delete sc.dataset.end; }
         const a = li.querySelector('.cat-la-col'), at = a ? a.textContent.toLowerCase() : '', am = /(\d+)\s*(m|h|d)/.exec(at);
-        const m = /now|online/.test(at) || on === 'online' ? 0 : am ? num(am[1]) * ({ m: 1, h: 60, d: 1440 }[am[2]]) : null;
+        let m = /now|online/.test(at) || on === 'online' ? 0 : am ? num(am[1]) * ({ m: 1, h: 60, d: 1440 }[am[2]]) : null;
+        if (m != null) owLaMem.set(r.tid, { m, at: Date.now() });
+        else { const k = owLaMem.get(r.tid); if (k) m = k.m + Math.floor((Date.now() - k.at) / 60e3); }
         const la = cell('hbo-la'); const lt = laTxt(m); if (la.textContent !== lt) la.textContent = lt;
         const mv = m == null ? '' : String(m); if (la.dataset.m !== mv) la.dataset.m = mv; if (la.dataset.on !== on) la.dataset.on = on;
     }
@@ -10605,6 +10608,10 @@ ${WF_PANEL_CSS}`;
         const name = nw ? `flex:0 0 ${nw}px !important;width:${nw}px !important;max-width:none !important;min-width:0 !important;` : 'flex:1 1 0px !important;width:auto !important;max-width:none !important;min-width:0 !important;';
         const fix = 'position:static !important;visibility:visible !important;float:none !important;margin:0 !important;box-sizing:border-box !important;height:auto !important;clip-path:none !important;overflow:hidden;';
         st.textContent = `
+/* (0.3.49 test 11, user: "The black space between roster lists, how can we fill that in or make additional space for columns
+   that are already showing?") another script (faction-war-enhancer) holds the lists at max 370-390 / 410 px, leaving a gap
+   between them - with both lists side by side (desktop, .hbo-two, set by owTick) each takes half the war box, like our war */
+@media (min-width:785px){ body.hbo-on .faction-war.hbo-two > .tab-menu-cont${FX}{width:calc(50% - 2px) !important;min-width:0 !important;max-width:none !important;box-sizing:border-box !important;} }
 ${R}:not(.hbo-hide)${FX}{display:flex !important;align-items:center !important;}
 ${R}${FX}, ${H}${FX}{max-width:var(--hbo-max, none) !important;box-sizing:border-box !important;}
 ${Object.entries({ 'hbo-ff': 46, 'points': 46, 'hbo-st': 74, 'attack': 50, 'hbo-la': 38 }).map(([c, w]) => { const q = c === 'points' || c === 'attack' ? `[class*="${c}"]` : '.' + c;
@@ -10649,6 +10656,9 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         if (!L.length || ourWarHere()) { owOff(); return; }
         if (!document.body.classList.contains('hbo-on')) document.body.classList.add('hbo-on');
         owCss(); owFmtCss();
+        { const T = [...fw.querySelectorAll(':scope > .tab-menu-cont')];
+            const two = !!(window.matchMedia && window.matchMedia('(min-width: 785px)').matches) && T.length === 2 && T.every(t => t.offsetWidth > 0 && getComputedStyle(t).display !== 'none');
+            if (fw.classList.contains('hbo-two') !== two) fw.classList.toggle('hbo-two', two); }
         const ids = []; L.forEach(({ ul }) => [...ul.children].forEach(li => { const r = li.tagName === 'LI' && rowInfo(li); if (r) ids.push(r.tid); }));
         const KM = SU.ffOthers ? SU.ffOthers(ids) || {} : {};
         const JMp = SU.owJail ? SU.owJail([], false) || {} : {}; const jFids = [];
@@ -10754,6 +10764,7 @@ body.hbo-on ul.hbo-ordl[class*="members-list"]${FX}{display:flex !important;flex
         document.body.classList.remove('hbo-on');
         document.querySelectorAll('li.hbo-r').forEach(li => { li.classList.remove('hbo-r', 'hbo-hide', 'hbo-fmt'); delete li.dataset.hbo2; });
         document.querySelectorAll('ul.hbo-ordl').forEach(u => u.classList.remove('hbo-ordl'));
+        document.querySelectorAll('.faction-war.hbo-two').forEach(f => f.classList.remove('hbo-two'));
         document.querySelectorAll('.hbo-k').forEach(x => x.remove());
         document.querySelectorAll('.hbo-nar').forEach(x => x.classList.remove('hbo-nar')); document.querySelectorAll('[style*="--hbo-max"]').forEach(x => x.style.removeProperty('--hbo-max'));
         document.querySelectorAll('.hbo-fmth').forEach(h => { h.classList.remove('hbo-fmth'); [...h.children].forEach(c => { delete c.dataset.hbok; delete c.dataset.hboar; }); });

@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - Other factions' wars: LAct keeps CAT's last reading (aged) when CAT's column shows "?" for a while.
+ *  v0.3.50 (test) - Other factions' wars: with both lists side by side each takes half the width (no black gap between).
  *  v0.3.50 (test) - War pages: CAT's "Resizable war tables" is kept OFF (it made CAT re-measure the whole war list every
  *          ~0.6 s on other factions' wars - the stutter); switched off whenever a war page is open and CAT has it on.
  *  v0.3.50 (test) - Sorting: Status and Last action flip direction on a second tap too (and in the Sort list); other
@@ -13379,6 +13381,7 @@ ${WF_PANEL_CSS}`;
     const OW_PRE = [['hit', '🎯 Hittable now'], ['hosp5', '⏱ Out of hosp <5m'], ['all', '👥 All']];
     const OW_SORT = WF_SORT;                                         // the same sorts (Last action uses CAT's L.Act where CAT draws it)
     let owSig = '', owOrdN = 0, owFfStat = null;
+    const owLaMem = new Map();                                         // (0.3.49 test 11) player id -> {m: minutes, at} - CAT's last reading
     const owPrevSt = new Map();                                        // (0.3.49 test 9) player id -> the state the page last showed
     // the war's two lists: [{ul, key ('ene' = the opponent, 'you' = this page's faction), name}]
     function owLists(fw) {
@@ -13480,7 +13483,12 @@ ${WF_PANEL_CSS}`;
         const je = s.end ? String(Math.round(s.end)) : ''; if ((sc.dataset.end || '') !== je) { if (je) sc.dataset.end = je; else delete sc.dataset.end; }   // (test 8) jail: the 1 s ticker
         // LAct: CAT's reading (user: "Use CAT where available."), else Torn's online marker = Now, else "–"
         const a = li.querySelector('.cat-la-col'), at = a ? a.textContent.toLowerCase() : '', am = /(\d+)\s*(m|h|d)/.exec(at);
-        const m = /now|online/.test(at) || on === 'online' ? 0 : am ? num(am[1]) * ({ m: 1, h: 60, d: 1440 }[am[2]]) : null;
+        let m = /now|online/.test(at) || on === 'online' ? 0 : am ? num(am[1]) * ({ m: 1, h: 60, d: 1440 }[am[2]]) : null;
+        // (0.3.49 test 11, user: "Last Actions are also disappearing.") CAT's column sometimes shows "?" for a while (seen on
+        // Chrome: every row of one list, back after a reload) - the last reading CAT gave for that player is kept (this page)
+        // and aged by the time since, so LAct keeps a value instead of falling back to "–"
+        if (m != null) owLaMem.set(r.tid, { m, at: Date.now() });
+        else { const k = owLaMem.get(r.tid); if (k) m = k.m + Math.floor((Date.now() - k.at) / 60e3); }
         const la = cell('hbo-la'); const lt = laTxt(m); if (la.textContent !== lt) la.textContent = lt;
         const mv = m == null ? '' : String(m); if (la.dataset.m !== mv) la.dataset.m = mv; if (la.dataset.on !== on) la.dataset.on = on;
     }
@@ -13536,6 +13544,10 @@ ${WF_PANEL_CSS}`;
         const name = nw ? `flex:0 0 ${nw}px !important;width:${nw}px !important;max-width:none !important;min-width:0 !important;` : 'flex:1 1 0px !important;width:auto !important;max-width:none !important;min-width:0 !important;';
         const fix = 'position:static !important;visibility:visible !important;float:none !important;margin:0 !important;box-sizing:border-box !important;height:auto !important;clip-path:none !important;overflow:hidden;';
         st.textContent = `
+/* (0.3.49 test 11, user: "The black space between roster lists, how can we fill that in or make additional space for columns
+   that are already showing?") another script (faction-war-enhancer) holds the lists at max 370-390 / 410 px, leaving a gap
+   between them - with both lists side by side (desktop, .hbo-two, set by owTick) each takes half the war box, like our war */
+@media (min-width:785px){ body.hbo-on .faction-war.hbo-two > .tab-menu-cont${FX}{width:calc(50% - 2px) !important;min-width:0 !important;max-width:none !important;box-sizing:border-box !important;} }
 ${R}:not(.hbo-hide)${FX}{display:flex !important;align-items:center !important;}
 ${R}${FX}, ${H}${FX}{max-width:var(--hbo-max, none) !important;box-sizing:border-box !important;}
 ${Object.entries({ 'hbo-ff': 46, 'points': 46, 'hbo-st': 74, 'attack': 50, 'hbo-la': 38 }).map(([c, w]) => { const q = c === 'points' || c === 'attack' ? `[class*="${c}"]` : '.' + c;
@@ -13580,6 +13592,10 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         if (!L.length || ourWarHere()) { owOff(); return; }
         if (!document.body.classList.contains('hbo-on')) document.body.classList.add('hbo-on');
         owCss(); owFmtCss();
+        // (0.3.49 test 11) both lists side by side (Torn's desktop breakpoint, both visible) = half the box each (CSS in owFmtCss)
+        { const T = [...fw.querySelectorAll(':scope > .tab-menu-cont')];
+            const two = !!(window.matchMedia && window.matchMedia('(min-width: 785px)').matches) && T.length === 2 && T.every(t => t.offsetWidth > 0 && getComputedStyle(t).display !== 'none');
+            if (fw.classList.contains('hbo-two') !== two) fw.classList.toggle('hbo-two', two); }
         // (0.3.49 test) FF / Est: your FFScouter key (SU.ffOthers) for the players on this page, else the rows' own numbers
         const ids = []; L.forEach(({ ul }) => [...ul.children].forEach(li => { const r = li.tagName === 'LI' && rowInfo(li); if (r) ids.push(r.tid); }));
         const KM = SU.ffOthers ? SU.ffOthers(ids) || {} : {};
@@ -13695,6 +13711,7 @@ body.hbo-on ul.hbo-ordl[class*="members-list"]${FX}{display:flex !important;flex
         document.body.classList.remove('hbo-on');
         document.querySelectorAll('li.hbo-r').forEach(li => { li.classList.remove('hbo-r', 'hbo-hide', 'hbo-fmt'); delete li.dataset.hbo2; });
         document.querySelectorAll('ul.hbo-ordl').forEach(u => u.classList.remove('hbo-ordl'));
+        document.querySelectorAll('.faction-war.hbo-two').forEach(f => f.classList.remove('hbo-two'));   // (test 11)
         // (0.3.49 test) the row format: our cells, header labels, sort marks and the name grip
         document.querySelectorAll('.hbo-k').forEach(x => x.remove());
         document.querySelectorAll('.hbo-nar').forEach(x => x.classList.remove('hbo-nar')); document.querySelectorAll('[style*="--hbo-max"]').forEach(x => x.style.removeProperty('--hbo-max'));
