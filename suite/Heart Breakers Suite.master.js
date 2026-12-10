@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - Other factions' wars: LAct for a list CAT shows "?" on (CAT only keeps the side it treats as the enemy)
+ *          comes from Torn with your key - the same faction read as jail times, at most once every 2 min per faction.
  *  v0.3.50 (test) - Other factions' wars: LAct keeps CAT's last reading (aged) when CAT's column shows "?" for a while.
  *  v0.3.50 (test) - Other factions' wars: with both lists side by side each takes half the width (no black gap between).
  *  v0.3.50 (test) - War pages: CAT's "Resizable war tables" is kept OFF (it made CAT re-measure the whole war list every
@@ -3491,15 +3493,25 @@
         owjx.busy = true; const F = owjx.f[fid] = owjx.f[fid] || { at: 0, m: {} }; F.at = Date.now();
         try {
             // [HB Suite] Torn API — other factions' war lists: jail release times of that faction's members (your key, at most once a minute per faction)
-            const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`), m = {};
-            Object.entries((d && d.members) || {}).forEach(([pid, x]) => { const st = x && x.status || {}; if (st.state === 'Jail' && num(st.until)) m[pid] = num(st.until); });
-            F.m = m;
+            const d = await tornGet(`https://api.torn.com/faction/${fid}?selections=basic`), m = {}, la = {};
+            Object.entries((d && d.members) || {}).forEach(([pid, x]) => { const st = x && x.status || {}; if (st.state === 'Jail' && num(st.until)) m[pid] = num(st.until);
+                const ts = num(((x && x.last_action) || {}).timestamp); if (ts) la[pid] = ts; });   // (test 12) + last action (the same answer)
+            F.m = m; F.la = la; F.laAt = Date.now();
         } catch (e) { /* the next try in a minute */ }
         owjx.busy = false;
     }
     // (0.3.49 test 9, user: "only pull timers if needed when a change in status is noticed") a player the page shows going
     // INTO jail (another state before) drops their kept time, so the next pass reads it fresh (the old one is a past stay)
     function owJailDrop(pid) { Object.keys(owjx.f).forEach(id => { delete owjx.f[id].m[pid]; }); }
+    // (0.3.49 test 12, user: "Last Action is still breaking." - on Chrome CAT's Last action column showed "?" on EVERY row
+    // of one list from the moment the page opened: CAT only keeps the side it treats as the enemy) the players of a list
+    // CAT has no reading for get their last action from Torn with your key - the same faction read as the jail times
+    // (one call answers both), at most once every 2 min per faction, only while such a list is on screen
+    function owLaMap(fids, need) {
+        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+            const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).laAt) > 120e3 && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
+        const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].la || {})); return o;
+    }
     function owJailMap(fids, need) {
         if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
             const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
@@ -13487,6 +13499,7 @@ ${WF_PANEL_CSS}`;
         // (0.3.49 test 11, user: "Last Actions are also disappearing.") CAT's column sometimes shows "?" for a while (seen on
         // Chrome: every row of one list, back after a reload) - the last reading CAT gave for that player is kept (this page)
         // and aged by the time since, so LAct keeps a value instead of falling back to "–"
+        if (m == null && r.laTs) m = Math.max(0, Math.floor((Date.now() / 1000 - r.laTs) / 60));   // (test 12) Torn's reading (your key)
         if (m != null) owLaMem.set(r.tid, { m, at: Date.now() });
         else { const k = owLaMem.get(r.tid); if (k) m = k.m + Math.floor((Date.now() - k.at) / 60e3); }
         const la = cell('hbo-la'); const lt = laTxt(m); if (la.textContent !== lt) la.textContent = lt;
@@ -13602,6 +13615,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         // (0.3.49 test 8) jail release times: read from Torn only for the faction of a jailed player without a time (the
         // row's own faction link - Torn puts one on every member row)
         const JMp = SU.owJail ? SU.owJail([], false) || {} : {}; const jFids = [];
+        const LAp = SU.owLa ? SU.owLa([], false) || {} : {}; const laFids = [];   // (test 12) Torn's last action (unix s) per player
         const FM = {};
         let shown = 0, all = 0, nums = false; const keyed = [];
         L.forEach(({ ul, key }) => {
@@ -13615,6 +13629,11 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
                 if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;   // (test 8) no time (or past it) = read that faction
                     else { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                         if (fid && !jFids.includes(fid)) jFids.push(fid); } }
+                // (test 12) CAT has no last action for this row (no column, "?") and Torn doesn't show them online: Torn's reading
+                { const ct = ((li.querySelector('.cat-la-col') || {}).textContent || '').toLowerCase();
+                    if (!/\d|now|online/.test(ct) && r.on !== 'online') { if (LAp[r.tid]) r.laTs = num(LAp[r.tid]);
+                        { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+                            if (fid && !laFids.includes(fid)) laFids.push(fid); } } }
                 try { owRow(li, r, FM[r.tid]); } catch (e) { /* one row never stops the rest */ }
                 if (!nums && (wfFF(li, r.tid, FM) != null || wfStats(li, r.tid, FM) != null)) nums = true;
                 const ok = !on || owWith(() => wfMatch(li, r, FM));
@@ -13633,6 +13652,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         const fs = { a: 0, c: 0, r: 0, n: 0 }; Object.keys(FM).forEach(id => { const f = FM[id]; if (!f || f.ff == null) fs.n++; else fs[f.src] = (fs[f.src] || 0) + 1; });
         owFfStat = fs;
         if (jFids.length && SU.owJail) SU.owJail(jFids, true);           // (test 8) at most once a minute per faction
+        if (laFids.length && SU.owLa) SU.owLa(laFids, true);             // (test 12) at most once every 2 min per faction
         L.forEach(({ ul }) => { const h = ul.previousElementSibling; if (h && /white-grad/.test(h.className)) owHead(h, ul);   // (0.3.49 test)
             // (0.3.49 test 2) the width you can actually see of this list (PDA: it can run past the screen's edge) + narrow
             const box = ul.parentElement; if (!box) return; const rc = ul.getBoundingClientRect(); if (!rc.width) return;
@@ -15154,6 +15174,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
                     owJail: (fids, need) => owJailMap(fids, need),
+                    owLa: (fids, need) => owLaMap(fids, need),              // (0.3.49 test 12) other wars: last action from Torn when CAT has none
                     owJailDrop: pid => owJailDrop(pid),                     // (0.3.49 test 9) a new jail stay seen on the page          // (0.3.49 test 8) other wars: jail release times (Torn, your key)
                     ffOthers: ids => owFfMap(ids),                          // (0.3.49 test) other factions' war pages: your FFScouter key
                     ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),   // (0.3.49 test 3) for the panel's FF line; (test 4) + the last answer's counts
