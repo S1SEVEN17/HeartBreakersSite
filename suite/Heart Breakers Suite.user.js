@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.91
+// @version      0.3.49.92
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -26,8 +26,21 @@
 (function () {
     'use strict';
 
+    const PF = (() => { let on = false; try { on = localStorage.getItem('hb_perf') === '1'; } catch (e) {   } return { on, s: {} }; })();
+    const PF_G = typeof globalThis !== 'undefined' ? globalThis : window;
+    const pfKey = () => { const st = String(new Error().stack || '').split('\n').slice(3, 4).join(''); const m = /:(\d+):\d+\)?\s*$/.exec(st); return m ? 'L' + m[1] : 'L?'; };
+    const pfWrap = (k, fn) => function () { const t = performance.now(); try { return fn.apply(this, arguments); }
+        finally { const d = performance.now() - t, x = PF.s[k] || (PF.s[k] = [0, 0, 0]); x[0]++; x[1] += d; if (d > x[2]) x[2] = d; } };
+    const setTimeout = !PF.on ? PF_G.setTimeout.bind(PF_G) : (fn, ms, ...a) => PF_G.setTimeout(typeof fn === 'function' ? pfWrap(pfKey(), fn) : fn, ms, ...a);
+    const setInterval = !PF.on ? PF_G.setInterval.bind(PF_G) : (fn, ms, ...a) => PF_G.setInterval(typeof fn === 'function' ? pfWrap(pfKey(), fn) : fn, ms, ...a);
+    const requestAnimationFrame = !PF.on ? PF_G.requestAnimationFrame.bind(PF_G) : fn => PF_G.requestAnimationFrame(pfWrap(pfKey(), fn));
+    const MutationObserver = !PF.on ? PF_G.MutationObserver : class extends PF_G.MutationObserver { constructor(cb) { super(pfWrap(pfKey(), cb)); } };
+    if (PF.on) PF_G.setInterval(() => { const o = PF.s; PF.s = {};
+        const out = {}; Object.keys(o).sort((a, b) => o[b][1] - o[a][1]).slice(0, 25).forEach(k => { out[k] = [o[k][0], Math.round(o[k][1]), Math.round(o[k][2])]; });
+        try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
+
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.91';
+    const VERSION = '0.3.49.92';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -11303,7 +11316,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         if (!a || !atk) { if (b) b.remove(); return; }
         if (!b) { b = document.createElement('a'); b.className = 'hbc-asb'; b.target = '_blank'; b.rel = 'noopener';
             b.addEventListener('click', () => asJoin(num(b.dataset.tid)));
-            tapify(b); atk.appendChild(b); }
+            tapify(b); }
+        { let ref = atk.firstChild; while (ref && ref.nodeType === 1 && ref.classList.contains('hbc-incell')) ref = ref.nextSibling;
+            if (ref !== b) atk.insertBefore(b, ref); }
         if (b.dataset.tid !== String(tid)) b.dataset.tid = tid;
         const href = asAtkUrl(tid); if (b.getAttribute('href') !== href) b.setAttribute('href', href);
         const h = `<span class="s">ASSIST</span><span class="x${K.l.length > 8 ? ' two' : ''}">${esc(K.l)}</span>`;
@@ -11782,7 +11797,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         /* (0.3.49 test 4) Torn redraws the row's class list now and then (hbc-as is gone until the Suite's next pass, up to ~2 s):
            the same rules keyed on the ASSIST link itself (:has - separate rules, so a browser without :has keeps the ones above) */
         ul[class*="members-list"] > li.hbc-en:has(> [class*="attack"] > a.hbc-asb):not(#hbcx0):not(#hbcx1){box-shadow:inset 3px 0 0 var(--hbas),inset 0 0 14px var(--hbas2) !important;background-image:linear-gradient(var(--hbas3),var(--hbas3)) !important;}
-        ul[class*="members-list"] > li.hbc-en > [class*="attack"]:has(> a.hbc-asb) > :not(.hbc-incell):not(.hbc-asb):not(#hbcx0):not(#hbcx1):not(#hbcx2){display:none !important;}
+        /* (0.3.49 test 6, user: "Occasionally there's a small lag/stutter when on the war page.") was
+           "[class*=attack]:has(> a.hbc-asb) > :not(...)" - measured on Chrome: that one rule made EVERY change to ANY war row cost
+           ~80 ms of style work (the browser re-checks it page-wide), on every war page, request or not. Now the ASSIST link is the
+           cell's first child and its siblings are hidden with "~" (same result, ~1 ms) */
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb ~ :not(.hbc-incell):not(.hbc-asb):not(#hbcx0):not(#hbcx1):not(#hbcx2){display:none !important;}
         ul[class*="members-list"] > li.hbc-en:has(> [class*="attack"] > a.hbc-asb) > .hbc-col > .hbc-ra:not(#hbcx0):not(#hbcx1):not(#hbcx2){display:none !important;}
         /* (0.3.49 test 3, user: "Buttons did not merge correctly." - the fitted list's own ⚔ rules (ul.hbc-compact ... > a, two
            :not(#id)) out-ranked these and squeezed the ASSIST link into a 26 px ⚔ box) - three :not(#id) here, and every
