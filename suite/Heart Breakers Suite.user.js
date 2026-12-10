@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.71
+// @version      0.3.46.72
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.71';
+    const VERSION = '0.3.46.72';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1148,8 +1148,13 @@
             #hbs-panel [data-chips="hh"]{margin-top:10px;}
             /* (0.3.38) Chain tab layout A: badge, your spot line, the 4 equal buttons, one-line queue rows from #4 */
             #hbs-panel .hbs-cwbadge{font-size:11px;white-space:nowrap;} #hbs-panel .hbs-cwbadge.on{color:#7fd08a;border-color:#3d6b41;}
-            #hbs-panel .hbs-cwme{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;}
-            #hbs-panel .hbs-cwme .hbs-chip.on{color:var(--acc);border-color:var(--acc);} #hbs-panel .hbs-cwst{display:flex;gap:8px;flex-wrap:wrap;opacity:.9;}
+            #hbs-panel .hbs-cwme{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-top:8px;font-size:11.5px;}
+            #hbs-panel .hbs-cwme .hbs-chip.on{color:var(--acc);border-color:var(--acc);} #hbs-panel .hbs-cwst{display:flex;gap:8px;flex-wrap:wrap;opacity:.9;min-width:0;flex:1 1 auto;}
+            /* (0.3.48, user: "the layout of the chain Watch script keeps bugging out" - screenshots) the row wrapped whenever the
+               panel got a few px narrower (a scrollbar, a banner above): the energy / cooldowns dropped to their own line and
+               "You're #N" (every chip has margin-left:auto) jumped to the right edge. Now the chip stays first on the left
+               and only the readings wrap, inside their own box. */
+            #hbs-panel .hbs-cwme > .hbs-chip{margin-left:0;flex:none;}
             #hbs-panel .hbs-cwst span{display:inline-flex;align-items:center;gap:2px;} #hbs-panel .hbs-cwst svg{width:12px;height:12px;}
             #hbs-panel .hbs-cwhit{margin-top:7px;} #hbs-panel .hbs-cwhit .hbs-btn{flex:1;padding:9px;}
             #hbs-panel .hbs-cwbtns{display:flex;gap:5px;margin-top:5px;} #hbs-panel .hbs-cwbtns .hbs-btn{flex:1;display:flex;flex-direction:column;align-items:center;padding:5px 2px;font-size:14px;margin:0;}
