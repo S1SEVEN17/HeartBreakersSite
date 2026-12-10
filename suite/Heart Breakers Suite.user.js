@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.70
+// @version      0.3.46.71
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.70';
+    const VERSION = '0.3.46.71';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9848,7 +9848,8 @@
                 if (fw.classList.contains('hbc-two') !== two) fw.classList.toggle('hbc-two', two); } }
         rowPass++;
         const rows = warRows();
-        if (!rows.length) { warOff(); return; }
+        if (!rows.length) { warOff(); try { owTick(); } catch (e) { console.warn(LOG, 'other-war filter:', e); } return; }
+        owOff();
         const best = bestTarget();
         const cLocal = {}; let cFound = 0;
         rows.forEach(li => { const cb = catBtn(li); if (!cb) return; cFound++; const r = rowInfo(li); const c = r && catRead(cb);
@@ -10219,6 +10220,24 @@
                 if (x.style.display === 'none') { if (d) x.style.setProperty('display', d, 'important'); else x.style.removeProperty('display'); } }
         });
     }
+    const WF_PANEL_CSS = `#hbf-panel,#hbo-panel{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
+.hbf{background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:7px 9px;color:#e6e6e6;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
+.hbf .hd{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;} .hbf .nm{font-weight:bold;color:#fff;font-size:13px;}
+.hbf .ct{color:#9aa0a8;font-size:11px;white-space:nowrap;} .hbf .ct b{color:#FFB454;}
+.hbf .btn{background:#FFB454;color:#2a1c00;border:0;border-radius:6px;font:bold 11px/18px Arial,sans-serif;padding:1px 8px;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
+.hbf .gh{background:transparent;color:#FFB454;border:1px solid #FFB454;} .hbf .bl{background:transparent;color:#8fb0ff;border:1px solid #8fb0ff;}
+.hbf .row{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;}
+.hbf .ch{display:inline-flex;align-items:center;gap:4px;border:1px solid #444;background:#26292e;color:#cfd3d8;border-radius:12px;padding:2px 8px;font:11px/16px Arial,sans-serif;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
+.hbf .ch.on{background:rgba(255,180,84,.16);border-color:#FFB454;color:#ffd9a6;} .hbf .ch.off{opacity:.45;text-decoration:line-through;}
+.hbf .ps .ch{border-radius:7px;padding:3px 9px;font-weight:bold;}
+.hbf .sec{background:#16181b;border:1px solid #2c3036;border-radius:7px;padding:5px 6px;min-width:0;}
+.hbf .t{font:bold 10px Arial,sans-serif;color:#9aa0a8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;}
+.hbf .qs{margin-top:7px;} .hbf .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:7px;} .hbf .wide{grid-column:span 2;}
+.hbf select,.hbf input{background:#121417;border:1px solid #3a3f47;color:#e6e6e6;border-radius:5px;font:12px Arial,sans-serif;padding:2px 4px;text-align:center;max-width:100%;}
+.hbf input{width:58px;}
+.hbf.min .bd{display:none;}
+@container (max-width:560px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media (max-width:600px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }`;
     function wfCss() {
         let st = document.getElementById('hbf-css');
         const off = WF_COLS.filter(c => WF.cols[c[0]] === 0);
@@ -10240,24 +10259,7 @@ ${WF.show === 'ff' || WF.show === 'none' ? `${L} > .hbc-ffc .e${FX}, ${LO} > .hb
 ${WF.show === 'stats' || WF.show === 'none' ? `${L} > .hbc-ffc .f${FX}, ${LO} > .hbc-ffc .f${FX}, body.hbf-on .hbc-row > .hbc-ffh .f${FX}, .hbc-ouh > .hbc-ffh .f${FX}{display:none !important;}` : ''}
 ${WF.show === 'none' ? `${L} > .hbc-ffc${FX}, ${LO} > .hbc-ffc${FX}, body.hbf-on .hbc-row > .hbc-ffh${FX}, .hbc-ouh > .hbc-ffh${FX}{display:none !important;}` : ''}
 ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i', '#ff5a5a']].map(([d, c]) => `${L} > .hbc-ffc[data-d="${d}"] .f${FX}, ${LO} > .hbc-ffc[data-d="${d}"] .f${FX}{color:${c} !important;}`).join('') : ''}
-#hbf-panel{display:block;width:100%;box-sizing:border-box;margin:6px 0;container-type:inline-size;}
-.hbf{background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:7px 9px;color:#e6e6e6;font:12px/1.35 Arial,sans-serif;text-align:center;box-sizing:border-box;}
-.hbf .hd{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;} .hbf .nm{font-weight:bold;color:#fff;font-size:13px;}
-.hbf .ct{color:#9aa0a8;font-size:11px;white-space:nowrap;} .hbf .ct b{color:#FFB454;}
-.hbf .btn{background:#FFB454;color:#2a1c00;border:0;border-radius:6px;font:bold 11px/18px Arial,sans-serif;padding:1px 8px;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
-.hbf .gh{background:transparent;color:#FFB454;border:1px solid #FFB454;} .hbf .bl{background:transparent;color:#8fb0ff;border:1px solid #8fb0ff;}
-.hbf .row{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;}
-.hbf .ch{display:inline-flex;align-items:center;gap:4px;border:1px solid #444;background:#26292e;color:#cfd3d8;border-radius:12px;padding:2px 8px;font:11px/16px Arial,sans-serif;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
-.hbf .ch.on{background:rgba(255,180,84,.16);border-color:#FFB454;color:#ffd9a6;} .hbf .ch.off{opacity:.45;text-decoration:line-through;}
-.hbf .ps .ch{border-radius:7px;padding:3px 9px;font-weight:bold;}
-.hbf .sec{background:#16181b;border:1px solid #2c3036;border-radius:7px;padding:5px 6px;min-width:0;}
-.hbf .t{font:bold 10px Arial,sans-serif;color:#9aa0a8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;}
-.hbf .qs{margin-top:7px;} .hbf .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:7px;} .hbf .wide{grid-column:span 2;}
-.hbf select,.hbf input{background:#121417;border:1px solid #3a3f47;color:#e6e6e6;border-radius:5px;font:12px Arial,sans-serif;padding:2px 4px;text-align:center;max-width:100%;}
-.hbf input{width:58px;}
-.hbf.min .bd{display:none;}
-@container (max-width:560px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }
-@media (max-width:600px){ .hbf .g{grid-template-columns:repeat(2,minmax(0,1fr));} }`;
+${WF_PANEL_CSS}`;
     }
     function wfHtml(shown, all, termOn, cols, ffs) {
         const pl = WF.preset === 'custom' ? '⚙ Custom' : (WF_PRE.find(x => x[0] === WF.preset) || WF_PRE[4])[1];
@@ -10307,6 +10309,113 @@ ${WF.show === 'ff' ? [['e', '#57d98a'], ['m', '#ffd454'], ['d', '#ff9646'], ['i'
         const act = document.activeElement;
         if (sig !== wfSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { wfSig = sig; P.innerHTML = wfHtml(shown, rows.length, termOn, cols, ffs); }
         const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
+    }
+    const OW_DEF = () => Object.assign(WF_DEF(), { side: 'both' });
+    let OW = (() => { const d = OW_DEF(), v = store.get('wfOther', null) || {};
+        return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}) }); })();
+    const owSave = () => store.set('wfOther', OW);
+    const OW_PRE = [['hit', '🎯 Hittable now'], ['hosp5', '⏱ Out of hosp <5m'], ['all', '👥 All']];
+    const OW_SORT = WF_SORT;
+    let owSig = '', owOrdN = 0;
+    function owLists(fw) {
+        const nm = q => { const e = document.querySelector(q); return e ? e.textContent.trim().slice(0, 40) : ''; };
+        return [...fw.querySelectorAll('ul[class*="members-list"]')].map((ul, i) => { const cont = ul.closest('.tab-menu-cont');
+            const key = cont && cont.classList.contains('you') ? 'you' : cont && cont.classList.contains('ene') ? 'ene' : (i ? 'you' : 'ene');
+            return { ul, key, name: key === 'you' ? nm('[class*="currentFactionName"]') || 'This faction' : nm('[class*="opponentFactionName"]') || 'Opponent' }; });
+    }
+    function owWith(fn) { const keep = WF; WF = OW; try { return fn(); } finally { WF = keep; } }
+    function owPreset(k) {
+        const d = WF_DEF();
+        Object.assign(OW, { preset: k, act: d.act, st: d.st, ffMin: '', ffMax: '', sMin: '', sMax: '' });
+        if (k === 'hit') OW.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        if (k === 'hosp5') OW.st = { Okay: 1, Hospital: 1, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        owSave();
+    }
+    function owTick() {
+        const fw = !/war\/chain/.test(location.hash) && document.querySelector('.faction-war');
+        const L = fw ? owLists(fw) : [];
+        if (!L.length || ourWarHere()) { owOff(); return; }
+        if (!document.body.classList.contains('hbo-on')) document.body.classList.add('hbo-on');
+        owCss();
+        const FM = {};
+        let shown = 0, all = 0, nums = false; const keyed = [];
+        L.forEach(({ ul, key }) => {
+            const on = OW.side === 'both' || OW.side === key;
+            if (ul.classList.contains('hbo-ordl') !== (OW.sort !== 'torn')) ul.classList.toggle('hbo-ordl', OW.sort !== 'torn');
+            [...ul.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
+                if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
+                if (!nums && (wfFF(li, r.tid, FM) != null || wfStats(li, r.tid, FM) != null)) nums = true;
+                const ok = !on || owWith(() => wfMatch(li, r, FM));
+                if (li.classList.contains('hbo-hide') !== !ok) li.classList.toggle('hbo-hide', !ok);
+                if (ok && li.style.display === 'none') li.style.removeProperty('display');
+                if (on) { all++; if (ok) shown++; }
+                keyed.push([li, OW.sort === 'torn' ? i : owWith(() => wfKey(li, r, FM, i)), i, ul]); });
+        });
+        L.forEach(({ ul }) => { const k = keyed.filter(x => x[3] === ul);
+            if (OW.sort !== 'torn') k.sort((a, b) => a[1] == null ? (b[1] == null ? a[2] - b[2] : 1) : b[1] == null ? -1 : a[1] - b[1] || a[2] - b[2]);
+            k.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo2 !== v) li.dataset.hbo2 = v; }); });
+        if (keyed.length > owOrdN) { owOrdN = keyed.length + 20; const o = document.getElementById('hbo-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbo-ord' }));
+            let t = ''; for (let n = 1; n <= owOrdN; n++) t += `body.hbo-on ul.hbo-ordl > li.hbo-r[data-hbo2="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+        owPanel(fw, L, shown, all, nums);
+    }
+    function owHtml(L, shown, all, nums) {
+        const pl = OW.preset === 'custom' ? '⚙ Custom' : (OW_PRE.find(x => x[0] === OW.preset) || OW_PRE[2])[1];
+        const ch = (grp, k, l, on) => `<button type="button" class="ch ${on ? 'on' : 'off'}" data-ow="${grp}:${k}">${esc(l)}</button>`;
+        const opt = (Lo, v) => Lo.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+        const inp = (k, ph) => `<input type="text" inputmode="decimal" autocomplete="off" data-owi="${k}" placeholder="${ph}" value="${esc(OW[k] || '')}">`;
+        const sides = [['both', 'Both']].concat(L.map(x => [x.key, x.name]));
+        return `<div class="hbf${OW.min ? ' min' : ''}"><div class="hd"><span class="nm">🔎 Filters</span><span class="ct"><b class="hbf-n">${shown}</b> / ${all} shown · ${esc(pl)}</span>
+            <button type="button" class="btn gh" data-owa="reset">Reset</button><button type="button" class="btn" data-owa="min">${OW.min ? '▾ Show' : '▴ Hide'}</button></div>
+            <div class="bd"><div class="sec qs"><div class="t">Quick select</div><div class="row ps">${OW_PRE.map(([k, l]) => `<button type="button" class="ch${OW.preset === k ? ' on' : ''}" data-owp="${k}">${esc(l)}</button>`).join('')}</div></div>
+            <div class="g">
+              <div class="sec"><div class="t">Activity</div><div class="row">${WF_ACT.map(([k, l]) => ch('act', k, l, OW.act[k] !== 0)).join('')}</div></div>
+              <div class="sec"><div class="t">Status</div><div class="row">${WF_ST.map(([k, l]) => ch('st', k, l, OW.st[k] !== 0)).join('')}</div></div>
+              ${nums ? `<div class="sec"><div class="t">FF score</div><div class="row">${inp('ffMin', 'Min')} – ${inp('ffMax', 'Max')}</div></div>
+              <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min')} – ${inp('sMax', 'Max')}</div></div>` : ''}
+              <div class="sec"><div class="t">Sort</div><select data-ows="sort">${opt(OW_SORT, OW.sort)}</select></div>
+              <div class="sec wide"><div class="t">Lists</div><div class="row">${sides.map(([k, l]) => `<button type="button" class="ch ${OW.side === k ? 'on' : 'off'}" data-owl="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>
+            </div></div></div>`;
+    }
+    function owPanel(fw, L, shown, all, nums) {
+        const host = fw.parentNode; if (!host) return;
+        let P = document.getElementById('hbo-panel');
+        if (!P) { P = document.createElement('div'); P.id = 'hbo-panel';
+            P.addEventListener('click', ev => {
+                const b = ev.target.closest('[data-ow], [data-owp], [data-owa], [data-owl]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
+                if (b.dataset.owp) owPreset(b.dataset.owp);
+                else if (b.dataset.owa === 'min') OW.min = !OW.min;
+                else if (b.dataset.owa === 'reset') { const keep = { sort: OW.sort, side: OW.side, min: OW.min }; OW = Object.assign(OW_DEF(), keep); }
+                else if (b.dataset.owl) OW.side = b.dataset.owl;
+                else { const [g, k] = b.dataset.ow.split(':'); const o = g === 'act' ? OW.act : OW.st; o[k] = o[k] === 0 ? 1 : 0; OW.preset = 'custom'; }
+                owSave(); owSig = ''; drawAll(); });
+            P.addEventListener('change', ev => { const t = ev.target;
+                if (t.dataset.owi) { OW[t.dataset.owi] = t.value.trim(); OW.preset = 'custom'; }
+                else if (t.dataset.ows) OW[t.dataset.ows] = t.value; else return;
+                owSave(); owSig = ''; drawAll(); });
+            tapify(P); }
+        if (P.parentNode !== host || P.nextSibling !== fw) host.insertBefore(P, fw);
+        const sig = JSON.stringify([OW, all, nums, L.map(x => x.key + x.name)]);
+        const act = document.activeElement;
+        if (sig !== owSig && !(act && P.contains(act) && /INPUT|SELECT/.test(act.tagName))) { owSig = sig; P.innerHTML = owHtml(L, shown, all, nums); }
+        const n = P.querySelector('.hbf-n'); if (n && n.textContent !== String(shown)) n.textContent = shown;
+    }
+    function owCss() {
+        if (document.getElementById('hbo-css')) return;
+        const st = document.createElement('style'); st.id = 'hbo-css';
+        st.textContent = `${WF_PANEL_CSS}
+body.hbo-on #cat-war-filter${FX}, body.hbo-on #rankedWarFilter${FX}, body.hbo-on .tt-container.tt-filter${FX}, body.hbo-on [class*="_ff-filter-box"]${FX}{display:none !important;}
+body.hbo-on ul[class*="members-list"] > li.hbo-r.hbo-hide${FX}{display:none !important;}
+body.hbo-on ul.hbo-ordl[class*="members-list"]${FX}{display:flex !important;flex-direction:column !important;}`;
+        document.head.appendChild(st);
+    }
+    function owOff() {
+        const P = document.getElementById('hbo-panel');
+        if (!P && !document.body.classList.contains('hbo-on')) return;
+        if (P) P.remove();
+        document.body.classList.remove('hbo-on');
+        document.querySelectorAll('li.hbo-r').forEach(li => { li.classList.remove('hbo-r', 'hbo-hide'); delete li.dataset.hbo2; });
+        document.querySelectorAll('ul.hbo-ordl').forEach(u => u.classList.remove('hbo-ordl'));
+        owSig = '';
     }
     let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null, fitCols = '', fitAt = 0;
     const NAME_SIDE = {
