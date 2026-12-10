@@ -30,17 +30,19 @@ jobs:
           ENEMY: ${{ inputs.enemy }}
         run: |
           python3 - <<'PY'
-          import json, os, time, statistics as st, urllib.request
+          import json, os, time, statistics as st, urllib.request, urllib.error
           KEY = os.environ['TORN_API_KEY'].strip()
           def get(path, bust=True):
               # API: Heart Breakers - Torn API cache check (faction members, faction wars) - one-off, manual
               sep = '&' if '?' in path else '?'
               url = f"https://api.torn.com/v2/{path}{sep}comment=HB%20cache%20check" + (f"&timestamp={int(time.time()*1000)}" if bust else '')
-              req = urllib.request.Request(url, headers={'Authorization': 'ApiKey ' + KEY, 'Accept': 'application/json'})
+              req = urllib.request.Request(url, headers={'Authorization': 'ApiKey ' + KEY, 'Accept': 'application/json', 'User-Agent': 'HeartBreakers-CacheCheck/1.0'})
               try:
                   with urllib.request.urlopen(req, timeout=20) as r: d = json.load(r)
+              except urllib.error.HTTPError as e:
+                  return None, f'HTTP {e.code}'
               except Exception as e:
-                  return None, 'request failed'
+                  return None, 'request failed (' + type(e).__name__ + ')'
               if isinstance(d, dict) and d.get('error'): return None, f"Torn error {d['error'].get('code')}"
               return d, ''
           enemy = (os.environ.get('ENEMY') or '').strip()
@@ -49,7 +51,10 @@ jobs:
               me, err2 = get('faction/basic')
               mine = ((me or {}).get('basic') or {}).get('id')
               rw = ((w or {}).get('wars') or {}).get('ranked') or {}
-              fs = [f.get('id') for f in (rw.get('factions') or []) if f.get('id') != mine]
+              fl = rw.get('factions') or []
+              if isinstance(fl, dict): fl = [dict(v, id=v.get('id', k)) for k, v in fl.items()]
+              fs = [f.get('id') for f in fl if str(f.get('id')) != str(mine)]
+              if not fs: print('Opponent lookup:', err or err2 or 'no ranked war in the reply')
               enemy = str(fs[0]) if fs else ''
           if not enemy:
               print('No ranked war opponent found - run it again with an enemy faction id.'); raise SystemExit
