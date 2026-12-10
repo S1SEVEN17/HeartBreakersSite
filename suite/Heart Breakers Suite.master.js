@@ -13029,8 +13029,9 @@
     const wfSave = () => store.set('wf', WF);
     if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }   // (0.3.41) Hittable now no longer limits FF (saved older choice)
     const WF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Out of hosp <5m'], ['terms', '⚖ Allowed by terms'], ['all', '👥 All']];
+    // (0.3.50 test) + sc_a "Score low -> high": a second Score header tap sorted that way but the Sort list showed "Torn default"
     const WF_SORT = [['torn', 'Torn default'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
-        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['stat', 'Status (okay, then hosp time)'], ['stat_d', 'Status (longest wait first)'],
+        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['sc_a', 'Score low → high'], ['stat', 'Status (okay, then hosp time)'], ['stat_d', 'Status (longest wait first)'],
         ['la', 'Last action (recent first)'], ['la_d', 'Last action (oldest first)']];   // (0.3.49 test 9) + the other direction of Status / Last action
     const WF_SHOW = [['both', 'FF + stats'], ['ff', 'FF only'], ['stats', 'Stats only'], ['none', 'None']];
     const WF_ACT = [['online', 'Online'], ['idle', 'Idle'], ['offline', 'Offline']];
