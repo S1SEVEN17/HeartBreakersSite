@@ -30,7 +30,8 @@
  *          teammate's request says what temp to bring (no out-of-call warning on that target). Tapping ASSIST / Help on
  *          the war page (or Help on the toast) joins the request ("N joining") and opens the attack page. War page: "Assist requests" under Active calls (type, target, who asked, what to bring, joining, time
  *          left from the asker's 5-minute fight window, Help), the target's row glows in the request's colour and its ⚔ + 🤝
- *          become one ASSIST button (test 3: the fitted list's ⚔ styling no longer squeezes it). Toasts + sound for new requests (and for the asker when someone joins). A request ends
+ *          become one ASSIST button (test 3: the fitted list's ⚔ styling no longer squeezes it - test build 82 shipped
+ *          without that fix by mistake, 83 has it). Toasts + sound for new requests (and for the asker when someone joins). A request ends
  *          when the enemy is down, everyone in the fight is out, its 5 minutes are up, or the asker clears it.
  *  v0.3.48 (Dec 10 2026, hotfix) - the backup war feed now matches the live one: the Hub writes it from its live table (business class,
  *          flight starts to the second, members' fresher page reports, revive setting), and the Suite uses all of it.
@@ -14510,7 +14511,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0):not(#hbcx1):not(#hbcx2)::before{content:none !important;display:none !important;}
         ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .s{display:block !important;flex:0 0 9px;height:9px;background:var(--s);color:#fff;font:bold 8px/9px Arial,sans-serif !important;letter-spacing:1px;text-align:center;text-shadow:0 1px 0 rgba(0,0,0,.55);}
         ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x{flex:1 1 auto;display:flex !important;align-items:center;justify-content:center;text-align:center;color:#fff;font:bold 10px/10px Arial,sans-serif !important;padding:0 1px;white-space:normal;}
-        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x.two{font:bold 9px/9px Arial,sans-serif !important;}
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x.two{font:bold 9px/9px Arial,sans-serif !important;}`;
         document.head.appendChild(s);
     }
     // ---------------------------------------------------------------------------------------------------------------
