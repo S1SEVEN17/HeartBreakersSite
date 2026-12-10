@@ -167,6 +167,14 @@ export function travelDep(st, desc, prev, prevAt, now) {
   if (prev && prevAt && now - prevAt <= DEP_GAP_MS) return Math.round((Number(prevAt) + now) / 2000);
   return 0;
 }
+// (Dec 10 2026) a war feed row with what the live status table knows for that member (newest state from members' pages,
+// flight start to the second, business class, when the state began, revive setting) - the backup feed = the live data
+export function liveRow(x, r) {
+  if (!r) return x;
+  return Object.assign({}, x, { state: r.state, until: Number(r.until) || 0, desc: r.desc || x.desc || "", dep: Number(r.dep) || Number(x.dep) || 0,
+    pt: r.pt || x.pt || "", sp: r.sp || "", t: Number(r.t) || 0, rv: r.rv || x.rv || "",
+    la: r.la || x.la || "", lt: Number(r.lt) || Number(x.lt) || 0 });
+}
 // one member of a v2 faction/{id}/members reading -> the war feed's shape (prev = the same member in the last feed)
 export function feedRow(m, prev, prevAt, now) {
   const s = m.status || {}, st = String(s.state || "").slice(0, 20), desc = String(s.description || "").slice(0, 60);
@@ -773,9 +781,15 @@ export class CallRoom {
         const D = r ? JSON.parse(r.data) : null; if (D && Number(D.fid) === Number(S.fid) && Array.isArray(D.members)) this.feedPrev = { fid: Number(S.fid), at: Number(r.as_of), m: Object.fromEntries(D.members.map(x => [x.pid, x])) }; } catch (e) { /* no previous feed */ } }
       const P = this.feedPrev && this.feedPrev.fid === Number(S.fid) ? this.feedPrev : { at: 0, m: {} };
       const feed = M.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => feedRow(m, P.m[Number(m.id)], P.at, now));
-      if (feed.length) { await this.shareSnap("war:feed", { fid: Number(S.fid), members: feed, claim: 0 }, now);
-        this.feedPrev = { fid: Number(S.fid), at: now, m: Object.fromEntries(feed.map(x => [x.pid, x])) };
-        this.stFromRead("en", feed, now); } }                            // (Suite 0.3.48) -> the live table + push
+      if (feed.length) {
+        this.stFromRead("en", feed, now);                               // (Suite 0.3.48) -> the live table + push
+        // (Dec 10 2026, user: "Yes, the backup should show the same data as the live feed when possible.") the shared war
+        // feed (the Suites' fallback when their live connection isn't up) is written FROM the live table: the members'
+        // fresher page reports, flight starts to the second, business class (sp), when each state began (t) and the
+        // revive setting - not just this read's plain Torn values
+        const live = feed.map(x => liveRow(x, ((S.stx || {}).en || {})[x.pid]));
+        await this.shareSnap("war:feed", { fid: Number(S.fid), members: live, claim: 0 }, now);
+        this.feedPrev = { fid: Number(S.fid), at: now, m: Object.fromEntries(live.map(x => [x.pid, x])) }; } }
     this.pending = this.pending || [];
     M.forEach(m => {
       const id = Number(m.id) || 0; if (!id) return;
@@ -797,12 +811,15 @@ export class CallRoom {
       M.forEach(m => { const id = Number(m.id) || 0; if (!id) return; const s = m.status || {}, st = String(s.state || ""), desc = String(s.description || "").slice(0, 60);
         m.hb_dep = travelDep(st, desc, P.m[id], P.at, now); nm[id] = { state: st, desc, dep: m.hb_dep }; });   // (0.3.48: same flight = same direction + place)
       this.ourPrev = { at: now, m: nm }; }
-    if (M.length >= 5) await this.shareSnap("members:30s", M, now);       // (Dec 9 2026) for Chain Watch - see shareSnap
     // (Suite 0.3.48) our list's rows -> the live table + push
     this.stFromRead("ours", M.filter(m => Number(m.id) > 0).slice(0, 150).map(m => { const s = m.status || {}, st = String(s.state || "").slice(0, 20);
       return { pid: Number(m.id), state: st, until: Number(s.until) || 0, desc: String(s.description || "").slice(0, 60), dep: Number(m.hb_dep) || 0,
         pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "", la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0,
         rv: String(m.revive_setting || "").slice(0, 24) }; }), now);
+    // (Dec 10 2026) the shared copy of our list (the war feed's "ours" + Chain Watch) carries the live table's extras too:
+    // hb_live = {state, until, desc, dep, pt, sp, t, rv} as the live table has them (see readEnemy)
+    { const T = (S.stx || {}).ours || {}; M.forEach(m => { const r = T[Number(m.id)]; if (r) m.hb_live = liveRow({}, r); }); }
+    if (M.length >= 5) await this.shareSnap("members:30s", M, now);       // (Dec 9 2026) for Chain Watch - see shareSnap
     const o = {};
     M.forEach(m => { const id = Number(m.id) || 0; if (!id) return;
       const st = String((m.status || {}).state || "Okay"), la = m.last_action || {};

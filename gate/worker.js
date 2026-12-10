@@ -49,7 +49,7 @@ import {ocPlan} from "./oc_planner.js";   // shared OC team planner (also inline
 import {SUITE_LATEST} from "./suite_version.js";   // the published Suite version (OC Management Sharing tab: who is behind)
 import {cwRoute, cwStub, CW_DEFAULT_CONFIG, CW_ROLES, CW_MAX_HOURS, CW_MAX_SHIFTS, CW_AHEAD_S, cwShiftRows, cwStatsFor, cwShiftAdd, cwShiftDelete} from "./chainroom.js";   // Faction Chain Watch room (Durable Object)
 export {ChainRoom} from "./chainroom.js";   // the Durable Object class (wrangler.toml CHAINROOM binding)
-import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed, callsWake, feedRow, travelDep} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
+import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed, callsWake, feedRow, travelDep, liveRow} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
 export {CallRoom} from "./callroom.js";     // the Durable Object class (wrangler.toml CALLROOM binding)
 
 const COOKIE = "hb_s";
@@ -3261,7 +3261,10 @@ async function warFeedSx(env, who, b) {
       // API: Heart Breakers Hub - War tab / war target: the enemy faction's members + status (Hub key)
       const r = await ocTorn(env, `faction/${fid}/members`);
       const list = Array.isArray(r.members) ? r.members : Object.entries(r.members || {}).map(([id, m]) => Object.assign({id}, m));
-      const members = list.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => feedRow(m, PM[Number(m.id)], at, now));   // (Suite 0.3.47) + desc / dep / pt
+      // (Dec 10 2026) the same flight / state keeps what the call room's live feed had (business class, start, revive)
+      const members = list.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => { const x = feedRow(m, PM[Number(m.id)], at, now), p = PM[Number(m.id)];
+        if (p && p.state === x.state && (p.desc || "") === (x.desc || "")) { if (p.sp) x.sp = p.sp; if (p.t) x.t = p.t; if (p.rv && !x.rv) x.rv = p.rv; }
+        return x; });   // (Suite 0.3.47) + desc / dep / pt
       if (members.length) {
         await env.OC_DB.prepare("INSERT INTO oc_snap (env, ds, as_of, data, by) VALUES ('hub', 'war:feed', ?, ?, 'hub') " +
           "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data, by = excluded.by").bind(now, JSON.stringify({fid, members, claim: 0})).run();
@@ -3278,8 +3281,9 @@ async function warFeedOurs(env) {
   const r = await ocSnapGet(env, "hub", "members:30s").catch(() => null);
   if (!r || !Array.isArray(r.data) || Date.now() - Number(r.as_of) > 120e3) return null;
   return {at: Number(r.as_of), members: r.data.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => { const s = m.status || {}, st = String(s.state || "").slice(0, 20);
-    return {pid: Number(m.id), state: st, until: Number(s.until) || 0, desc: String(s.description || "").slice(0, 60), dep: Number(m.hb_dep) || 0,
-      pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : ""}; })};
+    // (Dec 10 2026) + the call room's live-table extras (hb_live: newest state, business class sp, t, revive setting)
+    return liveRow({pid: Number(m.id), state: st, until: Number(s.until) || 0, desc: String(s.description || "").slice(0, 60), dep: Number(m.hb_dep) || 0,
+      pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : ""}, m.hb_live); })};
 }
 // a completed-crimes list -> the compact rows of oc_snap hub 'recent' (the Hub's pull and the feeder's upload)
 const ocRecentRows = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.executed_at).map(c => {
