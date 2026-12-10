@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - Sorting: Status and Last action flip direction on a second tap too (and in the Sort list); other
+ *          wars: a player the page shows going into jail gets their jail time read fresh.
  *  v0.3.50 (test) - Other factions' wars: jail timers. Torn's list shows only "Jail" (no time), so the release time is read
  *          from Torn with your key (one faction call, at most once a minute per faction, only while a jailed player
  *          without a time is on screen) and counts down every second like hospital; Status sort uses it.
@@ -3491,6 +3493,9 @@
         } catch (e) { /* the next try in a minute */ }
         owjx.busy = false;
     }
+    // (0.3.49 test 9, user: "only pull timers if needed when a change in status is noticed") a player the page shows going
+    // INTO jail (another state before) drops their kept time, so the next pass reads it fresh (the old one is a past stay)
+    function owJailDrop(pid) { Object.keys(owjx.f).forEach(id => { delete owjx.f[id].m[pid]; }); }
     function owJailMap(fids, need) {
         if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
             const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
@@ -12955,7 +12960,8 @@
     if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }   // (0.3.41) Hittable now no longer limits FF (saved older choice)
     const WF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Out of hosp <5m'], ['terms', '⚖ Allowed by terms'], ['all', '👥 All']];
     const WF_SORT = [['torn', 'Torn default'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
-        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['stat', 'Status (okay, then hosp time)'], ['la', 'Last action (recent first)']];
+        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['stat', 'Status (okay, then hosp time)'], ['stat_d', 'Status (longest wait first)'],
+        ['la', 'Last action (recent first)'], ['la_d', 'Last action (oldest first)']];   // (0.3.49 test 9) + the other direction of Status / Last action
     const WF_SHOW = [['both', 'FF + stats'], ['ff', 'FF only'], ['stats', 'Stats only'], ['none', 'None']];
     const WF_ACT = [['online', 'Online'], ['idle', 'Idle'], ['offline', 'Offline']];
     const WF_ST = [['Okay', 'Okay'], ['Hospital', 'Hosp'], ['Traveling', 'Travel'], ['Abroad', 'Abroad'], ['Jail', 'Jail'], ['Federal', 'Fed']];
@@ -13033,7 +13039,10 @@
         if (!base) return false;
         if (hsLast.k === base && Date.now() - hsLast.at < 800) return true;
         hsLast = { k: base, at: Date.now() };
-        if (base === 'torn' || base === 'stat' || base === 'la') WF.sort = base;
+        // (0.3.49 test 9, user: "Sometimes it allows sorting, but only one way ... status ... Same for Last Action.") Status and
+        // Last action now flip too: first tap = soonest available / most recent first, again = the other way (stat_d / la_d)
+        if (base === 'torn') WF.sort = base;
+        else if (base === 'stat' || base === 'la') WF.sort = WF.sort === base ? base + '_d' : base;
         else WF.sort = WF.sort === base + '_d' ? base + '_a' : base + '_d';
         wfSave(); wfSig = ''; drawAll(); return true;
     }
@@ -13368,6 +13377,7 @@ ${WF_PANEL_CSS}`;
     const OW_PRE = [['hit', '🎯 Hittable now'], ['hosp5', '⏱ Out of hosp <5m'], ['all', '👥 All']];
     const OW_SORT = WF_SORT;                                         // the same sorts (Last action uses CAT's L.Act where CAT draws it)
     let owSig = '', owOrdN = 0, owFfStat = null;
+    const owPrevSt = new Map();                                        // (0.3.49 test 9) player id -> the state the page last showed
     // the war's two lists: [{ul, key ('ene' = the opponent, 'you' = this page's faction), name}]
     function owLists(fw) {
         const nm = q => { const e = document.querySelector(q); return e ? e.textContent.trim().slice(0, 40) : ''; };
@@ -13477,7 +13487,8 @@ ${WF_PANEL_CSS}`;
     function owHeadSort(k) {
         if (owHs.k === k && Date.now() - owHs.at < 800) return;              // one tap arriving twice (see wfHeadSort)
         owHs = { k, at: Date.now() };
-        if (k === 'torn' || k === 'stat' || k === 'la') OW.sort = k; else OW.sort = OW.sort === k + '_d' ? k + '_a' : k + '_d';
+        if (k === 'torn') OW.sort = k; else if (k === 'stat' || k === 'la') OW.sort = OW.sort === k ? k + '_d' : k;   // (test 9) these flip too
+        else OW.sort = OW.sort === k + '_d' ? k + '_a' : k + '_d';
         owSave(); owSig = ''; drawAll();
     }
     function owHead(h, ul) {
@@ -13581,6 +13592,8 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             [...ul.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
                 FM[r.tid] = owFfRow(li, r.tid, KM);
+                { const pv = owPrevSt.get(r.tid); owPrevSt.set(r.tid, r.st);     // (test 9) status change seen -> a jail time is read again
+                    if (r.st === 'Jail' && pv && pv !== 'Jail' && SU.owJailDrop) { SU.owJailDrop(r.tid); delete JMp[r.tid]; } }
                 if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;   // (test 8) no time (or past it) = read that faction
                     else { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                         if (fid && !jFids.includes(fid)) jFids.push(fid); } }
@@ -15109,7 +15122,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
-                    owJail: (fids, need) => owJailMap(fids, need),          // (0.3.49 test 8) other wars: jail release times (Torn, your key)
+                    owJail: (fids, need) => owJailMap(fids, need),
+                    owJailDrop: pid => owJailDrop(pid),                     // (0.3.49 test 9) a new jail stay seen on the page          // (0.3.49 test 8) other wars: jail release times (Torn, your key)
                     ffOthers: ids => owFfMap(ids),                          // (0.3.49 test) other factions' war pages: your FFScouter key
                     ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),   // (0.3.49 test 3) for the panel's FF line; (test 4) + the last answer's counts
                     laMap: () => laMap(),      // (0.3.41) Last action for the war list without CAT

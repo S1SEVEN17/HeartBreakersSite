@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.94
+// @version      0.3.49.95
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.94';
+    const VERSION = '0.3.49.95';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2516,6 +2516,7 @@
         } catch (e) {   }
         owjx.busy = false;
     }
+    function owJailDrop(pid) { Object.keys(owjx.f).forEach(id => { delete owjx.f[id].m[pid]; }); }
     function owJailMap(fids, need) {
         if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
             const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
@@ -10173,7 +10174,8 @@
     if (WF.preset === 'hit') { WF.ffMin = ''; WF.ffMax = ''; WF.st.Abroad = 1; }
     const WF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Out of hosp <5m'], ['terms', '⚖ Allowed by terms'], ['all', '👥 All']];
     const WF_SORT = [['torn', 'Torn default'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
-        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['stat', 'Status (okay, then hosp time)'], ['la', 'Last action (recent first)']];
+        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['sc_d', 'Score high → low'], ['stat', 'Status (okay, then hosp time)'], ['stat_d', 'Status (longest wait first)'],
+        ['la', 'Last action (recent first)'], ['la_d', 'Last action (oldest first)']];
     const WF_SHOW = [['both', 'FF + stats'], ['ff', 'FF only'], ['stats', 'Stats only'], ['none', 'None']];
     const WF_ACT = [['online', 'Online'], ['idle', 'Idle'], ['offline', 'Offline']];
     const WF_ST = [['Okay', 'Okay'], ['Hospital', 'Hosp'], ['Traveling', 'Travel'], ['Abroad', 'Abroad'], ['Jail', 'Jail'], ['Federal', 'Fed']];
@@ -10234,7 +10236,8 @@
         if (!base) return false;
         if (hsLast.k === base && Date.now() - hsLast.at < 800) return true;
         hsLast = { k: base, at: Date.now() };
-        if (base === 'torn' || base === 'stat' || base === 'la') WF.sort = base;
+        if (base === 'torn') WF.sort = base;
+        else if (base === 'stat' || base === 'la') WF.sort = WF.sort === base ? base + '_d' : base;
         else WF.sort = WF.sort === base + '_d' ? base + '_a' : base + '_d';
         wfSave(); wfSig = ''; drawAll(); return true;
     }
@@ -10480,6 +10483,7 @@ ${WF_PANEL_CSS}`;
     const OW_PRE = [['hit', '🎯 Hittable now'], ['hosp5', '⏱ Out of hosp <5m'], ['all', '👥 All']];
     const OW_SORT = WF_SORT;
     let owSig = '', owOrdN = 0, owFfStat = null;
+    const owPrevSt = new Map();
     function owLists(fw) {
         const nm = q => { const e = document.querySelector(q); return e ? e.textContent.trim().slice(0, 40) : ''; };
         return [...fw.querySelectorAll('ul[class*="members-list"]')].map((ul, i) => { const cont = ul.closest('.tab-menu-cont');
@@ -10560,7 +10564,8 @@ ${WF_PANEL_CSS}`;
     function owHeadSort(k) {
         if (owHs.k === k && Date.now() - owHs.at < 800) return;
         owHs = { k, at: Date.now() };
-        if (k === 'torn' || k === 'stat' || k === 'la') OW.sort = k; else OW.sort = OW.sort === k + '_d' ? k + '_a' : k + '_d';
+        if (k === 'torn') OW.sort = k; else if (k === 'stat' || k === 'la') OW.sort = OW.sort === k ? k + '_d' : k;
+        else OW.sort = OW.sort === k + '_d' ? k + '_a' : k + '_d';
         owSave(); owSig = ''; drawAll();
     }
     function owHead(h, ul) {
@@ -10655,6 +10660,8 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             [...ul.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
                 FM[r.tid] = owFfRow(li, r.tid, KM);
+                { const pv = owPrevSt.get(r.tid); owPrevSt.set(r.tid, r.st);
+                    if (r.st === 'Jail' && pv && pv !== 'Jail' && SU.owJailDrop) { SU.owJailDrop(r.tid); delete JMp[r.tid]; } }
                 if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;
                     else { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                         if (fid && !jFids.includes(fid)) jFids.push(fid); } }
@@ -11972,6 +11979,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     ffRange: () => warRange(), ffMap: () => ffMerged(),
                     owJail: (fids, need) => owJailMap(fids, need),
+                    owJailDrop: pid => owJailDrop(pid),
                     ffOthers: ids => owFfMap(ids),
                     ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),
                     laMap: () => laMap(),
