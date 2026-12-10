@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.48 (test) - Chain Watch cooldown timers no longer jump back: a reading that arrives a little late (Torn's 30 s
+ *          cache, or a re-sent reading) can't push a running cooldown's end later; re-sent readings are counted down by
+ *          their age first.
  *  v0.3.48 (test) - NO REDRAW WITHOUT A CHANGE: the open tab, the status chips and the announcement tile are only redrawn
  *          when what they show has actually changed (the Hub's frequent Chain Watch updates re-drew them every time,
  *          which made parts of the panel flicker). Timers still count down on their own - your energy / cooldown line
@@ -5487,7 +5490,11 @@
     async function cwStats(force) {
         if (!getKey() || document.hidden) return null;         // stats are proof of life on the Hub - never from a hidden tab
         const last = store.get(K.cwStats, null), age = last ? Date.now() - num(last.at) : 9e9;
-        if (age < 29500) { if (force && last) cwSend(Object.assign({ t: 'stats' }, last.s)); return last && last.s; }   // within the 30 s key cache
+        // within the 30 s key cache: the kept reading is re-sent - (0.3.48) with its cooldowns counted down by its age, as
+        // the Hub stamps a reading with the time it arrives (an un-aged re-send made everyone's timers jump back)
+        if (age < 29500) { if (force && last) { const el = Math.floor(age / 1000), dn = v => v == null ? v : Math.max(0, num(v) - el);
+                cwSend(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) })); }
+            return last && last.s; }
         if (!force && !cw.queued && cw.statsSent) return null;   // not queued: once per page (on connect) is enough
         cw.statsSent = true;
         try {
@@ -6003,9 +6010,21 @@
         const h = Math.round(sec / 360) / 10; return (h % 1 ? h.toFixed(1) : String(h)) + 'h'; };
     // (0.2.90) booster icon: ✓ green at 0, amber = running but still usable (below the cap), red = capped - the time
     // shown is then until a booster can be used again (cooldown - cap)
-    function boostIco(sT, at) {
+    // (0.3.48, user: "Cooldown timers on the chain tab are out of sync. They end up reverting back to where they started over
+    // and over") a cooldown reading is stamped by the Hub when it ARRIVES, but its seconds can be up to ~30 s old (Torn's
+    // response cache) - and a Suite re-sending its kept reading made it older still - so each new reading pushed the end
+    // time later and the timer jumped back. Cooldowns only ever count down (a new drug / booster / medical item adds
+    // minutes to hours), so an end time that moves LATER by less than CD_STALE_MS is a stale reading: the earlier end is
+    // kept. A later end by more than that = a real new cooldown; an earlier one = a fresher reading (taken).
+    const CD_STALE_MS = 120e3, cdEnds = {};
+    function cdEnd(pid, k, endMs) {
+        const key = num(pid) + ':' + k, old = cdEnds[key];
+        if (old && endMs > old && endMs - old < CD_STALE_MS && old > Date.now()) return old;
+        cdEnds[key] = endMs; return endMs;
+    }
+    function boostIco(sT, at, pid) {
         if (sT.booster == null) return `<span class="hbs-ci off" title="Booster: not known">${CW_ICO.booster}</span>`;
-        const cap = boostCap(), endMs = at + num(sT.booster) * 1000, left = (endMs - Date.now()) / 1000, capH = Math.round(cap / 360) / 10;
+        const cap = boostCap(), endMs = cdEnd(pid, 'booster', at + num(sT.booster) * 1000), left = (endMs - Date.now()) / 1000, capH = Math.round(cap / 360) / 10;
         if (!(left > 0)) return `<span class="hbs-ci free" title="Booster: free (cap ${capH}h)">${CW_ICO.booster}</span>`;
         if (left < cap) return `<span class="hbs-ci cd" title="Booster cooldown ${cwCdTxt(left)} of ${capH}h - still usable" data-cdend="${Math.round(endMs)}">${CW_ICO.booster}<em data-lt>${cwCdTxt(left)}</em></span>`;
         return `<span class="hbs-ci blk" title="Booster capped (${capH}h) - usable again in ${cwCdTxt(left - cap)}" data-cdend="${Math.round(endMs - cap * 1000)}">${CW_ICO.booster}<em data-lt>${cwCdTxt(left - cap)}</em></span>`;
@@ -6018,9 +6037,9 @@
                             : `<span class="hbs-ci free" title="${title}: free">${CW_ICO[k]}</span>`; };
         if (!sT) return ['drug', 'booster', 'medical', 'refill'].map(k => `<span class="hbs-ci off" title="not shared">${CW_ICO[k]}</span>`).join('');
         const at = num(sT.at);
-        return one('drug', 'Drug', at + num(sT.drug) * 1000, sT.drug != null, 'not known')
-            + boostIco(sT, at)
-            + one('medical', 'Medical', at + num(sT.medical) * 1000, sT.medical != null, 'not known (their script is older than 0.2.60)')
+        return one('drug', 'Drug', cdEnd(x.pid, 'drug', at + num(sT.drug) * 1000), sT.drug != null, 'not known')
+            + boostIco(sT, at, x.pid)
+            + one('medical', 'Medical', cdEnd(x.pid, 'medical', at + num(sT.medical) * 1000), sT.medical != null, 'not known (their script is older than 0.2.60)')
             + (num(sT.refill) === 1 ? `<span class="hbs-ci free" title="Energy refill available">${CW_ICO.refill}</span>` : `<span class="hbs-ci off" title="Energy refill used">${CW_ICO.refill}</span>`);
     }
     function cwQueueHtml(q, st, turn, bonus) {
@@ -6058,8 +6077,11 @@
         if (force || cwQT % 3 === 0) { if (!force) cwRotN++;
             bodyEl.querySelectorAll('[data-rot]').forEach(r => { const n = num(r.dataset.rot), k = cwRotN % n; [...r.children].forEach((c, i) => { c.hidden = i !== k; }); }); }
         // (0.3.48) your own energy / cooldown line: every second (m:ss under an hour)
+        let cdxDone = false;
         bodyEl.querySelectorAll('[data-cdx]').forEach(e => { const left = (num(e.dataset.cdx) - Date.now()) / 1000; const t = left > 0 ? cwFmtCd(left) : '0:00';
+            if (left <= 0) cdxDone = true;
             if (e.textContent !== t) e.textContent = t; });
+        if (cdxDone) { cwShow(); return; }                       // a cooldown just ended: redraw once (it shows ✓ now)
         if (force || cwQT % 15 === 0) { let done = false;
             bodyEl.querySelectorAll('[data-cdend]').forEach(e => { const left = (num(e.dataset.cdend) - Date.now()) / 1000, em = e.tagName === 'EM' ? e : e.querySelector('em');
                 if (left <= 0) done = true; else if (em) em.textContent = cwCdTxt(left); });
@@ -6070,15 +6092,16 @@
         const s = x.stats; if (!s) return '<span class="n">no energy / cooldown info shared</span>';
         // (0.3.48) a live countdown (cwQueueTick re-times it every second) - its end time, not its text, is what's drawn
         // (the end is worked out from the reading itself - its time + the cooldown - so it's the same on every draw)
-        const cdx = endMs => `<em data-lt data-cdx="${Math.round(endMs)}">${cwFmtCd((endMs - Date.now()) / 1000)}</em>`, at0 = num(s.at);
-        const en = cwEnergy(x), drug = cwCd(s.drug, s.at), boost = cwCd(s.booster, s.at), ref = num(s.refill) === 1;
+        const cdx = endMs => `<em data-lt data-cdx="${Math.round(endMs)}">${cwFmtCd((endMs - Date.now()) / 1000)}</em>`;
+        const at0 = num(s.at), dEnd = cdEnd(x.pid, 'drug', at0 + num(s.drug) * 1000), bEnd = cdEnd(x.pid, 'booster', at0 + num(s.booster) * 1000);   // (0.3.48) see cdEnd
+        const en = cwEnergy(x), drug = Math.max(0, (dEnd - Date.now()) / 1000), boost = Math.max(0, (bEnd - Date.now()) / 1000), ref = num(s.refill) === 1;
         return (en ? `<span class="en"><span class="bolt${ref ? '' : ' off'}" title="${ref ? 'Energy refill available' : 'Energy refill used'}">⚡</span>${int(en.cur)}${en.max ? '/' + int(en.max) : ''}</span>` : '')
-            + `<span class="${drug > 0 ? 'cd' : 'ok'}" title="Drug cooldown">${CW_WEED}${drug > 0 ? cdx(at0 + num(s.drug) * 1000) : '✓'}</span>`
+            + `<span class="${drug > 0 ? 'cd' : 'ok'}" title="Drug cooldown">${CW_WEED}${drug > 0 ? cdx(dEnd) : '✓'}</span>`
             // (0.2.90) ✓ at 0 · amber = still usable (below the cap) · red = capped, time until usable again
             + (() => { const cap = boostCap(), capH = Math.round(cap / 360) / 10;
                 return boost <= 0 ? `<span class="ok" title="Booster: free (cap ${capH}h)">${CW_CAN}✓</span>`
-                    : boost < cap ? `<span class="cd" title="Booster cooldown - still usable (cap ${capH}h)">${CW_CAN}${cdx(at0 + num(s.booster) * 1000)}</span>`
-                    : `<span class="blk" title="Booster capped (${capH}h) - time until usable again">${CW_CAN}${cdx(at0 + (num(s.booster) - cap) * 1000)}</span>`; })();
+                    : boost < cap ? `<span class="cd" title="Booster cooldown - still usable (cap ${capH}h)">${CW_CAN}${cdx(bEnd)}</span>`
+                    : `<span class="blk" title="Booster capped (${capH}h) - time until usable again">${CW_CAN}${cdx(bEnd - cap * 1000)}</span>`; })();
     }
     async function cwAction(a, b) {
         // 🎯 FIND TARGET (0.2.27, user approved "a 'Find target' button that opens a weak target (the same pick as Panic Mode)

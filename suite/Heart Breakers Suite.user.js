@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.46.73
+// @version      0.3.46.74
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -27,7 +27,7 @@
     'use strict';
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.46.73';
+    const VERSION = '0.3.46.74';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -4190,7 +4190,9 @@
     async function cwStats(force) {
         if (!getKey() || document.hidden) return null;
         const last = store.get(K.cwStats, null), age = last ? Date.now() - num(last.at) : 9e9;
-        if (age < 29500) { if (force && last) cwSend(Object.assign({ t: 'stats' }, last.s)); return last && last.s; }
+        if (age < 29500) { if (force && last) { const el = Math.floor(age / 1000), dn = v => v == null ? v : Math.max(0, num(v) - el);
+                cwSend(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) })); }
+            return last && last.s; }
         if (!force && !cw.queued && cw.statsSent) return null;
         cw.statsSent = true;
         try {
@@ -4579,9 +4581,15 @@
     const cwCdTxt = sec => { sec = num(sec); if (!(sec > 0)) return '';
         if (sec < 3570) return Math.max(1, Math.ceil(sec / 60)) + 'm';
         const h = Math.round(sec / 360) / 10; return (h % 1 ? h.toFixed(1) : String(h)) + 'h'; };
-    function boostIco(sT, at) {
+    const CD_STALE_MS = 120e3, cdEnds = {};
+    function cdEnd(pid, k, endMs) {
+        const key = num(pid) + ':' + k, old = cdEnds[key];
+        if (old && endMs > old && endMs - old < CD_STALE_MS && old > Date.now()) return old;
+        cdEnds[key] = endMs; return endMs;
+    }
+    function boostIco(sT, at, pid) {
         if (sT.booster == null) return `<span class="hbs-ci off" title="Booster: not known">${CW_ICO.booster}</span>`;
-        const cap = boostCap(), endMs = at + num(sT.booster) * 1000, left = (endMs - Date.now()) / 1000, capH = Math.round(cap / 360) / 10;
+        const cap = boostCap(), endMs = cdEnd(pid, 'booster', at + num(sT.booster) * 1000), left = (endMs - Date.now()) / 1000, capH = Math.round(cap / 360) / 10;
         if (!(left > 0)) return `<span class="hbs-ci free" title="Booster: free (cap ${capH}h)">${CW_ICO.booster}</span>`;
         if (left < cap) return `<span class="hbs-ci cd" title="Booster cooldown ${cwCdTxt(left)} of ${capH}h - still usable" data-cdend="${Math.round(endMs)}">${CW_ICO.booster}<em data-lt>${cwCdTxt(left)}</em></span>`;
         return `<span class="hbs-ci blk" title="Booster capped (${capH}h) - usable again in ${cwCdTxt(left - cap)}" data-cdend="${Math.round(endMs - cap * 1000)}">${CW_ICO.booster}<em data-lt>${cwCdTxt(left - cap)}</em></span>`;
@@ -4594,9 +4602,9 @@
                             : `<span class="hbs-ci free" title="${title}: free">${CW_ICO[k]}</span>`; };
         if (!sT) return ['drug', 'booster', 'medical', 'refill'].map(k => `<span class="hbs-ci off" title="not shared">${CW_ICO[k]}</span>`).join('');
         const at = num(sT.at);
-        return one('drug', 'Drug', at + num(sT.drug) * 1000, sT.drug != null, 'not known')
-            + boostIco(sT, at)
-            + one('medical', 'Medical', at + num(sT.medical) * 1000, sT.medical != null, 'not known (their script is older than 0.2.60)')
+        return one('drug', 'Drug', cdEnd(x.pid, 'drug', at + num(sT.drug) * 1000), sT.drug != null, 'not known')
+            + boostIco(sT, at, x.pid)
+            + one('medical', 'Medical', cdEnd(x.pid, 'medical', at + num(sT.medical) * 1000), sT.medical != null, 'not known (their script is older than 0.2.60)')
             + (num(sT.refill) === 1 ? `<span class="hbs-ci free" title="Energy refill available">${CW_ICO.refill}</span>` : `<span class="hbs-ci off" title="Energy refill used">${CW_ICO.refill}</span>`);
     }
     function cwQueueHtml(q, st, turn, bonus) {
@@ -4631,8 +4639,11 @@
         cwQT++;
         if (force || cwQT % 3 === 0) { if (!force) cwRotN++;
             bodyEl.querySelectorAll('[data-rot]').forEach(r => { const n = num(r.dataset.rot), k = cwRotN % n; [...r.children].forEach((c, i) => { c.hidden = i !== k; }); }); }
+        let cdxDone = false;
         bodyEl.querySelectorAll('[data-cdx]').forEach(e => { const left = (num(e.dataset.cdx) - Date.now()) / 1000; const t = left > 0 ? cwFmtCd(left) : '0:00';
+            if (left <= 0) cdxDone = true;
             if (e.textContent !== t) e.textContent = t; });
+        if (cdxDone) { cwShow(); return; }
         if (force || cwQT % 15 === 0) { let done = false;
             bodyEl.querySelectorAll('[data-cdend]').forEach(e => { const left = (num(e.dataset.cdend) - Date.now()) / 1000, em = e.tagName === 'EM' ? e : e.querySelector('em');
                 if (left <= 0) done = true; else if (em) em.textContent = cwCdTxt(left); });
@@ -4641,14 +4652,15 @@
     setInterval(() => { try { cwQueueTick(false); } catch (e) {   } }, 1000);
     function cwStatsHtml(x) {
         const s = x.stats; if (!s) return '<span class="n">no energy / cooldown info shared</span>';
-        const cdx = endMs => `<em data-lt data-cdx="${Math.round(endMs)}">${cwFmtCd((endMs - Date.now()) / 1000)}</em>`, at0 = num(s.at);
-        const en = cwEnergy(x), drug = cwCd(s.drug, s.at), boost = cwCd(s.booster, s.at), ref = num(s.refill) === 1;
+        const cdx = endMs => `<em data-lt data-cdx="${Math.round(endMs)}">${cwFmtCd((endMs - Date.now()) / 1000)}</em>`;
+        const at0 = num(s.at), dEnd = cdEnd(x.pid, 'drug', at0 + num(s.drug) * 1000), bEnd = cdEnd(x.pid, 'booster', at0 + num(s.booster) * 1000);
+        const en = cwEnergy(x), drug = Math.max(0, (dEnd - Date.now()) / 1000), boost = Math.max(0, (bEnd - Date.now()) / 1000), ref = num(s.refill) === 1;
         return (en ? `<span class="en"><span class="bolt${ref ? '' : ' off'}" title="${ref ? 'Energy refill available' : 'Energy refill used'}">⚡</span>${int(en.cur)}${en.max ? '/' + int(en.max) : ''}</span>` : '')
-            + `<span class="${drug > 0 ? 'cd' : 'ok'}" title="Drug cooldown">${CW_WEED}${drug > 0 ? cdx(at0 + num(s.drug) * 1000) : '✓'}</span>`
+            + `<span class="${drug > 0 ? 'cd' : 'ok'}" title="Drug cooldown">${CW_WEED}${drug > 0 ? cdx(dEnd) : '✓'}</span>`
             + (() => { const cap = boostCap(), capH = Math.round(cap / 360) / 10;
                 return boost <= 0 ? `<span class="ok" title="Booster: free (cap ${capH}h)">${CW_CAN}✓</span>`
-                    : boost < cap ? `<span class="cd" title="Booster cooldown - still usable (cap ${capH}h)">${CW_CAN}${cdx(at0 + num(s.booster) * 1000)}</span>`
-                    : `<span class="blk" title="Booster capped (${capH}h) - time until usable again">${CW_CAN}${cdx(at0 + (num(s.booster) - cap) * 1000)}</span>`; })();
+                    : boost < cap ? `<span class="cd" title="Booster cooldown - still usable (cap ${capH}h)">${CW_CAN}${cdx(bEnd)}</span>`
+                    : `<span class="blk" title="Booster capped (${capH}h) - time until usable again">${CW_CAN}${cdx(bEnd - cap * 1000)}</span>`; })();
     }
     async function cwAction(a, b) {
         if (a === 'target') { const G = bonusGuard();
