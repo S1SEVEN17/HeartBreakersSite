@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.49.98
+// @version      0.3.49.99
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.49.98';
+    const VERSION = '0.3.49.99';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9648,6 +9648,7 @@
         return !!CAT.need && w < CAT.need;
     }
     const WAR_ROWS = 'ul[class*="members-list"] > li.hbc-en';
+    const enReal = id => { const e = S.en && S.en[id]; return !!(e && (Array.isArray(e) ? e[3] : e.name)); };
     let owC = { at: 0, v: false };
     function ourWarHere() {
         if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
@@ -9656,7 +9657,7 @@
         if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
             document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
                 [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || '');
-                    if (m && ((S.ours && S.ours[m[1]]) || (S.en && S.en[m[1]]))) v = true; }); }); }
+                    if (m && ((S.ours && S.ours[m[1]]) || enReal(m[1]))) v = true; }); }); }
         owC = { at: Date.now(), v }; return v;
     }
     function ulSide(ul) {
@@ -9664,7 +9665,7 @@
         const c = ul.__hbcSide; if (c && Date.now() - c.at < 10000 && c.n === ul.children.length) return c.v;
         let en = 0, ou = 0;
         [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
-            if (S.ours && S.ours[m[1]]) ou++; else if (S.en && S.en[m[1]]) en++; });
+            if (S.ours && S.ours[m[1]]) ou++; else if (enReal(m[1])) en++; });
         let v = ou > en ? 'ours' : en > ou ? 'en' : '';
         if (!v) v = ul.querySelector(':scope > li.enemy') ? 'en' : 'ours';
         ul.__hbcSide = { at: Date.now(), n: ul.children.length, v }; return v;
@@ -10033,7 +10034,7 @@
                     estTxt: (FMX[r.tid] || {}).est || '' }; }
             if (r.on) { cnt[r.on]++; }
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
-            if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
+            if (r.st && visible() && enReal(r.tid) && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
                 const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
             let col = li.querySelector(':scope > .hbc-col'), b = col && col.querySelector('.hbc-cb');
             if (!col) { col = document.createElement('div'); col.className = 'hbc-col';
@@ -10296,7 +10297,7 @@
             ours.forEach(u => [...u.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
                 statusCell(li, r, OST[r.tid]);
-                if (r.st && visible() && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
+                if (r.st && visible() && S.ours && S.ours[r.tid] && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
                     if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
                 stWatch(u);
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;

@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - Another faction's war no longer turns into "our war" (Calls, filters): only players from the Hub's own
+ *          read of the enemy faction count as enemies, and only those are reported (Hub: reports of anyone else ignored,
+ *          strays dropped on its next read).
  *  v0.3.50 (test) - Other factions' wars: LAct for a list CAT shows "?" on (CAT only keeps the side it treats as the enemy)
  *          comes from Torn with your key - the same faction read as jail times, at most once every 2 min per faction.
  *  v0.3.50 (test) - Other factions' wars: LAct keeps CAT's last reading (aged) when CAT's column shows "?" for a while.
@@ -12214,6 +12217,10 @@
     // (SU.ourWarPage() === true), or one of the page's lists holds a member of ours / of our enemy (the CallRoom's
     // lists). Not confirmed (yet) = no enemy list. A "yes" is kept 5 s; a "no" is re-checked every second, so our own
     // war shows as soon as the title or the lists are in.
+    // (0.3.49 test 13, user: "Why is this happening? This is not my faction or my war." - VANTREX vs MAHABHARATA showed
+    // Calls) the Hub had taken players from that page's rows into its enemy list (any reported row used to be added); only
+    // players from the Hub's own read of the enemy faction count - those carry a name ([state, place, until, NAME])
+    const enReal = id => { const e = S.en && S.en[id]; return !!(e && (Array.isArray(e) ? e[3] : e.name)); };
     let owC = { at: 0, v: false };
     function ourWarHere() {
         if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
@@ -12225,7 +12232,7 @@
         if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
             document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
                 [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || '');
-                    if (m && ((S.ours && S.ours[m[1]]) || (S.en && S.en[m[1]]))) v = true; }); }); }
+                    if (m && ((S.ours && S.ours[m[1]]) || enReal(m[1]))) v = true; }); }); }
         owC = { at: Date.now(), v }; return v;
     }
     function ulSide(ul) {
@@ -12233,7 +12240,7 @@
         const c = ul.__hbcSide; if (c && Date.now() - c.at < 10000 && c.n === ul.children.length) return c.v;
         let en = 0, ou = 0;
         [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
-            if (S.ours && S.ours[m[1]]) ou++; else if (S.en && S.en[m[1]]) en++; });
+            if (S.ours && S.ours[m[1]]) ou++; else if (enReal(m[1])) en++; });
         let v = ou > en ? 'ours' : en > ou ? 'en' : '';
         if (!v) v = ul.querySelector(':scope > li.enemy') ? 'en' : 'ours';          // the Suite's lists aren't in yet: Torn's mark
         ul.__hbcSide = { at: Date.now(), n: ul.children.length, v }; return v;
@@ -12736,7 +12743,8 @@
             if (r.on) { cnt[r.on]++; }
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             // status change seen on this page -> the Hub (only while you're looking at it)
-            if (r.st && visible() && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
+            // (0.3.49 test 13) reported to the Hub only for players on its enemy list (its own read)
+            if (r.st && visible() && enReal(r.tid) && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
                 const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }   // (0.3.48) + what it changed from
             // (0.1.1, user: "The UI is also kinda broken with the layout." - the button was squeezed into Torn's narrow
             // Attack cell) its OWN "Call" column before Attack: the row becomes a flex row, Level / Score / Status /
@@ -13124,7 +13132,7 @@
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
                 statusCell(li, r, OST[r.tid]);                           // (0.3.47) travel / abroad / hospital / jail details
                 // (0.3.48) a change on our list seen on this page -> the Hub's live table (only while you're looking at it)
-                if (r.st && visible() && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
+                if (r.st && visible() && S.ours && S.ours[r.tid] && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];   // (test 13) our members only
                     if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
                 stWatch(u);                                              // (0.3.47) re-draws the cell the moment Torn does
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
