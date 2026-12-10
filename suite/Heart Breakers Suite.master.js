@@ -25,6 +25,10 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.50 (test) - 🧱 OTHER FACTIONS' WARS IN OUR ROW FORMAT: Members (online colours, level, profile link) | FF / Est (your
+ *          FFScouter key, else the FFScouter / CAT numbers on the row) | Score | Status (CAT's / Torn's text converted:
+ *          Hospital 2:12, ✈ Torn ~1:05 est, 📍 SAF abroad) | Attack (Torn's own) | LAct (CAT's, else Now / –). No Call /
+ *          rally. Header taps sort (one setting with the Filters panel's Sort), name-width grip on Members (desktop).
  *  v0.3.49 (Dec 10 2026) - PUBLISHED (user: "Publish to the main branch") - every test change below (test builds 0.3.48.80 - 0.3.48.85).
  *  v0.3.49 (Dec 10 2026) - 🆘 ASSIST REQUESTS replace "Need help". Attack page: a box above the enemy's fight panel - Smoke, Tear Gas,
  *          Pepper Spray, Flash Grenade, Help; your request shows who's joining, the fight's time left and ✕ End request; a
@@ -777,6 +781,7 @@
         schTz: 'hbs_sch_tz',                   // schedule clock: tct | local
         setTab: 'hbs_set_tab',                 // (0.3.41) ⚙ Settings sub-tab last open: account | display | calls | sharing
         ourFF: 'hbs_our_ff',                   // (0.3.41) FFScouter FF / estimate of our own members (your key), {at, m: {id: {ff, est}}}
+        owFF: 'hbs_ow_ff',                     // (0.3.49 test) FFScouter FF / estimate of players on OTHER factions' war pages (your key), {at, m: {id: {ff, est, at}}}
         schHr: 'hbs_sch_hr',                   // schedule clock: 24 | 12
         view: 'hbs_view',                      // 💾 panel view {pid, back, open, set, scroll:{viewKey: px}} (0.2.4)
         armTabs: 'hbs_arm_tabs',               // (0.2.91) item id -> armoury tab (sub=...), from the Hub
@@ -3375,6 +3380,34 @@
         const C = store.get(K.ourFF, null) || {}, m = C.m || {};
         if (ffKey() && !ofx.busy && Array.isArray(ids) && ids.length && Date.now() - ofx.tried > 60e3
             && (Date.now() - num(C.at) > 24 * 3600e3 || ids.some(id => !m[id]))) ourFfLoad(ids);
+        return m;
+    }
+    // (0.3.49 test, user: "Every War page should follow our row formats ... For FF/Stats, use the users supplied FFScout
+    // key to find these and use our format.") OTHER FACTIONS' WARS: FF + estimate of the players on that page with YOUR
+    // FFScouter key (this device; the key never leaves it). One get-stats call (<= 200 ids) at most once a minute, only for
+    // players not read in the last 6 h, only while the page is in view. Kept: newest 600 players (K.owFF). No key = the
+    // war list falls back to the CAT / FFScouter numbers already on the rows (user: "Fallback to CAT or FFScouter").
+    const owfx = { busy: false, tried: 0 };
+    async function owFfLoad(ids) {
+        const key = ffKey(); if (!key || owfx.busy || !ids.length) return;
+        owfx.busy = true; owfx.tried = Date.now();
+        try {
+            const C = store.get(K.owFF, null) || {}, m = Object.assign({}, C.m || {}), at = Date.now(), ask = ids.slice(0, 200);
+            // [HB Suite] FFScouter API — other factions' war lists: fair fight + estimate (your FFScouter key, this device)
+            const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ask.join(',')}`));
+            if (Array.isArray(rows)) {
+                rows.forEach(r => { if (r && r.player_id != null) m[r.player_id] = { ff: r.fair_fight != null ? Number(r.fair_fight) : null, est: r.bs_estimate_human || '', at }; });
+                ask.forEach(p => { if (!m[p]) m[p] = { ff: null, est: '', at }; });      // asked, no data: not asked again for 6 h
+                const keep = Object.keys(m).sort((a, b) => num(m[b].at) - num(m[a].at)).slice(0, 600), o = {};
+                keep.forEach(k => { o[k] = m[k]; }); store.set(K.owFF, { at, m: o }); }
+        } catch (e) { /* the next try in a minute */ }
+        owfx.busy = false;
+    }
+    function owFfMap(ids) {
+        const C = store.get(K.owFF, null) || {}, m = C.m || {};
+        if (ffKey() && !owfx.busy && Array.isArray(ids) && ids.length && Date.now() - owfx.tried > 60e3 && document.visibilityState === 'visible') {
+            const need = ids.filter(id => !m[id] || Date.now() - num(m[id].at) > 6 * 3600e3);
+            if (need.length) owFfLoad(need); }
         return m;
     }
     let ffmSig = '', ffmV = {};
@@ -12472,7 +12505,7 @@
         fitDirty = false;
     }
     // the Suite's own cells: changes inside them (timers, fitting) never start a war list pass / a re-draw by themselves
-    const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac, .hbc-asl, .hbc-asx, .hbc-asb')); };
+    const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac, .hbc-asl, .hbc-asx, .hbc-asb, .hbo-k')); };
     // (0.3.47) the countdowns tick every second - also while the tab isn't in focus (user: "keep updating even when the
     // page is not in focus"; only the Suite's own text from times it already has - nothing is read from the page)
     setInterval(() => {
@@ -12852,7 +12885,7 @@
     const wfStats = (li, tid, FM) => { const f = FM[tid]; const v = f && f.est ? wfNum(f.est) : null; if (v) return v;
         const e = num(li.getAttribute('data-est-value')); return e > 0 ? e : null; };
     const wfLevel = li => { const a = li.querySelector('[class*="level___"]'); const m = a ? /(\d+)/.exec(a.textContent) : /Lvl\s*(\d+)/.exec((li.querySelector('[class*="member"]') || li).textContent); return m ? num(m[1]) : null; };
-    const wfLA = li => { const o = li.querySelector(':scope > .hbc-lac'); if (o) return o.dataset.m === '' || o.dataset.m == null ? null : num(o.dataset.m);   // (0.3.41) ours (no CAT)
+    const wfLA = li => { const o = li.querySelector(':scope > .hbc-lac, :scope > .hbo-la'); if (o) return o.dataset.m === '' || o.dataset.m == null ? null : num(o.dataset.m);   // (0.3.41) ours (no CAT) · (0.3.49) + other wars
         const a = li.querySelector('.cat-la-col'); if (!a) return null; const t = a.textContent.toLowerCase();
         if (/now|online/.test(t)) return 0; const m = /(\d+)\s*(m|h|d)/.exec(t); return m ? num(m[1]) * ({ m: 1, h: 60, d: 1440 }[m[2]]) : null; };
     const wfFFS = () => !!document.querySelector('[class*="_ff-filter-box"], .ff-column, .ffscouter-cell');
@@ -12892,6 +12925,7 @@
         // etc. When sorting by status, the priority should always [be] available targets now, and the soonest available.")
         // Okay -> hospital / jail / travel by the time until available (flying out = landing + the flight back; travel
         // times estimated) -> abroad (shortest flight home first) -> travelling with no ETA -> anything else
+        else if (k === 'stat' && li.__hbost) { const s0 = li.__hbost; v = s0.g * 1e7 + Math.min(9.99e6, s0.v || 0); }   // (0.3.49 test) other wars: our converted status
         else if (k === 'stat') { const s0 = li.__hbst || stInfo(r, null), now = Date.now() / 1000;   // (li.__hbst: set by statusCell on each pass)
             const left = s0.g === 1 && s0.end ? Math.max(0, s0.end - now) + (s0.back || 0) : (s0.v || 0);   // worked out now - the timers run between passes
             v = s0.g * 1e7 + Math.min(9.99e6, left); }
@@ -13261,19 +13295,178 @@ ${WF_PANEL_CSS}`;
         if (k === 'hosp5') OW.st = { Okay: 1, Hospital: 1, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
         owSave();
     }
+    // =================================================================================================================
+    // 🧱 OTHER WARS IN OUR ROW FORMAT (0.3.49 test). User: "Every War page should follow our row formats. Outside wars
+    // should not draw the call/rally/etc buttons. They should only show Names, FF/Stats, Score, Status, Last Action. For
+    // FF/Stats, use the users supplied FFScout key to find these and use our format. For status, convert the CAT reading
+    // for travelling/landing/etc." -> mockups on Chrome, then: "1. Keep the default attack button 2. Use CAT where
+    // available. 3. Fallback to CAT or FFScouter if they're available." + "Sorting still needs to work, along with resizing
+    // the name column."
+    // Each row: Members (name coloured online / idle / offline, level; links to the profile) | FF / Est (your FFScouter
+    // key - SU.ffOthers - else the FFScouter script's / CAT's numbers on the row) | Score (Torn's) | Status (Torn's state,
+    // CAT's / Torn's text converted: "Hospital 2:12", "✈ Torn ~1:05 est", "📍 SAF abroad") | Attack (Torn's own link) |
+    // LAct (CAT's last action where CAT has one; online = Now; else "–"). Every other cell (CAT's IPS, the FFScouter
+    // column, Level...) is put away with HB_GONE (CSS - CAT re-sets its cells' inline display every second).
+    // Header taps sort with the Filters panel's Sort (one setting): Members = Torn default, FF / Est and Score = high ->
+    // low (again = low -> high), Status = available soonest, LAct = most recent. The Members header has the name-width
+    // grip (desktop; kept in the other-wars settings, OW.nw; double-click = automatic). Cells are written only on change.
+    // =================================================================================================================
+    const OW_PL = [[/mexic/i, 'Mexico', 'MEX'], [/cayman/i, 'Cayman', 'CAY'], [/canad/i, 'Canada', 'CAN'], [/hawai/i, 'Hawaii', 'HAW'],
+        [/united kingdom|\buk\b|british/i, 'UK', 'UK'], [/argentin/i, 'Argentina', 'ARG'], [/switz|swiss/i, 'Switzerland', 'SWI'], [/japan/i, 'Japan', 'JPN'],
+        [/china|chinese/i, 'China', 'CHN'], [/\buae\b|emirat/i, 'UAE', 'UAE'], [/south africa/i, 'South Africa', 'SAF']];
+    const owClock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+        return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
+    // the row's status in our words - Torn's state (r.st) + the text on the cell (CAT's when CAT draws it, else Torn's)
+    function owStatus(r) {
+        const t = String(r.stTxt || '').replace(/\s+/g, ' '), st = r.st || 'Okay';
+        const tm = /(\d{1,2}):(\d{2}):(\d{2})/.exec(t), left = r.left || (tm ? num(tm[1]) * 3600 + num(tm[2]) * 60 + num(tm[3]) : 0);
+        if (st === 'Hospital') return { k: 'hosp', l1: 'Hospital', l2: left ? owClock(left) : '', g: 3, v: left };
+        if (st === 'Jail') return { k: 'jail', l1: 'Jail', l2: left ? owClock(left) : '', g: 4, v: left };
+        if (st === 'Federal') return { k: 'oth', l1: 'Federal', g: 6, v: 0 };
+        if (st === 'Traveling') {
+            // CAT: "➤ Argentina ETA ~01:32" / "➤ Torn" + "ETA ~49min" (two spans - read as "➤ TornETA ~49min"; Torn alone:
+            // "Traveling" - no place, no ETA). The place is what comes before "ETA".
+            const pl = t.replace(/ETA.*$/i, ''), home = /\btorn\b/i.test(pl), p = OW_PL.find(x => x[0].test(pl));
+            const eta = /ETA\s*~?\s*(\d+):(\d{2})/i.exec(t), mins = /ETA\s*~?\s*(\d+)\s*MIN/i.exec(t);
+            const sec = eta ? num(eta[1]) * 3600 + num(eta[2]) * 60 : mins ? num(mins[1]) * 60 : 0;
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : 'Traveling'), l2: sec ? '~' + Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') : 'ETA ?', est: !!sec, g: 1, v: sec || 9e6 };
+        }
+        if (st === 'Abroad') { const p = OW_PL.find(x => x[0].test(t)); return { k: 'abr', l1: '📍 ' + (p ? p[2] : 'Abroad'), l2: p ? 'abroad' : '', g: 2, v: 0 }; }
+        return { k: 'ok', l1: 'Okay', g: 0, v: 0 };
+    }
+    // FF + estimate for one row: your key (src a) > the FFScouter script's fair fight > CAT's FF; estimate: your key >
+    // FFScouter's cell > the row's data-est-value > CAT's EST/IPS number
+    function owFfRow(li, tid, KM) {
+        const k = KM[tid]; if (k && (k.ff != null || k.est)) return { ff: k.ff != null ? Number(k.ff) : null, est: String(k.est || ''), src: 'a' };
+        const b = li.querySelector('.ff-column'), bt = b ? b.textContent : '', n = /fair fight\s*([\d.]+)/i.exec(bt);
+        const ti = (li.querySelector('.ti-column') || {}).textContent || '', cf = /FF\s*([\d.]+)/.exec(ti), ce = /^\s*([\d.]+\s*[KMBT])/i.exec(ti);
+        const fs = ((li.querySelector('.ffscouter-cell') || {}).textContent || '').trim(), dv = num(li.getAttribute('data-est-value'));
+        const be = /^\s*([\d.]+\s*[kmbt])/i.exec(bt);
+        const est = fs || (be ? be[1].replace(/\s/g, '').toLowerCase() : '') || (dv > 0 ? shortMoney(dv).replace(/^\$/, '').toLowerCase() : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '');
+        return { ff: n ? Number(n[1]) : cf ? Number(cf[1]) : null, est, src: 'r' };
+    }
+    // one row in our format (cells made once, rewritten only when they change)
+    function owRow(li, r, f) {
+        if (!li.classList.contains('hbo-fmt')) li.classList.add('hbo-fmt');
+        const clr = li.querySelector(':scope > .clear');
+        const cell = (cls, tag) => { let c = li.querySelector(':scope > .' + cls);
+            if (!c) { c = document.createElement(tag || 'div'); c.className = 'hbo-k ' + cls; li.insertBefore(c, clr); }
+            else if (clr && c.compareDocumentPosition(clr) & Node.DOCUMENT_POSITION_PRECEDING) li.insertBefore(c, clr);   // never after Torn's .clear
+            return c; };
+        const set = (c, h) => { if (c.dataset.h !== h) { c.dataset.h = h; c.innerHTML = h; } };
+        const on = r.on || 'offline', lv = wfLevel(li);
+        const nm = cell('hbo-nm', 'a'); const href = '/profiles.php?XID=' + r.tid; if (nm.getAttribute('href') !== href) nm.setAttribute('href', href);
+        set(nm, `<b>${esc(r.name)}</b><small>${lv != null ? 'Lvl ' + lv : ''}</small>`); if (nm.dataset.on !== on) nm.dataset.on = on;
+        const ff = f && f.ff != null && isFinite(f.ff) ? Number(f.ff) : null, d = ff == null ? '' : ff < 2.5 ? 'e' : ff < 3.5 ? 'm' : ff < 4.5 ? 'd' : 'i';
+        const fc = cell('hbo-ff'); set(fc, `<b class="f"><i class="fl">FF</i><span class="v">${ff == null ? '–' : ff >= 10 ? '9.9+' : ff.toFixed(2)}</span></b><i class="e">${esc((f && f.est) || '–')}</i>`);
+        if (fc.dataset.d !== d) fc.dataset.d = d; const src = f ? f.src : ''; if (fc.dataset.src !== src) fc.dataset.src = src;
+        const s = owStatus(r); li.__hbost = s;
+        const sc = cell('hbo-st'); set(sc, `<span class="l1">${esc(s.l1)}</span>${s.l2 ? `<span class="l2">${esc(s.l2)}${s.est ? '<span class="est">est</span>' : ''}</span>` : ''}`);
+        const sk = 'hbo-k hbo-st ' + s.k; if (sc.className !== sk) sc.className = sk;
+        // LAct: CAT's reading (user: "Use CAT where available."), else Torn's online marker = Now, else "–"
+        const a = li.querySelector('.cat-la-col'), at = a ? a.textContent.toLowerCase() : '', am = /(\d+)\s*(m|h|d)/.exec(at);
+        const m = /now|online/.test(at) || on === 'online' ? 0 : am ? num(am[1]) * ({ m: 1, h: 60, d: 1440 }[am[2]]) : null;
+        const la = cell('hbo-la'); const lt = laTxt(m); if (la.textContent !== lt) la.textContent = lt;
+        const mv = m == null ? '' : String(m); if (la.dataset.m !== mv) la.dataset.m = mv; if (la.dataset.on !== on) la.dataset.on = on;
+    }
+    // the list's header: our FF / Est and LAct labels, Torn's Attack label back, sort arrows, taps sort, the name grip
+    let owHs = { k: '', at: 0 };
+    function owHeadSort(k) {
+        if (owHs.k === k && Date.now() - owHs.at < 800) return;              // one tap arriving twice (see wfHeadSort)
+        owHs = { k, at: Date.now() };
+        if (k === 'torn' || k === 'stat' || k === 'la') OW.sort = k; else OW.sort = OW.sort === k + '_d' ? k + '_a' : k + '_d';
+        owSave(); owSig = ''; drawAll();
+    }
+    function owHead(h, ul) {
+        if (!h) return;
+        if (!h.classList.contains('hbo-fmth')) h.classList.add('hbo-fmth');
+        const add = (cls, t) => { let x = h.querySelector(':scope > .' + cls); if (!x) { x = document.createElement('div'); x.className = 'hbo-k ' + cls; x.textContent = t; h.appendChild(x); } return x; };
+        add('hbo-fh', 'FF/Est'); add('hbo-lh', 'LAct');
+        const cur = OW.sort.replace(/_[ad]$/, ''), dir = /_d$/.test(OW.sort) ? '▼' : '▲';
+        [...h.children].forEach(c => { const k = c.classList.contains('hbo-fh') ? 'ff' : c.classList.contains('hbo-lh') ? 'la' : /member/.test(colKey(c)) ? 'torn'
+            : /points/.test(colKey(c)) ? 'sc' : /status/.test(colKey(c)) ? 'stat' : '';
+            if (c.dataset.hbok !== k) c.dataset.hbok = k;
+            const ar = k && k !== 'torn' && cur === k ? dir : ''; if ((c.dataset.hboar || '') !== ar) { if (ar) c.dataset.hboar = ar; else delete c.dataset.hboar; } });
+        if (!h.__hboH) { h.__hboH = true;
+            h.addEventListener('click', ev => { if (ev.target.closest('.hbo-grip')) return; const c = ev.target.closest('[data-hbok]'); if (!c || !c.dataset.hbok || c.parentNode !== h) return;
+                ev.preventDefault(); ev.stopPropagation(); owHeadSort(c.dataset.hbok); }, true); }
+        // ↔ the name grip (desktop only - no resizing on PDA, as on our war list)
+        const hm = [...h.children].find(c => /member/.test(colKey(c))); if (!hm) return;
+        const g0 = hm.querySelector(':scope > .hbo-grip');
+        if (isPDA()) { if (g0) g0.remove(); return; }
+        if (g0) return;
+        const g = document.createElement('div'); g.className = 'hbo-k hbo-grip'; g.setAttribute('role', 'separator'); g.title = 'Drag to widen the names · double-click = automatic';
+        hm.appendChild(g);
+        g.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); try { g.setPointerCapture(ev.pointerId); } catch (e) { /* */ }
+            const L0 = hm.getBoundingClientRect().left, max = Math.max(90, Math.round(ul.getBoundingClientRect().width) - 120);
+            const mv = e => { OW.nw = Math.max(70, Math.min(max, Math.round(e.clientX - L0))); owFmtCss(); };
+            const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); owSave(); };
+            g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up); });
+        g.addEventListener('dblclick', ev => { ev.preventDefault(); ev.stopPropagation(); OW.nw = 0; owSave(); owFmtCss(); });
+    }
+    // the row-format stylesheet (rebuilt only when the name width changes)
+    function owFmtCss() {
+        const nw = isPDA() ? 0 : num(OW.nw), sig = String(nw);
+        let st = document.getElementById('hbo-fmt-css'); if (st && st.dataset.sig === sig) return;
+        if (!st) { st = document.createElement('style'); st.id = 'hbo-fmt-css'; document.head.appendChild(st); }
+        st.dataset.sig = sig;
+        const R = 'body.hbo-on ul[class*="members-list"] > li.hbo-r.hbo-fmt', H = 'body.hbo-on .white-grad.hbo-fmth';
+        // fixed columns; with a dragged name width the others share what's left (they may shrink)
+        const col = w => nw ? `flex:1 1 ${w}px !important;width:auto !important;min-width:0 !important;` : `flex:0 0 ${w}px !important;width:${w}px !important;min-width:0 !important;`;
+        const name = nw ? `flex:0 0 ${nw}px !important;width:${nw}px !important;max-width:none !important;min-width:0 !important;` : 'flex:1 1 0px !important;width:auto !important;max-width:none !important;min-width:0 !important;';
+        const fix = 'position:static !important;visibility:visible !important;float:none !important;margin:0 !important;box-sizing:border-box !important;height:auto !important;clip-path:none !important;overflow:hidden;';
+        st.textContent = `
+${R}:not(.hbo-hide)${FX}{display:flex !important;align-items:center !important;}
+${R} > :not(.hbo-k):not([class*="points"]):not([class*="attack"])${FX}{${HB_GONE}}
+${R} > .hbo-nm${FX}{${fix}${name}order:0 !important;display:flex !important;flex-direction:column !important;justify-content:center;padding:0 4px 0 8px !important;line-height:1.15;text-align:left;text-decoration:none !important;}
+${R} > .hbo-nm b${FX}{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:bold 13px/1.15 Arial,sans-serif !important;color:#80868e !important;}
+${R} > .hbo-nm[data-on="online"] b${FX}{color:#57d98a !important;} ${R} > .hbo-nm[data-on="idle"] b${FX}{color:#e3a948 !important;}
+${R} > .hbo-nm small${FX}{display:block;font:9.5px Arial,sans-serif !important;color:#7d848c !important;white-space:nowrap;}
+${R} > .hbo-ff${FX}{${fix}${col(46)}order:1 !important;display:flex !important;flex-direction:column !important;justify-content:center;padding:0 2px !important;line-height:1.15;}
+${R} > .hbo-ff .f${FX}{font:700 10.5px/1.15 "Fjalla One",Arial,sans-serif !important;color:#d6d9de !important;white-space:nowrap;}
+${R} > .hbo-ff .fl${FX}{font:400 7.5px "Fjalla One",Arial,sans-serif !important;font-style:normal;margin-right:2px;vertical-align:1px;}
+${R} > .hbo-ff .e${FX}{font:700 9.5px/1.15 "Fjalla One",Arial,sans-serif !important;font-style:normal;white-space:nowrap;color:#aab2bd !important;}
+${R} > .hbo-ff[data-d="e"] .e${FX}{color:#57d98a !important;} ${R} > .hbo-ff[data-d="m"] .e${FX}{color:#ffd454 !important;} ${R} > .hbo-ff[data-d="d"] .e${FX}{color:#ff9646 !important;} ${R} > .hbo-ff[data-d="i"] .e${FX}{color:#ff5a5a !important;}
+${R} > [class*="points"]${FX}{${fix}${col(46)}order:2 !important;display:block !important;padding:0 !important;text-align:center !important;}
+${R} > .hbo-st${FX}{${fix}${col(74)}order:3 !important;display:flex !important;flex-direction:column !important;align-items:center;justify-content:center;font:bold 11px/1.15 Arial,sans-serif !important;text-align:center;white-space:nowrap;padding:0 !important;}
+${R} > .hbo-st .l1${FX}{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;} ${R} > .hbo-st .l2${FX}{display:block;font:10px/1.15 Consolas,Menlo,monospace !important;}
+${R} > .hbo-st .est${FX}{font:italic 8.5px Arial,sans-serif !important;opacity:.75;margin-left:2px;}
+${R} > .hbo-st.ok${FX}{color:#57d98a !important;} ${R} > .hbo-st.hosp${FX}{color:#ff6b6b !important;} ${R} > .hbo-st.jail${FX}{color:#d9a35a !important;}
+${R} > .hbo-st.trav${FX}{color:#6fb7ff !important;} ${R} > .hbo-st.abr${FX}{color:#b99cff !important;} ${R} > .hbo-st.oth${FX}{color:#9aa0a8 !important;}
+${R} > [class*="attack"]${FX}{${fix}${col(50)}order:4 !important;display:flex !important;align-items:center;justify-content:center;padding:0 !important;}
+${R} > .hbo-la${FX}{${fix}${col(38)}order:5 !important;display:block !important;padding:0 2px !important;text-align:center;font-size:11px !important;color:#8a929c !important;white-space:nowrap;}
+${R} > .hbo-la[data-on="online"]${FX}{color:#5fd38a !important;font-weight:bold;} ${R} > .hbo-la[data-on="idle"]${FX}{color:#e3a948 !important;}
+${H}${FX}{display:flex !important;align-items:center !important;}
+${H} > :not(.hbo-k):not([class*="member"]):not([class*="points"]):not([class*="status"]):not([class*="attack"])${FX}{${HB_GONE}}
+${H} > *${FX}{${fix}padding:0 !important;text-align:center !important;cursor:pointer;}
+${H} > [class*="member"]${FX}{${name}order:0 !important;display:block !important;position:relative !important;padding-left:8px !important;text-align:left !important;overflow:visible;}
+${H} > .hbo-fh${FX}{${col(46)}order:1 !important;display:block !important;font:bold 11px Arial,sans-serif;color:#fff;}
+${H} > [class*="points"]${FX}{${col(46)}order:2 !important;display:block !important;}
+${H} > [class*="status"]${FX}{${col(74)}order:3 !important;display:block !important;}
+${H} > [class*="attack"]${FX}{${col(50)}order:4 !important;display:block !important;}
+${H} > .hbo-lh${FX}{${col(38)}order:5 !important;display:block !important;font:bold 11px Arial,sans-serif;color:#fff;}
+${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-size:9px;}
+.hbo-grip{position:absolute !important;top:0;bottom:0;right:0;width:14px;cursor:col-resize;touch-action:none;z-index:20;display:block !important;visibility:visible !important;}
+.hbo-grip::after{content:"";position:absolute;top:20%;bottom:20%;right:2px;width:2px;border-radius:2px;background:#FFB454;opacity:.55;}`;
+    }
     function owTick() {
         const fw = !/war\/chain/.test(location.hash) && document.querySelector('.faction-war');
         const L = fw ? owLists(fw) : [];
         if (!L.length || ourWarHere()) { owOff(); return; }
         if (!document.body.classList.contains('hbo-on')) document.body.classList.add('hbo-on');
-        owCss();
-        const FM = {};                                                 // other wars: no Suite FFScouter numbers - the rows' own
+        owCss(); owFmtCss();
+        // (0.3.49 test) FF / Est: your FFScouter key (SU.ffOthers) for the players on this page, else the rows' own numbers
+        const ids = []; L.forEach(({ ul }) => [...ul.children].forEach(li => { const r = li.tagName === 'LI' && rowInfo(li); if (r) ids.push(r.tid); }));
+        const KM = SU.ffOthers ? SU.ffOthers(ids) || {} : {};
+        const FM = {};
         let shown = 0, all = 0, nums = false; const keyed = [];
         L.forEach(({ ul, key }) => {
             const on = OW.side === 'both' || OW.side === key;
             if (ul.classList.contains('hbo-ordl') !== (OW.sort !== 'torn')) ul.classList.toggle('hbo-ordl', OW.sort !== 'torn');
             [...ul.children].forEach((li, i) => { if (li.tagName !== 'LI') return; const r = rowInfo(li); if (!r) return;
                 if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
+                FM[r.tid] = owFfRow(li, r.tid, KM);
+                try { owRow(li, r, FM[r.tid]); } catch (e) { /* one row never stops the rest */ }
                 if (!nums && (wfFF(li, r.tid, FM) != null || wfStats(li, r.tid, FM) != null)) nums = true;
                 const ok = !on || owWith(() => wfMatch(li, r, FM));
                 if (li.classList.contains('hbo-hide') !== !ok) li.classList.toggle('hbo-hide', !ok);
@@ -13287,6 +13480,7 @@ ${WF_PANEL_CSS}`;
             k.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo2 !== v) li.dataset.hbo2 = v; }); });
         if (keyed.length > owOrdN) { owOrdN = keyed.length + 20; const o = document.getElementById('hbo-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbo-ord' }));
             let t = ''; for (let n = 1; n <= owOrdN; n++) t += `body.hbo-on ul.hbo-ordl > li.hbo-r[data-hbo2="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
+        L.forEach(({ ul }) => { const h = ul.previousElementSibling; if (h && /white-grad/.test(h.className)) owHead(h, ul); });   // (0.3.49 test)
         owPanel(fw, L, shown, all, nums);
     }
     function owHtml(L, shown, all, nums) {
@@ -13315,7 +13509,7 @@ ${WF_PANEL_CSS}`;
                 const b = ev.target.closest('[data-ow], [data-owp], [data-owa], [data-owl]'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
                 if (b.dataset.owp) owPreset(b.dataset.owp);
                 else if (b.dataset.owa === 'min') OW.min = !OW.min;
-                else if (b.dataset.owa === 'reset') { const keep = { sort: OW.sort, side: OW.side, min: OW.min }; OW = Object.assign(OW_DEF(), keep); }   // Reset = the filters (sort / lists stay)
+                else if (b.dataset.owa === 'reset') { const keep = { sort: OW.sort, side: OW.side, min: OW.min, nw: OW.nw }; OW = Object.assign(OW_DEF(), keep); }   // Reset = the filters (sort / lists / name width stay)
                 else if (b.dataset.owl) OW.side = b.dataset.owl;
                 else { const [g, k] = b.dataset.ow.split(':'); const o = g === 'act' ? OW.act : OW.st; o[k] = o[k] === 0 ? 1 : 0; OW.preset = 'custom'; }
                 owSave(); owSig = ''; drawAll(); });
@@ -13346,8 +13540,11 @@ body.hbo-on ul.hbo-ordl[class*="members-list"]${FX}{display:flex !important;flex
         if (!P && !document.body.classList.contains('hbo-on')) return;
         if (P) P.remove();
         document.body.classList.remove('hbo-on');
-        document.querySelectorAll('li.hbo-r').forEach(li => { li.classList.remove('hbo-r', 'hbo-hide'); delete li.dataset.hbo2; });
+        document.querySelectorAll('li.hbo-r').forEach(li => { li.classList.remove('hbo-r', 'hbo-hide', 'hbo-fmt'); delete li.dataset.hbo2; });
         document.querySelectorAll('ul.hbo-ordl').forEach(u => u.classList.remove('hbo-ordl'));
+        // (0.3.49 test) the row format: our cells, header labels, sort marks and the name grip
+        document.querySelectorAll('.hbo-k').forEach(x => x.remove());
+        document.querySelectorAll('.hbo-fmth').forEach(h => { h.classList.remove('hbo-fmth'); [...h.children].forEach(c => { delete c.dataset.hbok; delete c.dataset.hboar; }); });
         owSig = '';
     }
     let fitSig = '', fitOn = false, fitTxt = '', fitWidths = null, fitCols = '', fitAt = 0;
@@ -14667,6 +14864,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
+                    ffOthers: ids => owFfMap(ids),                          // (0.3.49 test) other factions' war pages: your FFScouter key
                     laMap: () => laMap(),      // (0.3.41) Last action for the war list without CAT
                     ourStMap: () => ourStMap(),   // (0.3.47) our list's Status column (travel / abroad / hospital / jail)
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),   // (0.3.48) the call room's live status table
