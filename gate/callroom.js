@@ -64,8 +64,8 @@
  *   fs, j}}). "Assist Requests end when the enemy dies, or when the fight ends. (All attackers die). Requests can also be
  *   cleared by the person who initiated it." · "When an attack begins, it has 5 minutes to complete. People who join an
  *   attack share that same 5 minute window and it does not increase." -> fs = when the asker's fight started (their
- *   attack page reports it); the request ends at fs + 5 min (or 5 min after asking if their fight never starts). Members
- *   who open the attack page for that target join it (j = {pid: name}); everyone in it who loses / stalemates / runs
+ *   attack page reports it); the request ends at fs + 5 min - paused until then (at most 10 min). Members
+ *   who tap Assist / Help on the war page join it (j = {pid: name}); everyone in it who loses / stalemates / runs
  *   out of time is "out" (o = {pid: 1}) - all of them out = the fight is over. Message "as" {do: ask|fs|join|out|end}
  *   -> event {k:"as"} (on/off) and {k:"asj"} (someone joined). One request per member and one per target.
  *
@@ -118,6 +118,10 @@ const HELP_EVERY_MS = 120e3;                // (0.3.2) one "Need help" per membe
 const MO_MS = 30 * 60e3;
 // (Suite 0.3.49) ASSIST REQUESTS - see the header. A fight has 5 minutes; joiners share the asker's window.
 const AS_FIGHT_MS = 5 * 60e3;
+// (Suite 0.3.49 test 5, user: "The 5 minute timer starts when the user requests assistance. This timer should remain paused
+// until the fight begins.") the 5 minutes only run from the asker's fight start (fs); until then the request waits, paused -
+// for at most AS_WAIT_MS (a request whose fight never starts doesn't stay on everyone's war page for the rest of the war)
+const AS_WAIT_MS = 10 * 60e3;
 const AS_KINDS = { smoke: "Smoke", tear: "Tear Gas", pepper: "Pepper Spray", flash: "Flash Grenade", help: "Help" };
 
 const CORS = {
@@ -481,6 +485,11 @@ export class CallRoom {
       const tid = Number(m.tid) || 0, d = String(m.do || ""), C = S.ours[pid], name = (C && C.name) || String(m.name || "").slice(0, 40) || ("#" + pid);
       if (d === "ask") {
         const kind = AS_KINDS[m.kind] ? String(m.kind) : ""; if (!tid || !kind) return res(false, { why: "bad" });
+        // (Suite 0.3.49 test 5, user: "Non-War assists shouldn't be a thing. Disable these requests on non-war hits.") only
+        // while our ranked war is running, and only on a member of the enemy faction
+        await this.warCtx();
+        if (!S.wid || !S.fid || !(S.start && S.start <= Math.floor(now / 1000))) return res(false, { why: "nowar" });
+        if (!S.en[tid]) return res(false, { why: "notenemy" });
         const cur = S.as[tid];
         if (cur && cur.pid !== pid) return res(false, { why: "taken", by: cur.name, kind: cur.kind });
         const ev = [];
@@ -786,7 +795,7 @@ export class CallRoom {
   catOut() { return this.catFresh(Date.now()) ? (this.s.cat || {}) : {}; }
   // (Suite 0.3.49) ASSIST REQUESTS: when one ends (its 5-minute fight window; 5 min after asking while the fight hasn't
   // started), ending one (-> an event), dropping the ones whose time is up, and the live list every script gets
-  asEndAt(a) { return (a.fs || a.at) + AS_FIGHT_MS; }
+  asEndAt(a) { return a.fs ? a.fs + AS_FIGHT_MS : a.at + AS_WAIT_MS; }   // (test 5) paused until the fight starts
   asEnd(tid, why, byPid, now) {
     const S = this.s, a = S.as && S.as[tid]; if (!a) return null;
     delete S.as[tid];
