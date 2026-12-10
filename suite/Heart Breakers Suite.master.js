@@ -30,7 +30,7 @@
  *          teammate's request says what temp to bring (no out-of-call warning on that target). Tapping ASSIST / Help on
  *          the war page (or Help on the toast) joins the request ("N joining") and opens the attack page. War page: "Assist requests" under Active calls (type, target, who asked, what to bring, joining, time
  *          left from the asker's 5-minute fight window, Help), the target's row glows in the request's colour and its ⚔ + 🤝
- *          become one ASSIST button. Toasts + sound for new requests (and for the asker when someone joins). A request ends
+ *          become one ASSIST button (test 3: the fitted list's ⚔ styling no longer squeezes it). Toasts + sound for new requests (and for the asker when someone joins). A request ends
  *          when the enemy is down, everyone in the fight is out, its 5 minutes are up, or the asker clears it.
  *  v0.3.48 (Dec 10 2026, hotfix) - the backup war feed now matches the live one: the Hub writes it from its live table (business class,
  *          flight starts to the second, members' fresher page reports, revive setting), and the Suite uses all of it.
@@ -14499,13 +14499,18 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         }
         /* (0.3.49) war page rows: the request's colour glows on the row; ⚔ + 🤝 give way to one ASSIST button */
         ul[class*="members-list"] > li.hbc-en.hbc-as:not(#hbcx0):not(#hbcx1){box-shadow:inset 3px 0 0 var(--hbas),inset 0 0 14px var(--hbas2) !important;background-image:linear-gradient(var(--hbas3),var(--hbas3)) !important;}
-        ul[class*="members-list"] > li.hbc-en.hbc-as > [class*="attack"] > :not(.hbc-incell):not(.hbc-asb):not(#hbcx0),
-        ul[class*="members-list"] > li.hbc-en.hbc-as > .hbc-col > .hbc-ra:not(#hbcx0){display:none !important;}
-        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0):not(#hbcx1){display:inline-flex !important;flex-direction:column;flex:0 0 54px;width:54px;height:28px;box-sizing:border-box;margin:0 0 0 3px;padding:0;
-            border-radius:4px;background:#151517;border:1px solid var(--c);overflow:hidden;text-decoration:none;vertical-align:middle;touch-action:manipulation;-webkit-font-smoothing:antialiased;}
-        a.hbc-asb .s{display:block;height:9px;background:var(--s);color:#fff;font:bold 8px/9px Arial,sans-serif;letter-spacing:1px;text-align:center;text-shadow:0 1px 0 rgba(0,0,0,.55);}
-        a.hbc-asb .x{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font:bold 10px/10px Arial,sans-serif;padding:0 1px;}
-        a.hbc-asb .x.two{font:bold 9px/9px Arial,sans-serif;}`;
+        /* (0.3.49 test 3, user: "Buttons did not merge correctly." - the fitted list's own ⚔ rules (ul.hbc-compact ... > a, two
+           :not(#id)) out-ranked these and squeezed the ASSIST link into a 26 px ⚔ box) - three :not(#id) here, and every
+           property those ⚔ rules set is set back for the ASSIST link */
+        ul[class*="members-list"] > li.hbc-en.hbc-as > [class*="attack"] > :not(.hbc-incell):not(.hbc-asb):not(#hbcx0):not(#hbcx1):not(#hbcx2),
+        ul[class*="members-list"] > li.hbc-en.hbc-as > .hbc-col > .hbc-ra:not(#hbcx0):not(#hbcx1):not(#hbcx2){display:none !important;}
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0):not(#hbcx1):not(#hbcx2){display:inline-flex !important;flex-direction:column !important;flex:0 0 54px !important;width:54px !important;min-width:54px !important;max-width:54px !important;
+            height:28px !important;box-sizing:border-box !important;margin:0 !important;padding:0 !important;order:2 !important;align-self:center !important;position:relative !important;
+            border-radius:4px;background:#151517 !important;border:1px solid var(--c) !important;overflow:hidden !important;text-decoration:none !important;font-size:12px !important;color:#fff !important;opacity:1 !important;touch-action:manipulation;-webkit-font-smoothing:antialiased;}
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0):not(#hbcx1):not(#hbcx2)::before{content:none !important;display:none !important;}
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .s{display:block !important;flex:0 0 9px;height:9px;background:var(--s);color:#fff;font:bold 8px/9px Arial,sans-serif !important;letter-spacing:1px;text-align:center;text-shadow:0 1px 0 rgba(0,0,0,.55);}
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x{flex:1 1 auto;display:flex !important;align-items:center;justify-content:center;text-align:center;color:#fff;font:bold 10px/10px Arial,sans-serif !important;padding:0 1px;white-space:normal;}
+        ul[class*="members-list"] > li.hbc-en > [class*="attack"] > a.hbc-asb:not(#hbcx0) > .x.two{font:bold 9px/9px Arial,sans-serif !important;}
         document.head.appendChild(s);
     }
     // ---------------------------------------------------------------------------------------------------------------
