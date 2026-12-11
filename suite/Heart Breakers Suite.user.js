@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51.116
+// @version      0.3.51.117
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51.116';
+    const VERSION = '0.3.51.117';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -4810,8 +4810,8 @@
     function cwOffline(x) { return !x.away && (x.presence ? x.presence === 'offline' : !!x.inactive); }
     const CW_IDLE_LA_S = 600;
     function cwHitsReady(x) {
-        const p = x.presence || (x.inactive ? 'offline' : 'active'), recent = num(x.la_at) > 0 && Date.now() / 1000 - num(x.la_at) < CW_IDLE_LA_S;
-        if (x.away) return recent;
+        const p = x.presence || (x.inactive ? 'offline' : 'active');
+        if (x.away || p === 'idle') return num(x.la_at) > 0 && Date.now() / 1000 - num(x.la_at) < CW_IDLE_LA_S;
         return p === 'active';
     }
     let cwRotN = 0, cwQT = 0;
