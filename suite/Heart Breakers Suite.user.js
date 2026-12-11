@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.52.132
+// @version      0.3.52.133
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.52.132';
+    const VERSION = '0.3.52.133';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1455,6 +1455,7 @@
             .hb-rx{display:inline-flex !important;align-items:center;justify-content:center;width:13px;height:13px;color:#e3242b !important;background:#fff;border-radius:3px;font:900 11px/1 Arial,sans-serif !important;vertical-align:-2px;margin:0 1px;flex:0 0 auto;text-decoration:none;pointer-events:none;}
             #hbs-panel button svg,#hbs-panel button svg *,#hbs-launcher svg,#hbs-launcher svg *,#hbs-compact button svg,#hbs-compact button svg *{pointer-events:none;}   /* (0.3.41) PDA: taps land on the button, not its icon */
             #hbs-tatk .b button small{display:block;font-weight:400;font-size:.85em;opacity:.85;}
+            #hbs-tatk .b button.jn{background:#1f5a26;border-color:#4caf50;color:#e8f5e9;}   /* (0.3.53) 📞 Join rally */
             #hbs-tatk .hbs-tpill{pointer-events:auto;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;background:#2a1a08;border:1px solid #e08a2e;
                 color:#ffd7a8;border-radius:8px;padding:5px 9px;font:12px Arial,sans-serif;font-size:min(12px,4.2cqw);}
             #hbs-tatk .hbs-tpill button{background:none;border:1px solid #e08a2e;color:#ffd7a8;border-radius:6px;padding:4px 9px;min-height:28px;font:600 11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
@@ -3703,9 +3704,15 @@
         return { kind: la === 'idle' ? 'idle' : 'online', mins: la === 'idle' && num(x.lt) ? Math.floor((Date.now() / 1000 - num(x.lt)) / 60) : null, idleMin };
     }
     let termAtkClosed = '';
+    const atkCallOf = pid => { try { return HBC && HBC.atkCall ? HBC.atkCall(pid) : null; } catch (e) { return null; } };
     function termAtkCase() {
         const path = location.pathname, q = new URLSearchParams(location.search);
         if (!me || !((q.get('sid') === 'attack' && /page\.php/.test(path)) || /loader\.php/.test(path))) return null;
+        const pid0 = num(q.get('user2ID')), call = pid0 ? atkCallOf(pid0) : null;
+        const t0 = termAtkCase0(path, q); if (t0) { t0.call = call; return t0; }
+        return call ? { o: null, pid: pid0, name: call.tname || 'This player', kind: 'called', call } : null;
+    }
+    function termAtkCase0(path, q) {
         const W = termWarAny(), o = W ? termState(W) : null; if (!o) return null;
         const pid = num(q.get('user2ID')), fid = num(W.opponent_id); if (!pid || !fid) return null;
         termAtkLoad(fid);
@@ -3727,7 +3734,8 @@
     function termAtkDraw() {
         let zone = document.getElementById('hbs-tatk');
         const c = termAtkCase();
-        if (!c || termAtkClosed === `${c.pid}:${c.kind}`) { if (zone) zone.remove(); return; }
+        const ck = `${c ? c.pid : 0}:${c ? c.kind : ''}${c && c.call ? ':' + c.call.name : ''}`;
+        if (!c || termAtkClosed === ck) { if (zone) zone.remove(); return; }
         const boxes = document.querySelectorAll('[class*="player___"]');
         let host = boxes[boxes.length - 1], win = host && host.querySelector('[class*="playerWindow___"]');
         const fixed = !host || !win || win.offsetWidth < 140 || win.offsetHeight < 120;
@@ -3740,7 +3748,10 @@
                 const b = e.target.closest('[data-tak]'); if (!b) return;
                 e.preventDefault(); e.stopPropagation();
                 const cc = termAtkCase(); if (!cc) return;
-                if (b.dataset.tak === 'close') termAtkClosed = `${cc.pid}:${cc.kind}`;
+                if (b.dataset.tak === 'close') termAtkClosed = `${cc.pid}:${cc.kind}${cc.call ? ':' + cc.call.name : ''}`;
+                if (b.dataset.tak === 'join' && HBC && HBC.atkJoin) HBC.atkJoin(cc.pid, cc.name);
+                if (b.dataset.tak === 'clear' && HBC && HBC.atkClear) HBC.atkClear(cc.pid);
+                if (b.dataset.tak === 'back') { if (history.length > 1) history.back(); else location.href = 'https://www.torn.com/factions.php?step=your#/war/rank'; return; }
                 if (b.dataset.tak === 'med' || b.dataset.tak === 'show') {
                     if (!HBC) toast('Calling isn\'t connected yet - try again in a moment.', true);
                     else if (b.dataset.tak === 'med') HBC.doMo(cc.pid, cc.name); else HBC.doMoEnd();
@@ -3753,9 +3764,17 @@
         if (fixed) { ['left', 'top', 'width', 'height'].forEach(k => zone.style.removeProperty(k)); }
         else { const hr = host.getBoundingClientRect(); wr = win.getBoundingClientRect();
             Object.assign(zone.style, { left: (wr.left - hr.left) + 'px', top: (wr.top - hr.top) + 'px', width: wr.width + 'px', height: wr.height + 'px' }); }
-        const o = c.o, left = c.kind === 'stop' ? 0 : termMedLeft(o, c.pid), side = o.win ? 'Termed win' : 'Termed loss';
+        const o = c.o, left = c.kind === 'stop' || c.kind === 'called' ? 0 : termMedLeft(o, c.pid), side = o && o.win ? 'Termed win' : 'Termed loss';
+        const cl = c.call, callTxt = cl ? `📞 <b>${esc(cl.name)}</b> called ${esc(c.name)}${cl.src === 'CAT' ? ' in CAT' : ''}${cl.n ? ` · +${cl.n} joined` : ''}${cl.q ? ' · queued' : ''}` : '';
         let html;
-        if (left > 0) {
+        if (c.kind === 'called') {
+            zone.className = fixed ? 'fixed' : '';
+            zone.style.paddingTop = fixed ? '' : Math.round(wr.height * 0.5) + 'px';
+            html = `<div class="hbs-tcard"><button type="button" class="x" data-tak="close" title="Close">✕</button>
+                <div class="h">📞 ALREADY CALLED</div><div class="m"><b>${esc(c.name)}</b> is called by <b>${esc(cl.name)}</b>${cl.src === 'CAT' ? ' in CAT' : ''}.${cl.n ? ` ${cl.n} joined their rally.` : ''}${cl.q ? ' (queued)' : ''}</div>
+                <div class="b">${cl.src === 'HB' ? '<button type="button" class="jn" data-tak="join">🤝 Join rally</button>' : ''}<button type="button" data-tak="back">Leave page</button>${me && me.leader && cl.src === 'HB' ? '<button type="button" data-tak="clear">Clear call</button>' : ''}<button type="button" data-tak="close">Close</button></div>
+                <div class="f">📞 Calling · a warning only - Torn still lets you attack</div></div>`;
+        } else if (left > 0) {
             zone.className = 'pill' + (fixed ? ' fixed' : '');
             html = `<div class="hbs-tpill"><span>${RX} Your med-out deal with <b>${esc(c.name)}</b> · ${Math.max(1, Math.ceil(left / 60000))}m left</span><button type="button" data-tak="show">End</button></div>`;
         } else {
@@ -3770,6 +3789,7 @@
             html = `<div class="hbs-tcard"><button type="button" class="x" data-tak="close" title="Close">✕</button>
                 <div class="h">${c.kind === 'stop' ? '✋ STOP ATTACKING' : '⛔ DO NOT ATTACK'}</div><div class="m">${msg}</div>
                 ${others.length ? `<div class="m">${RX} Med-out deal: <b>${others.map(d => esc(d.name)).join(', ')}</b> - not you.</div>` : ''}
+                ${callTxt ? `<div class="m">${callTxt}</div>` : ''}
                 <div class="b">${c.kind === 'stop' ? '' : '<button type="button" class="mo" data-tak="med">' + RX + ' Med-Out Deal?<small>(Hide for 30m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
                 <div class="f">⚖ ${side}${o.started ? '' : ` · the war starts ${esc(tLoc(o.st))}`} · a warning only - Torn still lets you attack</div></div>`;
         }
@@ -11736,10 +11756,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const tname = (h && h.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
         let warn = '';
         const asA = asOn(tid);
-        if (c && !c.mine && !asA) {
-            if (c.src === 'HB' && c.joined) warn = `<div class="hbc-aw j">🤝 <span>You're in <b>${esc(c.name)}</b>'s rally on <b>${esc(tname)}</b>${c.n ? ` (+${c.n})` : ''}</span><span class="hbc-ab"><button type="button" class="o" data-aj="${tid}" data-an="${esc(tname)}">Leave rally</button></span></div>`;
-            else if (c.src === 'HB') warn = `<div class="hbc-aw">⚠ <span><b>${esc(c.name)}</b> called ${esc(tname)} (HB${c.n ? ' · +' + c.n : ''}${c.q ? ' · queued' : ''})</span><span class="hbc-ab">${me.lead ? `<button type="button" class="o" data-aclr="${tid}">Clear</button>` : ''}<button type="button" class="g" data-aj="${tid}" data-an="${esc(tname)}">Join rally</button><a href="#" class="o" data-back>Leave page</a></span></div>`;
-            else warn = `<div class="hbc-aw cat">⚠ <span><b>${esc(c.name)}</b> called ${esc(tname)} in CAT</span><span class="hbc-ab"><a href="#" class="o" data-back>Leave page</a></span></div>`;
+        if (c && !c.mine && !asA && c.src === 'HB' && c.joined) {
+            warn = `<div class="hbc-aw j">🤝 <span>You're in <b>${esc(c.name)}</b>'s rally on <b>${esc(tname)}</b>${c.n ? ` (+${c.n})` : ''}</span><span class="hbc-ab"><button type="button" class="o" data-aj="${tid}" data-an="${esc(tname)}">Leave rally</button></span></div>`;
         }
         const html = warn;
         if (atkEl.dataset.h !== html) { atkEl.dataset.h = html; atkEl.innerHTML = html; }
@@ -12555,6 +12573,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             if (/factions\.php\?step=your/i.test(u)) return true;
             const m = /factions\.php\?step=profile&ID=(\d+)/i.exec(u); return !!(m && (num(m[1]) === num(W.opponent_id) || num(m[1]) === FACTION_ID)); },
         moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
+        atkCall: tid => { try { const cr = catRaw(), c = callOf(tid, cr), h = S.calls[tid];
+            if (!c || c.mine || c.joined || asOn(tid)) return null;
+            return { src: c.src, name: c.name, n: c.n || 0, q: !!c.q, tname: (h && h.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || '' }; } catch (e) { return null; } },
+        atkJoin: (tid, tname) => doJoin(num(tid), tname || ''), atkClear: tid => doClear(num(tid)),
         cfg: () => S.cfg, lead: () => !!me.lead,
         pageInfo: () => { const o = {}, t = Date.now(); Object.keys(DOMEN).forEach(k => { const d = DOMEN[k]; if (d && t - d.at < 90000) o[k] = d; }); return o; },
         myLoc: () => myLoc(), enLoc: tid => { const e = enOf(tid); return e && e.loc ? e.loc : ''; },
