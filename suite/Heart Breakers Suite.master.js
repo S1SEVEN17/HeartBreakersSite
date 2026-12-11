@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.53
+// @version      0.3.54
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,14 +25,15 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.54 (test) - 🎯 Your targets are rows now (one per target, 4 on screen then scroll): a status dot, name and last action,
+ *  v0.3.54 (Dec 11 2026) - PUBLISHED (user: "Publish to main branch.") - every test change below (test builds 0.3.53.135 - 0.3.53.139).
+ *  v0.3.54 - 🎯 Your targets are rows now (one per target, 4 on screen then scroll): a status dot, name and last action,
  *          then FF (coloured by difficulty), stats and status; the same four buttons on every row - Call · 🤝 · ✚ · ⚔. The
  *          difficulty is the row's left edge (key under the list). Quick select labels are shorter, 3 to a row.
- *  v0.3.54 (test) - ⚖ The Termed war card is merged into the war card: "Right now" under the countdown / score, the termed
+ *  v0.3.54 - ⚖ The Termed war card is merged into the war card: "Right now" under the countdown / score, the termed
  *          numbers as its tiles (Members / Tier / Record / Stats behind ▾ Details), the terms as small tags.
- *  v0.3.54 (test) - 🎯 Your targets: the quick-select filters are an even, centred grid; the targets come before Active calls,
+ *  v0.3.54 - 🎯 Your targets: the quick-select filters are an even, centred grid; the targets come before Active calls,
  *          Assist requests, your call card and Med-out deals.
- *  v0.3.54 (test) - ⚔ War tab: the leaders' ⚖ Termed war tile is at the top; the war's rules (e.g. "Tug of War · Frying
+ *  v0.3.54 - ⚔ War tab: the leaders' ⚖ Termed war tile is at the top; the war's rules (e.g. "Tug of War · Frying
  *          Pans only") are a line inside the war card under the start time / score (tap for Torn's descriptions);
  *          🎯 Your targets lists every match in a scroll box 4 targets tall; 🩹 Med-out deals has "New deal with…" - a
  *          list of the enemy's names (with your FF when you have it) + Set deal.
@@ -848,7 +849,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.53';
+    const VERSION = '0.3.54';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
