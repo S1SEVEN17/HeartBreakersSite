@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51.113
+// @version      0.3.51.114
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51.113';
+    const VERSION = '0.3.51.114';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -4536,7 +4536,7 @@
                 ${cw.statsErr ? `Torn said: <i>${esc(cw.statsErr)}</i>. ` : ''}Needs a <b>Limited Access</b> key or higher, and Torn open in a visible tab.
                 <div class="hbs-actions"><button type="button" class="hbs-btn hbs-mini" data-cw="statsretry">↻ Try again</button></div></div>`;
         out += dmLineHtml();
-        const qOk = q.filter(x => !x.away && !x.inactive && (!x.presence || x.presence === 'active'));
+        const qOk = q.filter(cwHitsReady);
         const capHits = qOk.reduce((a, x) => { const e = cwEnergy(x); return a + (e ? Math.floor(e.cur / 25) : 0); }, 0);
         const { visible: rtV } = cw.queued ? rtVisible() : { visible: [] };
         const SUB = [['queue', `👥 Queue · ${q.length}`], ['retals', `↩ Retals${rtV.length ? ' · ' + rtV.length : ''}`], ['sched', '🗓 Schedule'], ['bonus', '★ Bonus'], ['alerts', '⚙ Alerts']];
@@ -4662,7 +4662,7 @@
                 ${cw.statsErr ? `Torn said: <i>${esc(cw.statsErr)}</i>. ` : ''}Chain Watch reads them with your own key on this device (bars, cooldowns, refills) -
                 that needs a <b>Limited Access</b> key or higher, and Torn open in a visible tab. Until then you're listed after members whose energy is known.
                 <div class="hbs-actions"><button type="button" class="hbs-btn hbs-mini" data-cw="statsretry">↻ Try again</button></div></div>`; }
-        const qOk = q.filter(x => !x.away && !x.inactive && (!x.presence || x.presence === 'active'));
+        const qOk = q.filter(cwHitsReady);
         const capHits = qOk.reduce((a, x) => { const e = cwEnergy(x); return a + (e ? Math.floor(e.cur / 25) : 0); }, 0);
         out += dmLineHtml();
         out += cwAlTilesHtml(cfg);
@@ -4807,7 +4807,13 @@
             + (off.length ? `<div class="hbs-qoffh"><span>Offline · still queued</span><span>${off.length}</span></div>`
                 + `<div class="hbs-chg hbs-chrows">${off.map(x => tile(x, ix.get(x), false)).join('')}</div>` : '');
     }
-    function cwOffline(x) { return !x.away && (!!x.inactive || !!(x.presence && x.presence !== 'active' && x.presence !== 'idle')); }
+    function cwOffline(x) { return !x.away && (x.presence ? x.presence === 'offline' : !!x.inactive); }
+    const CW_IDLE_LA_S = 600;
+    function cwHitsReady(x) {
+        if (x.away) return false;
+        const p = x.presence || (x.inactive ? 'offline' : 'active');
+        return p === 'active' || (p === 'idle' && num(x.la_at) > 0 && Date.now() / 1000 - num(x.la_at) < CW_IDLE_LA_S);
+    }
     let cwRotN = 0, cwQT = 0;
     function cwQueueTick(force) {
         if (collapsed || tab !== 'chain' || !bodyEl) return;

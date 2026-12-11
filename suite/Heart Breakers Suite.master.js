@@ -25,6 +25,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.52 (test) - ⛓ "Hits ready" also counts idle members whose Torn last action is under 10 min old (needs the Hub's la_at).
  *  v0.3.52 (test) - ⛓ Chain Watch queue: the top 3 cards are active members only (online, idle or Away); offline members who
  *          are still queued move to an "Offline · still queued" list under them (keeping their queue #); fewer than 3
  *          active = a dashed "No one else active" slot. The count reads "N active".
@@ -6054,7 +6055,7 @@
                 <div class="hbs-actions"><button type="button" class="hbs-btn hbs-mini" data-cw="statsretry">↻ Try again</button></div></div>`;
         out += dmLineHtml();
         // ---- chips ----
-        const qOk = q.filter(x => !x.away && !x.inactive && (!x.presence || x.presence === 'active'));
+        const qOk = q.filter(cwHitsReady);   // (0.3.52) + idle members whose Torn last action is under 10 min old
         const capHits = qOk.reduce((a, x) => { const e = cwEnergy(x); return a + (e ? Math.floor(e.cur / 25) : 0); }, 0);
         const { visible: rtV } = cw.queued ? rtVisible() : { visible: [] };
         const SUB = [['queue', `👥 Queue · ${q.length}`], ['retals', `↩ Retals${rtV.length ? ' · ' + rtV.length : ''}`], ['sched', '🗓 Schedule'], ['bonus', '★ Bonus'], ['alerts', '⚙ Alerts']];
@@ -6218,7 +6219,7 @@
         // idle / can't attack), hits available from energy on the right; second line ⚡ energy now/max (the bolt greys
         // out when the daily refill is used), 🌿 drug cooldown and 🥫 booster cooldown (✓ = free). Energy and cooldowns
         // run on from the member's last reading (stats.at). Still in the Hub's order - never re-sorted.
-        const qOk = q.filter(x => !x.away && !x.inactive && (!x.presence || x.presence === 'active'));
+        const qOk = q.filter(cwHitsReady);   // (0.3.52) + idle members whose Torn last action is under 10 min old
         const capHits = qOk.reduce((a, x) => { const e = cwEnergy(x); return a + (e ? Math.floor(e.cur / 25) : 0); }, 0);
         out += dmLineHtml();         // (0.2.48) 💩 dumping: confirm line / progress / STOP banner
         out += cwAlTilesHtml(cfg);   // (0.2.47) alert timers + minimum chain, under the chain panel
@@ -6409,7 +6410,17 @@
                 + `<div class="hbs-chg hbs-chrows">${off.map(x => tile(x, ix.get(x), false)).join('')}</div>` : '');
     }
     // (0.3.52) offline in the queue = not active / idle (or the Hub's inactive flag) and NOT Away (Away stays on top)
-    function cwOffline(x) { return !x.away && (!!x.inactive || !!(x.presence && x.presence !== 'active' && x.presence !== 'idle')); }
+    function cwOffline(x) { return !x.away && (x.presence ? x.presence === 'offline' : !!x.inactive); }   // (the Hub's `inactive` also covers idle)
+    // (0.3.52, user: "Hits ready can count idle players who's last action was less than 10 minutes ago. Idle is a very
+    // loose status, meaning you could go 'idle' after a very short period of 'no actions' on torn, even while you're
+    // still there.") who counts toward "⚡ ~N hits ready / available": not Away, and active - OR idle with a Torn last
+    // action under 10 min old (la_at = epoch s from the Hub's own faction/members read; a Hub without it = idle doesn't count)
+    const CW_IDLE_LA_S = 600;
+    function cwHitsReady(x) {
+        if (x.away) return false;
+        const p = x.presence || (x.inactive ? 'offline' : 'active');
+        return p === 'active' || (p === 'idle' && num(x.la_at) > 0 && Date.now() / 1000 - num(x.la_at) < CW_IDLE_LA_S);
+    }
     // every second: rotate the tags (every 3 s) and re-time the cooldowns (every 15 s); a timer that ran out redraws the tab
     let cwRotN = 0, cwQT = 0;
     function cwQueueTick(force) {
