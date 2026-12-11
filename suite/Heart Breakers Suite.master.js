@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.53 (test) - ✈ Status changes seen on a war page now carry Torn's own destination (the page's country code) and the
+ *          exact Last Action: flights show where they're going at once, and the Hub's Last Action model gets the take-off.
  *  v0.3.53 (test) - ✈ CAT accuracy test: with CAT on, our war page sends CAT's predicted landings to the Hub once a minute;
  *          the Hub compares CAT, ours and a hidden Last Action model with each real landing (leaders: Hub → Calls page).
  *  v0.3.53 (test) - ⚔ FF comes only from FFScouter (your own key, or CAT's saved FFScouter FF on other wars); the Hub shares
@@ -12711,6 +12713,42 @@
     // players from the Hub's own read of the enemy faction count - those carry a name ([state, place, until, NAME])
     const enReal = id => { const e = S.en && S.en[id]; return !!(e && (Array.isArray(e) ? e[3] : e.name)); };
     let owC = { at: 0, v: false };
+    // =================================================================================================================
+    // (0.3.53, user picked both: "Build both, proceed with the test.") TORN'S OWN WAR-LIST DATA - already on the page, no
+    // request: the war list's React props hold, per member, status text, the DESTINATION as a country code (status.area:
+    // 1 Torn, 2 Mexico, 3 Hawaii, 4 South Africa, 5 Japan, 6 China, 7 Argentina, 8 Switzerland, 9 Canada, 10 United
+    // Kingdom, 11 UAE, 12 Cayman Islands - checked on Chrome Dec 11 2026 against CAT's places) and the EXACT last action
+    // (unix s) + online / idle / offline. Read only while the page is visible (the callers check). A status change this
+    // page reports now carries:
+    //   where to - "Traveling to Japan" at once (the Hub no longer waits for a read to learn the destination); a flight
+    //              home from where they were last seen abroad ("Returning to Torn from Japan")
+    //   last action + online - buying the ticket is an action, so an idle / offline flyer's last action IS the take-off
+    //              (the Hub's Last Action model / accuracy test)
+    // "status.updateAt" is NOT a landing time (it's ~1 min ahead for everyone - Torn's next refresh); never used.
+    // =================================================================================================================
+    const TW_AREA = { 1: 'Torn', 2: 'Mexico', 3: 'Hawaii', 4: 'South Africa', 5: 'Japan', 6: 'China', 7: 'Argentina', 8: 'Switzerland', 9: 'Canada', 10: 'United Kingdom', 11: 'UAE', 12: 'Cayman Islands' };
+    let twmC = { at: 0, m: null }; const twmAbroad = new Map();
+    function tornWarMembers() {
+        if (Date.now() - twmC.at < 1000) return twmC.m;
+        let m = null;
+        try { const li = document.querySelector('ul[class*="members-list"] > li'), fk = li && Object.keys(li).find(k => k.startsWith('__reactFiber'));
+            let f = fk ? li[fk] : null;
+            for (let i = 0; f && i < 12; i++, f = f.return) { const P = f.memoizedProps; if (P && P.members) {
+                const arr = Array.isArray(P.members) ? P.members : Object.values(P.members); m = new Map();
+                arr.forEach(x => { const id = num(x && x.userID); if (!id) return; const S0 = x.status || {}, st = String(S0.text || ''), area = num(S0.area);
+                    m.set(id, { st, area, la: num(x.lastaction), on: String((x.onlineStatus || {}).status || '') });
+                    if (st === 'Abroad' && area > 1) twmAbroad.set(id, area); });
+                break; } } } catch (e) { m = null; }
+        twmC = { at: Date.now(), m }; return m;
+    }
+    // [where to, last action, online] for a status report (empty when the page's data isn't readable)
+    function twmExtra(tid, st) {
+        const x = (tornWarMembers() || new Map()).get(num(tid)); if (!x) return ['', 0, ''];
+        let desc = '';
+        if (st === 'Traveling' && x.area) { const from = twmAbroad.get(num(tid));
+            desc = x.area === 1 ? (from && TW_AREA[from] ? 'Returning to Torn from ' + TW_AREA[from] : 'Returning to Torn') : TW_AREA[x.area] ? 'Traveling to ' + TW_AREA[x.area] : ''; }
+        return [desc, x.la || 0, x.on === 'online' ? 'Online' : x.on === 'idle' ? 'Idle' : x.on === 'offline' ? 'Offline' : ''];
+    }
     // (0.3.52, user: "Clicking the attack button on any war page should open attacks in a new window.") Torn's own Attack
     // link on every war list (ours and other factions' wars) opens a new tab; the war page stays where it was. A touch
     // tap the Suite already turned into a click (tapify) opens once - the browser's late click after it is dropped.
@@ -13252,6 +13290,7 @@
             if (!CAT.everSeen) { CAT.everSeen = true; store.set('catSeen', true); } }
         else if (!cFound) CAT.on = false;
         const cm = catMap(), cnt = { online: 0, idle: 0, offline: 0 }, LAM = SU.laMap ? SU.laMap() : {}, FMX = SU.ffMap ? SU.ffMap() : {};
+        if (visible()) tornWarMembers();                                   // (0.3.53) keeps "last seen abroad in" current (flights home)
         rows.forEach(li => {
             const r = rowInfo(li); if (!r) return;
             // (0.3.0) live status / timer / online from Torn's own list (only while you're looking at it)
@@ -13264,7 +13303,7 @@
             // status change seen on this page -> the Hub (only while you're looking at it)
             // (0.3.49 test 13) reported to the Hub only for players on its enemy list (its own read)
             if (r.st && visible() && enReal(r.tid) && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
-                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }   // (0.3.48) + what it changed from
+                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || ''].concat(twmExtra(r.tid, r.st)); }   // (0.3.48) + what it changed from · (0.3.53) + where to / Last Action
             // (0.1.1, user: "The UI is also kinda broken with the layout." - the button was squeezed into Torn's narrow
             // Attack cell) its OWN "Call" column before Attack: the row becomes a flex row, Level / Score / Status /
             // Attack get fixed widths and the member column gives up the space (see .hbc-row in css()).
@@ -13376,8 +13415,8 @@
         try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!list); } catch (e) { /* never breaks Torn's page */ }
         try { nameGrip(head, list, 'en'); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, 'en'); } catch (e) { /* (0.3.41) ↔ name width */ }
         if ((Object.keys(repQ).length || Object.keys(repO).length) && live) { clearTimeout(repT); repT = setTimeout(() => {
-            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repQ = {};      // [tid, status, hospital until, changed from]
-            const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repO = {};      // (0.3.48) our list, the same
+            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '', v[3] || '', v[4] || 0, v[5] || '']); repQ = {};      // [tid, status, hospital until, changed from, (0.3.53) where to, last action (unix s), Online/Idle/Offline]
+            const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '', v[3] || '', v[4] || 0, v[5] || '']); repO = {};      // (0.3.48) our list, the same (0.3.53: + desc, last action, online)
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
             send({ t: 'st', list: list2, ours: listO }); }, 300); }
         // (0.3.53, user: "Build CAT accuracy test, this should be kept on the HUB. Update Suite as necessary for the reads
@@ -13691,7 +13730,7 @@
                 statusCell(li, r, OST[r.tid]);                           // (0.3.47) travel / abroad / hospital / jail details
                 // (0.3.48) a change on our list seen on this page -> the Hub's live table (only while you're looking at it)
                 if (r.st && visible() && S.ours && S.ours[r.tid] && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];   // (test 13) our members only
-                    if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
+                    if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || ''].concat(twmExtra(r.tid, r.st)); }   // (0.3.53) + where to / Last Action
                 stWatch(u);                                              // (0.3.47) re-draws the cell the moment Torn does
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
@@ -14222,6 +14261,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         const JMp = SU.owJail ? SU.owJail([], false) || {} : {}; const jFids = [];
         const LAp = SU.owLa ? SU.owLa([], false) || {} : {}; const laFids = [];
         const STp = SU.owSt ? SU.owSt([], false) || {} : {}; const stFids = [];
+        if (document.visibilityState === 'visible') tornWarMembers();      // (0.3.53) keeps "last seen abroad in" current (flights home)
         const owFids = [], owSeen = [];                                  // (0.3.52) the factions on screen + changes seen (Hub)   // (test 14) Torn's hospital times / travel places   // (test 12) Torn's last action (unix s) per player
         const FM = {};
         let shown = 0, all = 0, nums = false; const keyed = [];
@@ -14237,7 +14277,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
                     if (rf && !owFids.includes(rf)) owFids.push(rf);
                     // a change Torn's row shows (only while you're looking - owTick runs on a visible page) -> the Hub, with
                     // the time it happened: a flight start to the second, a hospital stay with Torn's own timer
-                    if (rf && pvSt && r.st && r.st !== pvSt) owSeen.push([rf, r.tid, r.st, r.st === 'Hospital' && r.left ? Math.round(Date.now() / 1000 + r.left) : 0]); }
+                    if (rf && pvSt && r.st && r.st !== pvSt) owSeen.push([rf, r.tid, r.st, r.st === 'Hospital' && r.left ? Math.round(Date.now() / 1000 + r.left) : 0].concat(twmExtra(r.tid, r.st))); }   // (0.3.53) + where to / Last Action
                 { const pv = pvSt; owPrevSt.set(r.tid, r.st);     // (test 9) status change seen -> a jail time is read again
                     if (r.st !== pv && pv && /^(Jail|Hospital|Traveling|Abroad)$/.test(r.st) && SU.owJailDrop) { SU.owJailDrop(r.tid); delete JMp[r.tid]; delete STp[r.tid]; } }   // (test 14) any new stay / flight
                 if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;   // (test 8) no time (or past it) = read that faction

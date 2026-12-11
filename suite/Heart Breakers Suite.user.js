@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.52.128
+// @version      0.3.52.129
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.52.128';
+    const VERSION = '0.3.52.129';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9967,6 +9967,28 @@
     const WAR_ROWS = 'ul[class*="members-list"] > li.hbc-en';
     const enReal = id => { const e = S.en && S.en[id]; return !!(e && (Array.isArray(e) ? e[3] : e.name)); };
     let owC = { at: 0, v: false };
+    const TW_AREA = { 1: 'Torn', 2: 'Mexico', 3: 'Hawaii', 4: 'South Africa', 5: 'Japan', 6: 'China', 7: 'Argentina', 8: 'Switzerland', 9: 'Canada', 10: 'United Kingdom', 11: 'UAE', 12: 'Cayman Islands' };
+    let twmC = { at: 0, m: null }; const twmAbroad = new Map();
+    function tornWarMembers() {
+        if (Date.now() - twmC.at < 1000) return twmC.m;
+        let m = null;
+        try { const li = document.querySelector('ul[class*="members-list"] > li'), fk = li && Object.keys(li).find(k => k.startsWith('__reactFiber'));
+            let f = fk ? li[fk] : null;
+            for (let i = 0; f && i < 12; i++, f = f.return) { const P = f.memoizedProps; if (P && P.members) {
+                const arr = Array.isArray(P.members) ? P.members : Object.values(P.members); m = new Map();
+                arr.forEach(x => { const id = num(x && x.userID); if (!id) return; const S0 = x.status || {}, st = String(S0.text || ''), area = num(S0.area);
+                    m.set(id, { st, area, la: num(x.lastaction), on: String((x.onlineStatus || {}).status || '') });
+                    if (st === 'Abroad' && area > 1) twmAbroad.set(id, area); });
+                break; } } } catch (e) { m = null; }
+        twmC = { at: Date.now(), m }; return m;
+    }
+    function twmExtra(tid, st) {
+        const x = (tornWarMembers() || new Map()).get(num(tid)); if (!x) return ['', 0, ''];
+        let desc = '';
+        if (st === 'Traveling' && x.area) { const from = twmAbroad.get(num(tid));
+            desc = x.area === 1 ? (from && TW_AREA[from] ? 'Returning to Torn from ' + TW_AREA[from] : 'Returning to Torn') : TW_AREA[x.area] ? 'Traveling to ' + TW_AREA[x.area] : ''; }
+        return [desc, x.la || 0, x.on === 'online' ? 'Online' : x.on === 'idle' ? 'Idle' : x.on === 'offline' ? 'Offline' : ''];
+    }
     document.addEventListener('click', ev => {
         const a = ev.target && ev.target.closest ? ev.target.closest('ul[class*="members-list"] a[href*="sid=attack"]') : null;
         if (!a || ev.button > 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || !/factions\.php/.test(location.href)) return;
@@ -10356,6 +10378,7 @@
             if (!CAT.everSeen) { CAT.everSeen = true; store.set('catSeen', true); } }
         else if (!cFound) CAT.on = false;
         const cm = catMap(), cnt = { online: 0, idle: 0, offline: 0 }, LAM = SU.laMap ? SU.laMap() : {}, FMX = SU.ffMap ? SU.ffMap() : {};
+        if (visible()) tornWarMembers();
         rows.forEach(li => {
             const r = rowInfo(li); if (!r) return;
             if (visible() && r.st) { const prevU = DOMEN[r.tid] && DOMEN[r.tid].st === r.st ? DOMEN[r.tid].until : 0;
@@ -10365,7 +10388,7 @@
             if (r.on) { cnt[r.on]++; }
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             if (r.st && visible() && enReal(r.tid) && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
-                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
+                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || ''].concat(twmExtra(r.tid, r.st)); }
             let col = li.querySelector(':scope > .hbc-col'), b = col && col.querySelector('.hbc-cb');
             if (!col) { col = document.createElement('div'); col.className = 'hbc-col';
                 b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-cb'; col.appendChild(b);
@@ -10449,8 +10472,8 @@
         try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!list); } catch (e) {   }
         try { nameGrip(head, list, 'en'); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, 'en'); } catch (e) {   }
         if ((Object.keys(repQ).length || Object.keys(repO).length) && live) { clearTimeout(repT); repT = setTimeout(() => {
-            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repQ = {};
-            const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repO = {};
+            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '', v[3] || '', v[4] || 0, v[5] || '']); repQ = {};
+            const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '', v[3] || '', v[4] || 0, v[5] || '']); repO = {};
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
             send({ t: 'st', list: list2, ours: listO }); }, 300); }
         try { if (CAT.on && live && Date.now() - ttAt > 60e3) { ttAt = Date.now(); const L = [], nw = Date.now() / 1000;
@@ -10652,7 +10675,7 @@
                 ['online', 'idle', 'offline'].forEach(k => { if (li.classList.contains('hbc-la-' + k) !== (r.on === k)) li.classList.toggle('hbc-la-' + k, r.on === k); });
                 statusCell(li, r, OST[r.tid]);
                 if (r.st && visible() && S.ours && S.ours[r.tid] && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
-                    if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
+                    if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || ''].concat(twmExtra(r.tid, r.st)); }
                 stWatch(u);
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
@@ -11051,6 +11074,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         const JMp = SU.owJail ? SU.owJail([], false) || {} : {}; const jFids = [];
         const LAp = SU.owLa ? SU.owLa([], false) || {} : {}; const laFids = [];
         const STp = SU.owSt ? SU.owSt([], false) || {} : {}; const stFids = [];
+        if (document.visibilityState === 'visible') tornWarMembers();
         const owFids = [], owSeen = [];
         const FM = {};
         let shown = 0, all = 0, nums = false; const keyed = [];
@@ -11063,7 +11087,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
                 const pvSt = owPrevSt.get(r.tid);
                 { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), rf = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                     if (rf && !owFids.includes(rf)) owFids.push(rf);
-                    if (rf && pvSt && r.st && r.st !== pvSt) owSeen.push([rf, r.tid, r.st, r.st === 'Hospital' && r.left ? Math.round(Date.now() / 1000 + r.left) : 0]); }
+                    if (rf && pvSt && r.st && r.st !== pvSt) owSeen.push([rf, r.tid, r.st, r.st === 'Hospital' && r.left ? Math.round(Date.now() / 1000 + r.left) : 0].concat(twmExtra(r.tid, r.st))); }
                 { const pv = pvSt; owPrevSt.set(r.tid, r.st);
                     if (r.st !== pv && pv && /^(Jail|Hospital|Traveling|Abroad)$/.test(r.st) && SU.owJailDrop) { SU.owJailDrop(r.tid); delete JMp[r.tid]; delete STp[r.tid]; } }
                 if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;
