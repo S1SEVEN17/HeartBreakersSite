@@ -30,7 +30,17 @@
 //   FLIGHTS (#6): dep = when the flight started (unix s), acc = how sure (+- seconds): 3 = seen on a page, else half
 //      the gap between the reading that didn't show the flight and the one that did. Torn flight times vary +-3% (user,
 //      Dec 11 2026) - the Suite shows a landing WINDOW from dep + flight time +-3% (+- acc).
-// Everything here is memory only (a faction nobody looked at for 30 minutes is dropped) except the estimates (D1).
+//   ANY-PAGE FLIGHT WINDOWS (Suite 0.3.53, user, Dec 11 2026: a take-off we witnessed ourselves is #1 - "This should be
+//      from ANY page, not just wars. Profile pages update the moment they travel, as do most rosters and lists of users";
+//      "Keep all, but data should be reused and also expire when flights end"): every Suite reports the statuses it sees
+//      on ANY Torn page (profiles, faction rosters, user lists, war lists) - only changes, batched. Per player the Hub
+//      keeps the take-off WINDOW of the current flight: lo = the last time anyone saw them NOT traveling, hi = the first
+//      time anyone saw them traveling (a change seen live on a page = lo and hi seconds apart = the take-off itself).
+//      Its own faction reads (above) feed it too. Kept in D1 ow_flight until the flight must have ended (the longest
+//      plane time to that country + 3% + 10 min) or they're seen not traveling after it - then deleted. "not traveling"
+//      sightings are memory only (1 h) - lost on a restart = only a wider window.
+// Everything here is memory only (a faction nobody looked at for 30 minutes is dropped) except the estimates and the
+// flight windows (D1).
 // =====================================================================================================================
 const OW_BASE_GAP_MS = 180e3;      // the Hub's own read of a viewed faction, with the Hub key only
 const OW_MIN_GAP_MS = 30e3;        // C: never faster than this, however many keys
@@ -43,6 +53,11 @@ const OW_DEP_GAP_MS = 10 * 60e3;   // a flight start between two readings furthe
 const EST_TTL_MS = 7 * 864e5;      // an estimate is good for 7 days (user: "B ... 7 days")
 const EST_RETRY_MS = 10 * 60e3;    // FFScouter at most once per 10 min per faction
 const TORN_COMMENT = "Heart Breakers Hub";
+const FL_NS_TTL_MS = 60 * 60e3;    // a "not traveling" sighting is kept 1 h (memory)
+const FL_LO_MAX_MS = 6 * 3600e3;   // a "not traveling" sighting older than this isn't used as a window start
+// the longest flight to each place (airliner, minutes) - for when a window must be over (+3% + 10 min)
+const FL_MAX_MIN = { mexic: 26, cayman: 35, canad: 41, hawai: 134, "united kingdom": 159, uk: 159, argentin: 167, switz: 175, japan: 225, china: 242, uae: 271, emirat: 271, "south africa": 297 };
+function flMaxMs(desc) { const pl = travelOf(desc).place, k = pl ? Object.keys(FL_MAX_MIN).find(x => pl.includes(x)) : null; return ((k ? FL_MAX_MIN[k] : 297) * 1.03 + 10) * 60e3; }
 const json = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: { "Content-Type": "application/json" } });
 // a flight as {home, place} - "Returning to Torn from Mexico" / "Traveling to Mexico" (same rule as callroom.js travelOf)
 function travelOf(desc) {
@@ -60,6 +75,9 @@ export class OwRoom {
     this.kix = 0; this.lastHubRead = 0;
     this.est = new Map();      // pid -> {bss, bs, at}
     this.dbReady = false;
+    this.FL = new Map();       // pid -> {lo, hi, desc, exp} (ms) - the current flight's take-off window (D1 ow_flight)
+    this.NS = new Map();       // pid -> ms: the last time anyone saw them NOT traveling (memory, 1 h)
+    this.flLoaded = false; this.flDirty = new Set(); this.flGone = new Set(); this.flSweep = 0;
   }
   async fetch(req) {
     const u = new URL(req.url);
@@ -104,6 +122,24 @@ export class OwRoom {
       }
       return { ok: true, n };
     }
+    // (Suite 0.3.53) ANY-PAGE FLIGHT WINDOWS - statuses seen on any Torn page, and the windows of travellers asked about
+    //   {do: "fl", seen: [[pid, state, "Traveling to Japan" | "", seconds ago, seconds since this Suite last saw them NOT
+    //    traveling (-1 = not seen)]], ask: [pid, ...]} -> {ok, fl: {pid: [lo unix s | 0, hi unix s, desc]}}
+    if (b.do === "fl") {
+      await this.flLoad();
+      for (const x of (Array.isArray(b.seen) ? b.seen : []).slice(0, 300)) {
+        const id = Number(x && x[0]); if (!(id > 0)) continue;
+        const t = now - Math.min(120, Math.max(0, Number(x[3]) || 0)) * 1000, la = Number(x[4]);
+        const lo2 = la >= 0 && la * 1000 <= FL_LO_MAX_MS ? t - la * 1000 : 0;
+        this.flNote(id, String(x[1] || "").slice(0, 20), String(x[2] || "").slice(0, 60), t, lo2);
+      }
+      const fl = {};
+      for (const id of (Array.isArray(b.ask) ? b.ask : []).slice(0, 150).map(Number)) {
+        const e = this.FL.get(id); if (e && e.exp > now) fl[id] = [e.lo ? Math.round(e.lo / 1000) : 0, Math.round(e.hi / 1000), e.desc || ""];
+      }
+      await this.flSave(now);
+      return { ok: true, fl };
+    }
     if (b.do !== "view") return { ok: false, error: "unknown" };
     const fids = (Array.isArray(b.fids) ? b.fids : []).map(Number).filter(x => x > 0).slice(0, 2);
     for (const fid of fids) { const F = this.fac(fid); F.view[pid] = now; F.lastView = now; }
@@ -120,6 +156,7 @@ export class OwRoom {
       else { r.dep = 0; r.acc = 0; r.pt = ""; if (st !== "Abroad") r.desc = ""; if (st === "Abroad") F.wantAt = F.wantAt || now; }
       if (st === "Hospital" || st === "Jail") { const u = Number(until) || 0; r.until = u; if (!u) F.wantAt = F.wantAt || now; }
       else r.until = 0;
+      await this.flLoad(); this.flNote(Number(id), st, r.desc, now, st === "Traveling" ? now - 3000 : 0);   // seen live = the take-off
     }
     const out = {};
     for (const fid of fids) {
@@ -131,6 +168,7 @@ export class OwRoom {
       if (b.read && due && !(F.lease && F.lease.until > now)) { F.lease = { pid, until: now + OW_LEASE_MS }; read = true; }
       out[fid] = { at: F.at, by: F.by, rows: F.m, read, est: await this.estFor(F, fid, now) };
     }
+    await this.flSave(now);
     await this.arm();
     return { ok: true, f: out, gap: this.budget().gap };
   }
@@ -152,6 +190,7 @@ export class OwRoom {
         rv: String(m.revive_setting || "").slice(0, 24), t: prev && prev.state === st ? prev.t || 0 : (prevAt ? now : 0) };
     }
     F.m = next; F.at = now; F.by = by; F.wantAt = 0; F.lease = null;
+    for (const [id, r] of Object.entries(next)) this.flNote(Number(id), r.state, r.desc, now, 0);   // the any-page flight windows too
   }
 
   // ---- 3. the Hub's own reads (alarm) - staggered, only for factions being viewed ----
@@ -197,10 +236,55 @@ export class OwRoom {
     } catch (e) { return null; }
   }
 
+  // ---- any-page flight windows (Suite 0.3.53) ----
+  // one sighting: state st (Torn's word) at t (ms); lo2 = a "not traveling" sighting that came with it (ms, 0 = none)
+  flNote(id, st, desc, t, lo2) {
+    if (!(id > 0) || !st) return;
+    if (st !== "Traveling") {
+      if (t > (this.NS.get(id) || 0)) this.NS.set(id, t);
+      const e = this.FL.get(id); if (e && t > e.hi) { this.FL.delete(id); this.flGone.add(id); this.flDirty.delete(id); }   // landed / never left
+      return;
+    }
+    const L = Math.max(this.NS.get(id) || 0, lo2 || 0), e = this.FL.get(id);
+    if (e && e.exp > t && sameFlight(e.desc, desc) && t >= e.lo) {                 // the same flight: the window can only narrow
+      let ch = false;
+      if (t < e.hi) { e.hi = t; ch = true; }
+      if (L > e.lo && L < e.hi) { e.lo = L; ch = true; }
+      if (!e.desc && desc) { e.desc = desc; e.exp = e.hi + flMaxMs(desc); ch = true; }
+      if (ch) this.flDirty.add(id);
+      return;
+    }
+    const n = { lo: L && L < t && t - L <= FL_LO_MAX_MS ? L : 0, hi: t, desc: desc || "" }; n.exp = n.hi + flMaxMs(n.desc);
+    this.FL.set(id, n); this.flDirty.add(id); this.flGone.delete(id);
+  }
+  async flLoad() {
+    if (this.flLoaded) return; this.flLoaded = true;
+    const D = await this.db(); if (!D) return;
+    try { const q = await D.prepare("SELECT pid, lo, hi, d, exp FROM ow_flight WHERE exp > ?").bind(Date.now()).all();
+      for (const r of (q.results || [])) if (!this.FL.has(Number(r.pid))) this.FL.set(Number(r.pid), { lo: Number(r.lo) || 0, hi: Number(r.hi) || 0, desc: String(r.d || ""), exp: Number(r.exp) || 0 });
+    } catch (e) { /* next restart */ }
+  }
+  async flSave(now) {
+    if (now - this.flSweep > 10 * 60e3) {                                          // expired windows + old "not traveling" sightings
+      this.flSweep = now;
+      for (const [id, e] of this.FL) if (e.exp <= now) { this.FL.delete(id); this.flDirty.delete(id); }
+      for (const [id, t] of this.NS) if (now - t > FL_NS_TTL_MS) this.NS.delete(id);
+      const D0 = await this.db(); if (D0) await D0.prepare("DELETE FROM ow_flight WHERE exp <= ?").bind(now).run().catch(() => {});
+    }
+    if (!this.flDirty.size && !this.flGone.size) return;
+    const D = await this.db(); if (!D) { this.flDirty.clear(); this.flGone.clear(); return; }
+    const st = [];
+    for (const id of this.flDirty) { const e = this.FL.get(id); if (e) st.push(D.prepare("INSERT INTO ow_flight (pid, lo, hi, d, exp) VALUES (?, ?, ?, ?, ?) ON CONFLICT (pid) DO UPDATE SET lo = excluded.lo, hi = excluded.hi, d = excluded.d, exp = excluded.exp").bind(id, e.lo, e.hi, e.desc, e.exp)); }
+    for (const id of this.flGone) st.push(D.prepare("DELETE FROM ow_flight WHERE pid = ?").bind(id));
+    this.flDirty.clear(); this.flGone.clear();
+    if (st.length) { try { await D.batch(st); } catch (e) { /* next change writes again */ } }
+  }
+
   // ---- estimates: memory -> D1 ow_est -> FFScouter (Hub key, batched) ----
   async db() {
     const D = this.env.OC_DB; if (!D) return null;
-    if (!this.dbReady) { await D.prepare("CREATE TABLE IF NOT EXISTS ow_est (pid INTEGER PRIMARY KEY, bss REAL, bs TEXT, at INTEGER)").run().catch(() => {}); this.dbReady = true; }
+    if (!this.dbReady) { await D.prepare("CREATE TABLE IF NOT EXISTS ow_est (pid INTEGER PRIMARY KEY, bss REAL, bs TEXT, at INTEGER)").run().catch(() => {});
+      await D.prepare("CREATE TABLE IF NOT EXISTS ow_flight (pid INTEGER PRIMARY KEY, lo INTEGER, hi INTEGER, d TEXT, exp INTEGER)").run().catch(() => {}); this.dbReady = true; }
     return D;
   }
   async estFor(F, fid, now) {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.52.129
+// @version      0.3.52.130
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.52.129';
+    const VERSION = '0.3.52.130';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -148,6 +148,8 @@
         layout: 'hbs_layout',
         meC: 'hbs_me',
         cwq: 'hbs_cw_queued',
+        psFl: 'hbs_ps_fl',
+        psRel: 'hbs_ps_rel',
     };
 
     const store = {
@@ -10223,14 +10225,19 @@
                 tip: end ? (st === 'Hospital' ? 'Out of hospital' : 'Out of jail') + ' when this reaches 0:00 (exact)' : st + ' - release time not known yet' };
         }
         if (st === 'Traveling') {
-            const d = same ? X.desc : '', home = /\breturning\b|\bto torn\b/i.test(d);
+            const w0 = !(same && X.dep) && SU.flWin ? SU.flWin(r.tid) : null;
+            if (!(same && X.dep) && SU.flNeed) SU.flNeed(r.tid);
+            const d = (same ? X.desc : '') || (w0 ? w0.desc : ''), home = /\breturning\b|\bto torn\b/i.test(d);
             const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
             const sp = (same && X.sp) || spOf(r.side || 'en', r.tid);
-            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, sp) : 0;
-            const end = same && X.dep && fl ? X.dep + fl * 0.97 : 0, endHi = end ? X.dep + fl * 1.03 : 0;
+            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, same ? X.pt : '', sp) : 0;
+            let end = same && X.dep && fl ? X.dep + fl * 0.97 : 0, endHi = end ? X.dep + fl * 1.03 : 0, sg = '';
+            if (!end && w0 && fl) { const nar = w0.lo && w0.hi - w0.lo <= 180;
+                end = w0.lo ? w0.lo + fl * 0.97 : 0; endHi = w0.hi + fl * 1.03; sg = nar ? '' : '1'; if (nar) end = (w0.lo + w0.hi) / 2 + fl * 0.97; }
             const hmW = t2 => new Date(t2 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && sp === 'biz',
-                back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,
+            const vEnd = end || (sg ? endHi : 0);
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, end2: sg ? endHi : 0, sg, est: 1, g: vEnd ? 1 : 3, biz: same && sp === 'biz',
+                back: home ? 0 : fl, v: vEnd ? Math.max(0, vEnd - now) + (home ? 0 : fl) : 9e6,
                 tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ` - lands between ${hmW(end)} and ${hmW(endHi)} (Torn flight times vary +-3%) - ESTIMATED: the flight start the Hub saw (give or take 15 s) + the flight time by ` + stPlane(X.pt, sp) : ' - no ETA (the flight start wasn\'t seen)') };
         }
         if (st === 'Abroad') { const p = stPlace(same ? X.desc : '') || (r && r.st === 'Abroad' ? stPlace(r.stTxt) : null);
@@ -10246,9 +10253,11 @@
     }
     function stLine2(d) {
         const T = d.querySelector('.t'), end = num(d.dataset.end), now = Date.now() / 1000, k = d.dataset.k;
-        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? (end > now ? '~' + stHM(end - now) : 'landing') : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
+        const end2 = num(d.dataset.end2), wide = d.dataset.sg === '1';
+        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (wide ? (end > now ? '>' + stHM(end - now) : end2 > now ? '<' + stHM(end2 - now) : 'landing')
+            : end ? (end > now ? '~' + stHM(end - now) : 'landing') : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
         stChars(T, t);
-        const e = k === 'trav' && end ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
+        const e = k === 'trav' && (end || (wide && end2)) ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
         const two = t ? '1' : ''; if (d.dataset.two !== two) d.dataset.two = two;
     }
     const PAGE_T0 = (performance && performance.timeOrigin) || Date.now();
@@ -10268,6 +10277,8 @@
         if (sameK && old && (endN ? Math.abs(endN - old) <= 2 : old > nowS - 5)) endN = old;
         if (d.dataset.k !== s.k) d.dataset.k = s.k;
         const end = endN ? String(endN) : ''; if (d.dataset.end !== end) d.dataset.end = end;
+        const end2 = s.end2 ? String(Math.round(s.end2)) : ''; if (d.dataset.end2 !== end2) d.dataset.end2 = end2;
+        const sg = s.sg || ''; if (d.dataset.sg !== sg) d.dataset.sg = sg;
         const pl = s.pl ? '1' : ''; if (d.dataset.pl !== pl) d.dataset.pl = pl;
         const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
         li.__hbX = X;
@@ -10294,7 +10305,7 @@
     }
     const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac, .hbc-asl, .hbc-asx, .hbc-asb, .hbo-k')); };
     setInterval(() => {
-        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); });
+        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end || d.dataset.end2) stLine2(d); });
         document.querySelectorAll('li.hbo-fmt > .hbo-st.jail[data-end] > .l2, li.hbo-fmt > .hbo-st.hosp[data-end] > .l2').forEach(t => { const d = t.parentElement;
             const v = owClock(num(d.dataset.end) - Date.now() / 1000); if (t.textContent !== v) { t.textContent = v; d.dataset.h = ''; } }); }, 1000);
     function stWatch(ul) {
@@ -10900,13 +10911,35 @@ ${WF_PANEL_CSS}`;
             const ad = String(r.apiDesc || ''), adHome = /returning|\bto torn\b/i.test(ad), adTo = !adHome && /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(ad);
             const pl = t.replace(/ETA.*$/i, '') + ' ' + (adHome ? 'torn' : adTo ? adTo[1] : ''), home = /\btorn\b/i.test(pl), p = OW_PL.find(x => x[0].test(pl));
             const eta = /ETA\s*~?\s*(\d+):(\d{2})/i.exec(t), mins = /ETA\s*~?\s*(\d+)\s*MIN/i.exec(t);
-            let sec = eta ? num(eta[1]) * 3600 + num(eta[2]) * 60 : mins ? num(mins[1]) * 60 : 0, tip = '', landing = false;
-            if (!sec && r.apiDep) { const P = stPlace(adHome ? (/\bfrom (?:the )?(.+?)\s*$/i.exec(ad) || [])[1] || '' : adTo ? adTo[1] : ''), fl = P ? stFlight(P, r.apiPt, '') : 0;
-                if (fl) { const lo = r.apiDep + fl * 0.97 - num(r.apiAcc), hi = r.apiDep + fl * 1.03 + num(r.apiAcc), nw = Date.now() / 1000;
-                    sec = Math.max(0, Math.round(lo - nw)); landing = nw >= lo;
-                    const hm = t2 => new Date(t2 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                    tip = `Lands between ${hm(lo)} and ${hm(hi)} (estimate: flight start ${num(r.apiAcc) <= 5 ? 'seen on a war page' : '+- ' + Math.max(1, Math.round(num(r.apiAcc) / 60)) + ' min'}, ${stPlane(r.apiPt, '')}, Torn flight times vary +-3%)`; } }
-            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : 'Trav'), l2: landing ? 'landing' : sec ? '~' + Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') : 'ETA ?', est: !!sec || landing, g: 1, v: landing ? 0 : sec || 9e6, tip };
+            const hm2 = x => Math.floor(x / 3600) + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0'), nw = Date.now() / 1000;
+            const w0 = SU.flWin ? SU.flWin(r.tid) : null, wd = w0 && w0.desc ? String(w0.desc) : '';
+            const wHome = /returning|\bto torn\b/i.test(wd), wTo = !wHome && /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(wd);
+            const placeTxt = adHome ? (/\bfrom (?:the )?(.+?)\s*$/i.exec(ad) || [])[1] || '' : adTo ? adTo[1] : wHome ? (/\bfrom (?:the )?(.+?)\s*$/i.exec(wd) || [])[1] || '' : wTo ? wTo[1] : (p ? p[1] : '');
+            const P = stPlace(placeTxt), fl = P && (adHome || adTo || wHome || wTo || p) ? stFlight(P, r.apiPt, '') : 0;
+            const acc = num(r.apiAcc), apiW = r.apiDep ? { lo: r.apiDep - acc, hi: r.apiDep + acc } : null;
+            let own = apiW && acc <= 90 ? apiW : w0 && w0.lo && w0.hi - w0.lo <= 180 ? { lo: w0.lo, hi: w0.hi } : null;
+            let sec = 0, tip = '', landing = false, l2 = '';
+            const hm = t2 => new Date(t2 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            if (own && fl) {
+                const lo = own.lo + fl * 0.97, hi = own.hi + fl * 1.03;
+                sec = Math.max(0, Math.round(lo - nw)); landing = nw >= lo; l2 = landing ? 'landing' : '~' + hm2(sec);
+                tip = `Lands between ${hm(lo)} and ${hm(hi)} (estimate: flight start ${own.hi - own.lo <= 10 ? 'seen on a page' : '+- ' + Math.max(1, Math.round((own.hi - own.lo) / 120)) + ' min'}, ${stPlane(r.apiPt, '')}, Torn flight times vary +-3%)`;
+            } else if (eta || mins) {
+                sec = eta ? num(eta[1]) * 3600 + num(eta[2]) * 60 : num(mins[1]) * 60; l2 = '~' + hm2(sec);
+            } else {
+                if (SU.flNeed) SU.flNeed(r.tid);
+                let W = w0 ? { lo: w0.lo, hi: w0.hi } : null;
+                if (apiW) W = W ? { lo: Math.max(W.lo, apiW.lo), hi: Math.min(W.hi, apiW.hi) } : apiW;
+                if (W && W.lo && W.lo > W.hi) W = w0 ? { lo: w0.lo, hi: w0.hi } : apiW;
+                if (W && W.hi && fl) {
+                    const E = W.lo ? W.lo + fl * 0.97 : 0, L = W.hi + fl * 1.03;
+                    if (E && nw < E) { sec = Math.round(E - nw); l2 = '>' + hm2(sec); }
+                    else if (nw < L) { sec = Math.round(L - nw); l2 = '<' + hm2(sec); }
+                    else { landing = true; l2 = 'landing'; }
+                    tip = `Lands ${E ? 'between ' + hm(E) + ' and ' + hm(L) : 'by ' + hm(L)} (take-off not seen exactly: ${E ? 'between two sightings' : 'already flying when first seen'}, ${stPlane(r.apiPt, '')}, Torn flight times vary +-3%)`;
+                }
+            }
+            return { k: 'trav', l1: '✈ ' + (home || adHome || wHome ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : P ? (P[1].length <= 7 ? P[1] : P[2]) : 'Trav'), l2: l2 || 'ETA ?', est: !!sec || landing, g: 1, v: landing ? 0 : sec || 9e6, tip };
         }
         if (st === 'Abroad') { const p = OW_PL.find(x => x[0].test(t + ' ' + String(r.apiDesc || ''))); return { k: 'abr', l1: '📍 ' + (p ? p[2] : 'Abroad'), l2: p ? 'abroad' : '', g: 2, v: 0 }; }
         return { k: 'ok', l1: 'Okay', g: 0, v: 0 };
@@ -12447,6 +12480,181 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     };
     }
 
+    const PS_AREA = { 1: 'Torn', 2: 'Mexico', 3: 'Hawaii', 4: 'South Africa', 5: 'Japan', 6: 'China', 7: 'Argentina', 8: 'Switzerland', 9: 'Canada', 10: 'United Kingdom', 11: 'UAE', 12: 'Cayman Islands' };
+    const PS_FLMAX = [[/mexic/i, 26], [/cayman/i, 35], [/canad/i, 41], [/hawai/i, 134], [/united kingdom|\buk\b/i, 159], [/argentin/i, 167], [/switz/i, 175], [/japan/i, 225], [/china/i, 242], [/\buae\b|emirat/i, 271], [/south africa/i, 297]];
+    const psFlMax = desc => { const pl = String(desc || '').replace(/^.*?\b(?:to|from)\b/i, ''); const m = /returning to torn$/i.test(String(desc || '')) ? null : PS_FLMAX.find(x => x[0].test(pl)); return Math.round(((m ? m[1] : 297) * 1.03 + 10) * 60); };
+    const psSameFlight = (a, b) => { const h = d => /returning|\bto torn\b/i.test(d || ''); return !a || !b || (h(a) === h(b) && (h(a) || String(a) === String(b))); };
+    const ps = { last: new Map(), sent: new Map(), q: [], ask: new Map(), askAt: new Map(), abroad: new Map(), busy: false, flushAt: 0, failAt: 0,
+        apiBusy: false, apiTry: new Map(), shown: new Set(), dirty: false, saveAt: 0, prof: null,
+        fl: new Map(Object.entries(store.get(K.psFl, null) || {})), rel: new Map(Object.entries(store.get(K.psRel, null) || {})) };
+    const psFiber = el => { const k = el && Object.keys(el).find(x => x.startsWith('__reactFiber')); return k ? el[k] : null; };
+    const psState = t => ({ hospital: 'Hospital', jail: 'Jail', traveling: 'Traveling', travelling: 'Traveling', abroad: 'Abroad', okay: 'Okay', federal: 'Federal', fallen: 'Fallen' })[String(t || '').toLowerCase()] || '';
+    function psDesc(id, st, text, area) {
+        if (st !== 'Traveling') return '';
+        const t = String(text || ''); if (/traveling to|returning to/i.test(t)) return t.slice(0, 60);
+        if (area > 1 && PS_AREA[area]) return 'Traveling to ' + PS_AREA[area];
+        if (area === 1) { const f = ps.abroad.get(id); return f && PS_AREA[f] ? 'Returning to Torn from ' + PS_AREA[f] : 'Returning to Torn'; }
+        return '';
+    }
+    function psPick(o) {
+        if (!o || typeof o !== 'object' || Array.isArray(o) || o instanceof Node || !o.status || typeof o.status !== 'object') return null;
+        const id = num(o.userID || o.userId || o.user_id || o.ID || ((o.playername || o.playerName || o.name) ? o.id : 0)); if (!(id > 0)) return null;
+        const s = o.status, st = psState(s.text || s.state || s.type); if (!st) return null;
+        const area = num(s.area), until = st === 'Hospital' || st === 'Jail' ? num(s.until) || (num(s.updateAt) > Date.now() / 1000 ? num(s.updateAt) : 0) : 0;
+        return { id, st, area, until, text: s.description || s.details || '' };
+    }
+    function psRead() {
+        const out = [], now = Date.now() / 1000;
+        const note = (p, row, cell, src) => { if (p.st === 'Abroad' && p.area > 1) ps.abroad.set(p.id, p.area);
+            out.push({ id: p.id, st: p.st, desc: psDesc(p.id, p.st, p.text, p.area), until: p.until, row, cell, src }); };
+        document.querySelectorAll('ul[class*="members-list"]').forEach(ul => {
+            let f = psFiber(ul.firstElementChild);
+            for (let i = 0; f && i < 12; i++, f = f.return) { const P = f.memoizedProps; if (P && P.members) {
+                (Array.isArray(P.members) ? P.members : Object.values(P.members)).forEach(x => { const p = psPick(x); if (p) { p.until = 0; note(p, null, null, 'war'); } }); break; } }
+        });
+        if (/profiles\.php/i.test(location.pathname)) {
+            const id = num((/[?&]XID=(\d+)/i.exec(location.search) || [])[1]);
+            if (id && !(ps.prof && ps.prof.id === id && ps.prof.el.isConnected)) {
+                ps.prof = null;
+                for (const el of document.querySelectorAll('.profile-status, .profile-status *')) { let f = psFiber(el), hit = null;
+                    for (let i = 0; f && i < 6 && !hit; i++, f = f.return) { const P = f.memoizedProps; if (P && P.userStatus && P.userStatus.status) hit = P; }
+                    if (hit) { ps.prof = { id, el }; break; } }
+            }
+            if (ps.prof) { let f = psFiber(ps.prof.el), U = null;
+                for (let i = 0; f && i < 6 && !U; i++, f = f.return) { const P = f.memoizedProps; if (P && P.userStatus && P.userStatus.status) U = P.userStatus.status; }
+                const st = U ? psState(U.type) : '';
+                if (st) { const md = document.querySelector('.profile-status .main-desc');
+                    note({ id, st, area: 0, until: st === 'Hospital' || st === 'Jail' ? (num(U.timestamp) > now ? num(U.timestamp) : 0) : 0, text: U.description || '' }, null, md, 'profile'); } }
+        }
+        const root = document.querySelector('.content-wrapper') || document.getElementById('mainContainer'); if (!root) return out;
+        const rows = new Set();
+        for (const a of [...root.querySelectorAll('a[href*="profiles.php?XID="]')].slice(0, 300)) {
+            const row = a.closest('li'); if (!row || rows.has(row) || row.closest('ul[class*="members-list"]') || row.closest('.profile-wrapper')) continue;
+            rows.add(row);
+            let f = psFiber(row), p = null;
+            for (let i = 0; f && i < 8 && !p; i++, f = f.return) { const P = f.memoizedProps; if (P && typeof P === 'object') for (const k in P) { p = psPick(P[k]); if (p) break; } }
+            if (!p) continue;
+            let cell = row.querySelector('.table-cell.status');
+            if (!cell && (p.st === 'Hospital' || p.st === 'Jail')) cell = [...row.querySelectorAll('span, div')].find(e => !e.children.length && e.textContent.trim() === p.st) || null;
+            note(p, row, cell, 'list');
+        }
+        return out;
+    }
+
+    function psSight(items) {
+        const now = Date.now();
+        for (const it of items) {
+            const k = String(it.id), prev = ps.last.get(k);
+            if (it.st === 'Traveling') {
+                if (!prev || prev.st !== 'Traveling') {
+                    const lo = prev && now - prev.t <= 6 * 3600e3 ? prev.t : 0;
+                    ps.last.set(k, { st: it.st, t: now, desc: it.desc });
+                    psFlPut(k, lo ? Math.round(lo / 1000) : 0, Math.round(now / 1000), it.desc);
+                    ps.q.push([it.id, it.st, it.desc, now, lo]);
+                    ps.sent.set(k, { st: it.st, t: now });
+                } else if (!prev.desc && it.desc) prev.desc = it.desc;
+                continue;
+            }
+            ps.last.set(k, { st: it.st, t: now });
+            const w = ps.fl.get(k); if (w && now / 1000 > w.hi + 5) { ps.fl.delete(k); ps.dirty = true; }
+            const s = ps.sent.get(k);
+            if (!s || s.st !== it.st || now - s.t > 10 * 60e3) { ps.q.push([it.id, it.st, '', now, 0]); ps.sent.set(k, { st: it.st, t: now }); }
+        }
+        if (ps.q.length > 900) ps.q.splice(0, ps.q.length - 900);
+    }
+    function psFlPut(k, lo, hi, desc) {
+        const e = ps.fl.get(k), nowS = Date.now() / 1000;
+        if (e && e.exp > nowS && psSameFlight(e.desc, desc) && hi >= (e.lo || 0)) {
+            let ch = false;
+            if (hi < e.hi) { e.hi = hi; ch = true; }
+            if (lo > (e.lo || 0) && lo < e.hi) { e.lo = lo; ch = true; }
+            if (!e.desc && desc) { e.desc = desc; e.exp = e.hi + psFlMax(desc); ch = true; }
+            if (ch) ps.dirty = true; return;
+        }
+        ps.fl.set(k, { lo: lo && lo < hi ? lo : 0, hi, desc: desc || '', exp: hi + psFlMax(desc) }); ps.dirty = true;
+    }
+    function psFlush() {
+        const now = Date.now();
+        if (!me || ps.busy || now - ps.flushAt < 4000 || now - ps.failAt < 60e3 || !pageScrapeAllowed()) return;
+        const ask = [];
+        for (const [k, at] of ps.ask) { if (now - at > 30e3) { ps.ask.delete(k); continue; }
+            const w = ps.fl.get(k), narrow = w && w.lo && w.hi - w.lo <= 180;
+            if (!narrow && now - (ps.askAt.get(k) || 0) > 60e3 && ask.length < 150) ask.push(num(k)); }
+        if (!ps.q.length && !ask.length) return;
+        ps.busy = true; ps.flushAt = now;
+        const batch = ps.q.splice(0, 300);
+        const seen = batch.map(x => [x[0], x[1], x[2], Math.round((now - x[3]) / 1000), x[4] ? Math.round((x[3] - x[4]) / 1000) : -1]);
+        ask.forEach(id => ps.askAt.set(String(id), now));
+        // [HB Suite] Hub API — op "ow" do "fl": statuses seen on this page (changes only) in, take-off windows of travellers on your war lists out (no Torn call)
+        hub('ow', { do: 'fl', seen, ask }).then(r => {
+            if (!r || !r.ok) { ps.failAt = Date.now(); return; }
+            Object.entries(r.fl || {}).forEach(([k, w]) => { if (Array.isArray(w) && num(w[1])) psFlPut(k, num(w[0]), num(w[1]), String(w[2] || '')); });
+        }).catch(() => { ps.failAt = Date.now(); ps.q = batch.concat(ps.q).slice(0, 900); }).then(() => { ps.busy = false; });
+    }
+    function psWin(id) { const e = ps.fl.get(String(id)); return e && e.exp > Date.now() / 1000 ? e : null; }
+    function psNeed(id) { ps.ask.set(String(id), Date.now()); }
+
+    function psRel(id, st) { const e = ps.rel.get(String(id)); return e && e.st === st && e.until > Date.now() / 1000 - 60 ? e.until : 0; }
+    function psApi(need) {
+        if (ps.apiBusy || !need.length || !keyOk()) return;
+        const now = Date.now(), it = need.find(x => now - (ps.apiTry.get(x.id) || 0) > 60e3); if (!it) return;
+        ps.apiBusy = true; ps.apiTry.set(it.id, now);
+        // [HB Suite] Torn API — statuses on any page: one player's basic (status + release time) - only for a Hospital / Jail
+        tornGet(`https://api.torn.com/user/${it.id}?selections=basic`).then(d => {
+            const s = (d && d.status) || {}, st = psState(s.state), u = num(s.until);
+            if (st) { ps.rel.set(String(it.id), { st, until: u }); ps.dirty = true; }
+        }).catch(() => {   }).then(() => { ps.apiBusy = false; });
+    }
+    const psClock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+        return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
+    function psDraw(items) {
+        const skip = /\/(hospitalview|jailview)\.php/i.test(location.pathname), keep = new Set(), need = [], now = Date.now() / 1000;
+        if (!skip) for (const it of items) {
+            if ((it.st !== 'Hospital' && it.st !== 'Jail') || !it.cell || it.src === 'war') continue;
+            const end = it.until || psRel(it.id, it.st);
+            if (!end) { const r = (it.row || it.cell).getBoundingClientRect(); if (r.bottom > -100 && r.top < innerHeight + 100) need.push(it); continue; }
+            const k = it.st === 'Hospital' ? 'hosp' : 'jail';
+            if (it.src === 'profile') {
+                let b = it.cell.querySelector('.hbs-rtp');
+                if (!b) { b = document.createElement('span'); b.innerHTML = '<span>Out in</span><span class="t"></span>'; const lf = [...it.cell.querySelectorAll('*')].find(e => !e.children.length && /\bin (hospital|jail)\b/i.test(e.textContent)); if (lf) lf.after(b); else it.cell.appendChild(b); }
+                b.className = 'hbs-rtp ' + k; b.dataset.end = String(end); keep.add(b);
+            } else {
+                const host = it.cell.classList.contains('table-cell') || it.cell.children.length ? it.cell : it.cell.parentElement;
+                let d = host.querySelector(':scope > .hbs-rt');
+                if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"></span><span class="t"></span>'; host.appendChild(d); }
+                [...host.children].forEach(c => { if (c !== d && c.dataset.hbsHide !== '1') c.dataset.hbsHide = '1'; });
+                d.className = 'hbs-rt ' + k; d.firstChild.textContent = it.st; d.dataset.end = String(end); keep.add(d);
+            }
+        }
+        for (const d of ps.shown) if (!keep.has(d)) { const h = d.parentElement; d.remove(); if (h) h.querySelectorAll('[data-hbs-hide="1"]').forEach(c => { delete c.dataset.hbsHide; }); }
+        ps.shown = keep; psTickT();
+        psApi(need);
+    }
+    function psTickT() { const now = Date.now() / 1000;
+        ps.shown.forEach(d => { const t = d.querySelector('.t'), v = psClock(num(d.dataset.end) - now); if (t && t.textContent !== v) t.textContent = v; }); }
+    function psSave() {
+        if (!ps.dirty || Date.now() - ps.saveAt < 30e3) return;
+        const nowS = Date.now() / 1000, F = {}, R = {};
+        ps.fl.forEach((e, k) => { if (e.exp > nowS) F[k] = e; else ps.fl.delete(k); });
+        ps.rel.forEach((e, k) => { if (e.until > nowS - 60) R[k] = e; else ps.rel.delete(k); });
+        store.set(K.psFl, F); store.set(K.psRel, R); ps.dirty = false; ps.saveAt = Date.now();
+        ps.last.forEach((e, k) => { if (Date.now() - e.t > 6 * 3600e3) ps.last.delete(k); });
+    }
+    (function psStart() {
+        const st = document.createElement('style'); st.id = 'hbs-ps-css';
+        st.textContent = `.hbs-rt{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;font:bold 11px/1.15 Arial,sans-serif;text-align:center;}
+            .hbs-rt .t{font:10px/1.15 Consolas,Menlo,monospace;} .hbs-rt.hosp{color:#ff6b6b;} .hbs-rt.jail{color:#d9a35a;}
+            [data-hbs-hide="1"]{display:none !important;}
+            .hbs-rtp{display:inline-flex;flex-direction:column;align-items:center;margin-left:10px;padding:2px 8px;border-radius:4px;background:rgba(0,0,0,.6);border:1px solid rgba(255,107,107,.5);font:bold 11px/1.15 Arial,sans-serif;color:#ff8a8a;vertical-align:middle;}
+            .hbs-rtp.jail{color:#e8b46a;border-color:rgba(217,163,90,.5);} .hbs-rtp .t{font:12px/1.15 Consolas,Menlo,monospace;}`;
+        (document.head || document.documentElement).appendChild(st);
+        setInterval(() => {
+            if (!pageScrapeAllowed()) return;
+            try { const items = psRead(); psSight(items); psDraw(items); psFlush(); psSave(); } catch (e) {   }
+        }, 1500);
+        setInterval(() => { try { psTickT(); } catch (e) {   } }, 1000);
+    })();
+
     let HBC = null;
     function callsTestScript() { const p = document.getElementById('hbc-panel'); return !!((p && !p.dataset.suite) || document.querySelector('meta[name="hb-script"][content="HB Calls (Test)"]')); }
     function callsStart() {
@@ -12459,6 +12667,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     owSt: (fids, need) => owStMap(fids, need),
                     owLa: (fids, need) => owLaMap(fids, need),
                     owView: (fids, seen) => owView(fids, seen),
+                    flWin: id => psWin(id), flNeed: id => psNeed(id),
                     owEst: tid => owEst(tid),
                     owJailDrop: pid => owJailDrop(pid),
                     ffOthers: ids => owFfMap(ids),
