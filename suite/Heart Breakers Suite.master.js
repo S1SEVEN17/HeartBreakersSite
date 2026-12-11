@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.55 (test) - 📱 Taps on the Suite panel press the button you touched (was: whatever sat under the lifted finger, which on
+ *          PDA could be a neighbour) and never drop another button's tap.
  *  v0.3.55 (test) - 🎯 Your targets filter buttons work during a live war: the War tab no longer redraws under a finger
  *          (or mouse) that's pressing, and the filter controls answer through one listener that survives redraws.
  *  v0.3.54 (Dec 11 2026) - PUBLISHED (user: "Publish to main branch.") - every test change below (test builds 0.3.53.135 - 0.3.53.139).
@@ -16502,7 +16504,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             if (e.pointerType === 'mouse' || e.button > 0) { dn = null; return; }
             let root = e.target && e.target.closest && e.target.closest(ROOTS);
             if (root === document.body || root === document.documentElement) root = null;     // never the whole page
-            dn = root && !own(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), root, clicked: false } : null;
+            dn = root && !own(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), root, clicked: false, tg: e.target } : null;
         }, true);
         document.addEventListener('pointerup', e => {
             const d = dn; if (!d || e.pointerId !== d.id) return; dn = null;
@@ -16511,15 +16513,21 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             const x = e.clientX, y = e.clientY;
             setTimeout(() => {                                     // after the page's own pointerup handlers (drags end there)
                 if (d.clicked) return;                             // the browser's click already came: nothing to do
-                let tg = document.elementFromPoint(x, y);
+                // (0.3.55, user: "Target filter buttons aren't working on the war tab ... none of the buttons for quick setting
+                // or removing individual filters") the element PRESSED is used while it's still on the page; the point under
+                // the finger only when a redraw replaced it - on TornPDA the point can land on a neighbour (the page's zoom /
+                // scroll), and the press went to the wrong place while the real tap was dropped as a duplicate
+                let tg = d.tg && d.tg.isConnected && d.root.contains(d.tg) ? d.tg : document.elementFromPoint(x, y);
                 if (!tg || !d.root.isConnected || !d.root.contains(tg)) return;
                 if (tg.closest('input, select, textarea, label, option') || own(tg)) return;
                 // (0.3.41, user: "The docks minimize/show button is still lacking responsiveness on PDA.") the dock's
                 // tab / ⌃ / ⌄ / ⚙ are icon buttons: the finger lands on the SVG drawing inside them, and an SVG shape has
                 // no .click() - so the press silently did nothing. Press the button / link it belongs to; anything else
                 // gets a real bubbling click event.
-                tg = tg.closest('button, a, [role="button"], summary') || tg;
-                skipUntil = Date.now() + 1500; skipRoot = d.root;
+                const hit = tg.closest('button, a, [role="button"], summary');
+                if (!hit) return;                                  // (0.3.55) nothing to press there: the browser's own tap is left alone
+                tg = hit;
+                skipUntil = Date.now() + 1500; skipRoot = tg;      // (0.3.55) only a repeat of THIS press is dropped (was: any tap in the panel)
                 try { if (typeof tg.click === 'function') tg.click(); else tg.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); } catch (_) { /* */ }
             }, 0);
         }, true);

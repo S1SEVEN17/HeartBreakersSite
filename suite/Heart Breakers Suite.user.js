@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.54.141
+// @version      0.3.54.142
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.54.141';
+    const VERSION = '0.3.54.142';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -12922,7 +12922,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             if (e.pointerType === 'mouse' || e.button > 0) { dn = null; return; }
             let root = e.target && e.target.closest && e.target.closest(ROOTS);
             if (root === document.body || root === document.documentElement) root = null;
-            dn = root && !own(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), root, clicked: false } : null;
+            dn = root && !own(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), root, clicked: false, tg: e.target } : null;
         }, true);
         document.addEventListener('pointerup', e => {
             const d = dn; if (!d || e.pointerId !== d.id) return; dn = null;
@@ -12931,11 +12931,13 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             const x = e.clientX, y = e.clientY;
             setTimeout(() => {
                 if (d.clicked) return;
-                let tg = document.elementFromPoint(x, y);
+                let tg = d.tg && d.tg.isConnected && d.root.contains(d.tg) ? d.tg : document.elementFromPoint(x, y);
                 if (!tg || !d.root.isConnected || !d.root.contains(tg)) return;
                 if (tg.closest('input, select, textarea, label, option') || own(tg)) return;
-                tg = tg.closest('button, a, [role="button"], summary') || tg;
-                skipUntil = Date.now() + 1500; skipRoot = d.root;
+                const hit = tg.closest('button, a, [role="button"], summary');
+                if (!hit) return;
+                tg = hit;
+                skipUntil = Date.now() + 1500; skipRoot = tg;
                 try { if (typeof tg.click === 'function') tg.click(); else tg.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); } catch (_) {   }
             }, 0);
         }, true);
