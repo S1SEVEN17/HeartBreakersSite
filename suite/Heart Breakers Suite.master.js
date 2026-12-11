@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.53 (test) - 🎯 War tab "Your targets" has its own filters, like the war page: quick select (Hittable now, My FF
+ *          range, Hosp <5m, By terms, All) always shown; ▾ More opens Activity, Status, FF score, Stats and Sort right
+ *          under it. My FF range's boxes set your range (the old ✎ range box is gone).
  *  v0.3.53 (test) - ⚔ Other wars' Status cells have no hover text (it showed twice) - as on our own war.
  *  v0.3.53 (test) - 🏥⛓ Hospital and jail timers on every page that shows those statuses (faction rosters, profiles, friends
  *          / enemies / target lists, search), in the war list's style. The page's own release time is used first; only
@@ -939,6 +942,7 @@
         layout: 'hbs_layout',                  // ⚙ Layout: {order, bar, hide, home, homeOff} (0.2.0)
         meC: 'hbs_me',                         // your Hub identity {me, exp} (same life as the Hub session)
         cwq: 'hbs_cw_queued',                  // in the Chain Watch queue (reconnect after a page load to keep alerts)
+        wtf: 'hbs_wt_filter',                  // (0.3.53) 🎯 Your targets filters {preset, act, st, ffMin, ffMax, sMin, sMax, sort}
         psFl: 'hbs_ps_fl',                     // (0.3.53) ✈ take-off windows of travellers {pid: {lo, hi, desc, exp}} - kept until the flight ends
         psRel: 'hbs_ps_rel',                   // (0.3.53) 🏥⛓ release times from your key {pid: {st, until}} - kept until the release
     };
@@ -2364,6 +2368,17 @@
             #hbs-panel .hbs-wrow .hbs-btn{flex:0 0 auto;text-decoration:none;} #hbs-panel .hbs-wrow.off{opacity:.5;}
             #hbs-panel .hbs-wst{font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap;background:#2f5f3a;color:#b6f0c4;} #hbs-panel .hbs-wst.no{background:#5f2f2f;color:#ffbcbc;} #hbs-panel .hbs-wst.aw{background:#2b2f37;color:#cfd3da;}
             #hbs-panel .hbs-wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px;}
+            /* (0.3.53) 🎯 Your targets filters - the war page's look, compact */
+            #hbs-panel .hbs-wtf{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;}
+            #hbs-panel .hbs-wtf .ch,#hbs-panel .hbs-wtfm .ch{display:inline-flex;align-items:center;border:1px solid #444;background:#26292e;color:#cfd3d8;border-radius:12px;padding:2px 8px;font:11px/16px Arial,sans-serif;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
+            #hbs-panel .hbs-wtf .ch.ps{border-radius:7px;font-weight:bold;} #hbs-panel .hbs-wtf .ch.mo{border-radius:7px;font-weight:bold;color:var(--acc);border-color:var(--acc);background:transparent;}
+            #hbs-panel .hbs-wtf .ch.on,#hbs-panel .hbs-wtfm .ch.on{background:rgba(255,180,84,.16);border-color:#FFB454;color:#ffd9a6;} #hbs-panel .hbs-wtfm .ch.off{opacity:.45;text-decoration:line-through;}
+            #hbs-panel .hbs-wtfm{margin-top:6px;background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:6px;}
+            #hbs-panel .hbs-wtfm .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;} #hbs-panel .hbs-wtfm .wide{grid-column:span 2;}
+            #hbs-panel .hbs-wtfm .sec{background:#16181b;border:1px solid #2c3036;border-radius:7px;padding:4px 5px;min-width:0;text-align:center;}
+            #hbs-panel .hbs-wtfm .t{font:bold 9.5px Arial,sans-serif;color:#9aa0a8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px;} #hbs-panel .hbs-wtfm .t i{text-transform:none;font-style:normal;color:var(--acc);}
+            #hbs-panel .hbs-wtfm .row{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;}
+            #hbs-panel .hbs-wtfm input.hbs-input{width:56px;margin:0;padding:2px 4px;text-align:center;} #hbs-panel .hbs-wtfm select.hbs-input{width:auto;max-width:100%;margin:0;padding:2px 4px;}
             #hbs-panel .hbs-wgrid a{display:block;cursor:pointer;text-decoration:none;text-align:left;padding:5px 7px;border-radius:7px;background:var(--well);border:1px solid var(--edge);min-width:0;}
             #hbs-panel .hbs-wgrid a b{display:block;font-size:12px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} #hbs-panel .hbs-wgrid a span{display:block;font-size:10.5px;color:#bbb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
             #hbs-panel .hbs-wgrid .hbs-tr,#hbs-panel .hbs-wgrid a .hbs-tr{display:flex;align-items:baseline;gap:6px;min-width:0;} #hbs-panel .hbs-wgrid .hbs-tr b{flex:1 1 auto;min-width:0;}
@@ -3809,14 +3824,80 @@
             ${list.length > 5 ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini hbs-pall" data-prall>${prAll ? 'Show top 5 ▴' : `Show all ${list.length} ▾`}</button>` : ''}
             <div class="hbs-hint">🔥 Hitting us +3 · ⚔ Hitter +3 · ⛓ Chainer +2 · 🟢 Online +1 · 💪 Strong +1${P.on ? '' : ' · 🔥 starts when the war does'}</div></div>`;
     }
+    // =====================================================================
+    // 🎯 YOUR TARGETS FILTERS (0.3.53, user: 'On the Suite, "Your Targets" list should get the same filters as the war
+    // page.' -> picked B "Its own filters (compact)": the war page's filters, saved separately (K.wtf). "The "More"
+    // dropdown should drop the filters just below that, not under the targets list.")
+    //   Quick select (always shown): 🎯 Hittable now (Okay in Torn while you're in Torn / abroad in your country, any FF) ·
+    //   📏 My FF range (your saved range - editing its FF boxes changes your range) · ⏱ Out of hosp <5m · ⚖ Allowed by
+    //   terms (termed wars only) · 👥 All. ▾ More opens, right under the quick select: Activity · Status · FF score ·
+    //   Stats (est.) · Sort · Reset. Any change by hand = "⚙ Custom". The war page's Show / Columns aren't here (they hide
+    //   Torn's columns - the Suite list has none). Same data as before: no extra calls.
+    // =====================================================================
+    const WTF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Hosp <5m'], ['terms', '⚖ By terms'], ['all', '👥 All']];
+    const WTF_ACT = [['online', 'Online'], ['idle', 'Idle'], ['offline', 'Offline']];
+    const WTF_ST = [['Okay', 'Okay'], ['Hospital', 'Hosp'], ['Traveling', 'Travel'], ['Abroad', 'Abroad'], ['Jail', 'Jail'], ['Federal', 'Fed']];
+    const WTF_SORT = [['sug', 'Suggested (Okay first, FF high → low)'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
+        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['stat', 'Status (okay, then soonest out)'], ['la', 'Last action (recent first)']];
+    const wtfDef = () => ({ preset: 'ff', act: { online: 1, idle: 1, offline: 1 }, st: { Okay: 1, Hospital: 1, Traveling: 1, Abroad: 1, Jail: 1, Federal: 1 }, ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'sug' });
+    function wtfGet() { const d = wtfDef(), v = store.get(K.wtf, null) || {};
+        return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}) }); }
+    const wtfSave = F => store.set(K.wtf, F);
+    function wtfPreset(F, k) {
+        const d = wtfDef(); Object.assign(F, { preset: k, act: d.act, st: d.st, ffMin: '', ffMax: '', sMin: '', sMax: '' });
+        if (k === 'hit') F.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 1, Jail: 0, Federal: 0 };
+        if (k === 'hosp5') F.st = { Okay: 1, Hospital: 1, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        wtfSave(F);
+    }
+    const wtfNum = v => { const t = String(v == null ? '' : v).trim(); if (!t) return null; const n = estNum(t); return n > 0 ? n : (t === '0' ? 0 : null); };
+    function wtfMatch(F, x, R, TO) {
+        const la = String(x.la || '').toLowerCase(); if (F.act[la] === 0) return false;
+        const st = x.state || 'Okay'; if (F.st[st] === 0) return false;
+        if (F.preset === 'hosp5' && st === 'Hospital' && !(num(x.until) - Date.now() / 1000 > 0 && num(x.until) - Date.now() / 1000 <= 300)) return false;
+        if (F.preset === 'hit' && HBC && HBC.myLoc) { const me0 = HBC.myLoc() || 'Torn', loc = st === 'Abroad' ? (HBC.enLoc(x.pid) || '?') : 'Torn';
+            if ((st === 'Okay' || st === 'Abroad') && loc !== me0) return false; }
+        if (F.preset === 'terms' && TO && !termAllowed(x, TO)) return false;
+        const f0 = F.preset === 'ff' ? R.lo : wtfNum(F.ffMin), f1 = F.preset === 'ff' ? R.hi : wtfNum(F.ffMax);
+        if (f0 != null || f1 != null) { if (x.ff == null || (f0 != null && x.ff < f0 - 1e-9) || (f1 != null && x.ff > f1 + 1e-9)) return false; }
+        const s0 = wtfNum(F.sMin), s1 = wtfNum(F.sMax);
+        if (s0 != null || s1 != null) { const v = estNum(x.est); if (!v || (s0 != null && v < s0) || (s1 != null && v > s1)) return false; }
+        return true;
+    }
+    function wtfSort(F, list) {
+        const now = Date.now() / 1000, d = /_a$/.test(F.sort) ? 1 : -1, k = F.sort.replace(/_[ad]$/, '');
+        const wait = x => x.state === 'Okay' ? 0 : num(x.until) > now ? num(x.until) - now : 9e7;
+        const laM = x => { const a = { online: 0, idle: 1, offline: 2 }[String(x.la || '').toLowerCase()]; return (a == null ? 3 : a) * 1e9 + (num(x.lt) ? now - num(x.lt) : 9e8); };
+        const val = x => k === 'ff' ? x.ff : k === 'st' ? (estNum(x.est) || null) : k === 'lv' ? num(x.level) : null;
+        if (k === 'sug') return list.filter(x => x.state === 'Okay').sort((a, b) => num(b.ff) - num(a.ff))
+            .concat(list.filter(x => x.state !== 'Okay').sort((a, b) => (a.until || 9e12) - (b.until || 9e12) || num(b.ff) - num(a.ff)));
+        if (k === 'stat') return list.slice().sort((a, b) => wait(a) - wait(b) || num(b.ff) - num(a.ff));
+        if (k === 'la') return list.slice().sort((a, b) => laM(a) - laM(b));
+        return list.slice().sort((a, b) => { const va = val(a), vb = val(b); if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1; return (va - vb) * d; });
+    }
+    function wtfHtml(F, R, TO) {
+        const open = cfOpen('wtmore'), pre = WTF_PRE.filter(x => x[0] !== 'terms' || TO);
+        const ch = (grp, k, l, on) => `<button type="button" class="ch ${on ? 'on' : 'off'}" data-wtfc="${grp}:${k}">${esc(l)}</button>`;
+        const inp = (k, ph, v) => `<input type="text" inputmode="decimal" autocomplete="off" class="hbs-input" data-wtfi="${k}" placeholder="${ph}" value="${esc(v)}">`;
+        const ffLo = F.preset === 'ff' ? R.lo.toFixed(1) : F.ffMin, ffHi = F.preset === 'ff' ? R.hi.toFixed(1) : F.ffMax;
+        return `<div class="hbs-wtf">${pre.map(([k, l]) => `<button type="button" class="ch ps${F.preset === k ? ' on' : ''}" data-wtfp="${k}">${esc(l)}</button>`).join('')}
+            <button type="button" class="ch mo${open ? ' on' : ''}" data-cfold="wtmore">${open ? '▴ Less' : '▾ More'}</button></div>
+            ${open ? `<div class="hbs-wtfm"><div class="g">
+              <div class="sec"><div class="t">Activity</div><div class="row">${WTF_ACT.map(([k, l]) => ch('act', k, l, F.act[k] !== 0)).join('')}</div></div>
+              <div class="sec"><div class="t">Status</div><div class="row">${WTF_ST.map(([k, l]) => ch('st', k, l, F.st[k] !== 0)).join('')}</div></div>
+              <div class="sec"><div class="t">FF score${F.preset === 'ff' ? ' <i>(your range)</i>' : ''}</div><div class="row">${inp('ffMin', 'Min', ffLo)} – ${inp('ffMax', 'Max', ffHi)}</div></div>
+              <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min', F.sMin)} – ${inp('sMax', 'Max', F.sMax)}</div></div>
+              <div class="sec wide"><div class="t">Sort</div><div class="row"><select class="hbs-input" data-wtfs>${WTF_SORT.map(([k, l]) => `<option value="${k}"${k === F.sort ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                <button type="button" class="hbs-btn hbs-ghost hbs-mini" data-wtfreset>Reset</button></div></div></div></div>` : ''}`;
+    }
     function warTargetsHtml(compact) {
         const R = warRange(), key = ffKey(), C = store.get(K.warFF, null) || {}, FM = num(C.fid) === wt.fid ? C.m || {} : {};
         const rng = `FF ${R.lo.toFixed(1)} – ${R.hi.toFixed(1)}`;
-        const inputs = `<div class="hbs-wrange"><span>Your FF range</span><input type="number" class="hbs-input" data-wrange="lo" min="1" max="10" step="0.1" value="${R.lo}"><span>to</span>
-            <input type="number" class="hbs-input" data-wrange="hi" min="1" max="10" step="0.1" value="${R.hi}"></div>`;
-        let head = `<div class="hbs-r1"><span class="hbs-name">🎯 Your targets</span>${compact ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-cfold="warrange">${rng} ✎</button>` : `<span class="hbs-chip">${rng}</span>`}</div>`;
+        // (0.3.53) the FF range box / ✎ is gone: 📏 My FF range + its FF score boxes under ▾ More set your range now
+        let head = `<div class="hbs-r1"><span class="hbs-name">🎯 Your targets</span><span class="hbs-chip" data-wtfn>${rng}</span></div>`;
         if (!key) return `<div class="hbs-card">${head}<div class="hbs-hint">Add your <b>FFScouter key</b> in ⚙ Settings to see the enemy members in your fair-fight range - the hits that pay the most respect. The key stays on this device.</div></div>`;
-        head += !compact || cfOpen('warrange') ? inputs : '';
+        const WF0 = wtfGet(), TO0 = termNow();
+        if (WF0.preset === 'terms' && !TO0) wtfPreset(WF0, 'ff');                  // no termed war any more: back to your range
+        head += wtfHtml(WF0, R, TO0);
         if (!wt.mem) return `<div class="hbs-card">${head}<div class="hbs-hint">${wt.err ? esc(wt.err) : 'Reading the enemy faction…'}</div></div>`;
         // (0.3.41, user: "Share information that's already available.") the War tab uses what Torn's war list showed in the
         // last 90 s (status, hospital time, online / idle / offline, FF / stats from CAT or FFScouter) over the Suite's own
@@ -3828,15 +3909,16 @@
                 if (y.ff == null && d.ff != null) y.ff = d.ff;
                 if (!y.est && d.estTxt) y.est = d.estTxt; }
             return y; });
-        const inR = all.filter(x => x.ff != null && x.ff >= R.lo - 1e-9 && x.ff <= R.hi + 1e-9), noFF = all.filter(x => x.ff == null).length;
-        const ok = inR.filter(x => x.state === 'Okay').sort((a, b) => b.ff - a.ff);
-        const off = inR.filter(x => x.state !== 'Okay').sort((a, b) => (a.until || 9e12) - (b.until || 9e12) || b.ff - a.ff);
-        const slots = compact ? WT_SLOTS_C : WT_SLOTS, show = ok.slice(0, slots).concat(off.slice(0, Math.max(0, slots - ok.length)));
-        const atk = pid => `https://www.torn.com/page.php?sid=attack&user2ID=${pid}`;   // (0.2.97) loader.php was phased out
+        // (0.3.53) 🎯 filters (K.wtf) in place of the FF range only; "Suggested" = the old order (Okay by FF, then soonest out)
         const TO = termNow();                                     // ⚖ (0.3.38) termed war: online / idle-too-short = "Not allowed"
+        const inR = wtfSort(WF0, all.filter(x => wtfMatch(WF0, x, R, TO)));
+        const slots = compact ? WT_SLOTS_C : WT_SLOTS, show = inR.slice(0, slots);
+        const ffT = x => x.ff == null ? '–' : x.ff.toFixed(2);
+        head = head.replace('<span class="hbs-chip" data-wtfn>' + rng + '</span>', `<span class="hbs-chip">${inR.length} / ${all.length} shown</span>`);
+        const atk = pid => `https://www.torn.com/page.php?sid=attack&user2ID=${pid}`;   // (0.2.97) loader.php was phased out
         let list;
         if (!Object.keys(FM).length && wt.ffBusy) list = '<div class="hbs-hint">Asking FFScouter…</div>';
-        else if (!show.length) list = `<div class="hbs-hint">Nobody in ${rng} right now. Widen your range to see more targets.</div>`;
+        else if (!show.length) list = `<div class="hbs-hint">${WF0.preset === 'ff' ? `Nobody in ${rng} right now. Widen your range to see more targets.` : 'Nobody matches these filters right now.'}</div>`;
         else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);   // (0.3.20) difficulty tag + a left edge in its colour
             // (0.3.41, user picked #4 stats estimate and #5 last action) the name line ends in the last action ("now" green
             // while online, else 5m / 3h / 2d), the FF line in the stats estimate (FFScouter's, as the Suite already has it)
@@ -3844,14 +3926,14 @@
             const laTxt = la === 'online' ? 'now' : lm == null ? '' : lm < 60 ? lm + 'm' : lm < 2880 ? Math.round(lm / 60) + 'h' : Math.round(lm / 1440) + 'd';
             const top = `<span class="hbs-tr"><b>${esc(x.name)}</b>${laTxt ? `<em class="hbs-tla${la === 'online' ? ' on' : la === 'idle' ? ' idle' : ''}">${laTxt}</em>` : ''}</span>`;
             const est = x.est ? `<em class="hbs-test">${esc(String(x.est))}</em>` : '';
-            if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>Not allowed</i>${est}</span>${ffTag(x.ff, true)}</div>`;
+            if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}">${top}<span class="hbs-ts">FF ${ffT(x)} · <i>Not allowed</i>${est}</span>${ffTag(x.ff, true)}</div>`;
             // (0.3.41, user: "Still opening the attack page on PDA.") the tile is no longer a real link (data-href, no href):
             // on PDA a link under the finger opened the attack page even when its Call / 🤝 / ✚ buttons took the tap.
             // A tap on the tile itself (name / FF part) or its ⚔ opens the attack page (tileGo, below).
-            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" data-href="${atk(x.pid)}" role="link" tabindex="0">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
+            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" data-href="${atk(x.pid)}" role="link" tabindex="0">${top}<span class="hbs-ts">FF ${ffT(x)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
         else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}" data-tid="${x.pid}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
-            <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}" target="_blank" rel="noopener">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
+            <span class="hbs-ff hbs-ffm">FF ${ffT(x)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}" target="_blank" rel="noopener">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
         // (0.3.40, user: "Remove the text in the screenshots") the termed-war line and the "Higher FF = more respect per
         // hit · N in range · N hittable now · checked" line are gone. "Enemy Scout" and "High Priority" targets can be
         // removed during a termed war -> no 🚨 High priority card while a termed war is set.
@@ -4360,6 +4442,20 @@
         bodyEl.querySelectorAll('[data-scless]').forEach(b => b.addEventListener('click', () => { delete scMore[b.dataset.scless]; render(true); }));
         bodyEl.querySelectorAll('[data-scw]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.scw); scSel = scSel === i ? null : i; render(true); }));
         bodyEl.querySelectorAll('[data-schr]').forEach(b => b.addEventListener('click', () => { const h = Number(b.dataset.schr); scHr = scHr === h ? null : h; render(true); }));
+        // (0.3.53) 🎯 Your targets filters
+        bodyEl.querySelectorAll('[data-wtfp]').forEach(b => b.addEventListener('click', () => { const F = wtfGet(); wtfPreset(F, b.dataset.wtfp); render(true); }));
+        bodyEl.querySelectorAll('[data-wtfc]').forEach(b => b.addEventListener('click', () => { const F = wtfGet(), [g, k] = b.dataset.wtfc.split(':');
+            if (F.preset === 'ff') { const R = warRange(); F.ffMin = R.lo.toFixed(1); F.ffMax = R.hi.toFixed(1); }   // your range stays as the FF filter
+            F[g][k] = F[g][k] === 0 ? 1 : 0; F.preset = 'custom'; wtfSave(F); render(true); }));
+        bodyEl.querySelectorAll('[data-wtfi]').forEach(i => i.addEventListener('change', () => { const F = wtfGet(), k = i.dataset.wtfi, v = i.value.trim();
+            if (F.preset === 'ff' && (k === 'ffMin' || k === 'ffMax')) {          // 📏 My FF range: the boxes ARE your range
+                const R = warRange(), n = Math.round(Number(v) * 10) / 10; if (!(n >= 1 && n <= 10)) { render(true); return; }
+                if (k === 'ffMin') R.lo = n; else R.hi = n; if (R.hi < R.lo) { if (k === 'ffMin') R.hi = R.lo; else R.lo = R.hi; }
+                store.set(K.warRange, R); render(true); return; }
+            if (F.preset === 'ff') { const R = warRange(); F.ffMin = R.lo.toFixed(1); F.ffMax = R.hi.toFixed(1); }
+            F[k] = v.slice(0, 12); F.preset = 'custom'; wtfSave(F); render(true); }));
+        bodyEl.querySelectorAll('[data-wtfs]').forEach(sl => sl.addEventListener('change', () => { const F = wtfGet(); F.sort = sl.value; wtfSave(F); render(true); }));
+        bodyEl.querySelectorAll('[data-wtfreset]').forEach(b => b.addEventListener('click', () => { store.set(K.wtf, null); render(true); }));
         bodyEl.querySelectorAll('[data-wrange]').forEach(i => i.addEventListener('change', () => {
             const R = warRange(), v = Math.round(Number(i.value) * 10) / 10; if (!(v >= 1 && v <= 10)) { i.value = R[i.dataset.wrange]; return; }
             R[i.dataset.wrange] = v; if (R.hi < R.lo) { if (i.dataset.wrange === 'lo') R.hi = R.lo; else R.lo = R.hi; }
@@ -15902,6 +15998,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         // (0.3.41, user: "Share information that's already available.") what Torn's war list shows right now, per enemy:
         // {st, until (Torn time), on: online / idle / offline, ff, estTxt, at} - only rows seen in the last 90 s
         pageInfo: () => { const o = {}, t = Date.now(); Object.keys(DOMEN).forEach(k => { const d = DOMEN[k]; if (d && t - d.at < 90000) o[k] = d; }); return o; },
+        // (0.3.53) for the War tab's 🎯 Hittable now: where you are, and where an enemy is (abroad) - same as the war page's
+        myLoc: () => myLoc(), enLoc: tid => { const e = enOf(tid); return e && e.loc ? e.loc : ''; },
     };
     }
 
