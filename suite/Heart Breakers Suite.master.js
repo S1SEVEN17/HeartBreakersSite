@@ -25,9 +25,10 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.54 (test) - ⚖ The Termed war card is merged into the war card: "Right now" under the countdown / score, the termed
+ *          numbers as its tiles (Members / Tier / Record / Stats behind ▾ Details), the terms as small tags.
  *  v0.3.54 (test) - 🎯 Your targets: the quick-select filters are an even, centred grid; the targets come before Active calls,
  *          Assist requests, your call card and Med-out deals.
- *  v0.3.54 (test) - ⚖ The War tab's Termed war card folds: tap its head (▴ / ▾) to keep just the "Right now" line.
  *  v0.3.54 (test) - ⚔ War tab: the leaders' ⚖ Termed war tile is at the top; the war's rules (e.g. "Tug of War · Frying
  *          Pans only") are a line inside the war card under the start time / score (tap for Torn's descriptions);
  *          🎯 Your targets lists every match in a scroll box 4 targets tall; 🩹 Med-out deals has "New deal with…" - a
@@ -2041,6 +2042,15 @@
             #hbs-panel .hbs-wpace{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--mut);flex-wrap:wrap;}
             #hbs-panel .hbs-wrules{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 0;padding:6px 9px;border:1px solid var(--edge);border-radius:8px;background:var(--well);font-size:11.5px;cursor:pointer;text-align:left;}
             #hbs-panel .hbs-wrules span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #hbs-panel .hbs-wrules i{font-style:normal;opacity:.6;}
+            /* (0.3.54) ⚖ termed war inside the war card (B condensed) */
+            #hbs-panel .hbs-hero.hbs-termh{border-color:#3d7bd1;} #hbs-panel .hbs-hero.hbs-termh.stop{border-color:#e4382e;background:linear-gradient(160deg,#3a1616,#16181c);}
+            #hbs-panel .hbs-tband{margin-top:7px;padding:6px 8px;border-radius:8px;background:#13233a;border:1px solid #2b4d7a;text-align:left;}
+            #hbs-panel .hbs-tband span{display:block;font-size:10px;color:#9fb4d6;text-transform:uppercase;letter-spacing:.04em;} #hbs-panel .hbs-tband b{font-size:13.5px;color:#fff;}
+            #hbs-panel .hbs-termh.stop .hbs-tband{background:#3a1616;border-color:#a33;}
+            #hbs-panel .hbs-tin .hbs-tiles{grid-template-columns:repeat(3,minmax(0,1fr));} #hbs-panel .hbs-tin .hbs-tiles > div{background:#13233a;border-color:#2b4d7a;}
+            #hbs-panel .hbs-tpills{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:7px;}
+            #hbs-panel .hbs-tpills span{background:#13233a;border:1px solid #2b4d7a;border-radius:10px;padding:1px 7px;font-size:10.5px;color:#cfe3ff;}
+            #hbs-panel .hbs-tdet{color:var(--acc);text-decoration:none;cursor:pointer;}
             #hbs-panel .hbs-tfold{cursor:pointer;} #hbs-panel .hbs-tfold .hbs-tfi{font-style:normal;color:var(--acc);margin-left:6px;font-size:12px;}   /* (0.3.54) ⚖ card folds */
             #hbs-panel .hbs-wrules.in{margin:8px 0 0;} #hbs-panel .hbs-wrulesd{margin-top:4px;text-align:left;}   /* (0.3.54) inside the war card */
             /* (0.3.54) 🎯 Your targets: every match, 4 on screen, the rest scrolls (the height is set after drawing - wtScrollFit) */
@@ -4081,6 +4091,29 @@
             ${terms.length ? `<div class="hbs-sec2">Terms</div><div class="hbs-tterms">${terms.map(t => `<div>${t}</div>`).join('')}</div>` : ''}
             <div class="hbs-hint">Set by ${esc(String(T.by || '').replace(/\s*\[\d+\]$/, '') || 'leadership')}${T.at ? ' · ' + ago(Math.floor(T.at / 1000)) : ''} · warnings only - nothing is blocked.</div></div>`;
     }
+    // (0.3.54, user: 'Merge the "Termed War" and the tile above.' -> picked B "One card, condensed") the termed war inside
+    // the war card: "Right now" under the countdown / score, the termed numbers as its tiles (the general ones - Members /
+    // Tier / Record / Stats - behind ▾ Details), the terms as small tags, then the rules line and "Set by".
+    let termDet = false;                                         // ▾ Details open (this page view)
+    function termInHtml(o, gen) {
+        const T = o.T, side = o.win ? 'their' : 'our', pills = [];
+        if (T.offOnly) pills.push(`🟢 Offline only (idle ${int(T.idleMin || 20)}m+)`);
+        if (T.noTravel) pills.push('✈ No travel');
+        if (T.noHosp) pills.push('🏥 No self-hosp');
+        if (T.custom) pills.push('📝 ' + esc(T.custom));
+        const tl = o.decay
+            ? tiles([[`${int(o.win ? o.their : o.our)}`, o.win ? 'Their score' : 'Our score', `agreed ${int(o.agreed)}`],
+                     [int(o.win ? o.stop : o.stopW), o.win ? 'Our stop' : 'Their stop', `${side} + ${int(o.needEnd)}`],
+                     [tLoc(o.ends), o.over ? 'Ends (new)' : 'Ends', termTct(T.endAt)]])
+            : tiles([[`${int(o.win ? o.their : o.our)}`, o.win ? 'Their score' : 'Our score', `agreed ${int(o.agreed)}`],
+                     [int(o.needNow), 'Lead needed', `lead ${o.lead >= 0 ? '+' : '−'}${int(Math.abs(o.lead))}`],
+                     [o.win ? 'We finish' : 'They finish', 'How it ends', 'max score']]);
+        return `<div class="hbs-tband"><span>Right now</span><b>${esc(termLine(o))}</b></div>
+            ${o.decay && o.over && o.started ? `<div class="hbs-tnote">ℹ ${o.win ? 'Our' : 'Their'} lead is ${int(o.lead - o.needEnd)} above the plan - the war now ends ~${tLoc(o.ends)} (was ${tLoc(o.endAt)}).</div>` : ''}
+            <div class="hbs-tin">${tl}</div>${termDet && gen ? gen : ''}
+            ${pills.length ? `<div class="hbs-tpills">${pills.map(x => `<span>${x}</span>`).join('')}</div>` : ''}`;
+    }
+    const termByHtml = (o, gen) => `<div class="hbs-hint">⚖ Set by ${esc(String(o.T.by || '').replace(/\s*\[\d+\]$/, '') || 'leadership')}${o.T.at ? ' · ' + ago(Math.floor(o.T.at / 1000)) : ''} · warnings only${gen ? ` · <a href="#" class="hbs-tdet" data-tdet>${termDet ? '▴ Less' : '▾ Details'}</a>` : ''}</div>`;
     // ---- the leaders' settings card ----
     let termDraft = null, termDraftId = null, termMsg = '';
     function termSetHtml(W) {
@@ -4216,7 +4249,7 @@
         if (!W) return await warNoneHtml();
         warLoad();                                                 // background; redraws when the enemy list arrives
         const on = W.kind === 'ongoing', lead = num(W.our) - num(W.their), st = num(W.start), TO = termState(W);
-        const tb = TO ? `<span class="hbs-chip hbs-tbadge ${TO.win ? 'w' : 'l'}">${TO.win ? 'Termed win' : 'Termed loss'}</span>` : `<span class="hbs-chip">${on ? 'Live' : 'Matched'}</span>`;
+        const tb = TO ? `<span class="hbs-chip hbs-tbadge ${TO.win ? 'w' : 'l'}">⚖ ${TO.win ? 'Termed win' : 'Termed loss'}</span>` : `<span class="hbs-chip">${on ? 'Live' : 'Matched'}</span>`;
         // (0.3.54, user: "Move Termed Wars leader tile to the top of the page.")
         let out = me.leader ? termSetHtml(W) : '';
         if (!on) {
@@ -4225,18 +4258,19 @@
             const C = store.get(K.warFF, null) || {}, FM = num(C.fid) === wt.fid ? C.m || {} : {};
             const est = wt.mem ? wt.mem.reduce((a, x) => a + estNum((FM[x.pid] || {}).est), 0) : 0;
             const onl = wt.mem ? wt.mem.filter(x => /^online$/i.test(x.la || '')).length : null;
-            out += `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
+            const gen = tiles([[wt.mem ? int(wt.mem.length) : '…', 'Members', onl != null ? `${onl} online` : ''], [R[0] && R[0].rank ? esc(R[0].rank.after) : '-', 'Tier'],
+                         [R.length ? `${wins}–${R.length - wins}` : '-', 'War record', R.length ? `last ${R.length}` : ''], [est ? shortNum(est) : '-', 'Est. stats', est ? 'FFScouter total' : '']]);
+            out += `<div class="hbs-card hbs-hero${TO ? ' hbs-termh' + (TO.halt ? ' stop' : '') : ''}"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
                 <div class="hbs-wscore hbs-wcd"><span data-until="${st}" data-zero="now">-</span><small>until the war starts${st ? ' · ' + esc(ocWhen(st)) + ' your time' : ''}</small></div>`
-                + tiles([[wt.mem ? int(wt.mem.length) : '…', 'Members', onl != null ? `${onl} online` : ''], [R[0] && R[0].rank ? esc(R[0].rank.after) : '-', 'Tier'],
-                         [R.length ? `${wins}–${R.length - wins}` : '-', 'War record', R.length ? `last ${R.length}` : ''], [est ? shortNum(est) : '-', 'Est. stats', est ? 'FFScouter total' : '']]) + warRulesRow(W) + '</div>';
+                + (TO ? termInHtml(TO, gen) : gen) + warRulesRow(W) + (TO ? termByHtml(TO, gen) : '') + '</div>';
         } else {
             const tgt = num(W.target), pct = tgt ? Math.max(0, Math.min(100, Math.round(100 * Math.max(0, lead) / tgt))) : 0, P = warPace(W);
             const pace = P.wait ? 'Pace shows after 10 minutes of scores' : P.none ? 'Not closing at this pace' : `~${P.h < 1 ? '<1' : Math.round(P.h)}h at this pace · ends ~${esc(tLoc(P.T))}`;
-            out += `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
+            out += `<div class="hbs-card hbs-hero${TO ? ' hbs-termh' + (TO.halt ? ' stop' : '') : ''}"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
                 <div class="hbs-wscore">${int(W.our)} – ${int(W.their)}<small>Lead <b class="${lead >= 0 ? 'up' : 'dn'}">${lead >= 0 ? '+' : '−'}${int(Math.abs(lead))}</b>${tgt ? ` · target ${int(tgt)}` : ''}${st ? ` · started ${ago(st)}` : ''}</small></div>
-                ${tgt ? `<div class="hbs-wprog"><i style="width:${pct}%"></i></div><div class="hbs-wpace"><span>${pct}% of the target</span><span>${pace}</span></div>` : ''}${warRulesRow(W)}</div>`;
+                ${tgt ? `<div class="hbs-wprog"><i style="width:${pct}%"></i></div><div class="hbs-wpace"><span>${pct}% of the target</span><span>${pace}</span></div>` : ''}${TO ? termInHtml(TO, '') : ''}${warRulesRow(W)}${TO ? termByHtml(TO, '') : ''}</div>`;
         }
-        if (TO) out += termCardHtml(TO);
+        // (0.3.54) the termed war is part of the war card now (termInHtml) - termCardHtml is no longer drawn here
         if (on) { const M = store.get(K.warMine, null) || {}, mine = M.key === num(W.opponent_id) + ':' + st ? M : null;
             out += mine ? tiles([[int(mine.hits), 'Your hits', mine.hits >= MIN_HITS ? `<span class="hbs-good">min ${MIN_HITS} met</span>` : `<span class="hbs-bad">${MIN_HITS - mine.hits} more to reach ${MIN_HITS}</span>`],
                                  [num(mine.resp).toFixed(1), 'Your respect'], [mine.hits ? (num(mine.resp) / mine.hits).toFixed(2) : '-', 'Respect / hit']])
@@ -4456,6 +4490,7 @@
     function warTabBind() {
         bindChips('ws', v => { warSub = v; });
         const wr = bodyEl.querySelector('[data-wrules]'); if (wr) wr.addEventListener('click', () => { warRulesOpen = !warRulesOpen; render(true); });
+        const td = bodyEl.querySelector('[data-tdet]'); if (td) td.addEventListener('click', e => { e.preventDefault(); termDet = !termDet; render(true); });   // (0.3.54) ⚖ ▾ Details
         termBind();                                               // ⚖ (0.3.38) the leaders' termed-war settings
         // (0.3.20) 🚨 High priority: show all / top 5; leaders' note editor (the draft survives a redraw)
         const prAllBtn = bodyEl.querySelector('[data-prall]'); if (prAllBtn) prAllBtn.addEventListener('click', () => { prAll = !prAll; render(true); });
