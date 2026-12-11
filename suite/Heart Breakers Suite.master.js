@@ -25,6 +25,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.53 (test) - ⚔ Other wars' Status cells have no hover text (it showed twice) - as on our own war.
  *  v0.3.53 (test) - 🏥⛓ Hospital and jail timers on every page that shows those statuses (faction rosters, profiles, friends
  *          / enemies / target lists, search), in the war list's style. The page's own release time is used first; only
  *          lists that don't carry one ask Torn with your key - one call per player on screen, kept until the release.
@@ -14164,7 +14165,10 @@ ${WF_PANEL_CSS}`;
         const s = owStatus(r); li.__hbost = s;
         const sc = cell('hbo-st'); set(sc, `<span class="l1">${esc(s.l1)}</span>${s.l2 ? `<span class="l2">${esc(s.l2)}${s.est ? '<span class="est">est</span>' : ''}</span>` : ''}`);
         const sk = 'hbo-k hbo-st ' + s.k; if (sc.className !== sk) sc.className = sk;
-        { const tp = s.tip || ''; if ((sc.getAttribute('title') || '') !== tp) { if (tp) sc.setAttribute('title', tp); else sc.removeAttribute('title'); } }   // (0.3.52) landing window
+        // (0.3.53, user: "Hovering gives 2 tooltips." - Torn turns a title into its own tooltip as well as the browser's) no
+        // hover text on the Status cell, as on our own war (0.3.48: "Can we remove the tooltips for statuses?"); s.tip is
+        // still worked out (kept for reference only) and a title from before is removed
+        if (sc.hasAttribute('title')) sc.removeAttribute('title');
         const je = s.end ? String(Math.round(s.end)) : ''; if ((sc.dataset.end || '') !== je) { if (je) sc.dataset.end = je; else delete sc.dataset.end; }   // (test 8) jail: the 1 s ticker
         // LAct (0.3.52 - no CAT): Torn's online marker on the row = Now, else Torn's last action from your key's read of
         // that faction (r.laTs), else the last value this page had (aged), else "–"
