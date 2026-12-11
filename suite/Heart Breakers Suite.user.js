@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.52.126
+// @version      0.3.52.127
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.52.126';
+    const VERSION = '0.3.52.127';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1128,6 +1128,16 @@
             #hbs-panel .hbs-scbars i{cursor:pointer;touch-action:manipulation;} #hbs-panel .hbs-scbars i.sel{outline:1.5px solid #fff;outline-offset:0;}
             #hbs-panel .hbs-sctip{position:absolute;top:-4px;background:#2a2f37;border:1px solid var(--acc);border-radius:6px;padding:2px 6px;font-size:10.5px;white-space:nowrap;pointer-events:none;}
             #hbs-panel .hbs-scchart + .hbs-scax{margin-left:20px;}
+            /* (0.3.53) ⇄ Compare activity: per hour a pair of bars (us green / them red), online solid + idle light; last 24 h lines */
+            #hbs-panel .hbs-actbars{position:absolute;inset:0;display:flex;align-items:flex-end;gap:2px;}
+            #hbs-panel .hbs-actbars > i{flex:1 1 0;display:flex;align-items:flex-end;gap:1px;height:100%;min-width:0;}
+            #hbs-panel .hbs-actbars span{flex:1 1 0;display:flex;flex-direction:column-reverse;height:100%;min-width:0;}
+            #hbs-panel .hbs-actbars span b{display:block;background:#3ecf6e;border-radius:1px 1px 0 0;} #hbs-panel .hbs-actbars span em{display:block;background:rgba(62,207,110,.4);}
+            #hbs-panel .hbs-actbars span.e b{background:#ff6b6b;} #hbs-panel .hbs-actbars span.e em{background:rgba(255,107,107,.4);}
+            #hbs-panel .hbs-actbars span.na{background:none;}
+            #hbs-panel .hbs-actk{display:inline-block;width:8px;height:8px;border-radius:2px;margin:0 3px 0 6px;vertical-align:0;} #hbs-panel .hbs-actk.o{background:#3ecf6e;} #hbs-panel .hbs-actk.e{background:#ff6b6b;}
+            #hbs-panel .hbs-actsv{display:block;width:100%;height:62px;margin-top:4px;border-bottom:1px dashed var(--edge);}
+            #hbs-panel .hbs-actsv polyline{fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke;} #hbs-panel .hbs-actsv .o{stroke:#3ecf6e;} #hbs-panel .hbs-actsv .e{stroke:#ff6b6b;}
             /* (0.3.20) FFScouter difficulty tags (rows, tiles, High priority) + the 🚨 High priority card */
             #hbs-panel .hbs-fd{display:inline-block;font:600 10px/1.5 var(--font);border-radius:9px;padding:0 6px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;}
             #hbs-panel .hbs-fd.e{background:rgba(62,207,110,.18);color:#57d98a;} #hbs-panel .hbs-fd.m{background:rgba(255,212,84,.18);color:#ffd454;}
@@ -2960,6 +2970,7 @@
                 : `<div class="hbs-hint">${wt.mineErr ? esc(wt.mineErr) : 'Reading your attack log…'}</div>`; }
         out += warRulesRow(W);
         const sub = TO ? 'targets' : warSub || (on ? 'targets' : 'scout');
+        if (actOpen) out += actHtml(W);
         out += '<div data-hbc-anchor></div>';
         if (!TO) out += chips('ws', on ? [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']] : [['scout', '🔎 Enemy Scout'], ['targets', '🎯 Targets']], sub);
         if (sub === 'scout') out += await scoutHtml(W);
@@ -3058,7 +3069,7 @@
         {
             const R0 = D.record || [], H = D.hitters || {}, U = D.us, C = D.chains || {}, ph = C.pace || {}, po = C.ours || {}, wins = R0.filter(r => r.win).length;
             const vs = (u, sfx) => u != null ? `us ${int(u)}${sfx || ''}` : '';
-            out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">⚠ Threats</span><span class="hbs-chip">vs ${esc(D.name || W.opponent || '?')}</span>${ffsSeen() ? '<button type="button" class="hbs-btn hbs-mini hbs-ghost" data-ffcmp>⇄ Compare activity</button>' : ''}</div>
+            out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">⚠ Threats</span><span class="hbs-chip">vs ${esc(D.name || W.opponent || '?')}</span><button type="button" class="hbs-btn hbs-mini hbs-ghost" data-ffcmp>⇄ Compare activity</button></div>
                 ${D.summary ? `<div style="text-align:left;line-height:1.45">${esc(D.summary)}</div>` : ''}
                 <div class="hbs-sct4">${tiles([[R0.length ? `${wins}–${R0.length - wins}` : '-', 'Last ' + (R0.length || 10), 'W–L'],
                     [H.active != null ? int(H.active) : '-', 'Active hitters', vs(U && U.active)],
@@ -3147,6 +3158,7 @@
         bodyEl.querySelectorAll('[data-prclear]').forEach(b => b.addEventListener('click', () => prSend(Number(b.dataset.prclear), '')));
         bodyEl.querySelectorAll('[data-scmore]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.scmore; scMore[k] = (scMore[k] || Number(b.dataset.scstart) || 5) + 5; render(true); }));
         bodyEl.querySelectorAll('[data-ffcmp]').forEach(b => b.addEventListener('click', ffCompare));
+        bodyEl.querySelectorAll('[data-actx]').forEach(b => b.addEventListener('click', () => { actOpen = false; render(true); }));
         bodyEl.querySelectorAll('[data-scless]').forEach(b => b.addEventListener('click', () => { delete scMore[b.dataset.scless]; render(true); }));
         bodyEl.querySelectorAll('[data-scw]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.scw); scSel = scSel === i ? null : i; render(true); }));
         bodyEl.querySelectorAll('[data-schr]').forEach(b => b.addEventListener('click', () => { const h = Number(b.dataset.schr); scHr = scHr === h ? null : h; render(true); }));
@@ -3741,7 +3753,7 @@
         return `<div class="hbs-tw${min ? ' min' : ''}${o.started && o.halt ? ' stop' : ''}"><div class="r1"><span class="nm"><b>⚖ Termed war</b> <span class="vs">vs ${en}</span></span>
             <span class="ex"><small>Expected final</small>${F ? `<span class="rows"><span class="them">${en}</span><b>${ap}${int(F.them)}</b><span class="us">${OUR}</span><b>${ap}${int(F.us)}</b></span>` : exp}</span>
             <span class="rt"><span class="bd ${o.win ? 'w' : 'l'}">${o.win ? 'TERMED WIN' : 'TERMED LOSS'}</span><button type="button" class="mn" data-twmin>${min ? '▾ Show' : '▴ Hide'}</button></span></div>
-            ${ffsSeen() ? '<div class="cmp"><button type="button" class="cp" data-twcmp>⇄ Compare activity</button></div>' : ''}
+            <div class="cmp"><button type="button" class="cp" data-twcmp>⇄ Compare activity</button></div>
             <div class="now"><small>Right now</small><b>${esc(termLine(o))}</b><div class="xf">Expected final: ${exp}</div></div>
             <div class="tl">${tl}</div>
             ${chips.length ? `<div class="tm">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}${mo}</div>`;
@@ -3749,10 +3761,39 @@
     let twSeen = { on: false, at: 0 };
     const ffsSeen = () => { if (store.get('hbs_ffs_seen', 0)) return true;
         if (document.querySelector('[class*="_ff-filter-box"], .ff-column, .ffscouter-cell, .ffscouter-header')) { store.set('hbs_ffs_seen', 1); return true; } return false; };
+    let actOpen = false, actD = null, actAt = 0, actBusy = false, actErr = '';
     function ffCompare() {
-        const f = [...document.querySelectorAll('button')].find(x => /Compare Activity/i.test(x.textContent) && !x.closest('#hbs-panel, #hbs-twcard, #hbf-panel'));
-        // [HB Suite] FFScouter — presses FFScouter's own "Compare Activity" (FFScouter does the rest)
-        if (f) f.click(); else toast("FFScouter's Compare activity is on Torn's war page - open the war list, then tap it again.", true);
+        actOpen = true; tab = 'wars'; store.set(K.tab, tab); if (collapsed) setCollapsed(false); else render();
+    }
+    async function actLoad() {
+        if (actBusy || Date.now() - actAt < 30e3 || !HBC || !HBC.act) return;
+        actBusy = true;
+        try { const r = await HBC.act(); if (r && r.ok && r.act) { actD = r.act; actErr = ''; } else actErr = r && r.why === 'nowar' ? 'No war of ours on the Hub yet.' : 'The Hub didn\'t answer - try again in a moment.'; actAt = Date.now(); }
+        catch (e) { actErr = 'The Hub didn\'t answer - try again in a moment.'; actAt = Date.now(); }
+        actBusy = false; if (tab === 'wars' && actOpen && !collapsed) render(true);
+    }
+    function actHtml(W) {
+        actLoad();
+        const head = `<div class="hbs-r1"><span class="hbs-name">⇄ Compare activity</span><span class="hbs-chip">vs ${esc((W && W.opponent) || '?')}</span><button type="button" class="hbs-btn hbs-mini hbs-ghost" data-actx>✕</button></div>`;
+        const A = actD;
+        if (!A) return `<div class="hbs-card">${head}<div class="hbs-hint">${actErr ? esc(actErr) : 'Loading from the Hub…'}</div></div>`;
+        const E = A.h.en, O = A.h.ours, Ne = A.now.en || {}, No = A.now.ours || {};
+        const nowT = (x, lbl) => [x.tot ? `${int(x.on || 0)}<small style="opacity:.6"> +${int(x.idle || 0)}</small>` : '-', lbl, x.tot ? `online + idle of ${int(x.tot)}` : ''];
+        const tops = []; for (let h = 0; h < 24; h++) tops.push(num(E.on[h]) + num(E.idle[h]), num(O.on[h]) + num(O.idle[h]));
+        const top = Math.max(10, Math.ceil(Math.max(...tops) / 10) * 10), pc = v => Math.max(0, Math.round(100 * num(v) / top));
+        const lines = []; for (let y = 0; y <= top; y += 10) lines.push(y);
+        const bar = (S, h, c) => S.on[h] == null ? `<span class="na"></span>` : `<span class="${c}"><b style="height:${pc(S.on[h])}%"></b><em style="height:${pc(S.idle[h])}%"></em></span>`;
+        const hours = []; for (let h = 0; h < 24; h++) hours.push(`<i title="${String(h).padStart(2, '0')}:00 TCT - us ${O.on[h] == null ? '-' : O.on[h] + ' on, ' + O.idle[h] + ' idle'} · them ${E.on[h] == null ? '-' : E.on[h] + ' on, ' + E.idle[h] + ' idle'}">${bar(O, h, 'o')}${bar(E, h, 'e')}</i>`);
+        const tl = (A.tl || []).slice(-96), mx = Math.max(10, ...tl.map(r => Math.max(num(r[1]) + num(r[2]), num(r[3]) + num(r[4]))));
+        const since = A.from ? Math.max(0, Math.round((Date.now() - A.from) / 3600e3)) : 0;
+        return `<div class="hbs-card hbs-actc">${head}
+            <div class="hbs-sct4">${tiles([nowT(No, 'Us now'), nowT(Ne, 'Them now')])}</div>
+            <div class="hbs-r1" style="margin-top:6px"><span class="hbs-name" style="font-size:12px">By hour <small style="opacity:.6;font-weight:normal">TCT · average</small></span><span class="hbs-chip"><span class="hbs-actk o"></span>us <span class="hbs-actk e"></span>them</span></div>
+            <div class="hbs-scchart hbs-actch">${lines.map(y => `<div class="g" style="bottom:${100 * y / top}%"></div><span class="y" style="bottom:${100 * y / top}%">${y}</span>`).join('')}<div class="hbs-actbars">${hours.join('')}</div></div>
+            <div class="hbs-scax"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+            ${tl.length > 1 ? `<div class="hbs-r1" style="margin-top:8px"><span class="hbs-name" style="font-size:12px">Last ${Math.round(tl.length / 4)} h <small style="opacity:.6;font-weight:normal">online + idle</small></span></div>
+            <svg class="hbs-actsv" viewBox="0 0 300 62" preserveAspectRatio="none"><polyline points="${tl.map((r, i) => r[3] == null ? '' : `${(i / Math.max(1, tl.length - 1) * 300).toFixed(1)},${(60 - 60 * (num(r[3]) + num(r[4])) / mx).toFixed(1)}`).filter(Boolean).join(' ')}" class="o"/><polyline points="${tl.map((r, i) => r[1] == null ? '' : `${(i / Math.max(1, tl.length - 1) * 300).toFixed(1)},${(60 - 60 * (num(r[1]) + num(r[2])) / mx).toFixed(1)}`).filter(Boolean).join(' ')}" class="e"/></svg>` : ''}
+            <div class="hbs-hint">From the Hub's own war reads (every 10-15 s) since the match${since ? ` · ${since} h of data` : ''} - no API calls from your key. Solid = online, light = idle.</div></div>`;
     }
     const warNorm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
     const warBoxFids = () => { const box = document.querySelector('.faction-war-info, [class*="factionWarInfo___"]'); if (!box) return [];
@@ -12417,6 +12458,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
         ourWar: () => ourWarHere(),
+        act: () => ask({ t: 'act' }),
         stLive: () => !!(ws && ws.readyState === 1 && !polling && S.stxAt),
         ourWarUrl: () => { const W = warNow(); if (!W) return false; const u = location.href;
             if (/factions\.php\?step=your/i.test(u)) return true;
