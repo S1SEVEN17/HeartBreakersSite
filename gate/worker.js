@@ -5515,6 +5515,32 @@ async function callsLeaderRoute(env, req, who, sub) {
     let v = {}; try { v = row ? JSON.parse(row.v) : {}; } catch (e) {}
     return Response.json({ok: true, config: Object.assign({}, CALLS_DEFAULT_CONFIG, v, row ? {set_by: row.by || "", set_at: Number(row.ts) || 0} : {}), defaults: CALLS_DEFAULT_CONFIG}, H);
   }
+  // (Dec 11 2026) ✈ CAT ACCURACY TEST - the summary of gate/callroom.js ttLand's rows (D1 travel_test, last 30 days):
+  // per source - CAT's first / latest prediction, ours (what the Suite shows), the shadow Last Action model - how far
+  // off the predicted landing was (seconds, + = predicted too late), how often within 1 / 3 min, and for ours how often
+  // inside the +-3% window. ?wid=<war id> for one war. No names or ids are stored.
+  if (req.method === "GET" && sub === "travtest.json") {
+    let rows = [];
+    try { const wid = Number(new URL(req.url).searchParams.get("wid")) || 0;
+      const q = await env.OC_DB.prepare(`SELECT * FROM travel_test WHERE at > ?${wid ? " AND wid = ?" : ""} ORDER BY at DESC LIMIT 2000`).bind(...(wid ? [Date.now() - 30 * 864e5, wid] : [Date.now() - 30 * 864e5])).all();
+      rows = q.results || []; } catch (e) { rows = []; }                   // no table yet = no landings yet
+    const stat = (pick, win) => { const E = [], W = []; for (const r of rows) { const p = pick(r); if (!p) continue; E.push(p - r.actual); if (win) W.push(Math.abs(p - r.actual) <= Math.max(60, r.fl * 0.03)); }
+      if (!E.length) return {n: 0};
+      const A = E.map(Math.abs).sort((x, y) => x - y), med = A[Math.floor(A.length / 2)];
+      return {n: E.length, mean_abs: Math.round(A.reduce((x, y) => x + y, 0) / A.length), median_abs: med, bias: Math.round(E.reduce((x, y) => x + y, 0) / E.length),
+        within60: Math.round(100 * A.filter(x => x <= 60).length / A.length), within180: Math.round(100 * A.filter(x => x <= 180).length / A.length),
+        in_window: win ? Math.round(100 * W.filter(Boolean).length / W.length) : null}; };
+    const both = rows.filter(r => r.cat2 && r.ours);                      // the same flights, head to head
+    const head = {n: both.length, ours_closer: both.filter(r => Math.abs(r.ours - r.actual) < Math.abs(r.cat2 - r.actual)).length,
+      cat_closer: both.filter(r => Math.abs(r.cat2 - r.actual) < Math.abs(r.ours - r.actual)).length};
+    const by = k => { const o = {}; rows.forEach(r => { const v = String(r[k] || "?"); o[v] = (o[v] || 0) + 1; }); return o; };
+    return Response.json({ok: true, landings: rows.length, since: rows.length ? rows[rows.length - 1].at : null,
+      sources: {cat_first: stat(r => r.cat1), cat_latest: stat(r => r.cat2), ours: stat(r => r.ours, true), ours_seen: stat(r => r.ours_src === "rep" ? r.ours : 0, true),
+        ours_between: stat(r => r.ours_src === "hub" ? r.ours : 0, true), last_action: stat(r => r.la_kind === "la" ? r.la : 0, true)},
+      head, actual_src: by("actual_src"), la_kind: by("la_kind"), plane: by("plane"),
+      recent: rows.slice(0, 40).map(r => ({at: r.at, side: r.side, home: !!r.home, place: r.place, plane: r.plane, actual: r.actual, actual_src: r.actual_src,
+        ours: r.ours ? r.ours - r.actual : null, ours_src: r.ours_src, la: r.la ? r.la - r.actual : null, la_kind: r.la_kind, cat1: r.cat1 ? r.cat1 - r.actual : null, cat1_before: r.cat1 ? r.actual - r.cat1_at : null, cat2: r.cat2 ? r.cat2 - r.actual : null}))}, H);
+  }
   if (req.method === "POST" && sub === "config") {
     let b; try { b = await req.json(); } catch (e) { return Response.json({ok: false, error: "bad request"}, {status: 400}); }
     const n = (x, lo, hi) => { const v = Math.round(Number(x)); return Number.isFinite(v) && v >= lo && v <= hi ? v : null; };
