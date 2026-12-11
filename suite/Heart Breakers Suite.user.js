@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.52
+// @version      0.3.53
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -39,7 +39,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.52';
+    const VERSION = '0.3.53';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -70,7 +70,6 @@
         ocShareAt: 'hbs_share_ocat',
         sharePingAt: 'hbs_share_pingat',
         shareDay: 'hbs_share_day',
-        myBss: 'hbs_my_bss',
         ocCurSig: 'hbs_oc_cur_sig',
         myOcSync: 'hbs_myoc_sync',
         ocAlAck: 'hbs_oc_al_ack',
@@ -148,6 +147,9 @@
         layout: 'hbs_layout',
         meC: 'hbs_me',
         cwq: 'hbs_cw_queued',
+        wtf: 'hbs_wt_filter',
+        psFl: 'hbs_ps_fl',
+        psRel: 'hbs_ps_rel',
     };
 
     const store = {
@@ -1452,6 +1454,7 @@
             .hb-rx{display:inline-flex !important;align-items:center;justify-content:center;width:13px;height:13px;color:#e3242b !important;background:#fff;border-radius:3px;font:900 11px/1 Arial,sans-serif !important;vertical-align:-2px;margin:0 1px;flex:0 0 auto;text-decoration:none;pointer-events:none;}
             #hbs-panel button svg,#hbs-panel button svg *,#hbs-launcher svg,#hbs-launcher svg *,#hbs-compact button svg,#hbs-compact button svg *{pointer-events:none;}   /* (0.3.41) PDA: taps land on the button, not its icon */
             #hbs-tatk .b button small{display:block;font-weight:400;font-size:.85em;opacity:.85;}
+            #hbs-tatk .b button.jn{background:#1f5a26;border-color:#4caf50;color:#e8f5e9;}   /* (0.3.53) 📞 Join rally */
             #hbs-tatk .hbs-tpill{pointer-events:auto;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;background:#2a1a08;border:1px solid #e08a2e;
                 color:#ffd7a8;border-radius:8px;padding:5px 9px;font:12px Arial,sans-serif;font-size:min(12px,4.2cqw);}
             #hbs-tatk .hbs-tpill button{background:none;border:1px solid #e08a2e;color:#ffd7a8;border-radius:6px;padding:4px 9px;min-height:28px;font:600 11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
@@ -1532,6 +1535,17 @@
             #hbs-panel .hbs-wrow .hbs-btn{flex:0 0 auto;text-decoration:none;} #hbs-panel .hbs-wrow.off{opacity:.5;}
             #hbs-panel .hbs-wst{font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap;background:#2f5f3a;color:#b6f0c4;} #hbs-panel .hbs-wst.no{background:#5f2f2f;color:#ffbcbc;} #hbs-panel .hbs-wst.aw{background:#2b2f37;color:#cfd3da;}
             #hbs-panel .hbs-wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px;}
+            /* (0.3.53) 🎯 Your targets filters - the war page's look, compact */
+            #hbs-panel .hbs-wtf{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;}
+            #hbs-panel .hbs-wtf .ch,#hbs-panel .hbs-wtfm .ch{display:inline-flex;align-items:center;border:1px solid #444;background:#26292e;color:#cfd3d8;border-radius:12px;padding:2px 8px;font:11px/16px Arial,sans-serif;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
+            #hbs-panel .hbs-wtf .ch.ps{border-radius:7px;font-weight:bold;} #hbs-panel .hbs-wtf .ch.mo{border-radius:7px;font-weight:bold;color:var(--acc);border-color:var(--acc);background:transparent;}
+            #hbs-panel .hbs-wtf .ch.on,#hbs-panel .hbs-wtfm .ch.on{background:rgba(255,180,84,.16);border-color:#FFB454;color:#ffd9a6;} #hbs-panel .hbs-wtfm .ch.off{opacity:.45;text-decoration:line-through;}
+            #hbs-panel .hbs-wtfm{margin-top:6px;background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:6px;}
+            #hbs-panel .hbs-wtfm .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;} #hbs-panel .hbs-wtfm .wide{grid-column:span 2;}
+            #hbs-panel .hbs-wtfm .sec{background:#16181b;border:1px solid #2c3036;border-radius:7px;padding:4px 5px;min-width:0;text-align:center;}
+            #hbs-panel .hbs-wtfm .t{font:bold 9.5px Arial,sans-serif;color:#9aa0a8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px;} #hbs-panel .hbs-wtfm .t i{text-transform:none;font-style:normal;color:var(--acc);}
+            #hbs-panel .hbs-wtfm .row{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;}
+            #hbs-panel .hbs-wtfm input.hbs-input{width:56px;margin:0;padding:2px 4px;text-align:center;} #hbs-panel .hbs-wtfm select.hbs-input{width:auto;max-width:100%;margin:0;padding:2px 4px;}
             #hbs-panel .hbs-wgrid a{display:block;cursor:pointer;text-decoration:none;text-align:left;padding:5px 7px;border-radius:7px;background:var(--well);border:1px solid var(--edge);min-width:0;}
             #hbs-panel .hbs-wgrid a b{display:block;font-size:12px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} #hbs-panel .hbs-wgrid a span{display:block;font-size:10.5px;color:#bbb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
             #hbs-panel .hbs-wgrid .hbs-tr,#hbs-panel .hbs-wgrid a .hbs-tr{display:flex;align-items:baseline;gap:6px;min-width:0;} #hbs-panel .hbs-wgrid .hbs-tr b{flex:1 1 auto;min-width:0;}
@@ -2578,19 +2592,9 @@
             owh.at = 0;
         } catch (e) {   }
     }
-    let myBssBusy = false;
-    function myBss() {
-        const c = store.get(K.myBss, null);
-        if ((!c || c.day !== tctDay()) && getKey() && !myBssBusy && document.visibilityState === 'visible') { myBssBusy = true;
-            // [HB Suite] Torn API — other factions' wars: your own battle stats for your FF from shared estimates (once a day; the number stays on this device)
-            tornGet('https://api.torn.com/user/?selections=battlestats').then(d => { const v = ['strength', 'defense', 'speed', 'dexterity'].reduce((a, k) => a + Math.sqrt(Math.max(0, num(d && d[k]))), 0);
-                if (v > 0) store.set(K.myBss, { v: Math.round(v), day: tctDay() }); }).catch(() => {}).then(() => { myBssBusy = false; }); }
-        return c && num(c.v) > 0 ? num(c.v) : 0;
-    }
     function owEst(tid) {
         const e = owh.est[tid]; if (!e || !(num(e[0]) > 0)) return null;
-        const mine = myBss();
-        return { ff: mine > 0 ? 1 + 8 / 3 * num(e[0]) / mine : null, est: String(e[1] || '').toLowerCase(), age: num(e[2]) };
+        return { ff: null, est: String(e[1] || '').toLowerCase(), age: num(e[2]) };
     }
     let ffmSig = '', ffmV = {};
     function ffMerged() {
@@ -2701,14 +2705,69 @@
             ${list.length > 5 ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini hbs-pall" data-prall>${prAll ? 'Show top 5 ▴' : `Show all ${list.length} ▾`}</button>` : ''}
             <div class="hbs-hint">🔥 Hitting us +3 · ⚔ Hitter +3 · ⛓ Chainer +2 · 🟢 Online +1 · 💪 Strong +1${P.on ? '' : ' · 🔥 starts when the war does'}</div></div>`;
     }
+    const WTF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Hosp <5m'], ['terms', '⚖ By terms'], ['all', '👥 All']];
+    const WTF_ACT = [['online', 'Online'], ['idle', 'Idle'], ['offline', 'Offline']];
+    const WTF_ST = [['Okay', 'Okay'], ['Hospital', 'Hosp'], ['Traveling', 'Travel'], ['Abroad', 'Abroad'], ['Jail', 'Jail'], ['Federal', 'Fed']];
+    const WTF_SORT = [['sug', 'Suggested (Okay first, FF high → low)'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
+        ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['stat', 'Status (okay, then soonest out)'], ['la', 'Last action (recent first)']];
+    const wtfDef = () => ({ preset: 'ff', act: { online: 1, idle: 1, offline: 1 }, st: { Okay: 1, Hospital: 1, Traveling: 1, Abroad: 1, Jail: 1, Federal: 1 }, ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'sug' });
+    function wtfGet() { const d = wtfDef(), v = store.get(K.wtf, null) || {};
+        return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}) }); }
+    const wtfSave = F => store.set(K.wtf, F);
+    function wtfPreset(F, k) {
+        const d = wtfDef(); Object.assign(F, { preset: k, act: d.act, st: d.st, ffMin: '', ffMax: '', sMin: '', sMax: '' });
+        if (k === 'hit') F.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 1, Jail: 0, Federal: 0 };
+        if (k === 'hosp5') F.st = { Okay: 1, Hospital: 1, Traveling: 0, Abroad: 0, Jail: 0, Federal: 0 };
+        wtfSave(F);
+    }
+    const wtfNum = v => { const t = String(v == null ? '' : v).trim(); if (!t) return null; const n = estNum(t); return n > 0 ? n : (t === '0' ? 0 : null); };
+    function wtfMatch(F, x, R, TO) {
+        const la = String(x.la || '').toLowerCase(); if (F.act[la] === 0) return false;
+        const st = x.state || 'Okay'; if (F.st[st] === 0) return false;
+        if (F.preset === 'hosp5' && st === 'Hospital' && !(num(x.until) - Date.now() / 1000 > 0 && num(x.until) - Date.now() / 1000 <= 300)) return false;
+        if (F.preset === 'hit' && HBC && HBC.myLoc) { const me0 = HBC.myLoc() || 'Torn', loc = st === 'Abroad' ? (HBC.enLoc(x.pid) || '?') : 'Torn';
+            if ((st === 'Okay' || st === 'Abroad') && loc !== me0) return false; }
+        if (F.preset === 'terms' && TO && !termAllowed(x, TO)) return false;
+        const f0 = F.preset === 'ff' ? R.lo : wtfNum(F.ffMin), f1 = F.preset === 'ff' ? R.hi : wtfNum(F.ffMax);
+        if (f0 != null || f1 != null) { if (x.ff == null || (f0 != null && x.ff < f0 - 1e-9) || (f1 != null && x.ff > f1 + 1e-9)) return false; }
+        const s0 = wtfNum(F.sMin), s1 = wtfNum(F.sMax);
+        if (s0 != null || s1 != null) { const v = estNum(x.est); if (!v || (s0 != null && v < s0) || (s1 != null && v > s1)) return false; }
+        return true;
+    }
+    function wtfSort(F, list) {
+        const now = Date.now() / 1000, d = /_a$/.test(F.sort) ? 1 : -1, k = F.sort.replace(/_[ad]$/, '');
+        const wait = x => x.state === 'Okay' ? 0 : num(x.until) > now ? num(x.until) - now : 9e7;
+        const laM = x => { const a = { online: 0, idle: 1, offline: 2 }[String(x.la || '').toLowerCase()]; return (a == null ? 3 : a) * 1e9 + (num(x.lt) ? now - num(x.lt) : 9e8); };
+        const val = x => k === 'ff' ? x.ff : k === 'st' ? (estNum(x.est) || null) : k === 'lv' ? num(x.level) : null;
+        if (k === 'sug') return list.filter(x => x.state === 'Okay').sort((a, b) => num(b.ff) - num(a.ff))
+            .concat(list.filter(x => x.state !== 'Okay').sort((a, b) => (a.until || 9e12) - (b.until || 9e12) || num(b.ff) - num(a.ff)));
+        if (k === 'stat') return list.slice().sort((a, b) => wait(a) - wait(b) || num(b.ff) - num(a.ff));
+        if (k === 'la') return list.slice().sort((a, b) => laM(a) - laM(b));
+        return list.slice().sort((a, b) => { const va = val(a), vb = val(b); if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1; return (va - vb) * d; });
+    }
+    function wtfHtml(F, R, TO) {
+        const open = cfOpen('wtmore'), pre = WTF_PRE.filter(x => x[0] !== 'terms' || TO);
+        const ch = (grp, k, l, on) => `<button type="button" class="ch ${on ? 'on' : 'off'}" data-wtfc="${grp}:${k}">${esc(l)}</button>`;
+        const inp = (k, ph, v) => `<input type="text" inputmode="decimal" autocomplete="off" class="hbs-input" data-wtfi="${k}" placeholder="${ph}" value="${esc(v)}">`;
+        const ffLo = F.preset === 'ff' ? R.lo.toFixed(1) : F.ffMin, ffHi = F.preset === 'ff' ? R.hi.toFixed(1) : F.ffMax;
+        return `<div class="hbs-wtf">${pre.map(([k, l]) => `<button type="button" class="ch ps${F.preset === k ? ' on' : ''}" data-wtfp="${k}">${esc(l)}</button>`).join('')}
+            <button type="button" class="ch mo${open ? ' on' : ''}" data-cfold="wtmore">${open ? '▴ Less' : '▾ More'}</button></div>
+            ${open ? `<div class="hbs-wtfm"><div class="g">
+              <div class="sec"><div class="t">Activity</div><div class="row">${WTF_ACT.map(([k, l]) => ch('act', k, l, F.act[k] !== 0)).join('')}</div></div>
+              <div class="sec"><div class="t">Status</div><div class="row">${WTF_ST.map(([k, l]) => ch('st', k, l, F.st[k] !== 0)).join('')}</div></div>
+              <div class="sec"><div class="t">FF score${F.preset === 'ff' ? ' <i>(your range)</i>' : ''}</div><div class="row">${inp('ffMin', 'Min', ffLo)} – ${inp('ffMax', 'Max', ffHi)}</div></div>
+              <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min', F.sMin)} – ${inp('sMax', 'Max', F.sMax)}</div></div>
+              <div class="sec wide"><div class="t">Sort</div><div class="row"><select class="hbs-input" data-wtfs>${WTF_SORT.map(([k, l]) => `<option value="${k}"${k === F.sort ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                <button type="button" class="hbs-btn hbs-ghost hbs-mini" data-wtfreset>Reset</button></div></div></div></div>` : ''}`;
+    }
     function warTargetsHtml(compact) {
         const R = warRange(), key = ffKey(), C = store.get(K.warFF, null) || {}, FM = num(C.fid) === wt.fid ? C.m || {} : {};
         const rng = `FF ${R.lo.toFixed(1)} – ${R.hi.toFixed(1)}`;
-        const inputs = `<div class="hbs-wrange"><span>Your FF range</span><input type="number" class="hbs-input" data-wrange="lo" min="1" max="10" step="0.1" value="${R.lo}"><span>to</span>
-            <input type="number" class="hbs-input" data-wrange="hi" min="1" max="10" step="0.1" value="${R.hi}"></div>`;
-        let head = `<div class="hbs-r1"><span class="hbs-name">🎯 Your targets</span>${compact ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-cfold="warrange">${rng} ✎</button>` : `<span class="hbs-chip">${rng}</span>`}</div>`;
+        let head = `<div class="hbs-r1"><span class="hbs-name">🎯 Your targets</span><span class="hbs-chip" data-wtfn>${rng}</span></div>`;
         if (!key) return `<div class="hbs-card">${head}<div class="hbs-hint">Add your <b>FFScouter key</b> in ⚙ Settings to see the enemy members in your fair-fight range - the hits that pay the most respect. The key stays on this device.</div></div>`;
-        head += !compact || cfOpen('warrange') ? inputs : '';
+        const WF0 = wtfGet(), TO0 = termNow();
+        if (WF0.preset === 'terms' && !TO0) wtfPreset(WF0, 'ff');
+        head += wtfHtml(WF0, R, TO0);
         if (!wt.mem) return `<div class="hbs-card">${head}<div class="hbs-hint">${wt.err ? esc(wt.err) : 'Reading the enemy faction…'}</div></div>`;
         const PI = HBC && HBC.pageInfo ? HBC.pageInfo() : {};
         const all = wt.mem.map(x => { const y = Object.assign({ ff: (FM[x.pid] || {}).ff, est: (FM[x.pid] || {}).est || '' }, x), d = PI[x.pid];
@@ -2717,25 +2776,25 @@
                 if (y.ff == null && d.ff != null) y.ff = d.ff;
                 if (!y.est && d.estTxt) y.est = d.estTxt; }
             return y; });
-        const inR = all.filter(x => x.ff != null && x.ff >= R.lo - 1e-9 && x.ff <= R.hi + 1e-9), noFF = all.filter(x => x.ff == null).length;
-        const ok = inR.filter(x => x.state === 'Okay').sort((a, b) => b.ff - a.ff);
-        const off = inR.filter(x => x.state !== 'Okay').sort((a, b) => (a.until || 9e12) - (b.until || 9e12) || b.ff - a.ff);
-        const slots = compact ? WT_SLOTS_C : WT_SLOTS, show = ok.slice(0, slots).concat(off.slice(0, Math.max(0, slots - ok.length)));
-        const atk = pid => `https://www.torn.com/page.php?sid=attack&user2ID=${pid}`;
         const TO = termNow();
+        const inR = wtfSort(WF0, all.filter(x => wtfMatch(WF0, x, R, TO)));
+        const slots = compact ? WT_SLOTS_C : WT_SLOTS, show = inR.slice(0, slots);
+        const ffT = x => x.ff == null ? '–' : x.ff.toFixed(2);
+        head = head.replace('<span class="hbs-chip" data-wtfn>' + rng + '</span>', `<span class="hbs-chip">${inR.length} / ${all.length} shown</span>`);
+        const atk = pid => `https://www.torn.com/page.php?sid=attack&user2ID=${pid}`;
         let list;
         if (!Object.keys(FM).length && wt.ffBusy) list = '<div class="hbs-hint">Asking FFScouter…</div>';
-        else if (!show.length) list = `<div class="hbs-hint">Nobody in ${rng} right now. Widen your range to see more targets.</div>`;
+        else if (!show.length) list = `<div class="hbs-hint">${WF0.preset === 'ff' ? `Nobody in ${rng} right now. Widen your range to see more targets.` : 'Nobody matches these filters right now.'}</div>`;
         else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);
             const la = String(x.la || '').toLowerCase(), lt = num(x.lt), lm = lt ? Math.max(0, Math.floor((Date.now() / 1000 - lt) / 60)) : null;
             const laTxt = la === 'online' ? 'now' : lm == null ? '' : lm < 60 ? lm + 'm' : lm < 2880 ? Math.round(lm / 60) + 'h' : Math.round(lm / 1440) + 'd';
             const top = `<span class="hbs-tr"><b>${esc(x.name)}</b>${laTxt ? `<em class="hbs-tla${la === 'online' ? ' on' : la === 'idle' ? ' idle' : ''}">${laTxt}</em>` : ''}</span>`;
             const est = x.est ? `<em class="hbs-test">${esc(String(x.est))}</em>` : '';
-            if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>Not allowed</i>${est}</span>${ffTag(x.ff, true)}</div>`;
-            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" data-href="${atk(x.pid)}" role="link" tabindex="0">${top}<span class="hbs-ts">FF ${x.ff.toFixed(2)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
+            if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}">${top}<span class="hbs-ts">FF ${ffT(x)} · <i>Not allowed</i>${est}</span>${ffTag(x.ff, true)}</div>`;
+            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" data-href="${atk(x.pid)}" role="link" tabindex="0">${top}<span class="hbs-ts">FF ${ffT(x)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
         else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}" data-tid="${x.pid}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
-            <span class="hbs-ff hbs-ffm">FF ${x.ff.toFixed(2)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}" target="_blank" rel="noopener">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
+            <span class="hbs-ff hbs-ffm">FF ${ffT(x)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}" target="_blank" rel="noopener">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
         return `${TO ? '' : warPrioHtml(all)}<div class="hbs-card">${head}${list}
             ${wt.ffErr ? `<div class="hbs-msg">${esc(wt.ffErr)}</div>` : ''}${wt.err ? `<div class="hbs-msg">${esc(wt.err)}</div>` : ''}</div>`;
     }
@@ -3149,6 +3208,19 @@
         bodyEl.querySelectorAll('[data-scless]').forEach(b => b.addEventListener('click', () => { delete scMore[b.dataset.scless]; render(true); }));
         bodyEl.querySelectorAll('[data-scw]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.scw); scSel = scSel === i ? null : i; render(true); }));
         bodyEl.querySelectorAll('[data-schr]').forEach(b => b.addEventListener('click', () => { const h = Number(b.dataset.schr); scHr = scHr === h ? null : h; render(true); }));
+        bodyEl.querySelectorAll('[data-wtfp]').forEach(b => b.addEventListener('click', () => { const F = wtfGet(); wtfPreset(F, b.dataset.wtfp); render(true); }));
+        bodyEl.querySelectorAll('[data-wtfc]').forEach(b => b.addEventListener('click', () => { const F = wtfGet(), [g, k] = b.dataset.wtfc.split(':');
+            if (F.preset === 'ff') { const R = warRange(); F.ffMin = R.lo.toFixed(1); F.ffMax = R.hi.toFixed(1); }
+            F[g][k] = F[g][k] === 0 ? 1 : 0; F.preset = 'custom'; wtfSave(F); render(true); }));
+        bodyEl.querySelectorAll('[data-wtfi]').forEach(i => i.addEventListener('change', () => { const F = wtfGet(), k = i.dataset.wtfi, v = i.value.trim();
+            if (F.preset === 'ff' && (k === 'ffMin' || k === 'ffMax')) {
+                const R = warRange(), n = Math.round(Number(v) * 10) / 10; if (!(n >= 1 && n <= 10)) { render(true); return; }
+                if (k === 'ffMin') R.lo = n; else R.hi = n; if (R.hi < R.lo) { if (k === 'ffMin') R.hi = R.lo; else R.lo = R.hi; }
+                store.set(K.warRange, R); render(true); return; }
+            if (F.preset === 'ff') { const R = warRange(); F.ffMin = R.lo.toFixed(1); F.ffMax = R.hi.toFixed(1); }
+            F[k] = v.slice(0, 12); F.preset = 'custom'; wtfSave(F); render(true); }));
+        bodyEl.querySelectorAll('[data-wtfs]').forEach(sl => sl.addEventListener('change', () => { const F = wtfGet(); F.sort = sl.value; wtfSave(F); render(true); }));
+        bodyEl.querySelectorAll('[data-wtfreset]').forEach(b => b.addEventListener('click', () => { store.set(K.wtf, null); render(true); }));
         bodyEl.querySelectorAll('[data-wrange]').forEach(i => i.addEventListener('change', () => {
             const R = warRange(), v = Math.round(Number(i.value) * 10) / 10; if (!(v >= 1 && v <= 10)) { i.value = R[i.dataset.wrange]; return; }
             R[i.dataset.wrange] = v; if (R.hi < R.lo) { if (i.dataset.wrange === 'lo') R.hi = R.lo; else R.lo = R.hi; }
@@ -3631,9 +3703,15 @@
         return { kind: la === 'idle' ? 'idle' : 'online', mins: la === 'idle' && num(x.lt) ? Math.floor((Date.now() / 1000 - num(x.lt)) / 60) : null, idleMin };
     }
     let termAtkClosed = '';
+    const atkCallOf = pid => { try { return HBC && HBC.atkCall ? HBC.atkCall(pid) : null; } catch (e) { return null; } };
     function termAtkCase() {
         const path = location.pathname, q = new URLSearchParams(location.search);
         if (!me || !((q.get('sid') === 'attack' && /page\.php/.test(path)) || /loader\.php/.test(path))) return null;
+        const pid0 = num(q.get('user2ID')), call = pid0 ? atkCallOf(pid0) : null;
+        const t0 = termAtkCase0(path, q); if (t0) { t0.call = call; return t0; }
+        return call ? { o: null, pid: pid0, name: call.tname || 'This player', kind: 'called', call } : null;
+    }
+    function termAtkCase0(path, q) {
         const W = termWarAny(), o = W ? termState(W) : null; if (!o) return null;
         const pid = num(q.get('user2ID')), fid = num(W.opponent_id); if (!pid || !fid) return null;
         termAtkLoad(fid);
@@ -3655,7 +3733,8 @@
     function termAtkDraw() {
         let zone = document.getElementById('hbs-tatk');
         const c = termAtkCase();
-        if (!c || termAtkClosed === `${c.pid}:${c.kind}`) { if (zone) zone.remove(); return; }
+        const ck = `${c ? c.pid : 0}:${c ? c.kind : ''}${c && c.call ? ':' + c.call.name : ''}`;
+        if (!c || termAtkClosed === ck) { if (zone) zone.remove(); return; }
         const boxes = document.querySelectorAll('[class*="player___"]');
         let host = boxes[boxes.length - 1], win = host && host.querySelector('[class*="playerWindow___"]');
         const fixed = !host || !win || win.offsetWidth < 140 || win.offsetHeight < 120;
@@ -3668,7 +3747,10 @@
                 const b = e.target.closest('[data-tak]'); if (!b) return;
                 e.preventDefault(); e.stopPropagation();
                 const cc = termAtkCase(); if (!cc) return;
-                if (b.dataset.tak === 'close') termAtkClosed = `${cc.pid}:${cc.kind}`;
+                if (b.dataset.tak === 'close') termAtkClosed = `${cc.pid}:${cc.kind}${cc.call ? ':' + cc.call.name : ''}`;
+                if (b.dataset.tak === 'join' && HBC && HBC.atkJoin) HBC.atkJoin(cc.pid, cc.name);
+                if (b.dataset.tak === 'clear' && HBC && HBC.atkClear) HBC.atkClear(cc.pid);
+                if (b.dataset.tak === 'back') { if (history.length > 1) history.back(); else location.href = 'https://www.torn.com/factions.php?step=your#/war/rank'; return; }
                 if (b.dataset.tak === 'med' || b.dataset.tak === 'show') {
                     if (!HBC) toast('Calling isn\'t connected yet - try again in a moment.', true);
                     else if (b.dataset.tak === 'med') HBC.doMo(cc.pid, cc.name); else HBC.doMoEnd();
@@ -3681,9 +3763,17 @@
         if (fixed) { ['left', 'top', 'width', 'height'].forEach(k => zone.style.removeProperty(k)); }
         else { const hr = host.getBoundingClientRect(); wr = win.getBoundingClientRect();
             Object.assign(zone.style, { left: (wr.left - hr.left) + 'px', top: (wr.top - hr.top) + 'px', width: wr.width + 'px', height: wr.height + 'px' }); }
-        const o = c.o, left = c.kind === 'stop' ? 0 : termMedLeft(o, c.pid), side = o.win ? 'Termed win' : 'Termed loss';
+        const o = c.o, left = c.kind === 'stop' || c.kind === 'called' ? 0 : termMedLeft(o, c.pid), side = o && o.win ? 'Termed win' : 'Termed loss';
+        const cl = c.call, callTxt = cl ? `📞 <b>${esc(cl.name)}</b> called ${esc(c.name)}${cl.src === 'CAT' ? ' in CAT' : ''}${cl.n ? ` · +${cl.n} joined` : ''}${cl.q ? ' · queued' : ''}` : '';
         let html;
-        if (left > 0) {
+        if (c.kind === 'called') {
+            zone.className = fixed ? 'fixed' : '';
+            zone.style.paddingTop = fixed ? '' : Math.round(wr.height * 0.5) + 'px';
+            html = `<div class="hbs-tcard"><button type="button" class="x" data-tak="close" title="Close">✕</button>
+                <div class="h">📞 ALREADY CALLED</div><div class="m"><b>${esc(c.name)}</b> is called by <b>${esc(cl.name)}</b>${cl.src === 'CAT' ? ' in CAT' : ''}.${cl.n ? ` ${cl.n} joined their rally.` : ''}${cl.q ? ' (queued)' : ''}</div>
+                <div class="b">${cl.src === 'HB' ? '<button type="button" class="jn" data-tak="join">🤝 Join rally</button>' : ''}<button type="button" data-tak="back">Leave page</button>${me && me.leader && cl.src === 'HB' ? '<button type="button" data-tak="clear">Clear call</button>' : ''}<button type="button" data-tak="close">Close</button></div>
+                <div class="f">📞 Calling · a warning only - Torn still lets you attack</div></div>`;
+        } else if (left > 0) {
             zone.className = 'pill' + (fixed ? ' fixed' : '');
             html = `<div class="hbs-tpill"><span>${RX} Your med-out deal with <b>${esc(c.name)}</b> · ${Math.max(1, Math.ceil(left / 60000))}m left</span><button type="button" data-tak="show">End</button></div>`;
         } else {
@@ -3698,6 +3788,7 @@
             html = `<div class="hbs-tcard"><button type="button" class="x" data-tak="close" title="Close">✕</button>
                 <div class="h">${c.kind === 'stop' ? '✋ STOP ATTACKING' : '⛔ DO NOT ATTACK'}</div><div class="m">${msg}</div>
                 ${others.length ? `<div class="m">${RX} Med-out deal: <b>${others.map(d => esc(d.name)).join(', ')}</b> - not you.</div>` : ''}
+                ${callTxt ? `<div class="m">${callTxt}</div>` : ''}
                 <div class="b">${c.kind === 'stop' ? '' : '<button type="button" class="mo" data-tak="med">' + RX + ' Med-Out Deal?<small>(Hide for 30m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
                 <div class="f">⚖ ${side}${o.started ? '' : ` · the war starts ${esc(tLoc(o.st))}`} · a warning only - Torn still lets you attack</div></div>`;
         }
@@ -9977,6 +10068,28 @@
     const WAR_ROWS = 'ul[class*="members-list"] > li.hbc-en';
     const enReal = id => { const e = S.en && S.en[id]; return !!(e && (Array.isArray(e) ? e[3] : e.name)); };
     let owC = { at: 0, v: false };
+    const TW_AREA = { 1: 'Torn', 2: 'Mexico', 3: 'Hawaii', 4: 'South Africa', 5: 'Japan', 6: 'China', 7: 'Argentina', 8: 'Switzerland', 9: 'Canada', 10: 'United Kingdom', 11: 'UAE', 12: 'Cayman Islands' };
+    let twmC = { at: 0, m: null }; const twmAbroad = new Map();
+    function tornWarMembers() {
+        if (Date.now() - twmC.at < 1000) return twmC.m;
+        let m = null;
+        try { const li = document.querySelector('ul[class*="members-list"] > li'), fk = li && Object.keys(li).find(k => k.startsWith('__reactFiber'));
+            let f = fk ? li[fk] : null;
+            for (let i = 0; f && i < 12; i++, f = f.return) { const P = f.memoizedProps; if (P && P.members) {
+                const arr = Array.isArray(P.members) ? P.members : Object.values(P.members); m = new Map();
+                arr.forEach(x => { const id = num(x && x.userID); if (!id) return; const S0 = x.status || {}, st = String(S0.text || ''), area = num(S0.area);
+                    m.set(id, { st, area, la: num(x.lastaction), on: String((x.onlineStatus || {}).status || '') });
+                    if (st === 'Abroad' && area > 1) twmAbroad.set(id, area); });
+                break; } } } catch (e) { m = null; }
+        twmC = { at: Date.now(), m }; return m;
+    }
+    function twmExtra(tid, st) {
+        const x = (tornWarMembers() || new Map()).get(num(tid)); if (!x) return ['', 0, ''];
+        let desc = '';
+        if (st === 'Traveling' && x.area) { const from = twmAbroad.get(num(tid));
+            desc = x.area === 1 ? (from && TW_AREA[from] ? 'Returning to Torn from ' + TW_AREA[from] : 'Returning to Torn') : TW_AREA[x.area] ? 'Traveling to ' + TW_AREA[x.area] : ''; }
+        return [desc, x.la || 0, x.on === 'online' ? 'Online' : x.on === 'idle' ? 'Idle' : x.on === 'offline' ? 'Offline' : ''];
+    }
     document.addEventListener('click', ev => {
         const a = ev.target && ev.target.closest ? ev.target.closest('ul[class*="members-list"] a[href*="sid=attack"]') : null;
         if (!a || ev.button > 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || !/factions\.php/.test(location.href)) return;
@@ -10211,14 +10324,19 @@
                 tip: end ? (st === 'Hospital' ? 'Out of hospital' : 'Out of jail') + ' when this reaches 0:00 (exact)' : st + ' - release time not known yet' };
         }
         if (st === 'Traveling') {
-            const d = same ? X.desc : '', home = /\breturning\b|\bto torn\b/i.test(d);
+            const w0 = !(same && X.dep) && SU.flWin ? SU.flWin(r.tid) : null;
+            if (!(same && X.dep) && SU.flNeed) SU.flNeed(r.tid);
+            const d = (same ? X.desc : '') || (w0 ? w0.desc : ''), home = /\breturning\b|\bto torn\b/i.test(d);
             const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
             const sp = (same && X.sp) || spOf(r.side || 'en', r.tid);
-            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, sp) : 0;
-            const end = same && X.dep && fl ? X.dep + fl * 0.97 : 0, endHi = end ? X.dep + fl * 1.03 : 0;
+            const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, same ? X.pt : '', sp) : 0;
+            let end = same && X.dep && fl ? X.dep + fl * 0.97 : 0, endHi = end ? X.dep + fl * 1.03 : 0, sg = '';
+            if (!end && w0 && fl) { const nar = w0.lo && w0.hi - w0.lo <= 180;
+                end = w0.lo ? w0.lo + fl * 0.97 : 0; endHi = w0.hi + fl * 1.03; sg = nar ? '' : '1'; if (nar) end = (w0.lo + w0.hi) / 2 + fl * 0.97; }
             const hmW = t2 => new Date(t2 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && sp === 'biz',
-                back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,
+            const vEnd = end || (sg ? endHi : 0);
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, end2: sg ? endHi : 0, sg, est: 1, g: vEnd ? 1 : 3, biz: same && sp === 'biz',
+                back: home ? 0 : fl, v: vEnd ? Math.max(0, vEnd - now) + (home ? 0 : fl) : 9e6,
                 tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ` - lands between ${hmW(end)} and ${hmW(endHi)} (Torn flight times vary +-3%) - ESTIMATED: the flight start the Hub saw (give or take 15 s) + the flight time by ` + stPlane(X.pt, sp) : ' - no ETA (the flight start wasn\'t seen)') };
         }
         if (st === 'Abroad') { const p = stPlace(same ? X.desc : '') || (r && r.st === 'Abroad' ? stPlace(r.stTxt) : null);
@@ -10234,9 +10352,11 @@
     }
     function stLine2(d) {
         const T = d.querySelector('.t'), end = num(d.dataset.end), now = Date.now() / 1000, k = d.dataset.k;
-        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? (end > now ? '~' + stHM(end - now) : 'landing') : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
+        const end2 = num(d.dataset.end2), wide = d.dataset.sg === '1';
+        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (wide ? (end > now ? '>' + stHM(end - now) : end2 > now ? '<' + stHM(end2 - now) : 'landing')
+            : end ? (end > now ? '~' + stHM(end - now) : 'landing') : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
         stChars(T, t);
-        const e = k === 'trav' && end ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
+        const e = k === 'trav' && (end || (wide && end2)) ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
         const two = t ? '1' : ''; if (d.dataset.two !== two) d.dataset.two = two;
     }
     const PAGE_T0 = (performance && performance.timeOrigin) || Date.now();
@@ -10256,6 +10376,8 @@
         if (sameK && old && (endN ? Math.abs(endN - old) <= 2 : old > nowS - 5)) endN = old;
         if (d.dataset.k !== s.k) d.dataset.k = s.k;
         const end = endN ? String(endN) : ''; if (d.dataset.end !== end) d.dataset.end = end;
+        const end2 = s.end2 ? String(Math.round(s.end2)) : ''; if (d.dataset.end2 !== end2) d.dataset.end2 = end2;
+        const sg = s.sg || ''; if (d.dataset.sg !== sg) d.dataset.sg = sg;
         const pl = s.pl ? '1' : ''; if (d.dataset.pl !== pl) d.dataset.pl = pl;
         const sst = (r && r.st) || ''; if (d.dataset.st !== sst) d.dataset.st = sst;
         li.__hbX = X;
@@ -10282,7 +10404,7 @@
     }
     const ownNode = n => { const t = n && (n.nodeType === 1 ? n : n.parentElement); return !!(t && t.closest && t.closest('.hbc-st, .hbc-nm, .hbc-ffc, .hbc-lac, .hbc-asl, .hbc-asx, .hbc-asb, .hbo-k')); };
     setInterval(() => {
-        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end) stLine2(d); });
+        document.querySelectorAll('li.hbc-en > .hbc-stx > .hbc-st[data-end], li.hbc-ou > .hbc-stx > .hbc-st[data-end]').forEach(d => { if (d.dataset.end || d.dataset.end2) stLine2(d); });
         document.querySelectorAll('li.hbo-fmt > .hbo-st.jail[data-end] > .l2, li.hbo-fmt > .hbo-st.hosp[data-end] > .l2').forEach(t => { const d = t.parentElement;
             const v = owClock(num(d.dataset.end) - Date.now() / 1000); if (t.textContent !== v) { t.textContent = v; d.dataset.h = ''; } }); }, 1000);
     function stWatch(ul) {
@@ -10312,6 +10434,7 @@
         } catch (e) {   } }
     }
     const outSeen = {}, outWarned = {}, outBooked = {}, relDone = {};
+    let ttAt = 0;
     function outTick() {
         if (!S.wid) return;
         const M = (SU.laMap && SU.laMap()) || {}, mine = myCall();
@@ -10365,6 +10488,7 @@
             if (!CAT.everSeen) { CAT.everSeen = true; store.set('catSeen', true); } }
         else if (!cFound) CAT.on = false;
         const cm = catMap(), cnt = { online: 0, idle: 0, offline: 0 }, LAM = SU.laMap ? SU.laMap() : {}, FMX = SU.ffMap ? SU.ffMap() : {};
+        if (visible()) tornWarMembers();
         rows.forEach(li => {
             const r = rowInfo(li); if (!r) return;
             if (visible() && r.st) { const prevU = DOMEN[r.tid] && DOMEN[r.tid].st === r.st ? DOMEN[r.tid].until : 0;
@@ -10374,7 +10498,7 @@
             if (r.on) { cnt[r.on]++; }
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
             if (r.st && visible() && enReal(r.tid) && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
-                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
+                const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || ''].concat(twmExtra(r.tid, r.st)); }
             let col = li.querySelector(':scope > .hbc-col'), b = col && col.querySelector('.hbc-cb');
             if (!col) { col = document.createElement('div'); col.className = 'hbc-col';
                 b = document.createElement('button'); b.type = 'button'; b.className = 'hbc-cb'; col.appendChild(b);
@@ -10458,10 +10582,19 @@
         try { fitWarList(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, compact, !!list); } catch (e) {   }
         try { nameGrip(head, list, 'en'); nameFit(rows.filter(li => !li.classList.contains('hbf-hide') && !li.classList.contains('hbc-hide')), list, head, 'en'); } catch (e) {   }
         if ((Object.keys(repQ).length || Object.keys(repO).length) && live) { clearTimeout(repT); repT = setTimeout(() => {
-            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repQ = {};
-            const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repO = {};
+            const list2 = Object.entries(repQ).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '', v[3] || '', v[4] || 0, v[5] || '']); repQ = {};
+            const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '', v[3] || '', v[4] || 0, v[5] || '']); repO = {};
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
             send({ t: 'st', list: list2, ours: listO }); }, 300); }
+        try { if (CAT.on && live && Date.now() - ttAt > 60e3) { ttAt = Date.now(); const L = [], nw = Date.now() / 1000;
+            document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { const side = ulSide(ul); if (side !== 'en' && side !== 'ours') return;
+                [...ul.children].forEach(li => { const c = li.querySelector('.cat-travel-text'); if (!c) return;
+                    const t = String(((c.closest('[class*="status"]') || c.parentElement || c).textContent) || '').replace(/\s+/g, ' ');
+                    const hm = /ETA\s*~?\s*(\d+):(\d{2})/i.exec(t), mn = /ETA\s*~?\s*(\d+)\s*min/i.exec(t), sec = hm ? num(hm[1]) * 3600 + num(hm[2]) * 60 : mn ? num(mn[1]) * 60 : 0;
+                    const a = li.querySelector('a[href*="XID="]'), id = a ? num((/XID=(\d+)/.exec(a.getAttribute('href') || '') || [])[1]) : 0;
+                    if (id && sec) L.push([side, id, Math.round(nw + sec)]); }); });
+            // [HB Suite] Hub API (calling) — CallRoom "tt": CAT's predicted landings on this war page (accuracy test)
+            if (L.length) send({ t: 'tt', list: L.slice(0, 150) }); } } catch (e) {   }
         try { catMirSync(); } catch (e) {   }
         if (CAT.on && visible() && live && Date.now() - CAT.since > 3000) {
             const list3 = Object.entries(cLocal).map(([t, c]) => [num(t), c.mine ? '' : c.name, c.mine ? 1 : 0, c.tname]).sort((a, b) => a[0] - b[0]);
@@ -10652,7 +10785,7 @@
                 ['online', 'idle', 'offline'].forEach(k => { if (li.classList.contains('hbc-la-' + k) !== (r.on === k)) li.classList.toggle('hbc-la-' + k, r.on === k); });
                 statusCell(li, r, OST[r.tid]);
                 if (r.st && visible() && S.ours && S.ours[r.tid] && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
-                    if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || '']; }
+                    if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || ''].concat(twmExtra(r.tid, r.st)); }
                 stWatch(u);
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
                 li.classList.toggle('hbf-hide', !ok);
@@ -10877,13 +11010,35 @@ ${WF_PANEL_CSS}`;
             const ad = String(r.apiDesc || ''), adHome = /returning|\bto torn\b/i.test(ad), adTo = !adHome && /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(ad);
             const pl = t.replace(/ETA.*$/i, '') + ' ' + (adHome ? 'torn' : adTo ? adTo[1] : ''), home = /\btorn\b/i.test(pl), p = OW_PL.find(x => x[0].test(pl));
             const eta = /ETA\s*~?\s*(\d+):(\d{2})/i.exec(t), mins = /ETA\s*~?\s*(\d+)\s*MIN/i.exec(t);
-            let sec = eta ? num(eta[1]) * 3600 + num(eta[2]) * 60 : mins ? num(mins[1]) * 60 : 0, tip = '', landing = false;
-            if (!sec && r.apiDep) { const P = stPlace(adHome ? (/\bfrom (?:the )?(.+?)\s*$/i.exec(ad) || [])[1] || '' : adTo ? adTo[1] : ''), fl = P ? stFlight(P, r.apiPt, '') : 0;
-                if (fl) { const lo = r.apiDep + fl * 0.97 - num(r.apiAcc), hi = r.apiDep + fl * 1.03 + num(r.apiAcc), nw = Date.now() / 1000;
-                    sec = Math.max(0, Math.round(lo - nw)); landing = nw >= lo;
-                    const hm = t2 => new Date(t2 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                    tip = `Lands between ${hm(lo)} and ${hm(hi)} (estimate: flight start ${num(r.apiAcc) <= 5 ? 'seen on a war page' : '+- ' + Math.max(1, Math.round(num(r.apiAcc) / 60)) + ' min'}, ${stPlane(r.apiPt, '')}, Torn flight times vary +-3%)`; } }
-            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : 'Trav'), l2: landing ? 'landing' : sec ? '~' + Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') : 'ETA ?', est: !!sec || landing, g: 1, v: landing ? 0 : sec || 9e6, tip };
+            const hm2 = x => Math.floor(x / 3600) + ':' + String(Math.floor(x % 3600 / 60)).padStart(2, '0'), nw = Date.now() / 1000;
+            const w0 = SU.flWin ? SU.flWin(r.tid) : null, wd = w0 && w0.desc ? String(w0.desc) : '';
+            const wHome = /returning|\bto torn\b/i.test(wd), wTo = !wHome && /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(wd);
+            const placeTxt = adHome ? (/\bfrom (?:the )?(.+?)\s*$/i.exec(ad) || [])[1] || '' : adTo ? adTo[1] : wHome ? (/\bfrom (?:the )?(.+?)\s*$/i.exec(wd) || [])[1] || '' : wTo ? wTo[1] : (p ? p[1] : '');
+            const P = stPlace(placeTxt), fl = P && (adHome || adTo || wHome || wTo || p) ? stFlight(P, r.apiPt, '') : 0;
+            const acc = num(r.apiAcc), apiW = r.apiDep ? { lo: r.apiDep - acc, hi: r.apiDep + acc } : null;
+            let own = apiW && acc <= 90 ? apiW : w0 && w0.lo && w0.hi - w0.lo <= 180 ? { lo: w0.lo, hi: w0.hi } : null;
+            let sec = 0, tip = '', landing = false, l2 = '';
+            const hm = t2 => new Date(t2 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            if (own && fl) {
+                const lo = own.lo + fl * 0.97, hi = own.hi + fl * 1.03;
+                sec = Math.max(0, Math.round(lo - nw)); landing = nw >= lo; l2 = landing ? 'landing' : '~' + hm2(sec);
+                tip = `Lands between ${hm(lo)} and ${hm(hi)} (estimate: flight start ${own.hi - own.lo <= 10 ? 'seen on a page' : '+- ' + Math.max(1, Math.round((own.hi - own.lo) / 120)) + ' min'}, ${stPlane(r.apiPt, '')}, Torn flight times vary +-3%)`;
+            } else if (eta || mins) {
+                sec = eta ? num(eta[1]) * 3600 + num(eta[2]) * 60 : num(mins[1]) * 60; l2 = '~' + hm2(sec);
+            } else {
+                if (SU.flNeed) SU.flNeed(r.tid);
+                let W = w0 ? { lo: w0.lo, hi: w0.hi } : null;
+                if (apiW) W = W ? { lo: Math.max(W.lo, apiW.lo), hi: Math.min(W.hi, apiW.hi) } : apiW;
+                if (W && W.lo && W.lo > W.hi) W = w0 ? { lo: w0.lo, hi: w0.hi } : apiW;
+                if (W && W.hi && fl) {
+                    const E = W.lo ? W.lo + fl * 0.97 : 0, L = W.hi + fl * 1.03;
+                    if (E && nw < E) { sec = Math.round(E - nw); l2 = '>' + hm2(sec); }
+                    else if (nw < L) { sec = Math.round(L - nw); l2 = '<' + hm2(sec); }
+                    else { landing = true; l2 = 'landing'; }
+                    tip = `Lands ${E ? 'between ' + hm(E) + ' and ' + hm(L) : 'by ' + hm(L)} (take-off not seen exactly: ${E ? 'between two sightings' : 'already flying when first seen'}, ${stPlane(r.apiPt, '')}, Torn flight times vary +-3%)`;
+                }
+            }
+            return { k: 'trav', l1: '✈ ' + (home || adHome || wHome ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : P ? (P[1].length <= 7 ? P[1] : P[2]) : 'Trav'), l2: l2 || 'ETA ?', est: !!sec || landing, g: 1, v: landing ? 0 : sec || 9e6, tip };
         }
         if (st === 'Abroad') { const p = OW_PL.find(x => x[0].test(t + ' ' + String(r.apiDesc || ''))); return { k: 'abr', l1: '📍 ' + (p ? p[2] : 'Abroad'), l2: p ? 'abroad' : '', g: 2, v: 0 }; }
         return { k: 'ok', l1: 'Okay', g: 0, v: 0 };
@@ -10899,13 +11054,10 @@ ${WF_PANEL_CSS}`;
         const k = KM[tid]; if (k && (k.ff != null || k.est)) return { ff: k.ff != null ? Number(k.ff) : null, est: String(k.est || ''), src: 'a' };
         const h = SU.owEst ? SU.owEst(tid) : null; if (h && h.ff != null) return { ff: h.ff, est: h.est, src: 'h' };
         const cc = owCatFf(tid);
-        const b = li.querySelector('.ff-column'), bt = b ? b.textContent : '', n = /fair fight\s*([\d.]+)/i.exec(bt);
         const ti = (li.querySelector('.ti-column') || {}).textContent || '', cf = /FF\s*([\d.]+)/.exec(ti), ce = /^\s*([\d.]+\s*[KMBT])/i.exec(ti);
-        const fs = ((li.querySelector('.ffscouter-cell') || {}).textContent || '').trim(), dv = num(li.getAttribute('data-est-value'));
-        const be = /^\s*([\d.]+\s*[kmbt])/i.exec(bt);
-        const est = fs || (be ? be[1].replace(/\s/g, '').toLowerCase() : '') || (dv > 0 ? shortMoney(dv).replace(/^\$/, '').toLowerCase() : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '') || (h ? h.est : '');
+        const est = (h ? h.est : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '');
         if (cc && cc.ff != null) return { ff: cc.ff, est: est || cc.est, src: 'c' };
-        return { ff: n ? Number(n[1]) : cf ? Number(cf[1]) : null, est: est || (cc ? cc.est : ''), src: 'r' };
+        return { ff: cf ? Number(cf[1]) : null, est: est || (cc ? cc.est : ''), src: h ? 'h' : 'r' };
     }
     function owRow(li, r, f) {
         if (!li.classList.contains('hbo-fmt')) li.classList.add('hbo-fmt');
@@ -10927,7 +11079,7 @@ ${WF_PANEL_CSS}`;
         const s = owStatus(r); li.__hbost = s;
         const sc = cell('hbo-st'); set(sc, `<span class="l1">${esc(s.l1)}</span>${s.l2 ? `<span class="l2">${esc(s.l2)}${s.est ? '<span class="est">est</span>' : ''}</span>` : ''}`);
         const sk = 'hbo-k hbo-st ' + s.k; if (sc.className !== sk) sc.className = sk;
-        { const tp = s.tip || ''; if ((sc.getAttribute('title') || '') !== tp) { if (tp) sc.setAttribute('title', tp); else sc.removeAttribute('title'); } }
+        if (sc.hasAttribute('title')) sc.removeAttribute('title');
         const je = s.end ? String(Math.round(s.end)) : ''; if ((sc.dataset.end || '') !== je) { if (je) sc.dataset.end = je; else delete sc.dataset.end; }
         let m = on === 'online' ? 0 : null;
         if (m == null && r.laTs) m = Math.max(0, Math.floor((Date.now() / 1000 - r.laTs) / 60));
@@ -11054,6 +11206,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         const JMp = SU.owJail ? SU.owJail([], false) || {} : {}; const jFids = [];
         const LAp = SU.owLa ? SU.owLa([], false) || {} : {}; const laFids = [];
         const STp = SU.owSt ? SU.owSt([], false) || {} : {}; const stFids = [];
+        if (document.visibilityState === 'visible') tornWarMembers();
         const owFids = [], owSeen = [];
         const FM = {};
         let shown = 0, all = 0, nums = false; const keyed = [];
@@ -11066,7 +11219,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
                 const pvSt = owPrevSt.get(r.tid);
                 { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), rf = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                     if (rf && !owFids.includes(rf)) owFids.push(rf);
-                    if (rf && pvSt && r.st && r.st !== pvSt) owSeen.push([rf, r.tid, r.st, r.st === 'Hospital' && r.left ? Math.round(Date.now() / 1000 + r.left) : 0]); }
+                    if (rf && pvSt && r.st && r.st !== pvSt) owSeen.push([rf, r.tid, r.st, r.st === 'Hospital' && r.left ? Math.round(Date.now() / 1000 + r.left) : 0].concat(twmExtra(r.tid, r.st))); }
                 { const pv = pvSt; owPrevSt.set(r.tid, r.st);
                     if (r.st !== pv && pv && /^(Jail|Hospital|Traveling|Abroad)$/.test(r.st) && SU.owJailDrop) { SU.owJailDrop(r.tid); delete JMp[r.tid]; delete STp[r.tid]; } }
                 if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;
@@ -11602,10 +11755,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const tname = (h && h.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || ('#' + tid);
         let warn = '';
         const asA = asOn(tid);
-        if (c && !c.mine && !asA) {
-            if (c.src === 'HB' && c.joined) warn = `<div class="hbc-aw j">🤝 <span>You're in <b>${esc(c.name)}</b>'s rally on <b>${esc(tname)}</b>${c.n ? ` (+${c.n})` : ''}</span><span class="hbc-ab"><button type="button" class="o" data-aj="${tid}" data-an="${esc(tname)}">Leave rally</button></span></div>`;
-            else if (c.src === 'HB') warn = `<div class="hbc-aw">⚠ <span><b>${esc(c.name)}</b> called ${esc(tname)} (HB${c.n ? ' · +' + c.n : ''}${c.q ? ' · queued' : ''})</span><span class="hbc-ab">${me.lead ? `<button type="button" class="o" data-aclr="${tid}">Clear</button>` : ''}<button type="button" class="g" data-aj="${tid}" data-an="${esc(tname)}">Join rally</button><a href="#" class="o" data-back>Leave page</a></span></div>`;
-            else warn = `<div class="hbc-aw cat">⚠ <span><b>${esc(c.name)}</b> called ${esc(tname)} in CAT</span><span class="hbc-ab"><a href="#" class="o" data-back>Leave page</a></span></div>`;
+        if (c && !c.mine && !asA && c.src === 'HB' && c.joined) {
+            warn = `<div class="hbc-aw j">🤝 <span>You're in <b>${esc(c.name)}</b>'s rally on <b>${esc(tname)}</b>${c.n ? ` (+${c.n})` : ''}</span><span class="hbc-ab"><button type="button" class="o" data-aj="${tid}" data-an="${esc(tname)}">Leave rally</button></span></div>`;
         }
         const html = warn;
         if (atkEl.dataset.h !== html) { atkEl.dataset.h = html; atkEl.innerHTML = html; }
@@ -12421,10 +12572,190 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             if (/factions\.php\?step=your/i.test(u)) return true;
             const m = /factions\.php\?step=profile&ID=(\d+)/i.exec(u); return !!(m && (num(m[1]) === num(W.opponent_id) || num(m[1]) === FACTION_ID)); },
         moMine, moAll, moLeftMin, doMo, doMoEnd, redraw: () => drawAll(),
+        atkCall: tid => { try { const cr = catRaw(), c = callOf(tid, cr), h = S.calls[tid];
+            if (!c || c.mine || c.joined || asOn(tid)) return null;
+            return { src: c.src, name: c.name, n: c.n || 0, q: !!c.q, tname: (h && h.tname) || (cr[tid] && cr[tid].tname) || (enOf(tid) || {}).name || '' }; } catch (e) { return null; } },
+        atkJoin: (tid, tname) => doJoin(num(tid), tname || ''), atkClear: tid => doClear(num(tid)),
         cfg: () => S.cfg, lead: () => !!me.lead,
         pageInfo: () => { const o = {}, t = Date.now(); Object.keys(DOMEN).forEach(k => { const d = DOMEN[k]; if (d && t - d.at < 90000) o[k] = d; }); return o; },
+        myLoc: () => myLoc(), enLoc: tid => { const e = enOf(tid); return e && e.loc ? e.loc : ''; },
     };
     }
+
+    const PS_AREA = { 1: 'Torn', 2: 'Mexico', 3: 'Hawaii', 4: 'South Africa', 5: 'Japan', 6: 'China', 7: 'Argentina', 8: 'Switzerland', 9: 'Canada', 10: 'United Kingdom', 11: 'UAE', 12: 'Cayman Islands' };
+    const PS_FLMAX = [[/mexic/i, 26], [/cayman/i, 35], [/canad/i, 41], [/hawai/i, 134], [/united kingdom|\buk\b/i, 159], [/argentin/i, 167], [/switz/i, 175], [/japan/i, 225], [/china/i, 242], [/\buae\b|emirat/i, 271], [/south africa/i, 297]];
+    const psFlMax = desc => { const pl = String(desc || '').replace(/^.*?\b(?:to|from)\b/i, ''); const m = /returning to torn$/i.test(String(desc || '')) ? null : PS_FLMAX.find(x => x[0].test(pl)); return Math.round(((m ? m[1] : 297) * 1.03 + 10) * 60); };
+    const psSameFlight = (a, b) => { const h = d => /returning|\bto torn\b/i.test(d || ''); return !a || !b || (h(a) === h(b) && (h(a) || String(a) === String(b))); };
+    const ps = { last: new Map(), sent: new Map(), q: [], ask: new Map(), askAt: new Map(), abroad: new Map(), busy: false, flushAt: 0, failAt: 0,
+        apiBusy: false, apiTry: new Map(), shown: new Set(), dirty: false, saveAt: 0, prof: null,
+        fl: new Map(Object.entries(store.get(K.psFl, null) || {})), rel: new Map(Object.entries(store.get(K.psRel, null) || {})) };
+    const psFiber = el => { const k = el && Object.keys(el).find(x => x.startsWith('__reactFiber')); return k ? el[k] : null; };
+    const psState = t => ({ hospital: 'Hospital', jail: 'Jail', traveling: 'Traveling', travelling: 'Traveling', abroad: 'Abroad', okay: 'Okay', federal: 'Federal', fallen: 'Fallen' })[String(t || '').toLowerCase()] || '';
+    function psDesc(id, st, text, area) {
+        if (st !== 'Traveling') return '';
+        const t = String(text || ''); if (/traveling to|returning to/i.test(t)) return t.slice(0, 60);
+        if (area > 1 && PS_AREA[area]) return 'Traveling to ' + PS_AREA[area];
+        if (area === 1) { const f = ps.abroad.get(id); return f && PS_AREA[f] ? 'Returning to Torn from ' + PS_AREA[f] : 'Returning to Torn'; }
+        return '';
+    }
+    function psPick(o) {
+        if (!o || typeof o !== 'object' || Array.isArray(o) || o instanceof Node || !o.status || typeof o.status !== 'object') return null;
+        const id = num(o.userID || o.userId || o.user_id || o.ID || ((o.playername || o.playerName || o.name) ? o.id : 0)); if (!(id > 0)) return null;
+        const s = o.status, st = psState(s.text || s.state || s.type); if (!st) return null;
+        const area = num(s.area), until = st === 'Hospital' || st === 'Jail' ? num(s.until) || (num(s.updateAt) > Date.now() / 1000 ? num(s.updateAt) : 0) : 0;
+        return { id, st, area, until, text: s.description || s.details || '' };
+    }
+    function psRead() {
+        const out = [], now = Date.now() / 1000;
+        const note = (p, row, cell, src) => { if (p.st === 'Abroad' && p.area > 1) ps.abroad.set(p.id, p.area);
+            out.push({ id: p.id, st: p.st, desc: psDesc(p.id, p.st, p.text, p.area), until: p.until, row, cell, src }); };
+        document.querySelectorAll('ul[class*="members-list"]').forEach(ul => {
+            let f = psFiber(ul.firstElementChild);
+            for (let i = 0; f && i < 12; i++, f = f.return) { const P = f.memoizedProps; if (P && P.members) {
+                (Array.isArray(P.members) ? P.members : Object.values(P.members)).forEach(x => { const p = psPick(x); if (p) { p.until = 0; note(p, null, null, 'war'); } }); break; } }
+        });
+        if (/profiles\.php/i.test(location.pathname)) {
+            const id = num((/[?&]XID=(\d+)/i.exec(location.search) || [])[1]);
+            if (id && !(ps.prof && ps.prof.id === id && ps.prof.el.isConnected)) {
+                ps.prof = null;
+                for (const el of document.querySelectorAll('.profile-status, .profile-status *')) { let f = psFiber(el), hit = null;
+                    for (let i = 0; f && i < 6 && !hit; i++, f = f.return) { const P = f.memoizedProps; if (P && P.userStatus && P.userStatus.status) hit = P; }
+                    if (hit) { ps.prof = { id, el }; break; } }
+            }
+            if (ps.prof) { let f = psFiber(ps.prof.el), U = null;
+                for (let i = 0; f && i < 6 && !U; i++, f = f.return) { const P = f.memoizedProps; if (P && P.userStatus && P.userStatus.status) U = P.userStatus.status; }
+                const st = U ? psState(U.type) : '';
+                if (st) { const md = document.querySelector('.profile-status .main-desc');
+                    note({ id, st, area: 0, until: st === 'Hospital' || st === 'Jail' ? (num(U.timestamp) > now ? num(U.timestamp) : 0) : 0, text: U.description || '' }, null, md, 'profile'); } }
+        }
+        const root = document.querySelector('.content-wrapper') || document.getElementById('mainContainer'); if (!root) return out;
+        const rows = new Set();
+        for (const a of [...root.querySelectorAll('a[href*="profiles.php?XID="]')].slice(0, 300)) {
+            const row = a.closest('li'); if (!row || rows.has(row) || row.closest('ul[class*="members-list"]') || row.closest('.profile-wrapper')) continue;
+            rows.add(row);
+            let f = psFiber(row), p = null;
+            for (let i = 0; f && i < 8 && !p; i++, f = f.return) { const P = f.memoizedProps; if (P && typeof P === 'object') for (const k in P) { p = psPick(P[k]); if (p) break; } }
+            if (!p) continue;
+            let cell = row.querySelector('.table-cell.status');
+            if (!cell && (p.st === 'Hospital' || p.st === 'Jail')) cell = [...row.querySelectorAll('span, div')].find(e => !e.children.length && e.textContent.trim() === p.st) || null;
+            note(p, row, cell, 'list');
+        }
+        return out;
+    }
+
+    function psSight(items) {
+        const now = Date.now();
+        for (const it of items) {
+            const k = String(it.id), prev = ps.last.get(k);
+            if (it.st === 'Traveling') {
+                if (!prev || prev.st !== 'Traveling') {
+                    const lo = prev && now - prev.t <= 6 * 3600e3 ? prev.t : 0;
+                    ps.last.set(k, { st: it.st, t: now, desc: it.desc });
+                    psFlPut(k, lo ? Math.round(lo / 1000) : 0, Math.round(now / 1000), it.desc);
+                    ps.q.push([it.id, it.st, it.desc, now, lo]);
+                    ps.sent.set(k, { st: it.st, t: now });
+                } else if (!prev.desc && it.desc) prev.desc = it.desc;
+                continue;
+            }
+            ps.last.set(k, { st: it.st, t: now });
+            const w = ps.fl.get(k); if (w && now / 1000 > w.hi + 5) { ps.fl.delete(k); ps.dirty = true; }
+            const s = ps.sent.get(k);
+            if (!s || s.st !== it.st || now - s.t > 10 * 60e3) { ps.q.push([it.id, it.st, '', now, 0]); ps.sent.set(k, { st: it.st, t: now }); }
+        }
+        if (ps.q.length > 900) ps.q.splice(0, ps.q.length - 900);
+    }
+    function psFlPut(k, lo, hi, desc) {
+        const e = ps.fl.get(k), nowS = Date.now() / 1000;
+        if (e && e.exp > nowS && psSameFlight(e.desc, desc) && hi >= (e.lo || 0)) {
+            let ch = false;
+            if (hi < e.hi) { e.hi = hi; ch = true; }
+            if (lo > (e.lo || 0) && lo < e.hi) { e.lo = lo; ch = true; }
+            if (!e.desc && desc) { e.desc = desc; e.exp = e.hi + psFlMax(desc); ch = true; }
+            if (ch) ps.dirty = true; return;
+        }
+        ps.fl.set(k, { lo: lo && lo < hi ? lo : 0, hi, desc: desc || '', exp: hi + psFlMax(desc) }); ps.dirty = true;
+    }
+    function psFlush() {
+        const now = Date.now();
+        if (!me || ps.busy || now - ps.flushAt < 4000 || now - ps.failAt < 60e3 || !pageScrapeAllowed()) return;
+        const ask = [];
+        for (const [k, at] of ps.ask) { if (now - at > 30e3) { ps.ask.delete(k); continue; }
+            const w = ps.fl.get(k), narrow = w && w.lo && w.hi - w.lo <= 180;
+            if (!narrow && now - (ps.askAt.get(k) || 0) > 60e3 && ask.length < 150) ask.push(num(k)); }
+        if (!ps.q.length && !ask.length) return;
+        ps.busy = true; ps.flushAt = now;
+        const batch = ps.q.splice(0, 300);
+        const seen = batch.map(x => [x[0], x[1], x[2], Math.round((now - x[3]) / 1000), x[4] ? Math.round((x[3] - x[4]) / 1000) : -1]);
+        ask.forEach(id => ps.askAt.set(String(id), now));
+        // [HB Suite] Hub API — op "ow" do "fl": statuses seen on this page (changes only) in, take-off windows of travellers on your war lists out (no Torn call)
+        hub('ow', { do: 'fl', seen, ask }).then(r => {
+            if (!r || !r.ok) { ps.failAt = Date.now(); return; }
+            Object.entries(r.fl || {}).forEach(([k, w]) => { if (Array.isArray(w) && num(w[1])) psFlPut(k, num(w[0]), num(w[1]), String(w[2] || '')); });
+        }).catch(() => { ps.failAt = Date.now(); ps.q = batch.concat(ps.q).slice(0, 900); }).then(() => { ps.busy = false; });
+    }
+    function psWin(id) { const e = ps.fl.get(String(id)); return e && e.exp > Date.now() / 1000 ? e : null; }
+    function psNeed(id) { ps.ask.set(String(id), Date.now()); }
+
+    function psRel(id, st) { const e = ps.rel.get(String(id)); return e && e.st === st && e.until > Date.now() / 1000 - 60 ? e.until : 0; }
+    function psApi(need) {
+        if (ps.apiBusy || !need.length || !keyOk()) return;
+        const now = Date.now(), it = need.find(x => now - (ps.apiTry.get(x.id) || 0) > 60e3); if (!it) return;
+        ps.apiBusy = true; ps.apiTry.set(it.id, now);
+        // [HB Suite] Torn API — statuses on any page: one player's basic (status + release time) - only for a Hospital / Jail
+        tornGet(`https://api.torn.com/user/${it.id}?selections=basic`).then(d => {
+            const s = (d && d.status) || {}, st = psState(s.state), u = num(s.until);
+            if (st) { ps.rel.set(String(it.id), { st, until: u }); ps.dirty = true; }
+        }).catch(() => {   }).then(() => { ps.apiBusy = false; });
+    }
+    const psClock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+        return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
+    function psDraw(items) {
+        const skip = /\/(hospitalview|jailview)\.php/i.test(location.pathname), keep = new Set(), need = [], now = Date.now() / 1000;
+        if (!skip) for (const it of items) {
+            if ((it.st !== 'Hospital' && it.st !== 'Jail') || !it.cell || it.src === 'war') continue;
+            const end = it.until || psRel(it.id, it.st);
+            if (!end) { const r = (it.row || it.cell).getBoundingClientRect(); if (r.bottom > -100 && r.top < innerHeight + 100) need.push(it); continue; }
+            const k = it.st === 'Hospital' ? 'hosp' : 'jail';
+            if (it.src === 'profile') {
+                let b = it.cell.querySelector('.hbs-rtp');
+                if (!b) { b = document.createElement('span'); b.innerHTML = '<span>Out in</span><span class="t"></span>'; const lf = [...it.cell.querySelectorAll('*')].find(e => !e.children.length && /\bin (hospital|jail)\b/i.test(e.textContent)); if (lf) lf.after(b); else it.cell.appendChild(b); }
+                b.className = 'hbs-rtp ' + k; b.dataset.end = String(end); keep.add(b);
+            } else {
+                const host = it.cell.classList.contains('table-cell') || it.cell.children.length ? it.cell : it.cell.parentElement;
+                let d = host.querySelector(':scope > .hbs-rt');
+                if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"></span><span class="t"></span>'; host.appendChild(d); }
+                [...host.children].forEach(c => { if (c !== d && c.dataset.hbsHide !== '1') c.dataset.hbsHide = '1'; });
+                d.className = 'hbs-rt ' + k; d.firstChild.textContent = it.st; d.dataset.end = String(end); keep.add(d);
+            }
+        }
+        for (const d of ps.shown) if (!keep.has(d)) { const h = d.parentElement; d.remove(); if (h) h.querySelectorAll('[data-hbs-hide="1"]').forEach(c => { delete c.dataset.hbsHide; }); }
+        ps.shown = keep; psTickT();
+        psApi(need);
+    }
+    function psTickT() { const now = Date.now() / 1000;
+        ps.shown.forEach(d => { const t = d.querySelector('.t'), v = psClock(num(d.dataset.end) - now); if (t && t.textContent !== v) t.textContent = v; }); }
+    function psSave() {
+        if (!ps.dirty || Date.now() - ps.saveAt < 30e3) return;
+        const nowS = Date.now() / 1000, F = {}, R = {};
+        ps.fl.forEach((e, k) => { if (e.exp > nowS) F[k] = e; else ps.fl.delete(k); });
+        ps.rel.forEach((e, k) => { if (e.until > nowS - 60) R[k] = e; else ps.rel.delete(k); });
+        store.set(K.psFl, F); store.set(K.psRel, R); ps.dirty = false; ps.saveAt = Date.now();
+        ps.last.forEach((e, k) => { if (Date.now() - e.t > 6 * 3600e3) ps.last.delete(k); });
+    }
+    (function psStart() {
+        const st = document.createElement('style'); st.id = 'hbs-ps-css';
+        st.textContent = `.hbs-rt{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;font:bold 11px/1.15 Arial,sans-serif;text-align:center;}
+            .hbs-rt .t{font:10px/1.15 Consolas,Menlo,monospace;} .hbs-rt.hosp{color:#ff6b6b;} .hbs-rt.jail{color:#d9a35a;}
+            [data-hbs-hide="1"]{display:none !important;}
+            .hbs-rtp{display:inline-flex;flex-direction:column;align-items:center;margin-left:10px;padding:2px 8px;border-radius:4px;background:rgba(0,0,0,.6);border:1px solid rgba(255,107,107,.5);font:bold 11px/1.15 Arial,sans-serif;color:#ff8a8a;vertical-align:middle;}
+            .hbs-rtp.jail{color:#e8b46a;border-color:rgba(217,163,90,.5);} .hbs-rtp .t{font:12px/1.15 Consolas,Menlo,monospace;}`;
+        (document.head || document.documentElement).appendChild(st);
+        setInterval(() => {
+            if (!pageScrapeAllowed()) return;
+            try { const items = psRead(); psSight(items); psDraw(items); psFlush(); psSave(); } catch (e) {   }
+        }, 1500);
+        setInterval(() => { try { psTickT(); } catch (e) {   } }, 1000);
+    })();
 
     let HBC = null;
     function callsTestScript() { const p = document.getElementById('hbc-panel'); return !!((p && !p.dataset.suite) || document.querySelector('meta[name="hb-script"][content="HB Calls (Test)"]')); }
@@ -12438,6 +12769,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     owSt: (fids, need) => owStMap(fids, need),
                     owLa: (fids, need) => owLaMap(fids, need),
                     owView: (fids, seen) => owView(fids, seen),
+                    flWin: id => psWin(id), flNeed: id => psNeed(id),
                     owEst: tid => owEst(tid),
                     owJailDrop: pid => owJailDrop(pid),
                     ffOthers: ids => owFfMap(ids),
