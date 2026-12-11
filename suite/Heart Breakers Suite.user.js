@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.53.134
+// @version      0.3.53.135
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.53.134';
+    const VERSION = '0.3.53.135';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1197,6 +1197,9 @@
             #hbs-panel .hbs-wpace{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--mut);flex-wrap:wrap;}
             #hbs-panel .hbs-wrules{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 0;padding:6px 9px;border:1px solid var(--edge);border-radius:8px;background:var(--well);font-size:11.5px;cursor:pointer;text-align:left;}
             #hbs-panel .hbs-wrules span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #hbs-panel .hbs-wrules i{font-style:normal;opacity:.6;}
+            #hbs-panel .hbs-wrules.in{margin:8px 0 0;} #hbs-panel .hbs-wrulesd{margin-top:4px;text-align:left;}   /* (0.3.54) inside the war card */
+            /* (0.3.54) 🎯 Your targets: every match, 4 on screen, the rest scrolls (the height is set after drawing - wtScrollFit) */
+            #hbs-panel .hbs-wscroll{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}
             #hbs-panel [data-chips="ws"]{margin-top:10px;}
             #hbs-panel .hbs-sct4 .hbs-tiles{grid-template-columns:repeat(4,minmax(0,1fr));}
             #hbs-panel .hbs-thr{padding:7px 0;border-top:1px solid var(--line);text-align:left;} #hbs-panel .hbs-thr:first-of-type{border-top:0;}
@@ -2761,6 +2764,12 @@
               <div class="sec wide"><div class="t">Sort</div><div class="row"><select class="hbs-input" data-wtfs>${WTF_SORT.map(([k, l]) => `<option value="${k}"${k === F.sort ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
                 <button type="button" class="hbs-btn hbs-ghost hbs-mini" data-wtfreset>Reset</button></div></div></div></div>` : ''}`;
     }
+    let wtScrollTop = 0;
+    function wtScrollFit(box) {
+        const k = [...box.children]; if (k.length <= 4) { box.style.maxHeight = ''; return; }
+        const t0 = box.getBoundingClientRect().top, t5 = k[4].getBoundingClientRect().top;
+        if (t5 > t0) box.style.maxHeight = Math.round(t5 - t0 - 2) + 'px';
+    }
     function warTargetsHtml(compact) {
         const R = warRange(), key = ffKey(), C = store.get(K.warFF, null) || {}, FM = num(C.fid) === wt.fid ? C.m || {} : {};
         const rng = `FF ${R.lo.toFixed(1)} – ${R.hi.toFixed(1)}`;
@@ -2779,23 +2788,23 @@
             return y; });
         const TO = termNow();
         const inR = wtfSort(WF0, all.filter(x => wtfMatch(WF0, x, R, TO)));
-        const slots = compact ? WT_SLOTS_C : WT_SLOTS, show = inR.slice(0, slots);
+        const show = inR;
         const ffT = x => x.ff == null ? '–' : x.ff.toFixed(2);
         head = head.replace('<span class="hbs-chip" data-wtfn>' + rng + '</span>', `<span class="hbs-chip">${inR.length} / ${all.length} shown</span>`);
         const atk = pid => `https://www.torn.com/page.php?sid=attack&user2ID=${pid}`;
         let list;
         if (!Object.keys(FM).length && wt.ffBusy) list = '<div class="hbs-hint">Asking FFScouter…</div>';
         else if (!show.length) list = `<div class="hbs-hint">${WF0.preset === 'ff' ? `Nobody in ${rng} right now. Widen your range to see more targets.` : 'Nobody matches these filters right now.'}</div>`;
-        else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);
+        else if (compact) list = `<div class="hbs-wgrid hbs-wscroll" data-wscroll>${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);
             const la = String(x.la || '').toLowerCase(), lt = num(x.lt), lm = lt ? Math.max(0, Math.floor((Date.now() / 1000 - lt) / 60)) : null;
             const laTxt = la === 'online' ? 'now' : lm == null ? '' : lm < 60 ? lm + 'm' : lm < 2880 ? Math.round(lm / 60) + 'h' : Math.round(lm / 1440) + 'd';
             const top = `<span class="hbs-tr"><b>${esc(x.name)}</b>${laTxt ? `<em class="hbs-tla${la === 'online' ? ' on' : la === 'idle' ? ' idle' : ''}">${laTxt}</em>` : ''}</span>`;
             const est = x.est ? `<em class="hbs-test">${esc(String(x.est))}</em>` : '';
             if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}">${top}<span class="hbs-ts">FF ${ffT(x)} · <i>Not allowed</i>${est}</span>${ffTag(x.ff, true)}</div>`;
             return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" data-href="${atk(x.pid)}" role="link" tabindex="0">${top}<span class="hbs-ts">FF ${ffT(x)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
-        else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}" data-tid="${x.pid}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
+        else list = '<div class="hbs-wscroll" data-wscroll>' + show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}" data-tid="${x.pid}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
             <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
-            <span class="hbs-ff hbs-ffm">FF ${ffT(x)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}" target="_blank" rel="noopener">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
+            <span class="hbs-ff hbs-ffm">FF ${ffT(x)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}" target="_blank" rel="noopener">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('') + '</div>';
         return `${TO ? '' : warPrioHtml(all)}<div class="hbs-card">${head}${list}
             ${wt.ffErr ? `<div class="hbs-msg">${esc(wt.ffErr)}</div>` : ''}${wt.err ? `<div class="hbs-msg">${esc(wt.err)}</div>` : ''}</div>`;
     }
@@ -2956,8 +2965,8 @@
     function warRulesRow(W) {
         const TP = W.template && Array.isArray(W.template.info) ? W.template.info : [];
         if (!TP.length) return '';
-        return `<div class="hbs-wrules" data-wrules><span>📜 <b>Rules</b> ${TP.map(r => esc(r.name)).join(' · ')}</span><i>${warRulesOpen ? '▴' : '▾'}</i></div>`
-            + (warRulesOpen ? `<div class="hbs-card">${TP.map(r => `<div class="hbs-li" style="display:block"><b>${esc(r.name)}</b>${r.kind === 'mode' ? ' <span class="hbs-chip">mode</span>' : ''}
+        return `<div class="hbs-wrules in" data-wrules><span>📜 <b>Rules</b> ${TP.map(r => esc(r.name)).join(' · ')}</span><i>${warRulesOpen ? '▴' : '▾'}</i></div>`
+            + (warRulesOpen ? `<div class="hbs-wrulesd">${TP.map(r => `<div class="hbs-li" style="display:block"><b>${esc(r.name)}</b>${r.kind === 'mode' ? ' <span class="hbs-chip">mode</span>' : ''}
                 <div class="hbs-hint" style="margin:2px 0 0;text-align:left">${r.description ? esc(r.description) : 'No description from Torn.'}</div></div>`).join('')}</div>` : '');
     }
     async function warNoneHtml() {
@@ -2993,7 +3002,7 @@
         warLoad();
         const on = W.kind === 'ongoing', lead = num(W.our) - num(W.their), st = num(W.start), TO = termState(W);
         const tb = TO ? `<span class="hbs-chip hbs-tbadge ${TO.win ? 'w' : 'l'}">${TO.win ? 'Termed win' : 'Termed loss'}</span>` : `<span class="hbs-chip">${on ? 'Live' : 'Matched'}</span>`;
-        let out = '';
+        let out = me.leader ? termSetHtml(W) : '';
         if (!on) {
             scoutLoad();
             const D = sc.d && !sc.d.none ? sc.d : null, R = (D && D.record) || [], wins = R.filter(r => r.win).length;
@@ -3003,21 +3012,19 @@
             out += `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
                 <div class="hbs-wscore hbs-wcd"><span data-until="${st}" data-zero="now">-</span><small>until the war starts${st ? ' · ' + esc(ocWhen(st)) + ' your time' : ''}</small></div>`
                 + tiles([[wt.mem ? int(wt.mem.length) : '…', 'Members', onl != null ? `${onl} online` : ''], [R[0] && R[0].rank ? esc(R[0].rank.after) : '-', 'Tier'],
-                         [R.length ? `${wins}–${R.length - wins}` : '-', 'War record', R.length ? `last ${R.length}` : ''], [est ? shortNum(est) : '-', 'Est. stats', est ? 'FFScouter total' : '']]) + '</div>';
+                         [R.length ? `${wins}–${R.length - wins}` : '-', 'War record', R.length ? `last ${R.length}` : ''], [est ? shortNum(est) : '-', 'Est. stats', est ? 'FFScouter total' : '']]) + warRulesRow(W) + '</div>';
         } else {
             const tgt = num(W.target), pct = tgt ? Math.max(0, Math.min(100, Math.round(100 * Math.max(0, lead) / tgt))) : 0, P = warPace(W);
             const pace = P.wait ? 'Pace shows after 10 minutes of scores' : P.none ? 'Not closing at this pace' : `~${P.h < 1 ? '<1' : Math.round(P.h)}h at this pace · ends ~${esc(tLoc(P.T))}`;
             out += `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
                 <div class="hbs-wscore">${int(W.our)} – ${int(W.their)}<small>Lead <b class="${lead >= 0 ? 'up' : 'dn'}">${lead >= 0 ? '+' : '−'}${int(Math.abs(lead))}</b>${tgt ? ` · target ${int(tgt)}` : ''}${st ? ` · started ${ago(st)}` : ''}</small></div>
-                ${tgt ? `<div class="hbs-wprog"><i style="width:${pct}%"></i></div><div class="hbs-wpace"><span>${pct}% of the target</span><span>${pace}</span></div>` : ''}</div>`;
+                ${tgt ? `<div class="hbs-wprog"><i style="width:${pct}%"></i></div><div class="hbs-wpace"><span>${pct}% of the target</span><span>${pace}</span></div>` : ''}${warRulesRow(W)}</div>`;
         }
         if (TO) out += termCardHtml(TO);
-        if (me.leader) out += termSetHtml(W);
         if (on) { const M = store.get(K.warMine, null) || {}, mine = M.key === num(W.opponent_id) + ':' + st ? M : null;
             out += mine ? tiles([[int(mine.hits), 'Your hits', mine.hits >= MIN_HITS ? `<span class="hbs-good">min ${MIN_HITS} met</span>` : `<span class="hbs-bad">${MIN_HITS - mine.hits} more to reach ${MIN_HITS}</span>`],
                                  [num(mine.resp).toFixed(1), 'Your respect'], [mine.hits ? (num(mine.resp) / mine.hits).toFixed(2) : '-', 'Respect / hit']])
                 : `<div class="hbs-hint">${wt.mineErr ? esc(wt.mineErr) : 'Reading your attack log…'}</div>`; }
-        out += warRulesRow(W);
         const sub = TO ? 'targets' : warSub || (on ? 'targets' : 'scout');
         out += '<div data-hbc-anchor></div>';
         if (!TO) out += chips('ws', on ? [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']] : [['scout', '🔎 Enemy Scout'], ['targets', '🎯 Targets']], sub);
@@ -3209,6 +3216,8 @@
         bodyEl.querySelectorAll('[data-scless]').forEach(b => b.addEventListener('click', () => { delete scMore[b.dataset.scless]; render(true); }));
         bodyEl.querySelectorAll('[data-scw]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.scw); scSel = scSel === i ? null : i; render(true); }));
         bodyEl.querySelectorAll('[data-schr]').forEach(b => b.addEventListener('click', () => { const h = Number(b.dataset.schr); scHr = scHr === h ? null : h; render(true); }));
+        bodyEl.querySelectorAll('[data-wscroll]').forEach(box => { wtScrollFit(box); box.scrollTop = wtScrollTop;
+            box.addEventListener('scroll', () => { wtScrollTop = box.scrollTop; }, { passive: true }); });
         bodyEl.querySelectorAll('[data-wtfp]').forEach(b => b.addEventListener('click', () => { const F = wtfGet(); wtfPreset(F, b.dataset.wtfp); render(true); }));
         bodyEl.querySelectorAll('[data-wtfc]').forEach(b => b.addEventListener('click', () => { const F = wtfGet(), [g, k] = b.dataset.wtfc.split(':');
             if (F.preset === 'ff') { const R = warRange(); F.ffMin = R.lo.toFixed(1); F.ffMax = R.hi.toFixed(1); }
@@ -11568,7 +11577,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             const mh = moListHtml();
             if (mh) { if (!ml || ml.nextElementSibling !== chipsWs) { if (ml) ml.remove(); ml = document.createElement('div'); ml.className = 'hbc-molist';
                     chipsWs.parentNode.insertBefore(ml, chipsWs);
-                    ml.addEventListener('click', e => { const b = e.target.closest('[data-moend]'); if (b) { e.preventDefault(); e.stopPropagation(); doMoEnd(num(b.dataset.moend)); } }); tapify(ml); }
+                    ml.addEventListener('click', e => { const b = e.target.closest('[data-moend]'); if (b) { e.preventDefault(); e.stopPropagation(); doMoEnd(num(b.dataset.moend)); }
+                        const s2 = e.target.closest('[data-moset]'); if (s2 && moPick) { e.preventDefault(); e.stopPropagation(); const t = moPick; moPick = 0; doMo(t, (enOf(t) || {}).name || ('#' + t)); } });
+                    ml.addEventListener('change', e => { const sl = e.target.closest('[data-monew]'); if (!sl) return; moPick = num(sl.value);
+                        const b = ml.querySelector('[data-moset]'); if (b) b.disabled = !moPick; });
+                    tapify(ml); }
                 if (ml.dataset.h !== mh) { ml.dataset.h = mh; ml.innerHTML = mh; } }
             else if (ml) ml.remove();
             let card = P.querySelector('.hbc-suitecall');
@@ -12039,12 +12052,24 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         const L = moAll(); if (!L.length) return '';
         return `<div class="hbc-mobar">${RX} <b>Med-out deals</b> ${L.map(d => `<span>${esc(d.tname)} ↔ <b>${d.pid === me.pid ? 'you' : esc(d.name)}</b> · ${moLeftMin(d)}m${d.pid === me.pid || me.lead ? ` <button type="button" data-moend="${d.pid}">End</button>` : ''}</span>`).join('')}</div>`;
     }
+    let moPick = 0;
+    function moNewHtml(L) {
+        const taken = new Set(L.map(d => num(d.tid))), FM = SU.ffMap ? SU.ffMap() : {};
+        const en = Object.keys(S.en || {}).map(t => ({ tid: num(t), name: (enOf(t) || {}).name || '' })).filter(x => x.tid && x.name && !taken.has(x.tid))
+            .sort((a, b) => a.name.localeCompare(b.name));
+        if (!en.length) return '';
+        if (moPick && !en.some(x => x.tid === moPick)) moPick = 0;
+        const opt = x => { const f = FM[x.tid], ff = f && f.ff != null && isFinite(f.ff) ? Number(f.ff) : null;
+            return `<option value="${x.tid}"${x.tid === moPick ? ' selected' : ''}>${esc(x.name)}${ff != null ? ` · FF ${ff >= 10 ? '9.9+' : ff.toFixed(2)}` : ''}</option>`; };
+        return `<div class="hbc-mn"><select data-monew aria-label="Enemy for a new med-out deal"><option value="0">New deal with…</option>${en.map(opt).join('')}</select>
+            <button type="button" data-moset${moPick ? '' : ' disabled'}>${RX} Set deal</button></div>`;
+    }
     function moListHtml() {
         if (!SU.termOn()) return '';
         const L = moAll().sort((x, y) => (y.pid === me.pid) - (x.pid === me.pid) || num(x.until) - num(y.until));
         return `<div class="hbc-mh">${RX} Med-out deals<small>30 min · one per member</small></div>${L.length ? L.map(d => `<div class="hbc-mr"><span><b>${esc(d.tname)}</b> ↔ ${d.pid === me.pid ? '<b class="hbc-me2">you</b>' : `<b>${esc(d.name)}</b>`}</span>
             <span class="hbc-mt" style="flex:0 0 auto">${moLeftMin(d)}m left</span>${d.pid === me.pid || me.lead ? `<button type="button" data-moend="${d.pid}"${d.pid === me.pid ? '' : ' title="Leader: end this deal"'}>End</button>` : ''}</div>`).join('')
-            : '<div class="hbc-mt">None. Tap ' + RX + ' on a target to record your deal - your termed warnings for that enemy stop for 30 min.</div>'}`;
+            : '<div class="hbc-mt">None. Tap ' + RX + ' on a target, or pick one below, to record your deal - your termed warnings for that enemy stop for 30 min.</div>'}${moNewHtml(L)}`;
     }
     function toastBtns(html, btns, kind, ms) {
         if (!toastBox) { toastBox = document.createElement('div'); toastBox.id = 'hbc-toasts'; document.body.appendChild(toastBox); }
@@ -12354,6 +12379,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         #hbs-panel .hbc-molist .hbc-mr span{flex:1;min-width:0;} #hbs-panel .hbc-molist b{color:#fff;} #hbs-panel .hbc-molist .hbc-me2{color:#9be7ad;}
         #hbs-panel .hbc-molist button{background:none;border:1px solid #b48cff;color:#e4d4ff;border-radius:5px;padding:2px 8px;font:11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
         #hbs-panel .hbc-molist .hbc-mt{color:#b9a9e0;font-size:11px;}
+        #hbs-panel .hbc-molist .hbc-mn{display:flex;gap:6px;align-items:center;margin-top:5px;padding-top:5px;border-top:1px solid rgba(180,140,255,.18);}   /* (0.3.54) new deal */
+        #hbs-panel .hbc-molist .hbc-mn select{flex:1 1 auto;min-width:0;background:#171326;border:1px solid #6d5aa8;color:#e4d4ff;border-radius:6px;padding:4px 6px;font:12px Arial,sans-serif;}
+        #hbs-panel .hbc-molist .hbc-mn button{flex:0 0 auto;white-space:nowrap;} #hbs-panel .hbc-molist .hbc-mn button:disabled{opacity:.45;cursor:default;}
         #hbc-strip.hbc-sbad{background:#4a1616;border-color:#a33;border-bottom-color:#ff3b3b;} #hbc-strip.hbc-sbad.hbc-inline{border-color:#ff3b3b;}
         #hbc-strip .hbc-ttag{color:#ff9b9b;margin-right:4px;}
         .hbc-toast .hbc-tb.n3{flex-wrap:wrap;justify-content:flex-end;} .hbc-toast .hbc-tb button.r{background:#7a1f1f;border-color:#c44;}
