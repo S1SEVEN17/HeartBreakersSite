@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51
+// @version      0.3.52
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -39,7 +39,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51';
+    const VERSION = '0.3.52';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -70,6 +70,7 @@
         ocShareAt: 'hbs_share_ocat',
         sharePingAt: 'hbs_share_pingat',
         shareDay: 'hbs_share_day',
+        myBss: 'hbs_my_bss',
         ocCurSig: 'hbs_oc_cur_sig',
         myOcSync: 'hbs_myoc_sync',
         ocAlAck: 'hbs_oc_al_ack',
@@ -709,6 +710,8 @@
             #hbs-launcher.hbs-cvhide{display:none !important;}
             /* (0.2.60) ⛓ queue: podium (top 3) + "also queued" tiles */
             #hbs-panel .hbs-qyou{font-size:11px;color:#bcd9ff;text-align:center;margin:0 0 5px;}
+            #hbs-panel .hbs-pt.hbs-ptempty{border:1px dashed #3a3f48;background:none;color:#6b7078;display:flex;align-items:center;justify-content:center;font-size:11px;padding:8px 4px;}
+            #hbs-panel .hbs-qoffh{display:flex;justify-content:space-between;font-size:10px;color:#8a8f98;text-transform:uppercase;letter-spacing:.06em;margin:8px 2px 0;}
             #hbs-panel .hbs-pod{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;}
             #hbs-panel .hbs-pt{background:#1b1e24;border:1px solid #2c313a;border-radius:8px;padding:5px 3px 6px;text-align:center;min-width:0;}
             #hbs-panel .hbs-pt.up{border-color:#FFB454;} #hbs-panel .hbs-pt.me, #hbs-panel .hbs-ch.me{box-shadow:inset 0 0 0 1px #6aa9ff;} #hbs-panel .hbs-pt.dim, #hbs-panel .hbs-ch.dim{opacity:.55;}
@@ -2484,11 +2487,14 @@
             // [HB Suite] FFScouter API — other factions' war lists: fair fight + estimate (your FFScouter key, this device)
             const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ask.join(',')}`));
             if (Array.isArray(rows)) {
-                const want = new Set(ask.map(String)); let back = 0, ffn = 0;
+                const want = new Set(ask.map(String)), up = []; let back = 0, ffn = 0;
                 rows.forEach(r => { if (!r || r.player_id == null || !want.has(String(r.player_id))) return; back++;
                     const ff = r.fair_fight != null && isFinite(Number(r.fair_fight)) ? Number(r.fair_fight) : null; if (ff != null) ffn++;
-                    m[r.player_id] = { ff, est: r.bs_estimate_human || '', at }; });
+                    m[r.player_id] = { ff, est: r.bs_estimate_human || '', at };
+                    if (num(r.bss_public) > 0) up.push([num(r.player_id), Math.round(num(r.bss_public)), String(r.bs_estimate_human || '').slice(0, 12)]); });
                 owfx.ask = ask.length; owfx.back = back; owfx.ffn = ffn;
+                // [HB Suite] Hub API — op "ow" est: other wars' FFScouter estimates you just read, shared through the Hub
+                if (up.length && owHubOn()) hub('ow', { do: 'est', list: up.slice(0, 200) }).catch(() => {});
                 const keep = Object.keys(m).sort((a, b) => num(m[b].at) - num(m[a].at)).slice(0, 600), o = {};
                 keep.forEach(k => { o[k] = m[k]; }); owFfSet({ at, m: o });
                 if (!back) owfx.err = `sent back no players (asked ${ask.length})`; else { owfx.err = ''; owfx.okAt = at; } }
@@ -2519,19 +2525,72 @@
     }
     function owJailDrop(pid) { Object.keys(owjx.f).forEach(id => { delete owjx.f[id].m[pid]; if (owjx.f[id].s) delete owjx.f[id].s[pid]; }); }
     function owStMap(fids, need) {
-        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+        if (need && !owHubOn() && getKey() && !owjx.busy && document.visibilityState === 'visible') {
             const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
         const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].s || {})); return o;
     }
     function owLaMap(fids, need) {
-        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+        if (need && !owHubOn() && getKey() && !owjx.busy && document.visibilityState === 'visible') {
             const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).laAt) > 120e3 && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
         const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].la || {})); return o;
     }
     function owJailMap(fids, need) {
-        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+        if (need && !owHubOn() && getKey() && !owjx.busy && document.visibilityState === 'visible') {
             const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
         const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].m)); return o;
+    }
+    const owh = { at: 0, busy: false, okAt: 0, failAt: 0, seen: [], fids: [], soonT: 0, est: {} };
+    const owHubOn = () => Date.now() - owh.okAt < 120e3;
+    function owHubFill(fid, F) {
+        const m = {}, la = {}, sx = {};
+        Object.entries((F && F.rows) || {}).forEach(([pid, x]) => { if (!x) return;
+            if (x.state === 'Jail' && num(x.until)) m[pid] = num(x.until);
+            if (num(x.lt)) la[pid] = num(x.lt);
+            if (/^(Hospital|Jail|Traveling|Abroad)$/.test(x.state || '')) sx[pid] = { st: x.state, until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), acc: num(x.acc), pt: String(x.pt || '') }; });
+        owjx.f[fid] = { at: Date.now(), laAt: Date.now(), m, la, s: sx, hub: num(F.at) };
+        Object.entries((F && F.est) || {}).forEach(([pid, e]) => { if (Array.isArray(e)) owh.est[pid] = e; });
+    }
+    function owView(fids, seen) {
+        if (!me || !Array.isArray(fids) || !fids.length || !pageScrapeAllowed()) return;
+        (seen || []).forEach(x => owh.seen.push(x)); owh.fids = fids.slice(0, 2);
+        const wait = owh.seen.length ? 1500 : 20000;
+        if (owh.busy || Date.now() - owh.at < wait || Date.now() - owh.failAt < 60e3) { if (owh.seen.length && !owh.soonT) owh.soonT = setTimeout(() => { owh.soonT = 0; owView(owh.fids, []); }, 1600); return; }
+        owh.busy = true; owh.at = Date.now();
+        const sx = owh.seen.splice(0, 60);
+        // [HB Suite] Hub API — op "ow" view: other factions' wars - your page's sightings in, the shared table + estimates out (no Torn call)
+        hub('ow', { do: 'view', fids: owh.fids, seen: sx, read: !!getKey() }).then(async r => {
+            if (!r || !r.ok || !r.f) { owh.failAt = Date.now(); return; }
+            owh.okAt = Date.now();
+            for (const [fid, F] of Object.entries(r.f)) { owHubFill(num(fid), F); if (F.read) await owLeaseRead(num(fid)); }
+        }).catch(() => { owh.failAt = Date.now(); owh.seen = sx.concat(owh.seen).slice(0, 60); }).then(() => { owh.busy = false; });
+    }
+    async function owLeaseRead(fid) {
+        try {
+            // [HB Suite] Torn API — other factions' wars: that faction's members (v2, your key) - ONLY when the Hub hands this
+            const d = await tornGet(`https://api.torn.com/v2/faction/${fid}/members?timestamp=${Math.floor(Date.now() / 1000)}`);
+            const list = Array.isArray(d && d.members) ? d.members : Object.entries((d && d.members) || {}).map(([id, x]) => Object.assign({ id }, x));
+            if (!list.length) return;
+            const slim = list.slice(0, 120).map(x => ({ id: num(x.id), name: x.name, level: x.level, revive_setting: x.revive_setting,
+                status: { state: (x.status || {}).state, description: (x.status || {}).description, until: (x.status || {}).until, plane_image_type: (x.status || {}).plane_image_type },
+                last_action: { status: (x.last_action || {}).status, timestamp: (x.last_action || {}).timestamp } }));
+            // [HB Suite] Hub API — op "ow" put: that reading, for every other Suite viewing this war (names / status only - no key)
+            await hub('ow', { do: 'put', fid, members: slim });
+            owh.at = 0;
+        } catch (e) {   }
+    }
+    let myBssBusy = false;
+    function myBss() {
+        const c = store.get(K.myBss, null);
+        if ((!c || c.day !== tctDay()) && getKey() && !myBssBusy && document.visibilityState === 'visible') { myBssBusy = true;
+            // [HB Suite] Torn API — other factions' wars: your own battle stats for your FF from shared estimates (once a day; the number stays on this device)
+            tornGet('https://api.torn.com/user/?selections=battlestats').then(d => { const v = ['strength', 'defense', 'speed', 'dexterity'].reduce((a, k) => a + Math.sqrt(Math.max(0, num(d && d[k]))), 0);
+                if (v > 0) store.set(K.myBss, { v: Math.round(v), day: tctDay() }); }).catch(() => {}).then(() => { myBssBusy = false; }); }
+        return c && num(c.v) > 0 ? num(c.v) : 0;
+    }
+    function owEst(tid) {
+        const e = owh.est[tid]; if (!e || !(num(e[0]) > 0)) return null;
+        const mine = myBss();
+        return { ff: mine > 0 ? 1 + 8 / 3 * num(e[0]) / mine : null, est: String(e[1] || '').toLowerCase(), age: num(e[2]) };
     }
     let ffmSig = '', ffmV = {};
     function ffMerged() {
@@ -3695,7 +3754,10 @@
         if (f) f.click(); else toast("FFScouter's Compare activity is on Torn's war page - open the war list, then tap it again.", true);
     }
     const warNorm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const warBoxFids = () => { const box = document.querySelector('.faction-war-info, [class*="factionWarInfo___"]'); if (!box) return [];
+        const o = []; box.querySelectorAll('a[href*="step=profile"][href*="ID="]').forEach(a => { const id = num((/[?&]ID=(\d+)/.exec(a.getAttribute('href') || '') || [])[1]); if (id && !o.includes(id)) o.push(id); }); return o; };
     function warPageOurs() {
+        { const f = warBoxFids(); if (f.length >= 2) return f.includes(FACTION_ID); }
         const W = warNow(); if (!W) return nowData || store.get(K.annCache, null) ? false : null;
         const host = twAnchor(), ttl = host && host.querySelector(':scope > [class*="descTitle___"]');
         const t = warNorm(ttl && ttl.textContent), opp = warNorm(W.opponent);
@@ -4294,7 +4356,7 @@
         if (!getKey() || document.hidden) return null;
         const last = store.get(K.cwStats, null), age = last ? Date.now() - num(last.at) : 9e9;
         if (age < 29500) { if (force && last) { const el = Math.floor(age / 1000), dn = v => v == null ? v : Math.max(0, num(v) - el);
-                cwSend(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) })); }
+                cwSend(pgMerge(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) }))); }
             return last && last.s; }
         if (!force && !cw.queued && cw.statsSent) return null;
         cw.statsSent = true;
@@ -4304,6 +4366,7 @@
             const e = (d && d.energy) || {}, cd = (d && d.cooldowns) || {}, rf = (d && d.refills) || {};
             const st = { energyCur: num(e.current), energyMax: num(e.maximum), energyInc: num(e.increment), energyInt: num(e.interval),
                          energyTick: num(e.ticktime), drug: num(cd.drug), booster: num(cd.booster), medical: num(cd.medical), refill: rf.energy_refill_used ? 0 : 1 };
+            pgMerge(st);
             store.set(K.cwStats, { s: st, at: Date.now() });
             cwSend(Object.assign({ t: 'stats' }, st));
             cw.statsErr = '';
@@ -4334,6 +4397,66 @@
             cwReadPlan();
         }, wait);
     }
+
+    const PG_TTL_MS = 10000, PG_SEND_MS = 5000, PG_API_MS = 30000;
+    let pgBar = null, pgCd = null, pgSentAt = 0, pgSendT = 0, pgApiAt = 0, pgKey = '';
+    function pgReadBar() {
+        const b = document.querySelector('[class*="bar___"][class*="energy___"]'); if (!b) return null;
+        const v = b.querySelector('[class*="bar-value___"]'), m = /([\d,]+)\s*\/\s*([\d,]+)/.exec(v ? v.textContent : '');
+        if (!m) return null;
+        const cur = num(m[1].replace(/,/g, '')), max = num(m[2].replace(/,/g, '')); if (!(max > 0)) return null;
+        const d = b.querySelector('[class*="bar-descr___"]'), t = /(?:(\d+):)?(\d{1,2}):(\d{2})/.exec(d ? d.textContent : '');
+        const iv = num((cwStatsCached(86400000) || {}).energyInt) || 900, tick = t ? num(t[1]) * 3600 + num(t[2]) * 60 + num(t[3]) : null;
+        return { cur, max, tick: tick != null && tick > 0 && tick <= iv ? tick : null, at: Date.now() };
+    }
+    function pgReadCd() {
+        const ul = document.querySelector('ul[class*="status-icons"]'); if (!ul) return null;
+        const labels = [...ul.querySelectorAll('li')].map(l => String(((l.querySelector('a') || l).getAttribute('aria-label')) || ''));
+        const has = re => labels.some(x => re.test(x));
+        return { drug: has(/^Drug Cooldown/i), booster: has(/^Booster Cooldown/i), medical: has(/^Medical Cooldown/i), at: Date.now() };
+    }
+    const pgFresh = x => !!(x && Date.now() - x.at < PG_TTL_MS && pageScrapeAllowed());
+    function pgMerge(st) {
+        if (!st) return st;
+        if (pgFresh(pgBar)) { st.energyCur = pgBar.cur; st.energyMax = pgBar.max; if (pgBar.tick != null) st.energyTick = pgBar.tick; }
+        if (pgFresh(pgCd)) ['drug', 'booster', 'medical'].forEach(k => { if (!pgCd[k]) st[k] = 0; });
+        return st;
+    }
+    function pgSend() {
+        clearTimeout(pgSendT); pgSendT = 0;
+        if (!cw.queued || !(cw.ws || cw.syncT)) return;
+        const last = store.get(K.cwStats, null); if (!last || !last.s) return;
+        const el = Math.floor((Date.now() - num(last.at)) / 1000), dn = v => v == null ? v : Math.max(0, num(v) - el);
+        pgSentAt = Date.now();
+        cwSend(pgMerge(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) })));
+    }
+    function pgTick() {
+        if (collapsed || !modOn('chain') || !pageScrapeAllowed()) return;
+        const b = pgReadBar(), c = pgReadCd(), was = pgCd;
+        if (b) pgBar = b; if (c) pgCd = c;
+        if (!b && !c) return;
+        const key = (b ? b.cur + '/' + b.max : '') + '|' + (c ? +c.drug + '' + +c.booster + +c.medical : '');
+        if (key === pgKey) return;
+        const first = !pgKey; pgKey = key;
+        if (c && was && ['drug', 'booster', 'medical'].some(k => c[k] && !was[k]) && Date.now() - pgApiAt > PG_API_MS && getKey()) {
+            pgApiAt = Date.now();
+            (async () => { try {
+                // [HB Suite] Torn API — Chain Watch: your bars / cooldowns / refill after a new cooldown showed on the page (v1, `timestamp` skips the ~30 s cache)
+                const d = await tornGet('https://api.torn.com/user/?selections=bars,cooldowns,refills&timestamp=' + Math.floor(Date.now() / 1000));
+                const e = (d && d.energy) || {}, cd = (d && d.cooldowns) || {}, rf = (d && d.refills) || {};
+                const st = { energyCur: num(e.current), energyMax: num(e.maximum), energyInc: num(e.increment), energyInt: num(e.interval),
+                             energyTick: num(e.ticktime), drug: num(cd.drug), booster: num(cd.booster), medical: num(cd.medical), refill: rf.energy_refill_used ? 0 : 1 };
+                pgMerge(st); store.set(K.cwStats, { s: st, at: Date.now() });
+                if (cw.queued) cwSend(Object.assign({ t: 'stats' }, st));
+                cwShow();
+            } catch (x) {   } })();
+        }
+        if (tab === 'chain') cwShow();
+        if (first) return;
+        const wait = PG_SEND_MS - (Date.now() - pgSentAt);
+        if (wait <= 0) pgSend(); else if (!pgSendT) pgSendT = setTimeout(pgSend, wait);
+    }
+    setInterval(() => { try { pgTick(); } catch (e) {   } }, 1000);
 
     const PAGE_CHAIN_MIN_MS = 30000, PAGE_LOCAL_TTL_MS = 10000;
     let pageSentAt = 0, pageSentCount = -1, pageObs = null, pageEl = null;
@@ -4472,7 +4595,7 @@
                 ${cw.statsErr ? `Torn said: <i>${esc(cw.statsErr)}</i>. ` : ''}Needs a <b>Limited Access</b> key or higher, and Torn open in a visible tab.
                 <div class="hbs-actions"><button type="button" class="hbs-btn hbs-mini" data-cw="statsretry">↻ Try again</button></div></div>`;
         out += dmLineHtml();
-        const qOk = q.filter(x => !x.away && !x.inactive && (!x.presence || x.presence === 'active'));
+        const qOk = q.filter(cwHitsReady);
         const capHits = qOk.reduce((a, x) => { const e = cwEnergy(x); return a + (e ? Math.floor(e.cur / 25) : 0); }, 0);
         const { visible: rtV } = cw.queued ? rtVisible() : { visible: [] };
         const SUB = [['queue', `👥 Queue · ${q.length}`], ['retals', `↩ Retals${rtV.length ? ' · ' + rtV.length : ''}`], ['sched', '🗓 Schedule'], ['bonus', '★ Bonus'], ['alerts', '⚙ Alerts']];
@@ -4490,7 +4613,7 @@
                     + (o ? `<div class="hbs-cover ${lvl} hbs-cmcovd"><div class="d">${mins ? `Holds the chain at the slowest safe pace until ~${tzClock(Math.floor(cwNow() / 1000) + mins * 60)} ${tzTagH()}. ` : mins === 0 ? 'No hits ready in the queue right now. ' : ''}
                         ${int(rw.banked_hits)} hits ready · ${canNow} of ${q.length} can hit now${bonus.next ? ` · <span class="${rw.bonus_reachable ? 'y' : 'n'}">bonus ${int(bonus.next)} ${rw.bonus_reachable ? 'in reach ✓' : 'out of reach ✗'}</span>` : ''}</div></div>` : '');
             }
-            out += `<div class="hbs-homemore hbs-cwqsum"><span>${q.length} in queue · ${qOk.length} online</span>${q.length ? `<span class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits ready` : '⚠ no watchers online'}</span>` : ''}</div>`
+            out += `<div class="hbs-homemore hbs-cwqsum"><span>${q.length} in queue · ${q.filter(x => !cwOffline(x) && !x.away).length} active</span>${q.length ? `<span class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits ready` : '⚠ no watchers online'}</span>` : ''}</div>`
                 + (q.length ? cwQueueHtml(q, st, turn, bonus) : '<div class="hbs-hint">Nobody queued.</div>');
         } else if (cwSub === 'retals') out += flat(() => retalsHtml());
         else if (cwSub === 'sched') out += flat(() => schedHtml());
@@ -4598,11 +4721,11 @@
                 ${cw.statsErr ? `Torn said: <i>${esc(cw.statsErr)}</i>. ` : ''}Chain Watch reads them with your own key on this device (bars, cooldowns, refills) -
                 that needs a <b>Limited Access</b> key or higher, and Torn open in a visible tab. Until then you're listed after members whose energy is known.
                 <div class="hbs-actions"><button type="button" class="hbs-btn hbs-mini" data-cw="statsretry">↻ Try again</button></div></div>`; }
-        const qOk = q.filter(x => !x.away && !x.inactive && (!x.presence || x.presence === 'active'));
+        const qOk = q.filter(cwHitsReady);
         const capHits = qOk.reduce((a, x) => { const e = cwEnergy(x); return a + (e ? Math.floor(e.cur / 25) : 0); }, 0);
         out += dmLineHtml();
         out += cwAlTilesHtml(cfg);
-        out += sec(`Queue · ${q.length}`) + (q.length ? `<div class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits available · ${qOk.length} online` : '⚠ no watchers online'}</div>`
+        out += sec(`Queue · ${q.length}`) + (q.length ? `<div class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits available · ${q.filter(x => !cwOffline(x) && !x.away).length} active` : '⚠ no watchers online'}</div>`
             + cwQueueHtml(q, st, turn, bonus)
             : '<div class="hbs-hint">Nobody queued.</div>');
         out += retalsHtml();
@@ -4666,6 +4789,7 @@
         });
     }
     function cwEnergy(x) {
+        if (x && num(x.pid) === me.id && pgFresh(pgBar)) return { cur: pgBar.cur, max: pgBar.max };
         const s = x && x.stats; if (!s || s.energyMax == null) return x && x.energy != null ? { cur: num(x.energy), max: null } : null;
         if (x.energy != null) return { cur: num(x.energy), max: num(s.energyMax) };
         let cur = num(s.energyCur); const max = num(s.energyMax), inc = num(s.energyInc) || 5, iv = num(s.energyInt) || 600, first = num(s.energyTick) || iv, at = num(s.at);
@@ -4732,9 +4856,22 @@
                 ? `<div class="hbs-pt${cls}"${tip}><div class="hd"><span class="ps">#${i + 1}</span>${tag}</div><b><span class="hbs-dot ${pres}"></span>${esc(x.name)}</b>${enTxt}<div class="ic">${cwIcons(x)}</div></div>`
                 : `<div class="hbs-ch hbs-chrow${cls}"${tip}><div class="t"><span class="ps">#${i + 1}</span><span class="hbs-dot ${pres}"></span><span class="n">${esc(x.name)}</span>${tag}${cant ? '' : enTxt}</div></div>`;
         };
-        return (myIx >= 3 ? `<div class="hbs-qyou">You're #${myIx + 1}</div>` : '')
-            + `<div class="hbs-pod">${q.slice(0, 3).map((x, i) => tile(x, i, true)).join('')}</div>`
-            + (q.length > 3 ? `<div class="hbs-chg hbs-chrows">${q.slice(3).map((x, i) => tile(x, i + 3, false)).join('')}</div>` : '');
+        const ix = new Map(q.map((x, i) => [x, i]));
+        const top = q.filter(x => !cwOffline(x)), off = q.filter(cwOffline), pod = top.slice(0, 3), gap = 3 - pod.length;
+        const meInPod = pod.some(x => me && num(x.pid) === me.id);
+        return (myIx >= 0 && !meInPod ? `<div class="hbs-qyou">You're #${myIx + 1}</div>` : '')
+            + `<div class="hbs-pod">${pod.map(x => tile(x, ix.get(x), true)).join('')}`
+            + (gap ? `<div class="hbs-pt hbs-ptempty" style="grid-column:span ${gap}">${pod.length ? 'No one else active' : 'No one active'}</div>` : '') + '</div>'
+            + (top.length > 3 ? `<div class="hbs-chg hbs-chrows">${top.slice(3).map(x => tile(x, ix.get(x), false)).join('')}</div>` : '')
+            + (off.length ? `<div class="hbs-qoffh"><span>Offline · still queued</span><span>${off.length}</span></div>`
+                + `<div class="hbs-chg hbs-chrows">${off.map(x => tile(x, ix.get(x), false)).join('')}</div>` : '');
+    }
+    function cwOffline(x) { return !x.away && (x.presence ? x.presence === 'offline' : !!x.inactive); }
+    const CW_IDLE_LA_S = 600;
+    function cwHitsReady(x) {
+        const p = x.presence || (x.inactive ? 'offline' : 'active');
+        if (x.away || p === 'idle') return num(x.la_at) > 0 && Date.now() / 1000 - num(x.la_at) < CW_IDLE_LA_S;
+        return p === 'active';
     }
     let cwRotN = 0, cwQT = 0;
     function cwQueueTick(force) {
@@ -5570,7 +5707,8 @@
         const put = (host, cls, k) => { if (!host) return; let b = host.querySelector('.hbs-badge');
             if (!k) { if (b) b.remove(); return; }
             if (!b) { b = el('span', 'hbs-badge' + (cls ? ' ' + cls : '')); host.appendChild(b); } b.textContent = k > 99 ? '99+' : String(k); };
-        if (tabsEl) { put(tabsEl.querySelector('button[data-tab="more"]'), '', n); put(tabsEl.querySelector('button[data-tab="vault"]'), '', nv); }
+        const vIn = !!(tabsEl && tabsEl.querySelector('button[data-tab="vault"]'));
+        if (tabsEl) { put(tabsEl.querySelector('button[data-tab="more"]'), '', vIn ? na : n); put(tabsEl.querySelector('button[data-tab="vault"]'), '', nv); }
         if (bodyEl) { put(bodyEl.querySelector('.hbs-more button[data-gotab="alerts"]'), '', na); put(bodyEl.querySelector('.hbs-more button[data-gotab="vault"]'), '', nv); }
         if (launcher) put(launcher, 'hbs-lb', n);
     }
@@ -8653,15 +8791,8 @@
     }
     async function vtQueueLoad() {
         // [HB Suite] Hub API — op "vault" queue (Leader / Co-leader): every request waiting
-        try { const r = await hub('vault', { do: 'queue' }); if (r && r.ok) { vt.queue = r.list || []; vt.n = vt.queue.length; vt.ids = vt.queue.map(x => x.id); } } catch (e) { vt.msg = 'The Hub didn\'t answer - try ↻.'; }
-        if ((vt.queue || []).some(x => x.online) && getKey() && Date.now() - vt.onAt > 60e3) {
-            vt.onAt = Date.now();
-            try {
-                // [HB Suite] Torn API — Vault (leaders): who's online, for "only while I'm online" requests (faction/members, your key; at most once a minute)
-                const d = await tornGet('https://api.torn.com/v2/faction/members'), L = Array.isArray(d && d.members) ? d.members : Object.values((d && d.members) || {});
-                const o = {}; L.forEach(m => { const id = num(m.id || m.player_id); if (id) o[id] = String((m.last_action || {}).status || ''); }); vt.on = o;
-            } catch (e) {   }
-        }
+        try { const r = await hub('vault', { do: 'queue' }); if (r && r.ok) { vt.qr = r; vt.queue = r.list || []; vt.n = vt.queue.length; vt.ids = vt.queue.map(x => x.id); } } catch (e) { vt.msg = 'The Hub didn\'t answer - try ↻.'; }
+        try { const r = vt.qr; if (r && r.on) { const o = {}; Object.entries(r.on).forEach(([id, x]) => { o[id] = String((x && x.s) || ''); }); vt.on = o; } } catch (e) {   }
     }
     function vtCss() {
         if (document.getElementById('hbs-vt-css')) return;
@@ -8676,6 +8807,8 @@
             #hbs-panel .hbs-vtq{display:flex;gap:5px;margin-bottom:9px;} #hbs-panel .hbs-vtq button{flex:1;background:#1f232b;border:1px solid var(--edge);border-radius:6px;padding:5px 0;font-size:11px;color:#cfd3da;cursor:pointer;}
             #hbs-panel .hbs-vtflag{border:1px solid #4a4030;background:#2a2418;color:#e9c890;border-radius:14px;padding:5px 10px;font-size:11.5px;cursor:pointer;margin-bottom:9px;}
             #hbs-panel .hbs-vtflag.on{background:#3d2f12;border-color:var(--acc,#FFB454);color:#ffd79a;}
+            #hbs-panel .hbs-vtchk{display:flex;align-items:center;gap:7px;margin:0 0 9px;font-size:12px;color:#e9c890;cursor:pointer;touch-action:manipulation;}
+            #hbs-panel .hbs-vtchk input{width:16px;height:16px;margin:0;accent-color:var(--acc,#FFB454);cursor:pointer;}
             #hbs-panel .hbs-vtnote{width:100%;box-sizing:border-box;background:#0c0e12;border:1px solid var(--edge);border-radius:7px;color:#ddd;padding:7px;font:12px Arial,sans-serif;margin-bottom:9px;}
             #hbs-panel .hbs-vtreq{border:1px solid var(--edge);border-radius:8px;padding:8px;margin-bottom:7px;background:#15181e;}
             #hbs-panel .hbs-vtreq .r1{display:flex;align-items:center;gap:6px;flex-wrap:wrap;} #hbs-panel .hbs-vtreq .r1 b{font-size:14px;} #hbs-panel .hbs-vtreq .sp{flex:1;}
@@ -8701,7 +8834,7 @@
         if (vt.sub === 'queue') await vtQueueLoad(); else { await Promise.all([vtMineLoad(), vtBalLoad(false)]); }
         if (bank && vt.queue == null && vt.sub !== 'queue') vtQueueLoad().then(() => drawBadges()).catch(() => {});
         const M = vt.mine || {}, A = M.active, H = M.history || [];
-        const seg = `<div class="hbs-vtseg"><button type="button" data-vt="sub:req" class="${vt.sub === 'req' ? 'on' : ''}">🏦 Request</button><button type="button" data-vt="sub:mine" class="${vt.sub === 'mine' ? 'on' : ''}">📋 Mine${A ? ' · 1' : ''}</button>`
+        const seg = `<div class="hbs-vtseg"><button type="button" data-vt="sub:req" class="${vt.sub === 'req' ? 'on' : ''}">🏦 Request</button><button type="button" data-vt="sub:mine" class="${vt.sub === 'mine' ? 'on' : ''}">📋 My Requests${A ? ' · 1' : ''}</button>`
             + (bank ? `<button type="button" data-vt="sub:queue" class="${vt.sub === 'queue' ? 'on' : ''}">💼 Queue${vt.n ? ' · ' + vt.n : ''}</button>` : '') + `</div>`;
         const msg = vt.msg ? `<div class="hbs-hint hbs-vtwarn">${esc(vt.msg)}</div>` : '';
         const stOf = r => r.status === 'pending' ? `<span class="hbs-vtst wait">⌛ Waiting for a leader</span>` : r.status === 'sent' ? `<span class="hbs-vtst sent">✓ Sent${r.by ? ' by ' + esc(r.by) : ''}</span>`
@@ -8731,7 +8864,7 @@
         return seg + msg + balCard + `<div class="hbs-card"><div class="hbs-sec">Amount</div>`
             + `<input type="text" inputmode="decimal" class="hbs-vtamt" data-vtamt placeholder="e.g. 25m or 25,000,000" value="${esc(vt.amt)}">`
             + `<div class="hbs-vtq"><button type="button" data-vt="q:5000000">$5m</button><button type="button" data-vt="q:10000000">$10m</button><button type="button" data-vt="q:25000000">$25m</button>${free ? `<button type="button" data-vt="q:${free}">All</button>` : ''}</div>`
-            + `<button type="button" class="hbs-vtflag${vt.online ? ' on' : ''}" data-vt="online">🟢 Only while I'm online</button>`
+            + `<label class="hbs-vtchk"><input type="checkbox" data-vtonline${vt.online ? ' checked' : ''}> Only while I'm online</label>`
             + `<input type="text" class="hbs-vtnote" data-vtnote maxlength="120" placeholder="Note (optional)" value="${esc(vt.note)}">`
             + `<button type="button" class="hbs-btn" data-vt="ask" style="width:100%">Request${vtAmt(vt.amt) ? ' ' + money(vtAmt(vt.amt)) : ''}</button>`
             + `<div class="hbs-hint">Leaders see it at once. Money is only ever sent by a leader pressing Torn's own Give button.</div></div>`;
@@ -8741,6 +8874,8 @@
         const amt = box.querySelector('[data-vtamt]'), note = box.querySelector('[data-vtnote]');
         if (amt) amt.addEventListener('input', () => { vt.amt = amt.value; const b = box.querySelector('[data-vt="ask"]'); if (b) b.textContent = 'Request' + (vtAmt(vt.amt) ? ' ' + money(vtAmt(vt.amt)) : ''); });
         if (note) note.addEventListener('input', () => { vt.note = note.value; });
+        const onl = box.querySelector('[data-vtonline]');
+        if (onl) onl.addEventListener('change', () => { vt.online = onl.checked; });
         box.querySelectorAll('[data-vt]').forEach(b => b.addEventListener('click', async ev => {
             ev.preventDefault(); const [a, v] = String(b.dataset.vt).split(':'); vt.msg = '';
             if (a === 'sub') { vt.sub = v; return render(); }
@@ -8785,27 +8920,11 @@
         if (bal == null) { vt.msg = `Torn didn't list ${x.name}'s balance (your key needs faction API access).`; return; }
         vt.fb[x.pid] = bal;
         if (bal < num(x.amount)) { vt.msg = `${x.name} has ${money(bal)} - not enough for ${money(x.amount)}.`; return; }
-        store.set('vaultFill', { pid: num(x.pid), name: String(x.name || ''), amount: num(x.amount), at: Date.now() });
-        const u = 'https://www.torn.com/factions.php?step=your&type=1#/tab=controls', w = window.open(u, '_blank');
+        const u = `https://www.torn.com/factions.php?step=your#/tab=controls&giveMoneyTo=${num(x.pid)}&money=${Math.round(num(x.amount))}`, w = window.open(u, '_blank');
         if (w) { try { w.opener = null; } catch (e) {   } } else location.href = u;
-        toast(`${x.name} has ${money(bal)} ✓ - Give to User opened with ${money(x.amount)}. Press Torn's Give, then ✓ Sent here.`, true);
+        toast(`${x.name} has ${money(bal)} ✓ - Give to User opened with ${money(x.amount)}. Press Torn's Give money, then ✓ Sent here.`, true);
     }
-    setInterval(() => {
-        try {
-            const f = store.get('vaultFill', null); if (!f || Date.now() - num(f.at) > 180e3) return;
-            if (!/factions\.php/.test(location.href) || document.visibilityState !== 'visible' || !document.hasFocus()) return;
-            const P = document.querySelector('#option-give-to-user'); if (!P || !P.offsetWidth) return;
-            const who = P.querySelector('input[name="searchAccount"]'), amt = [...P.querySelectorAll('input.input-money[type="text"]')].find(i => i.offsetWidth > 0);
-            if (!who || !amt) return;
-            const setV = (i, v) => { const dsc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'); dsc.set.call(i, v);
-                ['input', 'change', 'keyup'].forEach(t => i.dispatchEvent(new Event(t, { bubbles: true }))); };
-            setV(who, `${f.name} [${f.pid}]`); setV(amt, Math.round(num(f.amount)).toLocaleString('en-US'));
-            const g = P.querySelector('#give-money'); if (g && !g.checked) g.click();
-            store.set('vaultFill', null);
-            P.scrollIntoView({ block: 'center' }); P.style.outline = '2px solid #FFB454'; setTimeout(() => { P.style.outline = ''; }, 8000);
-            toast(`🏦 ${f.name}: ${money(f.amount)} typed in - pick ${f.name} from Torn's list, check the amount, then press Give money.`, true);
-        } catch (e) {   }
-    }, 1000);
+    try { store.set('vaultFill', null); } catch (e) {   }
     async function vtPoll() {
         if (!vtBanker() || document.visibilityState !== 'visible') return;
         try {
@@ -8814,7 +8933,7 @@
             const ids = r.ids || [], was = vt.ids;
             if (was) { const fresh = ids.filter(i => !was.includes(i)); if (fresh.length) toast(`🏦 ${fresh.length === 1 ? 'A new vault request' : fresh.length + ' new vault requests'} - open 🏦 Vault → Queue.`, true); }
             vt.ids = ids; vt.n = num(r.n); drawBadges();
-            if (fresh0(ids, was) && tab === 'vault' && vt.sub === 'queue' && !collapsed && !showSettings) render(true);
+            if (tab === 'vault' && vt.sub === 'queue' && !collapsed && !showSettings && !vt.busy) render(true);
         } catch (e) {   }
     }
     const fresh0 = (a, b) => !b || a.length !== b.length || a.some((x, i) => x !== b[i]);
@@ -8913,7 +9032,9 @@
             ${stRow('🧰 Work stats', 'Read once a day', stSeg(who, st.ws, 'data-sh-ws'))}
             <div class="hbs-stfoot"><button type="button" class="hbs-btn" data-shsave>Save sharing</button>${g.last && (g.last.bs || g.last.ws) ? `<small><span class="hbs-stdot"></span>Last sent: stats ${esc(g.last.bs || g.last.ws)}</small>` : ''}</div>
             <div class="hbs-msg hbs-stmsg" data-shmsg style="display:none"></div>
-            <div class="hbs-stnote">Your key is never uploaded: this script reads Torn on this device and sends only the results, while it runs. Also sharing on the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>? The two are combined.</div>`);
+            <div class="hbs-stnote">Your key is never uploaded: this script reads Torn on this device and sends only the results, while it runs. Also sharing on the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>? The two are combined.</div>`)
+            + '<div data-hubkey></div>';
+        hubKeyBox(box.querySelector('[data-hubkey]'));
         box.querySelectorAll('.hbs-seg').forEach(sg => sg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
             sg.querySelectorAll('button').forEach(x => x.classList.toggle('hbs-on', x === b)); }));
         box.querySelector('[data-shsave]').onclick = async () => {
@@ -8933,6 +9054,18 @@
                 if (!was || v.bs !== 'off' || v.ws !== 'off' || v.oc) shareTick(true);
             } catch (e) { m.textContent = e.message; }
         };
+    }
+
+    async function hubKeyBox(el) {
+        if (!el) return;
+        const draw = (on, since) => {
+            el.innerHTML = stCard('🛰', 'Keep the Hub up to date', 'Optional · set on the Hub site', `
+                ${stRow('Your key lent to the Hub', 'Lets the Hub read shared data (like other factions\' wars) more often for everyone', `<b class="hbs-stval">${on == null ? '…' : on ? 'On' : 'Off'}</b>`)}
+                <div class="hbs-stnote">${on ? `<span class="hbs-stdot"></span>On${since ? ' since ' + esc(new Date(num(since) * 1000).toLocaleDateString()) : ''}. ` : ''}This uses a key you store on the Hub (encrypted, never shown to anyone) to keep the Hub's shared data up to date - at a small, capped rate together with other members' keys. It's switched on or off only on the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data &amp; sharing</a> page - this script never sends your key.</div>`);
+        };
+        draw(null, null);
+        // [HB Suite] Hub API — op "keypool" get: is a key lent to the Hub on the Hub site (on / off only - never the key)
+        try { const r = await hub('keypool', { do: 'get' }); draw(!!(r && r.ok && r.on), r && r.since); } catch (e) { draw(false, null); }
     }
 
     let shareTimer = null, shareBusy = false;
@@ -9837,7 +9970,6 @@
             [...li.children].forEach(ch => { const cs = getComputedStyle(ch); if (cs.position === 'absolute' || cs.display === 'none') return;
                 const m = (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
                 need += (/member/.test(ch.className) ? 90 : ch.getBoundingClientRect().width) + m; });
-            if (li.querySelector(':scope > .cat-la-col') && WF.cols.la !== 0) need += 40;
             CAT.need = Math.ceil(need);
         }
         return !!CAT.need && w < CAT.need;
@@ -9845,9 +9977,19 @@
     const WAR_ROWS = 'ul[class*="members-list"] > li.hbc-en';
     const enReal = id => { const e = S.en && S.en[id]; return !!(e && (Array.isArray(e) ? e[3] : e.name)); };
     let owC = { at: 0, v: false };
+    document.addEventListener('click', ev => {
+        const a = ev.target && ev.target.closest ? ev.target.closest('ul[class*="members-list"] a[href*="sid=attack"]') : null;
+        if (!a || ev.button > 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || !/factions\.php/.test(location.href)) return;
+        ev.preventDefault(); ev.stopPropagation();
+        if (ev.isTrusted && a._hbSkip && Date.now() < a._hbSkip) return;
+        const u = a.href, w = window.open(u, '_blank'); if (w) { try { w.opener = null; } catch (er) {   } } else location.href = u;
+    }, true);
     function ourWarHere() {
+        { const f = SU.warBoxFids ? SU.warBoxFids() : []; if (f.length >= 2) { const v = f.includes(FACTION_ID); owC = { at: Date.now(), v }; return v; } }
         if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
         if (SU.ourWarUrl && SU.ourWarUrl()) { owC = { at: Date.now(), v: true }; return true; }
+        { const fl = [...document.querySelectorAll('ul[class*="members-list"] > li a[href*="step=profile"][href*="ID="]')].slice(0, 80).map(a => num((/[?&]ID=(\d+)/.exec(a.getAttribute('href') || '') || [])[1]));
+            if (fl.length && !fl.includes(FACTION_ID)) { owC = { at: Date.now(), v: false }; return false; } }
         let v = !!(SU.ourWarPage && SU.ourWarPage() === true);
         if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
             document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
@@ -9859,6 +10001,8 @@
         if (!ourWarHere()) return 'none';
         const c = ul.__hbcSide; if (c && Date.now() - c.at < 10000 && c.n === ul.children.length) return c.v;
         let en = 0, ou = 0;
+        { const fa = ul.querySelector(':scope > li a[href*="step=profile"][href*="ID="]'); const fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+            if (fid) { const v = fid === FACTION_ID ? 'ours' : 'en'; ul.__hbcSide = { at: Date.now(), n: ul.children.length, v }; return v; } }
         [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
             if (S.ours && S.ours[m[1]]) ou++; else if (enReal(m[1])) en++; });
         let v = ou > en ? 'ours' : en > ou ? 'en' : '';
@@ -9974,7 +10118,6 @@
     const laTxt = m => m == null ? '–' : m < 1 ? 'Now' : m < 60 ? m + 'm' : m < 2880 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd';
     function laCell(li, r, LAM) {
         let c = li.querySelector(':scope > .hbc-lac');
-        if (li.querySelector(':scope > .cat-la-col')) { if (c) c.remove(); return; }
         if (!c) { c = document.createElement('div'); c.className = 'hbc-lac'; li.insertBefore(c, li.querySelector(':scope > .clear')); }
         const x = LAM[r.tid], m = r.on === 'online' ? 0 : x && x.lt ? Math.max(0, Math.floor((Date.now() / 1000 - x.lt) / 60)) : null;
         const t = laTxt(m), k = r.on || (x && x.la ? x.la.toLowerCase() : '');
@@ -10034,7 +10177,7 @@
         const mk = ff == null ? '' : ffBand(ff).toFixed(1) + '|' + ffHue(ff);
         if (Mk.dataset.k !== mk) { Mk.dataset.k = mk; Mk.hidden = !mk;
             if (mk) { Mk.style.setProperty('--b', ffBand(ff).toFixed(1)); Mk.style.setProperty('--c', ffHue(ff)); Mk.title = 'Fair fight ' + (ff >= 10 ? '9.9+' : ff.toFixed(2)); } }
-        const cr = li.querySelector('.cat-level-indicator .cat-rv-indicator-icon'), Rv = n.querySelector('.rv');
+        const cr = null, Rv = n.querySelector('.rv');
         const rvs = cr ? '' : String((X && X.rv) || ''), rvc = /every/i.test(rvs) ? '#57d98a' : /friend|faction/i.test(rvs) ? '#e8c547' : /no ?one|nobody/i.test(rvs) ? '#ff6b6b' : '';
         const rk = cr ? 'cat' + (cr.getAttribute('data-cat-rv') || '') + cr.innerHTML.length : rvc ? 'hb' + rvc : '';
         if (Rv.dataset.k !== rk) { Rv.dataset.k = rk;
@@ -10072,10 +10215,11 @@
             const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
             const sp = (same && X.sp) || spOf(r.side || 'en', r.tid);
             const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, sp) : 0;
-            const end = same && X.dep && fl ? X.dep + fl : 0;
+            const end = same && X.dep && fl ? X.dep + fl * 0.97 : 0, endHi = end ? X.dep + fl * 1.03 : 0;
+            const hmW = t2 => new Date(t2 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && sp === 'biz',
                 back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,
-                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt, sp) : ' - no ETA (the flight start wasn\'t seen)') };
+                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ` - lands between ${hmW(end)} and ${hmW(endHi)} (Torn flight times vary +-3%) - ESTIMATED: the flight start the Hub saw (give or take 15 s) + the flight time by ` + stPlane(X.pt, sp) : ' - no ETA (the flight start wasn\'t seen)') };
         }
         if (st === 'Abroad') { const p = stPlace(same ? X.desc : '') || (r && r.st === 'Abroad' ? stPlace(r.stTxt) : null);
             return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), pl: !!p, g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad - where isn\'t known yet' }; }
@@ -10090,7 +10234,7 @@
     }
     function stLine2(d) {
         const T = d.querySelector('.t'), end = num(d.dataset.end), now = Date.now() / 1000, k = d.dataset.k;
-        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? '~' + stHM(end - now) : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
+        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? (end > now ? '~' + stHM(end - now) : 'landing') : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
         stChars(T, t);
         const e = k === 'trav' && end ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
         const two = t ? '1' : ''; if (d.dataset.two !== two) d.dataset.two = two;
@@ -10582,8 +10726,8 @@
         } catch (e) {   }
         dupBusy = false;
     }
-    const WF_KEEP_ROW = [':scope > [class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-col'];
-    const WF_KEEP_HEAD = ['[class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-header', '.hbc-hl'];
+    const WF_KEEP_ROW = [':scope > [class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear'];
+    const WF_KEEP_HEAD = ['[class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.hbc-hl'];
     const wfKeep = (el, L) => L.some(q => { try { return el.matches(q.replace(':scope > ', '')); } catch (e) { return false; } });
     function wfHideInline(x, off) {
         if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
@@ -10733,8 +10877,13 @@ ${WF_PANEL_CSS}`;
             const ad = String(r.apiDesc || ''), adHome = /returning|\bto torn\b/i.test(ad), adTo = !adHome && /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(ad);
             const pl = t.replace(/ETA.*$/i, '') + ' ' + (adHome ? 'torn' : adTo ? adTo[1] : ''), home = /\btorn\b/i.test(pl), p = OW_PL.find(x => x[0].test(pl));
             const eta = /ETA\s*~?\s*(\d+):(\d{2})/i.exec(t), mins = /ETA\s*~?\s*(\d+)\s*MIN/i.exec(t);
-            const sec = eta ? num(eta[1]) * 3600 + num(eta[2]) * 60 : mins ? num(mins[1]) * 60 : 0;
-            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : 'Trav'), l2: sec ? '~' + Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') : 'ETA ?', est: !!sec, g: 1, v: sec || 9e6 };
+            let sec = eta ? num(eta[1]) * 3600 + num(eta[2]) * 60 : mins ? num(mins[1]) * 60 : 0, tip = '', landing = false;
+            if (!sec && r.apiDep) { const P = stPlace(adHome ? (/\bfrom (?:the )?(.+?)\s*$/i.exec(ad) || [])[1] || '' : adTo ? adTo[1] : ''), fl = P ? stFlight(P, r.apiPt, '') : 0;
+                if (fl) { const lo = r.apiDep + fl * 0.97 - num(r.apiAcc), hi = r.apiDep + fl * 1.03 + num(r.apiAcc), nw = Date.now() / 1000;
+                    sec = Math.max(0, Math.round(lo - nw)); landing = nw >= lo;
+                    const hm = t2 => new Date(t2 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    tip = `Lands between ${hm(lo)} and ${hm(hi)} (estimate: flight start ${num(r.apiAcc) <= 5 ? 'seen on a war page' : '+- ' + Math.max(1, Math.round(num(r.apiAcc) / 60)) + ' min'}, ${stPlane(r.apiPt, '')}, Torn flight times vary +-3%)`; } }
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : 'Trav'), l2: landing ? 'landing' : sec ? '~' + Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') : 'ETA ?', est: !!sec || landing, g: 1, v: landing ? 0 : sec || 9e6, tip };
         }
         if (st === 'Abroad') { const p = OW_PL.find(x => x[0].test(t + ' ' + String(r.apiDesc || ''))); return { k: 'abr', l1: '📍 ' + (p ? p[2] : 'Abroad'), l2: p ? 'abroad' : '', g: 2, v: 0 }; }
         return { k: 'ok', l1: 'Okay', g: 0, v: 0 };
@@ -10748,12 +10897,13 @@ ${WF_PANEL_CSS}`;
     }
     function owFfRow(li, tid, KM) {
         const k = KM[tid]; if (k && (k.ff != null || k.est)) return { ff: k.ff != null ? Number(k.ff) : null, est: String(k.est || ''), src: 'a' };
+        const h = SU.owEst ? SU.owEst(tid) : null; if (h && h.ff != null) return { ff: h.ff, est: h.est, src: 'h' };
         const cc = owCatFf(tid);
         const b = li.querySelector('.ff-column'), bt = b ? b.textContent : '', n = /fair fight\s*([\d.]+)/i.exec(bt);
         const ti = (li.querySelector('.ti-column') || {}).textContent || '', cf = /FF\s*([\d.]+)/.exec(ti), ce = /^\s*([\d.]+\s*[KMBT])/i.exec(ti);
         const fs = ((li.querySelector('.ffscouter-cell') || {}).textContent || '').trim(), dv = num(li.getAttribute('data-est-value'));
         const be = /^\s*([\d.]+\s*[kmbt])/i.exec(bt);
-        const est = fs || (be ? be[1].replace(/\s/g, '').toLowerCase() : '') || (dv > 0 ? shortMoney(dv).replace(/^\$/, '').toLowerCase() : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '');
+        const est = fs || (be ? be[1].replace(/\s/g, '').toLowerCase() : '') || (dv > 0 ? shortMoney(dv).replace(/^\$/, '').toLowerCase() : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '') || (h ? h.est : '');
         if (cc && cc.ff != null) return { ff: cc.ff, est: est || cc.est, src: 'c' };
         return { ff: n ? Number(n[1]) : cf ? Number(cf[1]) : null, est: est || (cc ? cc.est : ''), src: 'r' };
     }
@@ -10777,9 +10927,9 @@ ${WF_PANEL_CSS}`;
         const s = owStatus(r); li.__hbost = s;
         const sc = cell('hbo-st'); set(sc, `<span class="l1">${esc(s.l1)}</span>${s.l2 ? `<span class="l2">${esc(s.l2)}${s.est ? '<span class="est">est</span>' : ''}</span>` : ''}`);
         const sk = 'hbo-k hbo-st ' + s.k; if (sc.className !== sk) sc.className = sk;
+        { const tp = s.tip || ''; if ((sc.getAttribute('title') || '') !== tp) { if (tp) sc.setAttribute('title', tp); else sc.removeAttribute('title'); } }
         const je = s.end ? String(Math.round(s.end)) : ''; if ((sc.dataset.end || '') !== je) { if (je) sc.dataset.end = je; else delete sc.dataset.end; }
-        const a = li.querySelector('.cat-la-col'), at = a ? a.textContent.toLowerCase() : '', am = /(\d+)\s*(m|h|d)/.exec(at);
-        let m = /now|online/.test(at) || on === 'online' ? 0 : am ? num(am[1]) * ({ m: 1, h: 60, d: 1440 }[am[2]]) : null;
+        let m = on === 'online' ? 0 : null;
         if (m == null && r.laTs) m = Math.max(0, Math.floor((Date.now() / 1000 - r.laTs) / 60));
         if (m != null) owLaMem.set(r.tid, { m, at: Date.now() });
         else { const k = owLaMem.get(r.tid); if (k) m = k.m + Math.floor((Date.now() - k.at) / 60e3); }
@@ -10904,6 +11054,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         const JMp = SU.owJail ? SU.owJail([], false) || {} : {}; const jFids = [];
         const LAp = SU.owLa ? SU.owLa([], false) || {} : {}; const laFids = [];
         const STp = SU.owSt ? SU.owSt([], false) || {} : {}; const stFids = [];
+        const owFids = [], owSeen = [];
         const FM = {};
         let shown = 0, all = 0, nums = false; const keyed = [];
         L.forEach(({ ul, key }) => {
@@ -10913,6 +11064,9 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
                 if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
                 FM[r.tid] = owFfRow(li, r.tid, KM);
                 const pvSt = owPrevSt.get(r.tid);
+                { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), rf = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+                    if (rf && !owFids.includes(rf)) owFids.push(rf);
+                    if (rf && pvSt && r.st && r.st !== pvSt) owSeen.push([rf, r.tid, r.st, r.st === 'Hospital' && r.left ? Math.round(Date.now() / 1000 + r.left) : 0]); }
                 { const pv = pvSt; owPrevSt.set(r.tid, r.st);
                     if (r.st !== pv && pv && /^(Jail|Hospital|Traveling|Abroad)$/.test(r.st) && SU.owJailDrop) { SU.owJailDrop(r.tid); delete JMp[r.tid]; delete STp[r.tid]; } }
                 if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;
@@ -10921,11 +11075,10 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
                 if (/^(Hospital|Traveling|Abroad)$/.test(r.st || '')) { const t = String(r.stTxt || ''), x = STp[r.tid], nowS = Date.now() / 1000;
                     const has = r.st === 'Hospital' ? !!r.left || /\d{1,2}:\d{2}:\d{2}/.test(t) : OW_PL.some(p => p[0].test(t.replace(/ETA.*$/i, ''))) || /\btorn\b/i.test(t.replace(/ETA.*$/i, ''));
                     if (!has) { const fresh = x && x.st === r.st && (r.st !== 'Hospital' || x.until > nowS);
-                        if (fresh) { if (r.st === 'Hospital') r.hUntil = x.until; else r.apiDesc = x.desc; }
+                        if (fresh) { if (r.st === 'Hospital') r.hUntil = x.until; else { r.apiDesc = x.desc; r.apiDep = num(x.dep); r.apiAcc = num(x.acc); r.apiPt = String(x.pt || ''); } }
                         if (!fresh || (pvSt !== undefined && pvSt !== r.st)) { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                             if (fid && !stFids.includes(fid)) stFids.push(fid); } } }
-                { const ct = ((li.querySelector('.cat-la-col') || {}).textContent || '').toLowerCase();
-                    if (!/\d|now|online/.test(ct) && r.on !== 'online') { if (LAp[r.tid]) r.laTs = num(LAp[r.tid]);
+                { if (r.on !== 'online') { if (LAp[r.tid]) r.laTs = num(LAp[r.tid]);
                         { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                             if (fid && !laFids.includes(fid)) laFids.push(fid); } } }
                 try { owRow(li, r, FM[r.tid]); } catch (e) {   }
@@ -10941,8 +11094,9 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             k.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo2 !== v) li.dataset.hbo2 = v; }); });
         if (keyed.length > owOrdN) { owOrdN = keyed.length + 20; const o = document.getElementById('hbo-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbo-ord' }));
             let t = ''; for (let n = 1; n <= owOrdN; n++) t += `body.hbo-on ul.hbo-ordl > li.hbo-r[data-hbo2="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
-        const fs = { a: 0, c: 0, r: 0, n: 0 }; Object.keys(FM).forEach(id => { const f = FM[id]; if (!f || f.ff == null) fs.n++; else fs[f.src] = (fs[f.src] || 0) + 1; });
+        const fs = { a: 0, h: 0, c: 0, r: 0, n: 0 }; Object.keys(FM).forEach(id => { const f = FM[id]; if (!f || f.ff == null) fs.n++; else fs[f.src] = (fs[f.src] || 0) + 1; });
         owFfStat = fs;
+        if (owFids.length && SU.owView) SU.owView(owFids, owSeen);
         if (jFids.length && SU.owJail) SU.owJail(jFids, true);
         if (laFids.length && SU.owLa) SU.owLa(laFids, true);
         if (stFids.length && SU.owSt) SU.owSt(stFids, true);
@@ -10974,7 +11128,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
     function owFfLine() {
         const I = SU.ffOthersInfo ? SU.ffOthersInfo() : null, f = owFfStat || {}; if (!I) return '';
         const parts = [];
-        if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
+        if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.h) parts.push(`Hub estimates ${f.h}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
         const key = !I.key ? 'no FFScouter key in ⚙ on this device' : I.err ? `FFScouter answered: ${esc(I.err)}` : I.busy ? 'reading FFScouter…'
             : I.okAt ? (I.ask ? `FFScouter: asked ${I.ask} · sent ${I.back} · with FF ${I.ffn}${I.saveBad ? ' · saved to the backup store' : ''}` : '') : I.saved ? 'FFScouter: saved readings' : 'waiting for FFScouter';
         return `<div class="ffl">FF / Est: ${parts.join(' · ') || '–'}${key ? ` <span class="${I.err ? 'bad' : ''}">(${key})</span>` : ''}</div>`;
@@ -11127,7 +11281,7 @@ ${step.includes('hbc-lac') ? `${H} > .hbc-lach${FX}{display:none !important;}` :
         }
         W = Object.assign({}, W);
         if (compact) W.attack = 46 + 4 + 22 + 4 + 26 + 6;
-        const la = !!r0.querySelector(':scope > .cat-la-col') && WF.cols.la !== 0;
+        const la = false;
         const sig = JSON.stringify([W, la, cols, compact]);
         if (sig !== fitSig) {
             fitSig = sig;
@@ -12125,8 +12279,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            CAT Torn's own float layout wrapped these rows onto two lines and the header labels piled up. One :not(#id) only,
            so the Columns chips and the name-width grip (two) still win. */
         ul[class*="members-list"] > li.hbc-ou:not(#hbcx0), .white-grad.hbc-ouh:not(#hbcx0){display:flex !important;flex-wrap:nowrap !important;align-items:center !important;}
-        ul[class*="members-list"] > li.hbc-ou > :not([class*="member"]):not(.hbc-ffc):not([class*="points"]):not([class*="status"]):not(.hbc-lac):not(.cat-la-col):not(#hbcx0),
-        .white-grad.hbc-ouh > :not([class*="member"]):not(.hbc-ffh):not([class*="points"]):not([class*="status"]):not(.hbc-lach):not(.cat-la-header):not(#hbcx0){display:none !important;}
+        ul[class*="members-list"] > li.hbc-ou > :not([class*="member"]):not(.hbc-ffc):not([class*="points"]):not([class*="status"]):not(.hbc-lac):not(#hbcx0),
+        .white-grad.hbc-ouh > :not([class*="member"]):not(.hbc-ffh):not([class*="points"]):not([class*="status"]):not(.hbc-lach):not(#hbcx0){display:none !important;}
         ul[class*="members-list"] > li.hbc-ou > [class*="member"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="member"]:not(#hbcx0){flex:1 1 0 !important;width:0 !important;min-width:64px !important;max-width:none !important;float:none !important;}
         ul[class*="members-list"] > li.hbc-ou > .hbc-ffc:not(#hbcx0), .white-grad.hbc-ouh > .hbc-ffh:not(#hbcx0){flex:0 0 46px !important;width:46px !important;min-width:0 !important;max-width:46px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:1 !important;}
         ul[class*="members-list"] > li.hbc-ou > [class*="points"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="points"]:not(#hbcx0){flex:0 0 46px !important;width:46px !important;min-width:0 !important;max-width:46px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:2 !important;text-align:center !important;padding:0 !important;border-left:0 !important;border-right:0 !important;}
@@ -12283,6 +12437,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     owJail: (fids, need) => owJailMap(fids, need),
                     owSt: (fids, need) => owStMap(fids, need),
                     owLa: (fids, need) => owLaMap(fids, need),
+                    owView: (fids, seen) => owView(fids, seen),
+                    owEst: tid => owEst(tid),
                     owJailDrop: pid => owJailDrop(pid),
                     ffOthers: ids => owFfMap(ids),
                     ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),
@@ -12290,6 +12446,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     ourStMap: () => ourStMap(),
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),
                     ourWarPage: () => warPageOurs(),
+                    warBoxFids: () => warBoxFids(),
                     ourFfMap: ids => ourFfMap(ids),
                     chainHit: () => { if (cw.ws || cw.syncT) cwSend({ t: 'landed' }); } });
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);
