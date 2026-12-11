@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.50.109
+// @version      0.3.51.110
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.50.109';
+    const VERSION = '0.3.51.110';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1621,7 +1621,7 @@
         { id: 'more', icon: '☰', label: 'Menu', main: true },
         { id: 'boards', icon: '🏆', label: 'Boards' }, { id: 'members', icon: '👥', label: 'Members' },
         { id: 'history', icon: '📜', label: 'History' }, { id: 'news', icon: '📰', label: 'News' }, { id: 'payouts', icon: '💰', label: 'Payouts' }, { id: 'scripts', icon: '🧩', label: 'Scripts' },
-        { id: 'vault', icon: '🏦', label: 'Vault' },
+        { id: 'vault', icon: '🏦', label: 'Vault', main: true },
         { id: 'alerts', icon: '🔔', label: 'Alerts', lead: true }, { id: 'announce', icon: '📢', label: 'Announce', lead: true }, { id: 'ocm', icon: '🗂', label: 'OC Management ↗', lead: true, href: '/l/oc.html' },
         { id: 'panels', icon: '🖼', label: 'Panel Editor ↗', lead: true, href: '/l/panels.html' },
         { id: 'recruit', icon: '🤝', label: 'Recruit', lead: true, mod: 'recruit' },
@@ -5147,7 +5147,7 @@
             + `<div class="hbs-hint">Rearrange or hide tabs: ⚙ → Layout.</div>`;
     }
 
-    const BAR_MAX = 4;
+    const BAR_MAX = 5;
     const LAY_DEF = () => ({ order: [], bar: TABS.filter(t => t.main && t.id !== 'more').map(t => t.id), hide: [] });
     let LAY = null;
     const lay = () => LAY || (LAY = LAY_DEF());
