@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51.119
+// @version      0.3.51.120
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51.119';
+    const VERSION = '0.3.51.120';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -71,6 +71,7 @@
         ocShareAt: 'hbs_share_ocat',
         sharePingAt: 'hbs_share_pingat',
         shareDay: 'hbs_share_day',
+        myBss: 'hbs_my_bss',
         ocCurSig: 'hbs_oc_cur_sig',
         myOcSync: 'hbs_myoc_sync',
         ocAlAck: 'hbs_oc_al_ack',
@@ -2522,19 +2523,72 @@
     }
     function owJailDrop(pid) { Object.keys(owjx.f).forEach(id => { delete owjx.f[id].m[pid]; if (owjx.f[id].s) delete owjx.f[id].s[pid]; }); }
     function owStMap(fids, need) {
-        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+        if (need && !owHubOn() && getKey() && !owjx.busy && document.visibilityState === 'visible') {
             const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
         const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].s || {})); return o;
     }
     function owLaMap(fids, need) {
-        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+        if (need && !owHubOn() && getKey() && !owjx.busy && document.visibilityState === 'visible') {
             const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).laAt) > 120e3 && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
         const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].la || {})); return o;
     }
     function owJailMap(fids, need) {
-        if (need && getKey() && !owjx.busy && document.visibilityState === 'visible') {
+        if (need && !owHubOn() && getKey() && !owjx.busy && document.visibilityState === 'visible') {
             const f = (fids || []).find(id => id && Date.now() - num((owjx.f[id] || {}).at) > 60e3); if (f) owJailLoad(f); }
         const o = {}; Object.keys(owjx.f).forEach(id => Object.assign(o, owjx.f[id].m)); return o;
+    }
+    const owh = { at: 0, busy: false, okAt: 0, failAt: 0, seen: [], fids: [], soonT: 0, est: {} };
+    const owHubOn = () => Date.now() - owh.okAt < 120e3;
+    function owHubFill(fid, F) {
+        const m = {}, la = {}, sx = {};
+        Object.entries((F && F.rows) || {}).forEach(([pid, x]) => { if (!x) return;
+            if (x.state === 'Jail' && num(x.until)) m[pid] = num(x.until);
+            if (num(x.lt)) la[pid] = num(x.lt);
+            if (/^(Hospital|Jail|Traveling|Abroad)$/.test(x.state || '')) sx[pid] = { st: x.state, until: num(x.until), desc: String(x.desc || ''), dep: num(x.dep), acc: num(x.acc), pt: String(x.pt || '') }; });
+        owjx.f[fid] = { at: Date.now(), laAt: Date.now(), m, la, s: sx, hub: num(F.at) };
+        Object.entries((F && F.est) || {}).forEach(([pid, e]) => { if (Array.isArray(e)) owh.est[pid] = e; });
+    }
+    function owView(fids, seen) {
+        if (!me || !Array.isArray(fids) || !fids.length || !pageScrapeAllowed()) return;
+        (seen || []).forEach(x => owh.seen.push(x)); owh.fids = fids.slice(0, 2);
+        const wait = owh.seen.length ? 1500 : 20000;
+        if (owh.busy || Date.now() - owh.at < wait || Date.now() - owh.failAt < 60e3) { if (owh.seen.length && !owh.soonT) owh.soonT = setTimeout(() => { owh.soonT = 0; owView(owh.fids, []); }, 1600); return; }
+        owh.busy = true; owh.at = Date.now();
+        const sx = owh.seen.splice(0, 60);
+        // [HB Suite] Hub API — op "ow" view: other factions' wars - your page's sightings in, the shared table + estimates out (no Torn call)
+        hub('ow', { do: 'view', fids: owh.fids, seen: sx, read: !!getKey() }).then(async r => {
+            if (!r || !r.ok || !r.f) { owh.failAt = Date.now(); return; }
+            owh.okAt = Date.now();
+            for (const [fid, F] of Object.entries(r.f)) { owHubFill(num(fid), F); if (F.read) await owLeaseRead(num(fid)); }
+        }).catch(() => { owh.failAt = Date.now(); owh.seen = sx.concat(owh.seen).slice(0, 60); }).then(() => { owh.busy = false; });
+    }
+    async function owLeaseRead(fid) {
+        try {
+            // [HB Suite] Torn API — other factions' wars: that faction's members (v2, your key) - ONLY when the Hub hands this
+            const d = await tornGet(`https://api.torn.com/v2/faction/${fid}/members?timestamp=${Math.floor(Date.now() / 1000)}`);
+            const list = Array.isArray(d && d.members) ? d.members : Object.entries((d && d.members) || {}).map(([id, x]) => Object.assign({ id }, x));
+            if (!list.length) return;
+            const slim = list.slice(0, 120).map(x => ({ id: num(x.id), name: x.name, level: x.level, revive_setting: x.revive_setting,
+                status: { state: (x.status || {}).state, description: (x.status || {}).description, until: (x.status || {}).until, plane_image_type: (x.status || {}).plane_image_type },
+                last_action: { status: (x.last_action || {}).status, timestamp: (x.last_action || {}).timestamp } }));
+            // [HB Suite] Hub API — op "ow" put: that reading, for every other Suite viewing this war (names / status only - no key)
+            await hub('ow', { do: 'put', fid, members: slim });
+            owh.at = 0;
+        } catch (e) {   }
+    }
+    let myBssBusy = false;
+    function myBss() {
+        const c = store.get(K.myBss, null);
+        if ((!c || c.day !== tctDay()) && getKey() && !myBssBusy && document.visibilityState === 'visible') { myBssBusy = true;
+            // [HB Suite] Torn API — other factions' wars: your own battle stats for your FF from shared estimates (once a day; the number stays on this device)
+            tornGet('https://api.torn.com/user/?selections=battlestats').then(d => { const v = ['strength', 'defense', 'speed', 'dexterity'].reduce((a, k) => a + Math.sqrt(Math.max(0, num(d && d[k]))), 0);
+                if (v > 0) store.set(K.myBss, { v: Math.round(v), day: tctDay() }); }).catch(() => {}).then(() => { myBssBusy = false; }); }
+        return c && num(c.v) > 0 ? num(c.v) : 0;
+    }
+    function owEst(tid) {
+        const e = owh.est[tid]; if (!e || !(num(e[0]) > 0)) return null;
+        const mine = myBss();
+        return { ff: mine > 0 ? 1 + 8 / 3 * num(e[0]) / mine : null, est: String(e[1] || '').toLowerCase(), age: num(e[2]) };
     }
     let ffmSig = '', ffmV = {};
     function ffMerged() {
@@ -8995,7 +9049,9 @@
             ${stRow('🧰 Work stats', 'Read once a day', stSeg(who, st.ws, 'data-sh-ws'))}
             <div class="hbs-stfoot"><button type="button" class="hbs-btn" data-shsave>Save sharing</button>${g.last && (g.last.bs || g.last.ws) ? `<small><span class="hbs-stdot"></span>Last sent: stats ${esc(g.last.bs || g.last.ws)}</small>` : ''}</div>
             <div class="hbs-msg hbs-stmsg" data-shmsg style="display:none"></div>
-            <div class="hbs-stnote">Your key is never uploaded: this script reads Torn on this device and sends only the results, while it runs. Also sharing on the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>? The two are combined.</div>`);
+            <div class="hbs-stnote">For these, your key is never uploaded: this script reads Torn on this device and sends only the results, while it runs. Also sharing on the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>? The two are combined.</div>`)
+            + '<div data-hubkey></div>';
+        hubKeyBox(box.querySelector('[data-hubkey]'));
         box.querySelectorAll('.hbs-seg').forEach(sg => sg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
             sg.querySelectorAll('button').forEach(x => x.classList.toggle('hbs-on', x === b)); }));
         box.querySelector('[data-shsave]').onclick = async () => {
@@ -9015,6 +9071,29 @@
                 if (!was || v.bs !== 'off' || v.ws !== 'off' || v.oc) shareTick(true);
             } catch (e) { m.textContent = e.message; }
         };
+    }
+
+    async function hubKeyBox(el) {
+        if (!el) return;
+        const draw = (on, since, msg) => {
+            el.innerHTML = stCard('🔑', 'Keep the Hub up to date', 'Optional · uses your key on the Hub', `
+                ${stRow('Lend your key to the Hub', 'Lets the Hub read shared data (like other factions\' wars) more often for everyone', stSeg([['0', 'Off'], ['1', 'On']], on ? '1' : '0', 'data-hk'))}
+                <div class="hbs-stnote">${on ? `<span class="hbs-stdot"></span>On${since ? ' since ' + esc(new Date(num(since) * 1000).toLocaleDateString()) : ''}. ` : ''}Turning this on sends your key (the one in ⚙ → Account) to the Hub once. It's stored encrypted, never shown to anyone and used only to keep the Hub's shared data up to date - at a small, capped rate together with other members' keys. Turn it off any time and it's deleted from the Hub.</div>
+                <div class="hbs-msg hbs-stmsg" data-hkmsg style="${msg ? '' : 'display:none'}">${esc(msg || '')}</div>`);
+            el.querySelector('.hbs-seg').addEventListener('click', async e => { const b = e.target.closest('button[data-hk]'); if (!b) return;
+                const want = b.getAttribute('data-hk') === '1'; if (want === on) return;
+                const m = el.querySelector('[data-hkmsg]'); m.style.display = ''; m.textContent = want ? 'Checking your key with Torn…' : 'Turning off…';
+                try {
+                    // [HB Suite] Hub API — op "keypool": opt in (sends your key ONCE, stored encrypted) / opt out (the Hub deletes it)
+                    const r = await hub('keypool', want ? { do: 'on', key: getKey() } : { do: 'off' });
+                    if (!r || !r.ok) return draw(on, since, (r && r.error) || 'The Hub didn\'t answer - try again.');
+                    draw(!!r.on, r.since, r.on ? 'On ✓ - thank you, the Hub can now read shared data more often.' : 'Off ✓ - your key was deleted from the Hub.');
+                } catch (x) { draw(on, since, x.message || 'The Hub didn\'t answer - try again.'); }
+            });
+        };
+        draw(false, null, '');
+        // [HB Suite] Hub API — op "keypool" get: is your key lent to the Hub (never the key itself)
+        try { const r = await hub('keypool', { do: 'get' }); if (r && r.ok) draw(!!r.on, r.since, ''); } catch (e) {   }
     }
 
     let shareTimer = null, shareBusy = false;
@@ -10152,10 +10231,11 @@
             const pm = home ? /\bfrom (?:the )?(.+?)\s*$/i.exec(d) : /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(d);
             const sp = (same && X.sp) || spOf(r.side || 'en', r.tid);
             const p = stPlace(pm ? pm[1] : ''), fl = p ? stFlight(p, X.pt, sp) : 0;
-            const end = same && X.dep && fl ? X.dep + fl : 0;
+            const end = same && X.dep && fl ? X.dep + fl * 0.97 : 0, endHi = end ? X.dep + fl * 1.03 : 0;
+            const hmW = t2 => new Date(t2 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? p[1] : 'Traveling'), l1s: '✈ ' + (home ? 'Torn' : p ? p[2] : 'Trav'), end, est: 1, g: end ? 1 : 3, biz: same && sp === 'biz',
                 back: home ? 0 : fl, v: end ? Math.max(0, end - now) + (home ? 0 : fl) : 9e6,
-                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ' - ESTIMATED landing: the flight start the Hub saw (give or take 15 s) + the flight time by ' + stPlane(X.pt, sp) : ' - no ETA (the flight start wasn\'t seen)') };
+                tip: (home ? 'Flying home' + (p ? ' from ' + p[1] : '') : p ? 'Flying to ' + p[1] : 'Traveling') + (end ? ` - lands between ${hmW(end)} and ${hmW(endHi)} (Torn flight times vary +-3%) - ESTIMATED: the flight start the Hub saw (give or take 15 s) + the flight time by ` + stPlane(X.pt, sp) : ' - no ETA (the flight start wasn\'t seen)') };
         }
         if (st === 'Abroad') { const p = stPlace(same ? X.desc : '') || (r && r.st === 'Abroad' ? stPlace(r.stTxt) : null);
             return { k: 'abr', l1: '📍 ' + (p ? p[1] : 'Abroad'), l1s: '📍 ' + (p ? p[2] : 'Abr'), pl: !!p, g: 2, v: p ? p[3][0] * 60 : 9e6, tip: p ? 'Abroad in ' + p[1] : 'Abroad - where isn\'t known yet' }; }
@@ -10170,7 +10250,7 @@
     }
     function stLine2(d) {
         const T = d.querySelector('.t'), end = num(d.dataset.end), now = Date.now() / 1000, k = d.dataset.k;
-        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? '~' + stHM(end - now) : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
+        const t = k === 'hosp' || k === 'jail' ? (end ? stClock(end - now) : '') : k === 'trav' ? (end ? (end > now ? '~' + stHM(end - now) : 'landing') : 'ETA ?') : k === 'abr' && d.dataset.pl === '1' ? 'abroad' : '';
         stChars(T, t);
         const e = k === 'trav' && end ? '1' : ''; if (d.dataset.e !== e) d.dataset.e = e;
         const two = t ? '1' : ''; if (d.dataset.two !== two) d.dataset.two = two;
@@ -10813,8 +10893,13 @@ ${WF_PANEL_CSS}`;
             const ad = String(r.apiDesc || ''), adHome = /returning|\bto torn\b/i.test(ad), adTo = !adHome && /\bto (?:the )?(.+?)(?:\s+from\b.*)?\s*$/i.exec(ad);
             const pl = t.replace(/ETA.*$/i, '') + ' ' + (adHome ? 'torn' : adTo ? adTo[1] : ''), home = /\btorn\b/i.test(pl), p = OW_PL.find(x => x[0].test(pl));
             const eta = /ETA\s*~?\s*(\d+):(\d{2})/i.exec(t), mins = /ETA\s*~?\s*(\d+)\s*MIN/i.exec(t);
-            const sec = eta ? num(eta[1]) * 3600 + num(eta[2]) * 60 : mins ? num(mins[1]) * 60 : 0;
-            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : 'Trav'), l2: sec ? '~' + Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') : 'ETA ?', est: !!sec, g: 1, v: sec || 9e6 };
+            let sec = eta ? num(eta[1]) * 3600 + num(eta[2]) * 60 : mins ? num(mins[1]) * 60 : 0, tip = '', landing = false;
+            if (!sec && r.apiDep) { const P = stPlace(adHome ? (/\bfrom (?:the )?(.+?)\s*$/i.exec(ad) || [])[1] || '' : adTo ? adTo[1] : ''), fl = P ? stFlight(P, r.apiPt, '') : 0;
+                if (fl) { const lo = r.apiDep + fl * 0.97 - num(r.apiAcc), hi = r.apiDep + fl * 1.03 + num(r.apiAcc), nw = Date.now() / 1000;
+                    sec = Math.max(0, Math.round(lo - nw)); landing = nw >= lo;
+                    const hm = t2 => new Date(t2 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    tip = `Lands between ${hm(lo)} and ${hm(hi)} (estimate: flight start ${num(r.apiAcc) <= 5 ? 'seen on a war page' : '+- ' + Math.max(1, Math.round(num(r.apiAcc) / 60)) + ' min'}, ${stPlane(r.apiPt, '')}, Torn flight times vary +-3%)`; } }
+            return { k: 'trav', l1: '✈ ' + (home ? 'Torn' : p ? (p[1].length <= 7 ? p[1] : p[2]) : 'Trav'), l2: landing ? 'landing' : sec ? '~' + Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') : 'ETA ?', est: !!sec || landing, g: 1, v: landing ? 0 : sec || 9e6, tip };
         }
         if (st === 'Abroad') { const p = OW_PL.find(x => x[0].test(t + ' ' + String(r.apiDesc || ''))); return { k: 'abr', l1: '📍 ' + (p ? p[2] : 'Abroad'), l2: p ? 'abroad' : '', g: 2, v: 0 }; }
         return { k: 'ok', l1: 'Okay', g: 0, v: 0 };
@@ -10828,12 +10913,13 @@ ${WF_PANEL_CSS}`;
     }
     function owFfRow(li, tid, KM) {
         const k = KM[tid]; if (k && (k.ff != null || k.est)) return { ff: k.ff != null ? Number(k.ff) : null, est: String(k.est || ''), src: 'a' };
+        const h = SU.owEst ? SU.owEst(tid) : null; if (h && h.ff != null) return { ff: h.ff, est: h.est, src: 'h' };
         const cc = owCatFf(tid);
         const b = li.querySelector('.ff-column'), bt = b ? b.textContent : '', n = /fair fight\s*([\d.]+)/i.exec(bt);
         const ti = (li.querySelector('.ti-column') || {}).textContent || '', cf = /FF\s*([\d.]+)/.exec(ti), ce = /^\s*([\d.]+\s*[KMBT])/i.exec(ti);
         const fs = ((li.querySelector('.ffscouter-cell') || {}).textContent || '').trim(), dv = num(li.getAttribute('data-est-value'));
         const be = /^\s*([\d.]+\s*[kmbt])/i.exec(bt);
-        const est = fs || (be ? be[1].replace(/\s/g, '').toLowerCase() : '') || (dv > 0 ? shortMoney(dv).replace(/^\$/, '').toLowerCase() : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '');
+        const est = fs || (be ? be[1].replace(/\s/g, '').toLowerCase() : '') || (dv > 0 ? shortMoney(dv).replace(/^\$/, '').toLowerCase() : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '') || (h ? h.est : '');
         if (cc && cc.ff != null) return { ff: cc.ff, est: est || cc.est, src: 'c' };
         return { ff: n ? Number(n[1]) : cf ? Number(cf[1]) : null, est: est || (cc ? cc.est : ''), src: 'r' };
     }
@@ -10857,6 +10943,7 @@ ${WF_PANEL_CSS}`;
         const s = owStatus(r); li.__hbost = s;
         const sc = cell('hbo-st'); set(sc, `<span class="l1">${esc(s.l1)}</span>${s.l2 ? `<span class="l2">${esc(s.l2)}${s.est ? '<span class="est">est</span>' : ''}</span>` : ''}`);
         const sk = 'hbo-k hbo-st ' + s.k; if (sc.className !== sk) sc.className = sk;
+        { const tp = s.tip || ''; if ((sc.getAttribute('title') || '') !== tp) { if (tp) sc.setAttribute('title', tp); else sc.removeAttribute('title'); } }
         const je = s.end ? String(Math.round(s.end)) : ''; if ((sc.dataset.end || '') !== je) { if (je) sc.dataset.end = je; else delete sc.dataset.end; }
         let m = on === 'online' ? 0 : null;
         if (m == null && r.laTs) m = Math.max(0, Math.floor((Date.now() / 1000 - r.laTs) / 60));
@@ -10983,6 +11070,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
         const JMp = SU.owJail ? SU.owJail([], false) || {} : {}; const jFids = [];
         const LAp = SU.owLa ? SU.owLa([], false) || {} : {}; const laFids = [];
         const STp = SU.owSt ? SU.owSt([], false) || {} : {}; const stFids = [];
+        const owFids = [], owSeen = [];
         const FM = {};
         let shown = 0, all = 0, nums = false; const keyed = [];
         L.forEach(({ ul, key }) => {
@@ -10992,6 +11080,9 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
                 if (!li.classList.contains('hbo-r')) li.classList.add('hbo-r');
                 FM[r.tid] = owFfRow(li, r.tid, KM);
                 const pvSt = owPrevSt.get(r.tid);
+                { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), rf = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+                    if (rf && !owFids.includes(rf)) owFids.push(rf);
+                    if (rf && pvSt && r.st && r.st !== pvSt) owSeen.push([rf, r.tid, r.st, r.st === 'Hospital' && r.left ? Math.round(Date.now() / 1000 + r.left) : 0]); }
                 { const pv = pvSt; owPrevSt.set(r.tid, r.st);
                     if (r.st !== pv && pv && /^(Jail|Hospital|Traveling|Abroad)$/.test(r.st) && SU.owJailDrop) { SU.owJailDrop(r.tid); delete JMp[r.tid]; delete STp[r.tid]; } }
                 if (r.st === 'Jail') { const ju = num(JMp[r.tid]); if (ju > Date.now() / 1000) r.jUntil = ju;
@@ -11000,7 +11091,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
                 if (/^(Hospital|Traveling|Abroad)$/.test(r.st || '')) { const t = String(r.stTxt || ''), x = STp[r.tid], nowS = Date.now() / 1000;
                     const has = r.st === 'Hospital' ? !!r.left || /\d{1,2}:\d{2}:\d{2}/.test(t) : OW_PL.some(p => p[0].test(t.replace(/ETA.*$/i, ''))) || /\btorn\b/i.test(t.replace(/ETA.*$/i, ''));
                     if (!has) { const fresh = x && x.st === r.st && (r.st !== 'Hospital' || x.until > nowS);
-                        if (fresh) { if (r.st === 'Hospital') r.hUntil = x.until; else r.apiDesc = x.desc; }
+                        if (fresh) { if (r.st === 'Hospital') r.hUntil = x.until; else { r.apiDesc = x.desc; r.apiDep = num(x.dep); r.apiAcc = num(x.acc); r.apiPt = String(x.pt || ''); } }
                         if (!fresh || (pvSt !== undefined && pvSt !== r.st)) { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                             if (fid && !stFids.includes(fid)) stFids.push(fid); } } }
                 { if (r.on !== 'online') { if (LAp[r.tid]) r.laTs = num(LAp[r.tid]);
@@ -11019,8 +11110,9 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
             k.forEach(([li], n) => { const v = String(n + 1); if (li.dataset.hbo2 !== v) li.dataset.hbo2 = v; }); });
         if (keyed.length > owOrdN) { owOrdN = keyed.length + 20; const o = document.getElementById('hbo-ord') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'hbo-ord' }));
             let t = ''; for (let n = 1; n <= owOrdN; n++) t += `body.hbo-on ul.hbo-ordl > li.hbo-r[data-hbo2="${n}"]${FX}{order:${n} !important;}\n`; o.textContent = t; }
-        const fs = { a: 0, c: 0, r: 0, n: 0 }; Object.keys(FM).forEach(id => { const f = FM[id]; if (!f || f.ff == null) fs.n++; else fs[f.src] = (fs[f.src] || 0) + 1; });
+        const fs = { a: 0, h: 0, c: 0, r: 0, n: 0 }; Object.keys(FM).forEach(id => { const f = FM[id]; if (!f || f.ff == null) fs.n++; else fs[f.src] = (fs[f.src] || 0) + 1; });
         owFfStat = fs;
+        if (owFids.length && SU.owView) SU.owView(owFids, owSeen);
         if (jFids.length && SU.owJail) SU.owJail(jFids, true);
         if (laFids.length && SU.owLa) SU.owLa(laFids, true);
         if (stFids.length && SU.owSt) SU.owSt(stFids, true);
@@ -11052,7 +11144,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
     function owFfLine() {
         const I = SU.ffOthersInfo ? SU.ffOthersInfo() : null, f = owFfStat || {}; if (!I) return '';
         const parts = [];
-        if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
+        if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.h) parts.push(`Hub estimates ${f.h}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
         const key = !I.key ? 'no FFScouter key in ⚙ on this device' : I.err ? `FFScouter answered: ${esc(I.err)}` : I.busy ? 'reading FFScouter…'
             : I.okAt ? (I.ask ? `FFScouter: asked ${I.ask} · sent ${I.back} · with FF ${I.ffn}${I.saveBad ? ' · saved to the backup store' : ''}` : '') : I.saved ? 'FFScouter: saved readings' : 'waiting for FFScouter';
         return `<div class="ffl">FF / Est: ${parts.join(' · ') || '–'}${key ? ` <span class="${I.err ? 'bad' : ''}">(${key})</span>` : ''}</div>`;
@@ -12361,6 +12453,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     owJail: (fids, need) => owJailMap(fids, need),
                     owSt: (fids, need) => owStMap(fids, need),
                     owLa: (fids, need) => owLaMap(fids, need),
+                    owView: (fids, seen) => owView(fids, seen),
+                    owEst: tid => owEst(tid),
                     owJailDrop: pid => owJailDrop(pid),
                     ffOthers: ids => owFfMap(ids),
                     ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),
