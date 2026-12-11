@@ -682,7 +682,9 @@ export class CallRoom {
   ttLa(side, id, r, now) {
     const e = this.ttEntry(side, id, now); if (e.laK) return;
     const lt = Number(r.lt) || 0; if (!lt) return;
-    if (String(r.la || "") !== "Online") { e.laK = "la"; e.laDep = lt; } else { e.laK = "cap"; e.laCap = lt; }
+    // not Online = nothing done since buying the ticket -> Last Action IS the take-off; Online but the last action only
+    // seconds old at the first sighting (Suite 0.3.53: a page sees the take-off itself) -> the same; otherwise only a cap
+    if (String(r.la || "") !== "Online" || now / 1000 - lt <= 30) { e.laK = "la"; e.laDep = lt; } else { e.laK = "cap"; e.laCap = lt; }
   }
   ttCat(list, now) {
     const T = (this.s.stx || {});
@@ -791,10 +793,15 @@ export class CallRoom {
       if (prev && prev.state === st) continue;                              // already known - the first report won
       if (prev && from != null && from !== "" && from !== prev.state) continue;   // the page was behind what's known
       const row = { state: st, until: 0, desc: "", dep: 0, pt: "", la: prev ? prev.la : "", lt: prev ? prev.lt : 0, rv: prev ? prev.rv || "" : "", src: "rep", t: now };
+      // (Suite 0.3.53) the page's own data: where to (Torn's destination code, as text) + exact last action + online state
+      const rDesc = String((r && r[4]) || "").slice(0, 60), rLt = Number(r && r[5]) || 0, rLa = String((r && r[6]) || "").slice(0, 12);
+      if (rLt) { row.lt = rLt; if (rLa) row.la = rLa; }
       if (st === "Hospital" || st === "Jail") row.until = Number(r[2]) || 0;
       if (st === "Traveling") { row.dep = nowS; row.ds = "rep";             // left just now (to the second, this room's clock)
         const pl = prev && prev.state === "Abroad" ? /^In (?:the )?(.+)$/i.exec(prev.desc || "") : null;
         if (pl) row.desc = "Returning to Torn from " + pl[1];               // abroad -> flying: it's the flight home
+        if (rDesc && (!row.desc || travelOf(rDesc).place)) row.desc = rDesc; // (Suite 0.3.53) the page's destination
+        if (rLt) this.ttLa(side, id, { lt: rLt, la: rLa || "Online" }, now);   // ✈ test: Last Action at take-off, from the page
       }
       if (st === "Abroad" && prev && prev.state === "Traveling") { const f = travelOf(prev.desc); if (!f.home && f.place) row.desc = "In " + f.place.replace(/\b\w/g, c => c.toUpperCase()); }
       this.stPut(side, id, row, out);

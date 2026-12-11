@@ -112,7 +112,11 @@ export class OwRoom {
       const [fid, id, st0, until] = s, F = this.F[Number(fid)]; if (!F || !id) continue;
       const st = String(st0 || "").slice(0, 20), r = F.m[Number(id)]; if (!r || r.state === st) continue;
       r.state = st; r.t = now;
-      if (st === "Traveling") { r.dep = Math.round(now / 1000); r.acc = 3; r.desc = ""; r.pt = ""; F.wantAt = F.wantAt || now; }   // where to? -> a read soon
+      // (Suite 0.3.53) the page's own destination (Torn's country code) + exact last action come with the sighting: no read
+      // is needed to learn where they're going (only the plane type is missing - it's asked for on the next read)
+      const sDesc = String(s[4] || "").slice(0, 60), sLt = Number(s[5]) || 0, sLa = String(s[6] || "").slice(0, 12);
+      if (sLt) { r.lt = sLt; if (sLa) r.la = sLa; }
+      if (st === "Traveling") { r.dep = Math.round(now / 1000); r.acc = 3; r.desc = sDesc; r.pt = ""; if (!sDesc) F.wantAt = F.wantAt || now; }   // no destination on the page -> a read soon
       else { r.dep = 0; r.acc = 0; r.pt = ""; if (st !== "Abroad") r.desc = ""; if (st === "Abroad") F.wantAt = F.wantAt || now; }
       if (st === "Hospital" || st === "Jail") { const u = Number(until) || 0; r.until = u; if (!u) F.wantAt = F.wantAt || now; }
       else r.until = 0;
