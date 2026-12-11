@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.55 (test) - 🎯 Your targets filter buttons work during a live war: the War tab no longer redraws under a finger
+ *          (or mouse) that's pressing, and the filter controls answer through one listener that survives redraws.
  *  v0.3.54 (Dec 11 2026) - PUBLISHED (user: "Publish to main branch.") - every test change below (test builds 0.3.53.135 - 0.3.53.139).
  *  v0.3.54 - 🎯 Your targets are rows now (one per target, 4 on screen then scroll): a status dot, name and last action,
  *          then FF (coloured by difficulty), stats and status; the same four buttons on every row - Call · 🤝 · ✚ · ⚔. The
@@ -2665,11 +2667,19 @@
         if (el.__hbH === k && el.firstChild && el.__hbF === el.firstChild) return false;
         el.innerHTML = html; el.__hbH = k; el.__hbF = el.firstChild; return true;
     }
+    const panelPress = { down: false, t: 0, at: 0 };
+    document.addEventListener('pointerdown', e => { if (e.target && e.target.closest && e.target.closest('#hbs-panel')) { panelPress.down = true; panelPress.at = Date.now();
+        setTimeout(() => { if (panelPress.down && Date.now() - panelPress.at >= 2900) panelPress.down = false; }, 3000); } }, true);   // a lost "up" never blocks redraws for long
+    const pressUp = () => { panelPress.down = false; };
+    document.addEventListener('pointerup', pressUp, true); document.addEventListener('pointercancel', pressUp, true);
     async function render(quiet) {
         if (!panel || collapsed) return;
         if (quiet && showSettings && Date.now() - userActAt > 5000) return;   // (0.2.27) ⚙ open: no background redraws
         if (quiet && tab === 'recruit' && rsView === 'set' && !showSettings) return;   // (0.2.9) don't redraw the Criteria form
         if (quiet && tab === 'wars' && prEdit != null && cwBusy()) return;              // (0.3.20) a leader is typing a target note
+        // (0.3.55) a finger / mouse is down on the panel: the background redraw waits until it's lifted (else the button
+        // under it is replaced mid-press and the tap is lost); a redraw a button asks for runs at once (not quiet)
+        if (quiet && panelPress.down) { if (!panelPress.t) panelPress.t = setTimeout(() => { panelPress.t = 0; render(true); }, 700); return; }
         const seq = ++renderSeq;
         gearBtn.classList.toggle('hbs-on', showSettings);
         if (showSettings || !getKey()) { markTab(); renderSettings(); stopTimers(); viewSave(); return; }
@@ -3923,6 +3933,38 @@
               <div class="sec wide"><div class="t">Sort</div><div class="row"><select class="hbs-input" data-wtfs>${WTF_SORT.map(([k, l]) => `<option value="${k}"${k === F.sort ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
                 <button type="button" class="hbs-btn hbs-ghost hbs-mini" data-wtfreset>Reset</button></div></div></div></div>` : ''}`;
     }
+    // (0.3.55, user: "Target filter buttons aren't working on the war tab.") ONE listener on the panel body for every filter
+    // control (was one per button, bound after each draw): during a live war the War tab redraws every few seconds (the
+    // score, last actions), and a press that started on a button the redraw then replaced never became a click on it.
+    // The delegated listener finds the control under the click whatever was redrawn; render() also holds a background
+    // redraw while a finger / mouse is down on the panel (panelPress).
+    function wtfDelegate() {
+        if (bodyEl._wtfD) return; bodyEl._wtfD = 1;
+        bodyEl.addEventListener('click', e => {
+            const t = e.target && e.target.closest ? e.target : null; if (!t || tab !== 'wars') return;
+            const p = t.closest('[data-wtfp]'), c = t.closest('[data-wtfc]'), r = t.closest('[data-wtfreset]');
+            if (!p && !c && !r) return;
+            e.preventDefault();
+            if (p) { const F = wtfGet(); wtfPreset(F, p.dataset.wtfp); }
+            else if (c) { const F = wtfGet(), [g, k] = c.dataset.wtfc.split(':'); if (!F[g]) return;
+                if (F.preset === 'ff') { const R = warRange(); F.ffMin = R.lo.toFixed(1); F.ffMax = R.hi.toFixed(1); }   // your range stays as the FF filter
+                F[g][k] = F[g][k] === 0 ? 1 : 0; F.preset = 'custom'; wtfSave(F); }
+            else store.set(K.wtf, null);
+            render(true);
+        });
+        bodyEl.addEventListener('change', e => {
+            const t = e.target; if (!t || tab !== 'wars') return;
+            if (t.matches && t.matches('[data-wtfs]')) { const F = wtfGet(); F.sort = t.value; wtfSave(F); render(true); return; }
+            if (!(t.matches && t.matches('[data-wtfi]'))) return;
+            const F = wtfGet(), k = t.dataset.wtfi, v = String(t.value || '').trim();
+            if (F.preset === 'ff' && (k === 'ffMin' || k === 'ffMax')) {          // 📏 FF range: the boxes ARE your range
+                const R = warRange(), n = Math.round(Number(v) * 10) / 10; if (!(n >= 1 && n <= 10)) { render(true); return; }
+                if (k === 'ffMin') R.lo = n; else R.hi = n; if (R.hi < R.lo) { if (k === 'ffMin') R.hi = R.lo; else R.lo = R.hi; }
+                store.set(K.warRange, R); render(true); return; }
+            if (F.preset === 'ff') { const R = warRange(); F.ffMin = R.lo.toFixed(1); F.ffMax = R.hi.toFixed(1); }
+            F[k] = v.slice(0, 12); F.preset = 'custom'; wtfSave(F); render(true);
+        });
+    }
     let wtScrollTop = 0;
     function wtScrollFit(box) {
         if (box.classList.contains('hbs-wlist')) { box.style.maxHeight = ''; return; }   // (0.3.54) rows: 4 tall by CSS
@@ -4530,20 +4572,9 @@
         // across the War tab's redraws
         bodyEl.querySelectorAll('[data-wscroll]').forEach(box => { wtScrollFit(box); box.scrollTop = wtScrollTop;
             box.addEventListener('scroll', () => { wtScrollTop = box.scrollTop; }, { passive: true }); });
-        // (0.3.53) 🎯 Your targets filters
-        bodyEl.querySelectorAll('[data-wtfp]').forEach(b => b.addEventListener('click', () => { const F = wtfGet(); wtfPreset(F, b.dataset.wtfp); render(true); }));
-        bodyEl.querySelectorAll('[data-wtfc]').forEach(b => b.addEventListener('click', () => { const F = wtfGet(), [g, k] = b.dataset.wtfc.split(':');
-            if (F.preset === 'ff') { const R = warRange(); F.ffMin = R.lo.toFixed(1); F.ffMax = R.hi.toFixed(1); }   // your range stays as the FF filter
-            F[g][k] = F[g][k] === 0 ? 1 : 0; F.preset = 'custom'; wtfSave(F); render(true); }));
-        bodyEl.querySelectorAll('[data-wtfi]').forEach(i => i.addEventListener('change', () => { const F = wtfGet(), k = i.dataset.wtfi, v = i.value.trim();
-            if (F.preset === 'ff' && (k === 'ffMin' || k === 'ffMax')) {          // 📏 My FF range: the boxes ARE your range
-                const R = warRange(), n = Math.round(Number(v) * 10) / 10; if (!(n >= 1 && n <= 10)) { render(true); return; }
-                if (k === 'ffMin') R.lo = n; else R.hi = n; if (R.hi < R.lo) { if (k === 'ffMin') R.hi = R.lo; else R.lo = R.hi; }
-                store.set(K.warRange, R); render(true); return; }
-            if (F.preset === 'ff') { const R = warRange(); F.ffMin = R.lo.toFixed(1); F.ffMax = R.hi.toFixed(1); }
-            F[k] = v.slice(0, 12); F.preset = 'custom'; wtfSave(F); render(true); }));
-        bodyEl.querySelectorAll('[data-wtfs]').forEach(sl => sl.addEventListener('change', () => { const F = wtfGet(); F.sort = sl.value; wtfSave(F); render(true); }));
-        bodyEl.querySelectorAll('[data-wtfreset]').forEach(b => b.addEventListener('click', () => { store.set(K.wtf, null); render(true); }));
+        // (0.3.53) 🎯 Your targets filters - (0.3.55) delegated once on the panel body (wtfDelegate): taps work even when
+        // the War tab redraws between the press and the release
+        wtfDelegate();
         bodyEl.querySelectorAll('[data-wrange]').forEach(i => i.addEventListener('change', () => {
             const R = warRange(), v = Math.round(Number(i.value) * 10) / 10; if (!(v >= 1 && v <= 10)) { i.value = R[i.dataset.wrange]; return; }
             R[i.dataset.wrange] = v; if (R.hi < R.lo) { if (i.dataset.wrange === 'lo') R.hi = R.lo; else R.lo = R.hi; }
