@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51.120
+// @version      0.3.51.121
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51.120';
+    const VERSION = '0.3.51.121';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9049,7 +9049,7 @@
             ${stRow('🧰 Work stats', 'Read once a day', stSeg(who, st.ws, 'data-sh-ws'))}
             <div class="hbs-stfoot"><button type="button" class="hbs-btn" data-shsave>Save sharing</button>${g.last && (g.last.bs || g.last.ws) ? `<small><span class="hbs-stdot"></span>Last sent: stats ${esc(g.last.bs || g.last.ws)}</small>` : ''}</div>
             <div class="hbs-msg hbs-stmsg" data-shmsg style="display:none"></div>
-            <div class="hbs-stnote">For these, your key is never uploaded: this script reads Torn on this device and sends only the results, while it runs. Also sharing on the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>? The two are combined.</div>`)
+            <div class="hbs-stnote">Your key is never uploaded: this script reads Torn on this device and sends only the results, while it runs. Also sharing on the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data & sharing</a>? The two are combined.</div>`)
             + '<div data-hubkey></div>';
         hubKeyBox(box.querySelector('[data-hubkey]'));
         box.querySelectorAll('.hbs-seg').forEach(sg => sg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
@@ -9075,25 +9075,14 @@
 
     async function hubKeyBox(el) {
         if (!el) return;
-        const draw = (on, since, msg) => {
-            el.innerHTML = stCard('🔑', 'Keep the Hub up to date', 'Optional · uses your key on the Hub', `
-                ${stRow('Lend your key to the Hub', 'Lets the Hub read shared data (like other factions\' wars) more often for everyone', stSeg([['0', 'Off'], ['1', 'On']], on ? '1' : '0', 'data-hk'))}
-                <div class="hbs-stnote">${on ? `<span class="hbs-stdot"></span>On${since ? ' since ' + esc(new Date(num(since) * 1000).toLocaleDateString()) : ''}. ` : ''}Turning this on sends your key (the one in ⚙ → Account) to the Hub once. It's stored encrypted, never shown to anyone and used only to keep the Hub's shared data up to date - at a small, capped rate together with other members' keys. Turn it off any time and it's deleted from the Hub.</div>
-                <div class="hbs-msg hbs-stmsg" data-hkmsg style="${msg ? '' : 'display:none'}">${esc(msg || '')}</div>`);
-            el.querySelector('.hbs-seg').addEventListener('click', async e => { const b = e.target.closest('button[data-hk]'); if (!b) return;
-                const want = b.getAttribute('data-hk') === '1'; if (want === on) return;
-                const m = el.querySelector('[data-hkmsg]'); m.style.display = ''; m.textContent = want ? 'Checking your key with Torn…' : 'Turning off…';
-                try {
-                    // [HB Suite] Hub API — op "keypool": opt in (sends your key ONCE, stored encrypted) / opt out (the Hub deletes it)
-                    const r = await hub('keypool', want ? { do: 'on', key: getKey() } : { do: 'off' });
-                    if (!r || !r.ok) return draw(on, since, (r && r.error) || 'The Hub didn\'t answer - try again.');
-                    draw(!!r.on, r.since, r.on ? 'On ✓ - thank you, the Hub can now read shared data more often.' : 'Off ✓ - your key was deleted from the Hub.');
-                } catch (x) { draw(on, since, x.message || 'The Hub didn\'t answer - try again.'); }
-            });
+        const draw = (on, since) => {
+            el.innerHTML = stCard('🛰', 'Keep the Hub up to date', 'Optional · set on the Hub site', `
+                ${stRow('Your key lent to the Hub', 'Lets the Hub read shared data (like other factions\' wars) more often for everyone', `<b class="hbs-stval">${on == null ? '…' : on ? 'On' : 'Off'}</b>`)}
+                <div class="hbs-stnote">${on ? `<span class="hbs-stdot"></span>On${since ? ' since ' + esc(new Date(num(since) * 1000).toLocaleDateString()) : ''}. ` : ''}This uses a key you store on the Hub (encrypted, never shown to anyone) to keep the Hub's shared data up to date - at a small, capped rate together with other members' keys. It's switched on or off only on the Hub's <a href="${HUB_BASE}/m/my-data.html" target="_blank" rel="noopener">My data &amp; sharing</a> page - this script never sends your key.</div>`);
         };
-        draw(false, null, '');
-        // [HB Suite] Hub API — op "keypool" get: is your key lent to the Hub (never the key itself)
-        try { const r = await hub('keypool', { do: 'get' }); if (r && r.ok) draw(!!r.on, r.since, ''); } catch (e) {   }
+        draw(null, null);
+        // [HB Suite] Hub API — op "keypool" get: is a key lent to the Hub on the Hub site (on / off only - never the key)
+        try { const r = await hub('keypool', { do: 'get' }); draw(!!(r && r.ok && r.on), r && r.since); } catch (e) { draw(false, null); }
     }
 
     let shareTimer = null, shareBusy = false;
