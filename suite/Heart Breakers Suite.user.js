@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.54.142
+// @version      0.3.54.143
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.54.142';
+    const VERSION = '0.3.54.143';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2732,9 +2732,12 @@
     const WTF_SORT = [['sug', 'Suggested (Okay first, FF high → low)'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
         ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['stat', 'Status (okay, then soonest out)'], ['la', 'Last action (recent first)']];
     const wtfDef = () => ({ preset: 'ff', act: { online: 1, idle: 1, offline: 1 }, st: { Okay: 1, Hospital: 1, Traveling: 1, Abroad: 1, Jail: 1, Federal: 1 }, ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'sug' });
-    function wtfGet() { const d = wtfDef(), v = store.get(K.wtf, null) || {};
+    let wtfMem = null;
+    function wtfGet() { const d = wtfDef();
+        let v = wtfMem; if (!v) { v = store.get(K.wtf, null); if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } } }
+        v = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {};
         return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}) }); }
-    const wtfSave = F => store.set(K.wtf, F);
+    const wtfSave = F => { wtfMem = JSON.parse(JSON.stringify(F)); store.set(K.wtf, JSON.stringify(F)); };
     function wtfPreset(F, k) {
         const d = wtfDef(); Object.assign(F, { preset: k, act: d.act, st: d.st, ffMin: '', ffMax: '', sMin: '', sMax: '' });
         if (k === 'hit') F.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 1, Jail: 0, Federal: 0 };
@@ -2783,18 +2786,30 @@
     }
     function wtfDelegate() {
         if (bodyEl._wtfD) return; bodyEl._wtfD = 1;
+        let wtDn = null, wtTapAt = 0;
+        const wtfBtn = t => t && t.closest ? t.closest('[data-wtfp], [data-wtfc], [data-wtfreset]') : null;
+        bodyEl.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || e.button > 0) { wtDn = null; return; }
+            const b = wtfBtn(e.target); wtDn = b ? { b, x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId } : null; }, { passive: true, capture: true });
+        bodyEl.addEventListener('pointerup', e => { const d = wtDn; wtDn = null; if (!d || e.pointerId !== d.id) return;
+            if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12 || Date.now() - d.t > 900 || !d.b.isConnected) return;
+            wtTapAt = Date.now(); wtfAct(d.b); }, { capture: true });
         bodyEl.addEventListener('click', e => {
             const t = e.target && e.target.closest ? e.target : null; if (!t || tab !== 'wars') return;
-            const p = t.closest('[data-wtfp]'), c = t.closest('[data-wtfc]'), r = t.closest('[data-wtfreset]');
-            if (!p && !c && !r) return;
-            e.preventDefault();
+            const b = wtfBtn(t); if (!b) return;
+            e.preventDefault(); e.stopPropagation();
+            if (Date.now() - wtTapAt < 1000) return;
+            wtfAct(b);
+        });
+        function wtfAct(b) {
+            if (tab !== 'wars') return;
+            const p = b.matches('[data-wtfp]') ? b : null, c = b.matches('[data-wtfc]') ? b : null, r = b.matches('[data-wtfreset]') ? b : null;
             if (p) { const F = wtfGet(); wtfPreset(F, p.dataset.wtfp); }
             else if (c) { const F = wtfGet(), [g, k] = c.dataset.wtfc.split(':'); if (!F[g]) return;
                 if (F.preset === 'ff') { const R = warRange(); F.ffMin = R.lo.toFixed(1); F.ffMax = R.hi.toFixed(1); }
                 F[g][k] = F[g][k] === 0 ? 1 : 0; F.preset = 'custom'; wtfSave(F); }
-            else store.set(K.wtf, null);
+            else { wtfMem = null; store.set(K.wtf, null); }
             render(true);
-        });
+        }
         bodyEl.addEventListener('change', e => {
             const t = e.target; if (!t || tab !== 'wars') return;
             if (t.matches && t.matches('[data-wtfs]')) { const F = wtfGet(); F.sort = t.value; wtfSave(F); render(true); return; }

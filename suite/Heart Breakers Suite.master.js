@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.55 (test) - 🎯 PDA: Your targets filters act on the finger lifting (no click needed) and are kept in memory + saved as
+ *          text, so a manager's storage can't keep them stuck on the default.
  *  v0.3.55 (test) - 📱 Taps on the Suite panel press the button you touched (was: whatever sat under the lifted finger, which on
  *          PDA could be a neighbour) and never drop another button's tap.
  *  v0.3.55 (test) - 🎯 Your targets filter buttons work during a live war: the War tab no longer redraws under a finger
@@ -3883,9 +3885,16 @@
     const WTF_SORT = [['sug', 'Suggested (Okay first, FF high → low)'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
         ['lv_d', 'Level high → low'], ['lv_a', 'Level low → high'], ['stat', 'Status (okay, then soonest out)'], ['la', 'Last action (recent first)']];
     const wtfDef = () => ({ preset: 'ff', act: { online: 1, idle: 1, offline: 1 }, st: { Okay: 1, Hospital: 1, Traveling: 1, Abroad: 1, Jail: 1, Federal: 1 }, ffMin: '', ffMax: '', sMin: '', sMax: '', sort: 'sug' });
-    function wtfGet() { const d = wtfDef(), v = store.get(K.wtf, null) || {};
+    // (0.3.55, user on TornPDA: "FF Range is selected but nothing happens when I try unselecting or disabling any
+    // filters.") the filters are kept in memory for this page (wtfMem) and saved as TEXT (JSON) - a manager that doesn't
+    // hand back a saved object (PDA's storage) can no longer keep the list stuck on the default; text from older builds
+    // (an object) is still read
+    let wtfMem = null;
+    function wtfGet() { const d = wtfDef();
+        let v = wtfMem; if (!v) { v = store.get(K.wtf, null); if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } } }
+        v = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {};
         return Object.assign(d, v, { act: Object.assign(d.act, v.act || {}), st: Object.assign(d.st, v.st || {}) }); }
-    const wtfSave = F => store.set(K.wtf, F);
+    const wtfSave = F => { wtfMem = JSON.parse(JSON.stringify(F)); store.set(K.wtf, JSON.stringify(F)); };
     function wtfPreset(F, k) {
         const d = wtfDef(); Object.assign(F, { preset: k, act: d.act, st: d.st, ffMin: '', ffMax: '', sMin: '', sMax: '' });
         if (k === 'hit') F.st = { Okay: 1, Hospital: 0, Traveling: 0, Abroad: 1, Jail: 0, Federal: 0 };
@@ -3942,18 +3951,32 @@
     // redraw while a finger / mouse is down on the panel (panelPress).
     function wtfDelegate() {
         if (bodyEl._wtfD) return; bodyEl._wtfD = 1;
+        // TOUCH (PDA / phones): the press is acted on when the finger lifts on the same button (no click needed - the
+        // war page's filter panel works this way on PDA); the click that may follow is then ignored
+        let wtDn = null, wtTapAt = 0;
+        const wtfBtn = t => t && t.closest ? t.closest('[data-wtfp], [data-wtfc], [data-wtfreset]') : null;
+        bodyEl.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || e.button > 0) { wtDn = null; return; }
+            const b = wtfBtn(e.target); wtDn = b ? { b, x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId } : null; }, { passive: true, capture: true });
+        bodyEl.addEventListener('pointerup', e => { const d = wtDn; wtDn = null; if (!d || e.pointerId !== d.id) return;
+            if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12 || Date.now() - d.t > 900 || !d.b.isConnected) return;
+            wtTapAt = Date.now(); wtfAct(d.b); }, { capture: true });
         bodyEl.addEventListener('click', e => {
             const t = e.target && e.target.closest ? e.target : null; if (!t || tab !== 'wars') return;
-            const p = t.closest('[data-wtfp]'), c = t.closest('[data-wtfc]'), r = t.closest('[data-wtfreset]');
-            if (!p && !c && !r) return;
-            e.preventDefault();
+            const b = wtfBtn(t); if (!b) return;
+            e.preventDefault(); e.stopPropagation();
+            if (Date.now() - wtTapAt < 1000) return;                          // the finger already did it
+            wtfAct(b);
+        });
+        function wtfAct(b) {
+            if (tab !== 'wars') return;
+            const p = b.matches('[data-wtfp]') ? b : null, c = b.matches('[data-wtfc]') ? b : null, r = b.matches('[data-wtfreset]') ? b : null;
             if (p) { const F = wtfGet(); wtfPreset(F, p.dataset.wtfp); }
             else if (c) { const F = wtfGet(), [g, k] = c.dataset.wtfc.split(':'); if (!F[g]) return;
                 if (F.preset === 'ff') { const R = warRange(); F.ffMin = R.lo.toFixed(1); F.ffMax = R.hi.toFixed(1); }   // your range stays as the FF filter
                 F[g][k] = F[g][k] === 0 ? 1 : 0; F.preset = 'custom'; wtfSave(F); }
-            else store.set(K.wtf, null);
+            else { wtfMem = null; store.set(K.wtf, null); }
             render(true);
-        });
+        }
         bodyEl.addEventListener('change', e => {
             const t = e.target; if (!t || tab !== 'wars') return;
             if (t.matches && t.matches('[data-wtfs]')) { const F = wtfGet(); F.sort = t.value; wtfSave(F); render(true); return; }
