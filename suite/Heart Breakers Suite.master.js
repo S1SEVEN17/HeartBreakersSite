@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.54
+// @version      0.3.55
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,11 +25,12 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.55 (test) - 🎯 PDA: Your targets filters act on the finger lifting (no click needed) and are kept in memory + saved as
+ *  v0.3.55 (Dec 11 2026) - PUBLISHED as a hotfix (user: "This worked. Publish to main branch as a hotfix.") - test builds 0.3.54.141 - 0.3.54.143.
+ *  v0.3.55 - 🎯 PDA: Your targets filters act on the finger lifting (no click needed) and are kept in memory + saved as
  *          text, so a manager's storage can't keep them stuck on the default.
- *  v0.3.55 (test) - 📱 Taps on the Suite panel press the button you touched (was: whatever sat under the lifted finger, which on
+ *  v0.3.55 - 📱 Taps on the Suite panel press the button you touched (was: whatever sat under the lifted finger, which on
  *          PDA could be a neighbour) and never drop another button's tap.
- *  v0.3.55 (test) - 🎯 Your targets filter buttons work during a live war: the War tab no longer redraws under a finger
+ *  v0.3.55 - 🎯 Your targets filter buttons work during a live war: the War tab no longer redraws under a finger
  *          (or mouse) that's pressing, and the filter controls answer through one listener that survives redraws.
  *  v0.3.54 (Dec 11 2026) - PUBLISHED (user: "Publish to main branch.") - every test change below (test builds 0.3.53.135 - 0.3.53.139).
  *  v0.3.54 - 🎯 Your targets are rows now (one per target, 4 on screen then scroll): a status dot, name and last action,
@@ -855,7 +856,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.54';
+    const VERSION = '0.3.55';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
