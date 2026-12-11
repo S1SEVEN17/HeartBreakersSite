@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51.110
+// @version      0.3.51.111
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51.110';
+    const VERSION = '0.3.51.111';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -4295,7 +4295,7 @@
         if (!getKey() || document.hidden) return null;
         const last = store.get(K.cwStats, null), age = last ? Date.now() - num(last.at) : 9e9;
         if (age < 29500) { if (force && last) { const el = Math.floor(age / 1000), dn = v => v == null ? v : Math.max(0, num(v) - el);
-                cwSend(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) })); }
+                cwSend(pgMerge(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) }))); }
             return last && last.s; }
         if (!force && !cw.queued && cw.statsSent) return null;
         cw.statsSent = true;
@@ -4305,6 +4305,7 @@
             const e = (d && d.energy) || {}, cd = (d && d.cooldowns) || {}, rf = (d && d.refills) || {};
             const st = { energyCur: num(e.current), energyMax: num(e.maximum), energyInc: num(e.increment), energyInt: num(e.interval),
                          energyTick: num(e.ticktime), drug: num(cd.drug), booster: num(cd.booster), medical: num(cd.medical), refill: rf.energy_refill_used ? 0 : 1 };
+            pgMerge(st);
             store.set(K.cwStats, { s: st, at: Date.now() });
             cwSend(Object.assign({ t: 'stats' }, st));
             cw.statsErr = '';
@@ -4335,6 +4336,66 @@
             cwReadPlan();
         }, wait);
     }
+
+    const PG_TTL_MS = 10000, PG_SEND_MS = 5000, PG_API_MS = 30000;
+    let pgBar = null, pgCd = null, pgSentAt = 0, pgSendT = 0, pgApiAt = 0, pgKey = '';
+    function pgReadBar() {
+        const b = document.querySelector('[class*="bar___"][class*="energy___"]'); if (!b) return null;
+        const v = b.querySelector('[class*="bar-value___"]'), m = /([\d,]+)\s*\/\s*([\d,]+)/.exec(v ? v.textContent : '');
+        if (!m) return null;
+        const cur = num(m[1].replace(/,/g, '')), max = num(m[2].replace(/,/g, '')); if (!(max > 0)) return null;
+        const d = b.querySelector('[class*="bar-descr___"]'), t = /(?:(\d+):)?(\d{1,2}):(\d{2})/.exec(d ? d.textContent : '');
+        const iv = num((cwStatsCached(86400000) || {}).energyInt) || 900, tick = t ? num(t[1]) * 3600 + num(t[2]) * 60 + num(t[3]) : null;
+        return { cur, max, tick: tick != null && tick > 0 && tick <= iv ? tick : null, at: Date.now() };
+    }
+    function pgReadCd() {
+        const ul = document.querySelector('ul[class*="status-icons"]'); if (!ul) return null;
+        const labels = [...ul.querySelectorAll('li')].map(l => String(((l.querySelector('a') || l).getAttribute('aria-label')) || ''));
+        const has = re => labels.some(x => re.test(x));
+        return { drug: has(/^Drug Cooldown/i), booster: has(/^Booster Cooldown/i), medical: has(/^Medical Cooldown/i), at: Date.now() };
+    }
+    const pgFresh = x => !!(x && Date.now() - x.at < PG_TTL_MS && pageScrapeAllowed());
+    function pgMerge(st) {
+        if (!st) return st;
+        if (pgFresh(pgBar)) { st.energyCur = pgBar.cur; st.energyMax = pgBar.max; if (pgBar.tick != null) st.energyTick = pgBar.tick; }
+        if (pgFresh(pgCd)) ['drug', 'booster', 'medical'].forEach(k => { if (!pgCd[k]) st[k] = 0; });
+        return st;
+    }
+    function pgSend() {
+        clearTimeout(pgSendT); pgSendT = 0;
+        if (!cw.queued || !(cw.ws || cw.syncT)) return;
+        const last = store.get(K.cwStats, null); if (!last || !last.s) return;
+        const el = Math.floor((Date.now() - num(last.at)) / 1000), dn = v => v == null ? v : Math.max(0, num(v) - el);
+        pgSentAt = Date.now();
+        cwSend(pgMerge(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) })));
+    }
+    function pgTick() {
+        if (collapsed || !modOn('chain') || !pageScrapeAllowed()) return;
+        const b = pgReadBar(), c = pgReadCd(), was = pgCd;
+        if (b) pgBar = b; if (c) pgCd = c;
+        if (!b && !c) return;
+        const key = (b ? b.cur + '/' + b.max : '') + '|' + (c ? +c.drug + '' + +c.booster + +c.medical : '');
+        if (key === pgKey) return;
+        const first = !pgKey; pgKey = key;
+        if (c && was && ['drug', 'booster', 'medical'].some(k => c[k] && !was[k]) && Date.now() - pgApiAt > PG_API_MS && getKey()) {
+            pgApiAt = Date.now();
+            (async () => { try {
+                // [HB Suite] Torn API — Chain Watch: your bars / cooldowns / refill after a new cooldown showed on the page (v1, `timestamp` skips the ~30 s cache)
+                const d = await tornGet('https://api.torn.com/user/?selections=bars,cooldowns,refills&timestamp=' + Math.floor(Date.now() / 1000));
+                const e = (d && d.energy) || {}, cd = (d && d.cooldowns) || {}, rf = (d && d.refills) || {};
+                const st = { energyCur: num(e.current), energyMax: num(e.maximum), energyInc: num(e.increment), energyInt: num(e.interval),
+                             energyTick: num(e.ticktime), drug: num(cd.drug), booster: num(cd.booster), medical: num(cd.medical), refill: rf.energy_refill_used ? 0 : 1 };
+                pgMerge(st); store.set(K.cwStats, { s: st, at: Date.now() });
+                if (cw.queued) cwSend(Object.assign({ t: 'stats' }, st));
+                cwShow();
+            } catch (x) {   } })();
+        }
+        if (tab === 'chain') cwShow();
+        if (first) return;
+        const wait = PG_SEND_MS - (Date.now() - pgSentAt);
+        if (wait <= 0) pgSend(); else if (!pgSendT) pgSendT = setTimeout(pgSend, wait);
+    }
+    setInterval(() => { try { pgTick(); } catch (e) {   } }, 1000);
 
     const PAGE_CHAIN_MIN_MS = 30000, PAGE_LOCAL_TTL_MS = 10000;
     let pageSentAt = 0, pageSentCount = -1, pageObs = null, pageEl = null;
@@ -4667,6 +4728,7 @@
         });
     }
     function cwEnergy(x) {
+        if (x && num(x.pid) === me.id && pgFresh(pgBar)) return { cur: pgBar.cur, max: pgBar.max };
         const s = x && x.stats; if (!s || s.energyMax == null) return x && x.energy != null ? { cur: num(x.energy), max: null } : null;
         if (x.energy != null) return { cur: num(x.energy), max: num(s.energyMax) };
         let cur = num(s.energyCur); const max = num(s.energyMax), inc = num(s.energyInc) || 5, iv = num(s.energyInt) || 600, first = num(s.energyTick) || iv, at = num(s.at);

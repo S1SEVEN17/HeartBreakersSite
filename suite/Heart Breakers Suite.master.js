@@ -25,6 +25,10 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.52 (test) - ⛓ Chain Watch reads your energy and cooldown icons straight off Torn's page (sidebar / PDA header bar),
+ *          every second while the Suite is open and Torn is the focused tab: your line and queue tile change the moment
+ *          Torn's bar does, a cooldown that ends early clears, a new cooldown triggers one fresh API read; queued, the
+ *          change reaches the Hub at once (then at most every 5 s). No extra API use for the reading.
  *  v0.3.51 (Dec 10 2026) - PUBLISHED (user: "Build and publish to the main branch.") - every test change below (test builds 0.3.50.105 - 0.3.50.109 + the bar change).
  *  v0.3.51 - 🏦 VAULT tab (in the bottom tab bar: Home · Chain · OC · War · Vault · ☰ Menu): ask for money from your faction balance (your own key reads it), one request at a
  *          time, flag "only while I'm online", a note; Leader / Co-leader / Leadership: the Queue (Ready / Held), Send → checks the
@@ -5729,7 +5733,7 @@
         // within the 30 s key cache: the kept reading is re-sent - (0.3.48) with its cooldowns counted down by its age, as
         // the Hub stamps a reading with the time it arrives (an un-aged re-send made everyone's timers jump back)
         if (age < 29500) { if (force && last) { const el = Math.floor(age / 1000), dn = v => v == null ? v : Math.max(0, num(v) - el);
-                cwSend(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) })); }
+                cwSend(pgMerge(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) }))); }
             return last && last.s; }
         if (!force && !cw.queued && cw.statsSent) return null;   // not queued: once per page (on connect) is enough
         cw.statsSent = true;
@@ -5739,6 +5743,7 @@
             const e = (d && d.energy) || {}, cd = (d && d.cooldowns) || {}, rf = (d && d.refills) || {};
             const st = { energyCur: num(e.current), energyMax: num(e.maximum), energyInc: num(e.increment), energyInt: num(e.interval),
                          energyTick: num(e.ticktime), drug: num(cd.drug), booster: num(cd.booster), medical: num(cd.medical), refill: rf.energy_refill_used ? 0 : 1 };   // + medical (0.2.60)
+            pgMerge(st);   // (0.3.52) Torn caches this reply up to 30 s - a fresh reading of the page's own bar / icons wins
             store.set(K.cwStats, { s: st, at: Date.now() });
             cwSend(Object.assign({ t: 'stats' }, st));
             cw.statsErr = '';
@@ -5778,6 +5783,84 @@
             cwReadPlan();
         }, wait);
     }
+
+    // =====================================================================
+    // LIVE BARS FROM THE PAGE (0.3.52, user: "Chain Watch isnt updating energy/etc as fast as it could while on the active
+    // page. Update this in real time when the suite is open, as the data is available on the page.")
+    // Torn updates its own sidebar energy bar (desktop sidebar + the mobile / PDA header bars) and the status icons
+    // (Drug / Booster / Medical Cooldown) LIVE - no API, no cache. While the Suite panel is OPEN and Torn is the focused,
+    // visible tab (TORN RULE - pageScrapeAllowed), they are read once a second:
+    //   energy now / max (+ the bar's countdown to the next tick) -> your own line and your queue tile at once
+    //   a cooldown icon that's GONE -> that cooldown is 0 (taken off before its timer said so)
+    //   a cooldown icon that APPEARS (a new drug / booster / medical - its length isn't on the page) -> one fresh API read
+    //     of your bars / cooldowns (`timestamp` skips Torn's ~30 s cache), at most once per 30 s
+    // Queued: a change goes to the Hub as your stats report (your last API reading + the page's numbers) at once, then at
+    // most once per 5 s (the last change always goes). Not queued: shown here only. Zero Torn API calls for the reading.
+    // The status icons are only trusted when Torn's icon list is on the page (on a page without it nothing is assumed).
+    // =====================================================================
+    const PG_TTL_MS = 10000, PG_SEND_MS = 5000, PG_API_MS = 30000;
+    let pgBar = null, pgCd = null, pgSentAt = 0, pgSendT = 0, pgApiAt = 0, pgKey = '';
+    function pgReadBar() {
+        const b = document.querySelector('[class*="bar___"][class*="energy___"]'); if (!b) return null;
+        const v = b.querySelector('[class*="bar-value___"]'), m = /([\d,]+)\s*\/\s*([\d,]+)/.exec(v ? v.textContent : '');
+        if (!m) return null;
+        const cur = num(m[1].replace(/,/g, '')), max = num(m[2].replace(/,/g, '')); if (!(max > 0)) return null;
+        // the countdown under the bar = time to the next tick ("OVER" / "FULL" when there's none); only trusted when it
+        // fits inside one tick interval (your last API reading's interval, 15 min if there's none)
+        const d = b.querySelector('[class*="bar-descr___"]'), t = /(?:(\d+):)?(\d{1,2}):(\d{2})/.exec(d ? d.textContent : '');
+        const iv = num((cwStatsCached(86400000) || {}).energyInt) || 900, tick = t ? num(t[1]) * 3600 + num(t[2]) * 60 + num(t[3]) : null;
+        return { cur, max, tick: tick != null && tick > 0 && tick <= iv ? tick : null, at: Date.now() };
+    }
+    function pgReadCd() {
+        const ul = document.querySelector('ul[class*="status-icons"]'); if (!ul) return null;
+        const labels = [...ul.querySelectorAll('li')].map(l => String(((l.querySelector('a') || l).getAttribute('aria-label')) || ''));
+        const has = re => labels.some(x => re.test(x));
+        return { drug: has(/^Drug Cooldown/i), booster: has(/^Booster Cooldown/i), medical: has(/^Medical Cooldown/i), at: Date.now() };
+    }
+    const pgFresh = x => !!(x && Date.now() - x.at < PG_TTL_MS && pageScrapeAllowed());
+    // a stats report with the page's fresher numbers put in (used by every stats send - cwStats and the page reader)
+    function pgMerge(st) {
+        if (!st) return st;
+        if (pgFresh(pgBar)) { st.energyCur = pgBar.cur; st.energyMax = pgBar.max; if (pgBar.tick != null) st.energyTick = pgBar.tick; }
+        if (pgFresh(pgCd)) ['drug', 'booster', 'medical'].forEach(k => { if (!pgCd[k]) st[k] = 0; });
+        return st;
+    }
+    function pgSend() {
+        clearTimeout(pgSendT); pgSendT = 0;
+        if (!cw.queued || !(cw.ws || cw.syncT)) return;
+        const last = store.get(K.cwStats, null); if (!last || !last.s) return;   // no API reading yet: nothing to merge into
+        const el = Math.floor((Date.now() - num(last.at)) / 1000), dn = v => v == null ? v : Math.max(0, num(v) - el);
+        pgSentAt = Date.now();
+        cwSend(pgMerge(Object.assign({ t: 'stats' }, last.s, { drug: dn(last.s.drug), booster: dn(last.s.booster), medical: dn(last.s.medical) })));
+    }
+    function pgTick() {
+        if (collapsed || !modOn('chain') || !pageScrapeAllowed()) return;      // Suite open + Torn focused / visible only
+        const b = pgReadBar(), c = pgReadCd(), was = pgCd;
+        if (b) pgBar = b; if (c) pgCd = c;
+        if (!b && !c) return;
+        const key = (b ? b.cur + '/' + b.max : '') + '|' + (c ? +c.drug + '' + +c.booster + +c.medical : '');
+        if (key === pgKey) return;
+        const first = !pgKey; pgKey = key;
+        // a NEW cooldown (icon appeared): its length only comes from the API - one fresh read (skips the 30 s cache)
+        if (c && was && ['drug', 'booster', 'medical'].some(k => c[k] && !was[k]) && Date.now() - pgApiAt > PG_API_MS && getKey()) {
+            pgApiAt = Date.now();
+            (async () => { try {
+                // [HB Suite] Torn API — Chain Watch: your bars / cooldowns / refill after a new cooldown showed on the page (v1, `timestamp` skips the ~30 s cache)
+                const d = await tornGet('https://api.torn.com/user/?selections=bars,cooldowns,refills&timestamp=' + Math.floor(Date.now() / 1000));
+                const e = (d && d.energy) || {}, cd = (d && d.cooldowns) || {}, rf = (d && d.refills) || {};
+                const st = { energyCur: num(e.current), energyMax: num(e.maximum), energyInc: num(e.increment), energyInt: num(e.interval),
+                             energyTick: num(e.ticktime), drug: num(cd.drug), booster: num(cd.booster), medical: num(cd.medical), refill: rf.energy_refill_used ? 0 : 1 };
+                pgMerge(st); store.set(K.cwStats, { s: st, at: Date.now() });
+                if (cw.queued) cwSend(Object.assign({ t: 'stats' }, st));
+                cwShow();
+            } catch (x) { /* the 30 s reads carry on */ } })();
+        }
+        if (tab === 'chain') cwShow();                                         // your line / tile: at once
+        if (first) return;                                                     // the first look isn't a change
+        const wait = PG_SEND_MS - (Date.now() - pgSentAt);
+        if (wait <= 0) pgSend(); else if (!pgSendT) pgSendT = setTimeout(pgSend, wait);
+    }
+    setInterval(() => { try { pgTick(); } catch (e) { /* Torn's page changed - never break it */ } }, 1000);
 
     // =====================================================================
     // PAGE CHAIN READING (0.1.3) — ported from Faction Chain Watch 4.20.6 (addendum §3 + the user's Nov 13 2026 rules)
@@ -6209,6 +6292,7 @@
     // every Chain Watch button (Chain tab + the pinned tile) goes through here
     // live energy / cooldowns from a member's last stats reading (Chain Watch 4.20.6 liveEnergy / liveCd)
     function cwEnergy(x) {
+        if (x && num(x.pid) === me.id && pgFresh(pgBar)) return { cur: pgBar.cur, max: pgBar.max };   // (0.3.52) Torn's own bar, live
         const s = x && x.stats; if (!s || s.energyMax == null) return x && x.energy != null ? { cur: num(x.energy), max: null } : null;
         if (x.energy != null) return { cur: num(x.energy), max: num(s.energyMax) };   // the Hub's own projection (hits taken off)
         let cur = num(s.energyCur); const max = num(s.energyMax), inc = num(s.energyInc) || 5, iv = num(s.energyInt) || 600, first = num(s.energyTick) || iv, at = num(s.at);
