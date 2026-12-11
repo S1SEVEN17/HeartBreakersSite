@@ -1247,7 +1247,9 @@ export class ChainRoom {
       const la = mm.last_action || {}, ps = mm.status || {};
       // state: Okay / Hospital / Jail / Traveling / Abroad / Federal ... + until (epoch s) - members who can't
       // attack right now go to the back of the queue until they're Okay (§5)
-      if (this.mem.queue[id]) status[id] = { status: la.status || "Unknown", relative: la.relative || "", ts: now,
+      // la_at (Dec 11 2026): Torn's last action time (epoch s) - the Suite's "hits ready" counts an idle member whose
+      // last action is under 10 min old (user: "Idle is a very loose status")
+      if (this.mem.queue[id]) status[id] = { status: la.status || "Unknown", relative: la.relative || "", la_at: Number(la.timestamp) || 0, ts: now,
         state: String(ps.state || ""), until: Number(ps.until) || 0, desc: String(ps.description || "").slice(0, 60) };
     });
     this.mem.members = members;
@@ -1718,6 +1720,7 @@ export class ChainRoom {
       pid: q.pid, name: q.name, joined_at: q.joined_at, energy: e, can_hit: ok, away: !!q.away,
       hitting_until: q.hitting_until || 0, stats: q.stats || null, hits: q.hits || 0,
       presence,                                    // "active" | "idle" | "offline" (idle/offline addendum §5)
+      la_at: Number((this.mem.status[q.pid] || {}).la_at) || 0,   // Torn last action, epoch s (0 = not read yet) - Dec 11 2026
       inactive: presence !== "active",             // flag for the queue row (Nov 11 2026)
       // DUMPING HITS (Nov 15 2026): {st "on"|"stopped", allow, done, left, stop_at, bonus} or null
       dump: q.dump ? { st: q.dump.st, allow: q.dump.allow, done: q.dump.done, left: Math.max(0, q.dump.allow - q.dump.done), stop_at: q.dump.stop_at, bonus: q.dump.bonus } : null,
