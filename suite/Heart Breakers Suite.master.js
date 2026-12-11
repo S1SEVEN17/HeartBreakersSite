@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.52 (test) - ⛓ Chain Watch queue: the top 3 cards are active members only (online, idle or Away); offline members who
+ *          are still queued move to an "Offline · still queued" list under them (keeping their queue #); fewer than 3
+ *          active = a dashed "No one else active" slot. The count reads "N active".
  *  v0.3.52 (test) - 🏦 Vault: "Mine" is now "My Requests"; "Only while I'm online" is a checkbox.
  *  v0.3.52 (test) - ⛓ Chain Watch reads your energy and cooldown icons straight off Torn's page (sidebar / PDA header bar),
  *          every second while the Suite is open and Torn is the focused tab: your line and queue tile change the moment
@@ -1496,6 +1499,8 @@
             #hbs-launcher.hbs-cvhide{display:none !important;}
             /* (0.2.60) ⛓ queue: podium (top 3) + "also queued" tiles */
             #hbs-panel .hbs-qyou{font-size:11px;color:#bcd9ff;text-align:center;margin:0 0 5px;}
+            #hbs-panel .hbs-pt.hbs-ptempty{border:1px dashed #3a3f48;background:none;color:#6b7078;display:flex;align-items:center;justify-content:center;font-size:11px;padding:8px 4px;}
+            #hbs-panel .hbs-qoffh{display:flex;justify-content:space-between;font-size:10px;color:#8a8f98;text-transform:uppercase;letter-spacing:.06em;margin:8px 2px 0;}
             #hbs-panel .hbs-pod{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;}
             #hbs-panel .hbs-pt{background:#1b1e24;border:1px solid #2c313a;border-radius:8px;padding:5px 3px 6px;text-align:center;min-width:0;}
             #hbs-panel .hbs-pt.up{border-color:#FFB454;} #hbs-panel .hbs-pt.me, #hbs-panel .hbs-ch.me{box-shadow:inset 0 0 0 1px #6aa9ff;} #hbs-panel .hbs-pt.dim, #hbs-panel .hbs-ch.dim{opacity:.55;}
@@ -6068,7 +6073,7 @@
                     + (o ? `<div class="hbs-cover ${lvl} hbs-cmcovd"><div class="d">${mins ? `Holds the chain at the slowest safe pace until ~${tzClock(Math.floor(cwNow() / 1000) + mins * 60)} ${tzTagH()}. ` : mins === 0 ? 'No hits ready in the queue right now. ' : ''}
                         ${int(rw.banked_hits)} hits ready · ${canNow} of ${q.length} can hit now${bonus.next ? ` · <span class="${rw.bonus_reachable ? 'y' : 'n'}">bonus ${int(bonus.next)} ${rw.bonus_reachable ? 'in reach ✓' : 'out of reach ✗'}</span>` : ''}</div></div>` : '');
             }
-            out += `<div class="hbs-homemore hbs-cwqsum"><span>${q.length} in queue · ${qOk.length} online</span>${q.length ? `<span class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits ready` : '⚠ no watchers online'}</span>` : ''}</div>`
+            out += `<div class="hbs-homemore hbs-cwqsum"><span>${q.length} in queue · ${q.filter(x => !cwOffline(x) && !x.away).length} active</span>${q.length ? `<span class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits ready` : '⚠ no watchers online'}</span>` : ''}</div>`
                 + (q.length ? cwQueueHtml(q, st, turn, bonus) : '<div class="hbs-hint">Nobody queued.</div>');
         } else if (cwSub === 'retals') out += flat(() => retalsHtml());
         else if (cwSub === 'sched') out += flat(() => schedHtml());
@@ -6217,7 +6222,7 @@
         const capHits = qOk.reduce((a, x) => { const e = cwEnergy(x); return a + (e ? Math.floor(e.cur / 25) : 0); }, 0);
         out += dmLineHtml();         // (0.2.48) 💩 dumping: confirm line / progress / STOP banner
         out += cwAlTilesHtml(cfg);   // (0.2.47) alert timers + minimum chain, under the chain panel
-        out += sec(`Queue · ${q.length}`) + (q.length ? `<div class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits available · ${qOk.length} online` : '⚠ no watchers online'}</div>`
+        out += sec(`Queue · ${q.length}`) + (q.length ? `<div class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits available · ${q.filter(x => !cwOffline(x) && !x.away).length} active` : '⚠ no watchers online'}</div>`
             + cwQueueHtml(q, st, turn, bonus)   // (0.2.60) podium + "also queued" tiles - see cwQueueHtml
             : '<div class="hbs-hint">Nobody queued.</div>');
         out += retalsHtml();
@@ -6386,10 +6391,25 @@
                 // (0.3.38, user: "Top 3 Cards, the rest are one line rows.") #4 on: one line - position, dot, name, tag, energy
                 : `<div class="hbs-ch hbs-chrow${cls}"${tip}><div class="t"><span class="ps">#${i + 1}</span><span class="hbs-dot ${pres}"></span><span class="n">${esc(x.name)}</span>${tag}${cant ? '' : enTxt}</div></div>`;
         };
-        return (myIx >= 3 ? `<div class="hbs-qyou">You're #${myIx + 1}</div>` : '')
-            + `<div class="hbs-pod">${q.slice(0, 3).map((x, i) => tile(x, i, true)).join('')}</div>`
-            + (q.length > 3 ? `<div class="hbs-chg hbs-chrows">${q.slice(3).map((x, i) => tile(x, i + 3, false)).join('')}</div>` : '');
+        // (0.3.52, user picked layout A after mockups: "Members who are offline but not removed from the queue should be
+        // added to the list of members, under the top 3. This will better represent when only 1-2 people remain actively
+        // chain watching." + "Away is fine to remain in the top 3, only offline should be moved out.")
+        //   top cards  = the first 3 members who AREN'T offline (online, idle or Away), in the Hub's order; fewer than 3 =
+        //                a dashed "No one else active" slot fills the rest of the row
+        //   rows       = any further non-offline members, then "Offline · still queued" with the offline ones
+        // Everyone keeps their real queue number (#) - the order itself is still the Hub's, never re-sorted.
+        const ix = new Map(q.map((x, i) => [x, i]));
+        const top = q.filter(x => !cwOffline(x)), off = q.filter(cwOffline), pod = top.slice(0, 3), gap = 3 - pod.length;
+        const meInPod = pod.some(x => me && num(x.pid) === me.id);
+        return (myIx >= 0 && !meInPod ? `<div class="hbs-qyou">You're #${myIx + 1}</div>` : '')
+            + `<div class="hbs-pod">${pod.map(x => tile(x, ix.get(x), true)).join('')}`
+            + (gap ? `<div class="hbs-pt hbs-ptempty" style="grid-column:span ${gap}">${pod.length ? 'No one else active' : 'No one active'}</div>` : '') + '</div>'
+            + (top.length > 3 ? `<div class="hbs-chg hbs-chrows">${top.slice(3).map(x => tile(x, ix.get(x), false)).join('')}</div>` : '')
+            + (off.length ? `<div class="hbs-qoffh"><span>Offline · still queued</span><span>${off.length}</span></div>`
+                + `<div class="hbs-chg hbs-chrows">${off.map(x => tile(x, ix.get(x), false)).join('')}</div>` : '');
     }
+    // (0.3.52) offline in the queue = not active / idle (or the Hub's inactive flag) and NOT Away (Away stays on top)
+    function cwOffline(x) { return !x.away && (!!x.inactive || !!(x.presence && x.presence !== 'active' && x.presence !== 'idle')); }
     // every second: rotate the tags (every 3 s) and re-time the cooldowns (every 15 s); a timer that ran out redraws the tab
     let cwRotN = 0, cwQT = 0;
     function cwQueueTick(force) {

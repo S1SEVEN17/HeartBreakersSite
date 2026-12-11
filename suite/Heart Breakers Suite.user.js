@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51.112
+// @version      0.3.51.113
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51.112';
+    const VERSION = '0.3.51.113';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -710,6 +710,8 @@
             #hbs-launcher.hbs-cvhide{display:none !important;}
             /* (0.2.60) ⛓ queue: podium (top 3) + "also queued" tiles */
             #hbs-panel .hbs-qyou{font-size:11px;color:#bcd9ff;text-align:center;margin:0 0 5px;}
+            #hbs-panel .hbs-pt.hbs-ptempty{border:1px dashed #3a3f48;background:none;color:#6b7078;display:flex;align-items:center;justify-content:center;font-size:11px;padding:8px 4px;}
+            #hbs-panel .hbs-qoffh{display:flex;justify-content:space-between;font-size:10px;color:#8a8f98;text-transform:uppercase;letter-spacing:.06em;margin:8px 2px 0;}
             #hbs-panel .hbs-pod{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;}
             #hbs-panel .hbs-pt{background:#1b1e24;border:1px solid #2c313a;border-radius:8px;padding:5px 3px 6px;text-align:center;min-width:0;}
             #hbs-panel .hbs-pt.up{border-color:#FFB454;} #hbs-panel .hbs-pt.me, #hbs-panel .hbs-ch.me{box-shadow:inset 0 0 0 1px #6aa9ff;} #hbs-panel .hbs-pt.dim, #hbs-panel .hbs-ch.dim{opacity:.55;}
@@ -4552,7 +4554,7 @@
                     + (o ? `<div class="hbs-cover ${lvl} hbs-cmcovd"><div class="d">${mins ? `Holds the chain at the slowest safe pace until ~${tzClock(Math.floor(cwNow() / 1000) + mins * 60)} ${tzTagH()}. ` : mins === 0 ? 'No hits ready in the queue right now. ' : ''}
                         ${int(rw.banked_hits)} hits ready · ${canNow} of ${q.length} can hit now${bonus.next ? ` · <span class="${rw.bonus_reachable ? 'y' : 'n'}">bonus ${int(bonus.next)} ${rw.bonus_reachable ? 'in reach ✓' : 'out of reach ✗'}</span>` : ''}</div></div>` : '');
             }
-            out += `<div class="hbs-homemore hbs-cwqsum"><span>${q.length} in queue · ${qOk.length} online</span>${q.length ? `<span class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits ready` : '⚠ no watchers online'}</span>` : ''}</div>`
+            out += `<div class="hbs-homemore hbs-cwqsum"><span>${q.length} in queue · ${q.filter(x => !cwOffline(x) && !x.away).length} active</span>${q.length ? `<span class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits ready` : '⚠ no watchers online'}</span>` : ''}</div>`
                 + (q.length ? cwQueueHtml(q, st, turn, bonus) : '<div class="hbs-hint">Nobody queued.</div>');
         } else if (cwSub === 'retals') out += flat(() => retalsHtml());
         else if (cwSub === 'sched') out += flat(() => schedHtml());
@@ -4664,7 +4666,7 @@
         const capHits = qOk.reduce((a, x) => { const e = cwEnergy(x); return a + (e ? Math.floor(e.cur / 25) : 0); }, 0);
         out += dmLineHtml();
         out += cwAlTilesHtml(cfg);
-        out += sec(`Queue · ${q.length}`) + (q.length ? `<div class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits available · ${qOk.length} online` : '⚠ no watchers online'}</div>`
+        out += sec(`Queue · ${q.length}`) + (q.length ? `<div class="hbs-cap${capHits === 0 ? ' low' : capHits < 5 ? ' warn' : ''}">${qOk.length ? `⚡ ~${int(capHits)} hits available · ${q.filter(x => !cwOffline(x) && !x.away).length} active` : '⚠ no watchers online'}</div>`
             + cwQueueHtml(q, st, turn, bonus)
             : '<div class="hbs-hint">Nobody queued.</div>');
         out += retalsHtml();
@@ -4795,10 +4797,17 @@
                 ? `<div class="hbs-pt${cls}"${tip}><div class="hd"><span class="ps">#${i + 1}</span>${tag}</div><b><span class="hbs-dot ${pres}"></span>${esc(x.name)}</b>${enTxt}<div class="ic">${cwIcons(x)}</div></div>`
                 : `<div class="hbs-ch hbs-chrow${cls}"${tip}><div class="t"><span class="ps">#${i + 1}</span><span class="hbs-dot ${pres}"></span><span class="n">${esc(x.name)}</span>${tag}${cant ? '' : enTxt}</div></div>`;
         };
-        return (myIx >= 3 ? `<div class="hbs-qyou">You're #${myIx + 1}</div>` : '')
-            + `<div class="hbs-pod">${q.slice(0, 3).map((x, i) => tile(x, i, true)).join('')}</div>`
-            + (q.length > 3 ? `<div class="hbs-chg hbs-chrows">${q.slice(3).map((x, i) => tile(x, i + 3, false)).join('')}</div>` : '');
+        const ix = new Map(q.map((x, i) => [x, i]));
+        const top = q.filter(x => !cwOffline(x)), off = q.filter(cwOffline), pod = top.slice(0, 3), gap = 3 - pod.length;
+        const meInPod = pod.some(x => me && num(x.pid) === me.id);
+        return (myIx >= 0 && !meInPod ? `<div class="hbs-qyou">You're #${myIx + 1}</div>` : '')
+            + `<div class="hbs-pod">${pod.map(x => tile(x, ix.get(x), true)).join('')}`
+            + (gap ? `<div class="hbs-pt hbs-ptempty" style="grid-column:span ${gap}">${pod.length ? 'No one else active' : 'No one active'}</div>` : '') + '</div>'
+            + (top.length > 3 ? `<div class="hbs-chg hbs-chrows">${top.slice(3).map(x => tile(x, ix.get(x), false)).join('')}</div>` : '')
+            + (off.length ? `<div class="hbs-qoffh"><span>Offline · still queued</span><span>${off.length}</span></div>`
+                + `<div class="hbs-chg hbs-chrows">${off.map(x => tile(x, ix.get(x), false)).join('')}</div>` : '');
     }
+    function cwOffline(x) { return !x.away && (!!x.inactive || !!(x.presence && x.presence !== 'active' && x.presence !== 'idle')); }
     let cwRotN = 0, cwQT = 0;
     function cwQueueTick(force) {
         if (collapsed || tab !== 'chain' || !bodyEl) return;
