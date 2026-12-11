@@ -370,6 +370,7 @@ export class CallRoom {
         S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.mo = {}; S.as = {}; S.ra = {}; S.seq++;
         S.stx = { en: {}, ours: {} }; S.sseq = (S.sseq || 0) + 1;                           // (Suite 0.3.48) a new war: a clean status table
         S.speed = {};                                    // (Suite 0.3.48, user: "No memory between wars. Every war should reset Business class markers.")
+        S.act = null;                                    // (Suite 0.3.53) ⇄ Compare activity starts clean for each war
         await this.save(); this.broadcastState();
       } else { S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; }
       S.end = wid ? Number(w.end) || 0 : 0;                // (Suite 0.3.41) known end -> calls clear the moment it passes
@@ -395,6 +396,8 @@ export class CallRoom {
       this.stFromReports("en", L, now); if (Array.isArray(m.ours)) this.stFromReports("ours", m.ours.slice(0, 120).filter(okOu), now);
       await this.commitIfChanged(); return null; }
     const res = (ok, extra) => Object.assign({ t: "res", rid: m.rid || null, ok, at: now }, extra || {});
+    // (Suite 0.3.53) ⇄ Compare activity - both factions' online / idle counts from this room's own reads (actAdd)
+    if (t === "act") { await this.warCtx(); if (!S.wid) return res(false, { why: "nowar" }); return res(true, { act: this.actOut() }); }
     if (t === "call") {
       await this.warCtx();
       if (!S.wid || !S.fid) return res(false, { why: "nowar" });
@@ -941,6 +944,36 @@ export class CallRoom {
       Object.keys(S.en).forEach(id => { if (!ids.has(String(id))) delete S.en[id]; });
       const T = (S.stx || {}).en; if (T) Object.keys(T).forEach(id => { if (!ids.has(String(id))) delete T[id]; }); }
     S.enAt = now;
+    this.actAdd("en", M, now);                                          // (Suite 0.3.53) ⇄ Compare activity
+  }
+  // =====================================================================================================================
+  // ⇄ COMPARE ACTIVITY (Suite 0.3.53, Dec 11 2026). User: "We will replace FFScouters Compare Activity with our own on the
+  // HUB, from results already pulled by the HUB every 10-15 seconds from wars. This only needs to be done with wars we are
+  // enlisted for." Every read this room already makes of the enemy faction and of ours (readEnemy / readOurs - every
+  // 15 s before the war, 10 s during it) is counted by Torn's last-action status: Online / Idle / Offline. No extra call.
+  //   S.act = {wid, from, h: {en, ours: {on[24], idle[24], n[24], tot}}, tl: [[slot (unix s, 15 min), enOn, enIdle, enN,
+  //   ourOn, ourIdle, ourN]] (last 48 h), now: {en, ours: {on, idle, tot, at}}} - sums; averages are worked out on "act".
+  // A new war starts it clean (warCtx resets S.act); the hours are TCT (UTC).
+  // =====================================================================================================================
+  actAdd(side, M, now) {
+    const S = this.s; if (!S.wid || !Array.isArray(M) || !M.length) return;
+    const blank = () => ({ on: Array(24).fill(0), idle: Array(24).fill(0), n: Array(24).fill(0), tot: 0 });
+    if (!S.act || S.act.wid !== S.wid) S.act = { wid: S.wid, from: now, h: { en: blank(), ours: blank() }, tl: [], now: {} };
+    const A = S.act; let on = 0, idle = 0;
+    for (const m of M) { const st = String(((m && m.last_action) || {}).status || ""); if (st === "Online") on++; else if (st === "Idle") idle++; }
+    const H = A.h[side], hr = new Date(now).getUTCHours(); H.on[hr] += on; H.idle[hr] += idle; H.n[hr] += 1; H.tot = M.length;
+    A.now[side] = { on, idle, tot: M.length, at: now };
+    const slot = Math.floor(now / 900e3) * 900; let row = A.tl[A.tl.length - 1];
+    if (!row || row[0] !== slot) { row = [slot, 0, 0, 0, 0, 0, 0]; A.tl.push(row); if (A.tl.length > 192) A.tl.splice(0, A.tl.length - 192); }
+    const o = side === "en" ? 1 : 4; row[o] += on; row[o + 1] += idle; row[o + 2] += 1;
+  }
+  actOut() {
+    const A = this.s.act; if (!A || A.wid !== this.s.wid) return null;
+    const avg = (a, n) => a.map((v, i) => n[i] ? Math.round(10 * v / n[i]) / 10 : null);
+    const side = H => ({ on: avg(H.on, H.n), idle: avg(H.idle, H.n), tot: H.tot, n: H.n.reduce((x, y) => x + y, 0) });
+    const r1 = (v, n) => n ? Math.round(10 * v / n) / 10 : null;
+    return { wid: A.wid, from: A.from, h: { en: side(A.h.en), ours: side(A.h.ours) }, now: A.now || {},
+      tl: A.tl.map(r => [r[0], r1(r[1], r[3]), r1(r[2], r[3]), r1(r[4], r[6]), r1(r[5], r[6])]) };
   }
   async readOurs(now) {
     const S = this.s, d = await this.tornGet("faction/members"); if (!d) return;
@@ -960,6 +993,7 @@ export class CallRoom {
     // hb_live = {state, until, desc, dep, pt, sp, t, rv} as the live table has them (see readEnemy)
     { const T = (S.stx || {}).ours || {}; M.forEach(m => { const r = T[Number(m.id)]; if (r) m.hb_live = liveRow({}, r); }); }
     if (M.length >= 5) await this.shareSnap("members:30s", M, now);       // (Dec 9 2026) for Chain Watch - see shareSnap
+    this.actAdd("ours", M, now);                                        // (Suite 0.3.53) ⇄ Compare activity
     const o = {};
     M.forEach(m => { const id = Number(m.id) || 0; if (!id) return;
       const st = String((m.status || {}).state || "Okay"), la = m.last_action || {};
