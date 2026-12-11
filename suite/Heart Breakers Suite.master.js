@@ -25,6 +25,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.52 (test) - 🏦 Vault: "Mine" is now "My Requests"; "Only while I'm online" is a checkbox.
  *  v0.3.52 (test) - ⛓ Chain Watch reads your energy and cooldown icons straight off Torn's page (sidebar / PDA header bar),
  *          every second while the Suite is open and Torn is the focused tab: your line and queue tile change the moment
  *          Torn's bar does, a cooldown that ends early clears, a new cooldown triggers one fresh API read; queued, the
@@ -11185,6 +11186,8 @@
             #hbs-panel .hbs-vtq{display:flex;gap:5px;margin-bottom:9px;} #hbs-panel .hbs-vtq button{flex:1;background:#1f232b;border:1px solid var(--edge);border-radius:6px;padding:5px 0;font-size:11px;color:#cfd3da;cursor:pointer;}
             #hbs-panel .hbs-vtflag{border:1px solid #4a4030;background:#2a2418;color:#e9c890;border-radius:14px;padding:5px 10px;font-size:11.5px;cursor:pointer;margin-bottom:9px;}
             #hbs-panel .hbs-vtflag.on{background:#3d2f12;border-color:var(--acc,#FFB454);color:#ffd79a;}
+            #hbs-panel .hbs-vtchk{display:flex;align-items:center;gap:7px;margin:0 0 9px;font-size:12px;color:#e9c890;cursor:pointer;touch-action:manipulation;}
+            #hbs-panel .hbs-vtchk input{width:16px;height:16px;margin:0;accent-color:var(--acc,#FFB454);cursor:pointer;}
             #hbs-panel .hbs-vtnote{width:100%;box-sizing:border-box;background:#0c0e12;border:1px solid var(--edge);border-radius:7px;color:#ddd;padding:7px;font:12px Arial,sans-serif;margin-bottom:9px;}
             #hbs-panel .hbs-vtreq{border:1px solid var(--edge);border-radius:8px;padding:8px;margin-bottom:7px;background:#15181e;}
             #hbs-panel .hbs-vtreq .r1{display:flex;align-items:center;gap:6px;flex-wrap:wrap;} #hbs-panel .hbs-vtreq .r1 b{font-size:14px;} #hbs-panel .hbs-vtreq .sp{flex:1;}
@@ -11210,7 +11213,7 @@
         if (vt.sub === 'queue') await vtQueueLoad(); else { await Promise.all([vtMineLoad(), vtBalLoad(false)]); }
         if (bank && vt.queue == null && vt.sub !== 'queue') vtQueueLoad().then(() => drawBadges()).catch(() => {});
         const M = vt.mine || {}, A = M.active, H = M.history || [];
-        const seg = `<div class="hbs-vtseg"><button type="button" data-vt="sub:req" class="${vt.sub === 'req' ? 'on' : ''}">🏦 Request</button><button type="button" data-vt="sub:mine" class="${vt.sub === 'mine' ? 'on' : ''}">📋 Mine${A ? ' · 1' : ''}</button>`
+        const seg = `<div class="hbs-vtseg"><button type="button" data-vt="sub:req" class="${vt.sub === 'req' ? 'on' : ''}">🏦 Request</button><button type="button" data-vt="sub:mine" class="${vt.sub === 'mine' ? 'on' : ''}">📋 My Requests${A ? ' · 1' : ''}</button>`
             + (bank ? `<button type="button" data-vt="sub:queue" class="${vt.sub === 'queue' ? 'on' : ''}">💼 Queue${vt.n ? ' · ' + vt.n : ''}</button>` : '') + `</div>`;
         const msg = vt.msg ? `<div class="hbs-hint hbs-vtwarn">${esc(vt.msg)}</div>` : '';
         const stOf = r => r.status === 'pending' ? `<span class="hbs-vtst wait">⌛ Waiting for a leader</span>` : r.status === 'sent' ? `<span class="hbs-vtst sent">✓ Sent${r.by ? ' by ' + esc(r.by) : ''}</span>`
@@ -11240,7 +11243,8 @@
         return seg + msg + balCard + `<div class="hbs-card"><div class="hbs-sec">Amount</div>`
             + `<input type="text" inputmode="decimal" class="hbs-vtamt" data-vtamt placeholder="e.g. 25m or 25,000,000" value="${esc(vt.amt)}">`
             + `<div class="hbs-vtq"><button type="button" data-vt="q:5000000">$5m</button><button type="button" data-vt="q:10000000">$10m</button><button type="button" data-vt="q:25000000">$25m</button>${free ? `<button type="button" data-vt="q:${free}">All</button>` : ''}</div>`
-            + `<button type="button" class="hbs-vtflag${vt.online ? ' on' : ''}" data-vt="online">🟢 Only while I'm online</button>`
+            // (0.3.52, user: "'Only while I'm online' should be a check box.")
+            + `<label class="hbs-vtchk"><input type="checkbox" data-vtonline${vt.online ? ' checked' : ''}> Only while I'm online</label>`
             + `<input type="text" class="hbs-vtnote" data-vtnote maxlength="120" placeholder="Note (optional)" value="${esc(vt.note)}">`
             + `<button type="button" class="hbs-btn" data-vt="ask" style="width:100%">Request${vtAmt(vt.amt) ? ' ' + money(vtAmt(vt.amt)) : ''}</button>`
             + `<div class="hbs-hint">Leaders see it at once. Money is only ever sent by a leader pressing Torn's own Give button.</div></div>`;
@@ -11250,6 +11254,8 @@
         const amt = box.querySelector('[data-vtamt]'), note = box.querySelector('[data-vtnote]');
         if (amt) amt.addEventListener('input', () => { vt.amt = amt.value; const b = box.querySelector('[data-vt="ask"]'); if (b) b.textContent = 'Request' + (vtAmt(vt.amt) ? ' ' + money(vtAmt(vt.amt)) : ''); });
         if (note) note.addEventListener('input', () => { vt.note = note.value; });
+        const onl = box.querySelector('[data-vtonline]');   // (0.3.52) the online-only checkbox - no redraw needed
+        if (onl) onl.addEventListener('change', () => { vt.online = onl.checked; });
         box.querySelectorAll('[data-vt]').forEach(b => b.addEventListener('click', async ev => {
             ev.preventDefault(); const [a, v] = String(b.dataset.vt).split(':'); vt.msg = '';
             if (a === 'sub') { vt.sub = v; return render(); }
