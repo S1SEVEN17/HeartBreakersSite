@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.52 (test) - ⚔ War lists: LAct no longer needs CAT. Our war (both lists) = the Hub's own reads of both factions (every
+ *          10-15 s); other wars = Torn's reading with your key (once per 2 min per faction); online = Now from Torn's row.
+ *          CAT's L.Act column is hidden on war lists.
  *  v0.3.52 (test) - ⛓ "Hits ready": Away and idle are one rule - counted while their Torn last action is under 10 min old
  *          (needs the Hub's la_at).
  *  v0.3.52 (test) - ⛓ Chain Watch queue: the top 3 cards are active members only (online, idle or Away); offline members who
@@ -12571,7 +12574,7 @@
             [...li.children].forEach(ch => { const cs = getComputedStyle(ch); if (cs.position === 'absolute' || cs.display === 'none') return;
                 const m = (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
                 need += (/member/.test(ch.className) ? 90 : ch.getBoundingClientRect().width) + m; });
-            if (li.querySelector(':scope > .cat-la-col') && WF.cols.la !== 0) need += 40;
+            // (0.3.52) CAT's floating L.Act column is hidden - ours (.hbc-lac) is measured with the other cells
             CAT.need = Math.ceil(need);
         }
         return !!CAT.need && w < CAT.need;
@@ -12747,7 +12750,10 @@
     const laTxt = m => m == null ? '–' : m < 1 ? 'Now' : m < 60 ? m + 'm' : m < 2880 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd';
     function laCell(li, r, LAM) {
         let c = li.querySelector(':scope > .hbc-lac');
-        if (li.querySelector(':scope > .cat-la-col')) { if (c) c.remove(); return; }
+        // (0.3.52, user: "Use the last action calls to update the war lists as well. This should serve as the main source of
+        // this data, removing the need for CAT.") ours ALWAYS - CAT's L.Act column is hidden (WF_KEEP_ROW / HEAD). The data:
+        // the call room's own reads of both factions every 10-15 s (faction/{enemy}/members + faction/members, last_action),
+        // pushed as the live table (laF.m enemy / laF.o ours); Torn's own online marker on the row = "Now"
         if (!c) { c = document.createElement('div'); c.className = 'hbc-lac'; li.insertBefore(c, li.querySelector(':scope > .clear')); }
         const x = LAM[r.tid], m = r.on === 'online' ? 0 : x && x.lt ? Math.max(0, Math.floor((Date.now() / 1000 - x.lt) / 60)) : null;
         const t = laTxt(m), k = r.on || (x && x.la ? x.la.toLowerCase() : '');
@@ -13655,8 +13661,8 @@
     // score / status / attack, the Suite's FF / Est, Call and LAct (CAT's own L.Act while CAT draws it). Every other
     // column another script adds (FFScouter's estimate cell - drawn differently on PDA - CAT's EST/IPS, ...) is hidden
     // whatever it's called, and CAT's loadout button in the name cell too. Same for the header.
-    const WF_KEEP_ROW = [':scope > [class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-col'];
-    const WF_KEEP_HEAD = ['[class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-header', '.hbc-hl'];
+    const WF_KEEP_ROW = [':scope > [class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear'];   // (0.3.52) CAT's .cat-la-col no longer kept (hidden)
+    const WF_KEEP_HEAD = ['[class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.hbc-hl'];   // (0.3.52) CAT's .cat-la-header no longer kept
     const wfKeep = (el, L) => L.some(q => { try { return el.matches(q.replace(':scope > ', '')); } catch (e) { return false; } });
     // (0.3.41) "gone": out of the layout and invisible - by properties CAT / FFScouter never set inline (see css())
     function wfHideInline(x, off) {
@@ -13909,9 +13915,9 @@ ${WF_PANEL_CSS}`;
         const sc = cell('hbo-st'); set(sc, `<span class="l1">${esc(s.l1)}</span>${s.l2 ? `<span class="l2">${esc(s.l2)}${s.est ? '<span class="est">est</span>' : ''}</span>` : ''}`);
         const sk = 'hbo-k hbo-st ' + s.k; if (sc.className !== sk) sc.className = sk;
         const je = s.end ? String(Math.round(s.end)) : ''; if ((sc.dataset.end || '') !== je) { if (je) sc.dataset.end = je; else delete sc.dataset.end; }   // (test 8) jail: the 1 s ticker
-        // LAct: CAT's reading (user: "Use CAT where available."), else Torn's online marker = Now, else "–"
-        const a = li.querySelector('.cat-la-col'), at = a ? a.textContent.toLowerCase() : '', am = /(\d+)\s*(m|h|d)/.exec(at);
-        let m = /now|online/.test(at) || on === 'online' ? 0 : am ? num(am[1]) * ({ m: 1, h: 60, d: 1440 }[am[2]]) : null;
+        // LAct (0.3.52 - no CAT): Torn's online marker on the row = Now, else Torn's last action from your key's read of
+        // that faction (r.laTs), else the last value this page had (aged), else "–"
+        let m = on === 'online' ? 0 : null;
         // (0.3.49 test 11, user: "Last Actions are also disappearing.") CAT's column sometimes shows "?" for a while (seen on
         // Chrome: every row of one list, back after a reload) - the last reading CAT gave for that player is kept (this page)
         // and aged by the time since, so LAct keeps a value instead of falling back to "–"
@@ -14073,9 +14079,9 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
                         if (fresh) { if (r.st === 'Hospital') r.hUntil = x.until; else r.apiDesc = x.desc; }
                         if (!fresh || (pvSt !== undefined && pvSt !== r.st)) { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                             if (fid && !stFids.includes(fid)) stFids.push(fid); } } }
-                // (test 12) CAT has no last action for this row (no column, "?") and Torn doesn't show them online: Torn's reading
-                { const ct = ((li.querySelector('.cat-la-col') || {}).textContent || '').toLowerCase();
-                    if (!/\d|now|online/.test(ct) && r.on !== 'online') { if (LAp[r.tid]) r.laTs = num(LAp[r.tid]);
+                // (0.3.52, user: "...main source of this data, removing the need for CAT") Torn's own reading (your key, that
+                // faction's basic read - at most once per 2 min per faction) for everyone Torn doesn't show online; CAT isn't read
+                { if (r.on !== 'online') { if (LAp[r.tid]) r.laTs = num(LAp[r.tid]);
                         { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                             if (fid && !laFids.includes(fid)) laFids.push(fid); } } }
                 try { owRow(li, r, FM[r.tid]); } catch (e) { /* one row never stops the rest */ }
@@ -14309,7 +14315,7 @@ ${step.includes('hbc-lac') ? `${H} > .hbc-lach${FX}{display:none !important;}` :
         }
         W = Object.assign({}, W);
         if (compact) W.attack = 46 + 4 + 22 + 4 + 26 + 6;               // Call + 🤝 Rally + ⚔ + gaps + padding (wide: measured)
-        const la = !!r0.querySelector(':scope > .cat-la-col') && WF.cols.la !== 0;      // (0.3.41) hidden by the Suite's Columns = no room kept for it
+        const la = false;   // (0.3.52) CAT's L.Act column is always hidden now - ours (.hbc-lac) is a normal column with its own LAct label
         const sig = JSON.stringify([W, la, cols, compact]);
         if (sig !== fitSig) {
             fitSig = sig;
@@ -15446,8 +15452,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            CAT Torn's own float layout wrapped these rows onto two lines and the header labels piled up. One :not(#id) only,
            so the Columns chips and the name-width grip (two) still win. */
         ul[class*="members-list"] > li.hbc-ou:not(#hbcx0), .white-grad.hbc-ouh:not(#hbcx0){display:flex !important;flex-wrap:nowrap !important;align-items:center !important;}
-        ul[class*="members-list"] > li.hbc-ou > :not([class*="member"]):not(.hbc-ffc):not([class*="points"]):not([class*="status"]):not(.hbc-lac):not(.cat-la-col):not(#hbcx0),
-        .white-grad.hbc-ouh > :not([class*="member"]):not(.hbc-ffh):not([class*="points"]):not([class*="status"]):not(.hbc-lach):not(.cat-la-header):not(#hbcx0){display:none !important;}
+        ul[class*="members-list"] > li.hbc-ou > :not([class*="member"]):not(.hbc-ffc):not([class*="points"]):not([class*="status"]):not(.hbc-lac):not(#hbcx0),
+        .white-grad.hbc-ouh > :not([class*="member"]):not(.hbc-ffh):not([class*="points"]):not([class*="status"]):not(.hbc-lach):not(#hbcx0){display:none !important;}
         ul[class*="members-list"] > li.hbc-ou > [class*="member"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="member"]:not(#hbcx0){flex:1 1 0 !important;width:0 !important;min-width:64px !important;max-width:none !important;float:none !important;}
         ul[class*="members-list"] > li.hbc-ou > .hbc-ffc:not(#hbcx0), .white-grad.hbc-ouh > .hbc-ffh:not(#hbcx0){flex:0 0 46px !important;width:46px !important;min-width:0 !important;max-width:46px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:1 !important;}
         ul[class*="members-list"] > li.hbc-ou > [class*="points"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="points"]:not(#hbcx0){flex:0 0 46px !important;width:46px !important;min-width:0 !important;max-width:46px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:2 !important;text-align:center !important;padding:0 !important;border-left:0 !important;border-right:0 !important;}

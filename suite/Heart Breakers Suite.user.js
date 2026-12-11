@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51.117
+// @version      0.3.51.118
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51.117';
+    const VERSION = '0.3.51.118';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9919,7 +9919,6 @@
             [...li.children].forEach(ch => { const cs = getComputedStyle(ch); if (cs.position === 'absolute' || cs.display === 'none') return;
                 const m = (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
                 need += (/member/.test(ch.className) ? 90 : ch.getBoundingClientRect().width) + m; });
-            if (li.querySelector(':scope > .cat-la-col') && WF.cols.la !== 0) need += 40;
             CAT.need = Math.ceil(need);
         }
         return !!CAT.need && w < CAT.need;
@@ -10056,7 +10055,6 @@
     const laTxt = m => m == null ? '–' : m < 1 ? 'Now' : m < 60 ? m + 'm' : m < 2880 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd';
     function laCell(li, r, LAM) {
         let c = li.querySelector(':scope > .hbc-lac');
-        if (li.querySelector(':scope > .cat-la-col')) { if (c) c.remove(); return; }
         if (!c) { c = document.createElement('div'); c.className = 'hbc-lac'; li.insertBefore(c, li.querySelector(':scope > .clear')); }
         const x = LAM[r.tid], m = r.on === 'online' ? 0 : x && x.lt ? Math.max(0, Math.floor((Date.now() / 1000 - x.lt) / 60)) : null;
         const t = laTxt(m), k = r.on || (x && x.la ? x.la.toLowerCase() : '');
@@ -10664,8 +10662,8 @@
         } catch (e) {   }
         dupBusy = false;
     }
-    const WF_KEEP_ROW = [':scope > [class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-col'];
-    const WF_KEEP_HEAD = ['[class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.cat-la-header', '.hbc-hl'];
+    const WF_KEEP_ROW = [':scope > [class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear'];
+    const WF_KEEP_HEAD = ['[class*="member"]', '[class*="level___"]', '[class*="points"]', '[class*="status"]', '[class*="attack"]', '.hbc-col', '.hbc-ffc', '.hbc-lac', '.clear', '.hbc-hl'];
     const wfKeep = (el, L) => L.some(q => { try { return el.matches(q.replace(':scope > ', '')); } catch (e) { return false; } });
     function wfHideInline(x, off) {
         if (off) { if (x.style.getPropertyPriority('display') === 'important' && x.style.display !== 'none') { x.dataset.hbfD = x.style.display; x.style.setProperty('display', 'none', 'important'); }
@@ -10860,8 +10858,7 @@ ${WF_PANEL_CSS}`;
         const sc = cell('hbo-st'); set(sc, `<span class="l1">${esc(s.l1)}</span>${s.l2 ? `<span class="l2">${esc(s.l2)}${s.est ? '<span class="est">est</span>' : ''}</span>` : ''}`);
         const sk = 'hbo-k hbo-st ' + s.k; if (sc.className !== sk) sc.className = sk;
         const je = s.end ? String(Math.round(s.end)) : ''; if ((sc.dataset.end || '') !== je) { if (je) sc.dataset.end = je; else delete sc.dataset.end; }
-        const a = li.querySelector('.cat-la-col'), at = a ? a.textContent.toLowerCase() : '', am = /(\d+)\s*(m|h|d)/.exec(at);
-        let m = /now|online/.test(at) || on === 'online' ? 0 : am ? num(am[1]) * ({ m: 1, h: 60, d: 1440 }[am[2]]) : null;
+        let m = on === 'online' ? 0 : null;
         if (m == null && r.laTs) m = Math.max(0, Math.floor((Date.now() / 1000 - r.laTs) / 60));
         if (m != null) owLaMem.set(r.tid, { m, at: Date.now() });
         else { const k = owLaMem.get(r.tid); if (k) m = k.m + Math.floor((Date.now() - k.at) / 60e3); }
@@ -11006,8 +11003,7 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
                         if (fresh) { if (r.st === 'Hospital') r.hUntil = x.until; else r.apiDesc = x.desc; }
                         if (!fresh || (pvSt !== undefined && pvSt !== r.st)) { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                             if (fid && !stFids.includes(fid)) stFids.push(fid); } } }
-                { const ct = ((li.querySelector('.cat-la-col') || {}).textContent || '').toLowerCase();
-                    if (!/\d|now|online/.test(ct) && r.on !== 'online') { if (LAp[r.tid]) r.laTs = num(LAp[r.tid]);
+                { if (r.on !== 'online') { if (LAp[r.tid]) r.laTs = num(LAp[r.tid]);
                         { const fa = li.querySelector('a[href*="step=profile"][href*="ID="]'), fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
                             if (fid && !laFids.includes(fid)) laFids.push(fid); } } }
                 try { owRow(li, r, FM[r.tid]); } catch (e) {   }
@@ -11209,7 +11205,7 @@ ${step.includes('hbc-lac') ? `${H} > .hbc-lach${FX}{display:none !important;}` :
         }
         W = Object.assign({}, W);
         if (compact) W.attack = 46 + 4 + 22 + 4 + 26 + 6;
-        const la = !!r0.querySelector(':scope > .cat-la-col') && WF.cols.la !== 0;
+        const la = false;
         const sig = JSON.stringify([W, la, cols, compact]);
         if (sig !== fitSig) {
             fitSig = sig;
@@ -12207,8 +12203,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
            CAT Torn's own float layout wrapped these rows onto two lines and the header labels piled up. One :not(#id) only,
            so the Columns chips and the name-width grip (two) still win. */
         ul[class*="members-list"] > li.hbc-ou:not(#hbcx0), .white-grad.hbc-ouh:not(#hbcx0){display:flex !important;flex-wrap:nowrap !important;align-items:center !important;}
-        ul[class*="members-list"] > li.hbc-ou > :not([class*="member"]):not(.hbc-ffc):not([class*="points"]):not([class*="status"]):not(.hbc-lac):not(.cat-la-col):not(#hbcx0),
-        .white-grad.hbc-ouh > :not([class*="member"]):not(.hbc-ffh):not([class*="points"]):not([class*="status"]):not(.hbc-lach):not(.cat-la-header):not(#hbcx0){display:none !important;}
+        ul[class*="members-list"] > li.hbc-ou > :not([class*="member"]):not(.hbc-ffc):not([class*="points"]):not([class*="status"]):not(.hbc-lac):not(#hbcx0),
+        .white-grad.hbc-ouh > :not([class*="member"]):not(.hbc-ffh):not([class*="points"]):not([class*="status"]):not(.hbc-lach):not(#hbcx0){display:none !important;}
         ul[class*="members-list"] > li.hbc-ou > [class*="member"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="member"]:not(#hbcx0){flex:1 1 0 !important;width:0 !important;min-width:64px !important;max-width:none !important;float:none !important;}
         ul[class*="members-list"] > li.hbc-ou > .hbc-ffc:not(#hbcx0), .white-grad.hbc-ouh > .hbc-ffh:not(#hbcx0){flex:0 0 46px !important;width:46px !important;min-width:0 !important;max-width:46px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:1 !important;}
         ul[class*="members-list"] > li.hbc-ou > [class*="points"]:not(#hbcx0), .white-grad.hbc-ouh > [class*="points"]:not(#hbcx0){flex:0 0 46px !important;width:46px !important;min-width:0 !important;max-width:46px !important;box-sizing:border-box !important;margin:0 !important;float:none !important;position:static !important;order:2 !important;text-align:center !important;padding:0 !important;border-left:0 !important;border-right:0 !important;}
