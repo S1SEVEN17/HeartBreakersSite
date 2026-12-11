@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.53
+// @version      0.3.54
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,18 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.54 (Dec 11 2026) - PUBLISHED (user: "Publish to main branch.") - every test change below (test builds 0.3.53.135 - 0.3.53.139).
+ *  v0.3.54 - 🎯 Your targets are rows now (one per target, 4 on screen then scroll): a status dot, name and last action,
+ *          then FF (coloured by difficulty), stats and status; the same four buttons on every row - Call · 🤝 · ✚ · ⚔. The
+ *          difficulty is the row's left edge (key under the list). Quick select labels are shorter, 3 to a row.
+ *  v0.3.54 - ⚖ The Termed war card is merged into the war card: "Right now" under the countdown / score, the termed
+ *          numbers as its tiles (Members / Tier / Record / Stats behind ▾ Details), the terms as small tags.
+ *  v0.3.54 - 🎯 Your targets: the quick-select filters are an even, centred grid; the targets come before Active calls,
+ *          Assist requests, your call card and Med-out deals.
+ *  v0.3.54 - ⚔ War tab: the leaders' ⚖ Termed war tile is at the top; the war's rules (e.g. "Tug of War · Frying
+ *          Pans only") are a line inside the war card under the start time / score (tap for Torn's descriptions);
+ *          🎯 Your targets lists every match in a scroll box 4 targets tall; 🩹 Med-out deals has "New deal with…" - a
+ *          list of the enemy's names (with your FF when you have it) + Set deal.
  *  v0.3.53 (Dec 11 2026) - PUBLISHED (user: "Build and publish. Publish main branch.") - every test change below (test builds 0.3.52.127 - 0.3.52.133).
  *  v0.3.53 - 📞 Attacking a teammate's called target (HB or CAT) shows the big red attack-page card, like the termed
  *          war warnings: "📞 ALREADY CALLED" - Join rally · Leave page · Clear call (leaders) · Close. With a termed warning
@@ -837,7 +849,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.53';
+    const VERSION = '0.3.54';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -2034,6 +2046,19 @@
             #hbs-panel .hbs-wpace{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--mut);flex-wrap:wrap;}
             #hbs-panel .hbs-wrules{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 0;padding:6px 9px;border:1px solid var(--edge);border-radius:8px;background:var(--well);font-size:11.5px;cursor:pointer;text-align:left;}
             #hbs-panel .hbs-wrules span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #hbs-panel .hbs-wrules i{font-style:normal;opacity:.6;}
+            /* (0.3.54) ⚖ termed war inside the war card (B condensed) */
+            #hbs-panel .hbs-hero.hbs-termh{border-color:#3d7bd1;} #hbs-panel .hbs-hero.hbs-termh.stop{border-color:#e4382e;background:linear-gradient(160deg,#3a1616,#16181c);}
+            #hbs-panel .hbs-tband{margin-top:7px;padding:6px 8px;border-radius:8px;background:#13233a;border:1px solid #2b4d7a;text-align:left;}
+            #hbs-panel .hbs-tband span{display:block;font-size:10px;color:#9fb4d6;text-transform:uppercase;letter-spacing:.04em;} #hbs-panel .hbs-tband b{font-size:13.5px;color:#fff;}
+            #hbs-panel .hbs-termh.stop .hbs-tband{background:#3a1616;border-color:#a33;}
+            #hbs-panel .hbs-tin .hbs-tiles{grid-template-columns:repeat(3,minmax(0,1fr));} #hbs-panel .hbs-tin .hbs-tiles > div{background:#13233a;border-color:#2b4d7a;}
+            #hbs-panel .hbs-tpills{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:7px;}
+            #hbs-panel .hbs-tpills span{background:#13233a;border:1px solid #2b4d7a;border-radius:10px;padding:1px 7px;font-size:10.5px;color:#cfe3ff;}
+            #hbs-panel .hbs-tdet{color:var(--acc);text-decoration:none;cursor:pointer;}
+            #hbs-panel .hbs-tfold{cursor:pointer;} #hbs-panel .hbs-tfold .hbs-tfi{font-style:normal;color:var(--acc);margin-left:6px;font-size:12px;}   /* (0.3.54) ⚖ card folds */
+            #hbs-panel .hbs-wrules.in{margin:8px 0 0;} #hbs-panel .hbs-wrulesd{margin-top:4px;text-align:left;}   /* (0.3.54) inside the war card */
+            /* (0.3.54) 🎯 Your targets: every match, 4 on screen, the rest scrolls (the height is set after drawing - wtScrollFit) */
+            #hbs-panel .hbs-wscroll{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}
             #hbs-panel [data-chips="ws"]{margin-top:10px;}
             #hbs-panel .hbs-sct4 .hbs-tiles{grid-template-columns:repeat(4,minmax(0,1fr));}
             #hbs-panel .hbs-thr{padding:7px 0;border-top:1px solid var(--line);text-align:left;} #hbs-panel .hbs-thr:first-of-type{border-top:0;}
@@ -2374,11 +2399,12 @@
             #hbs-panel .hbs-wst{font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap;background:#2f5f3a;color:#b6f0c4;} #hbs-panel .hbs-wst.no{background:#5f2f2f;color:#ffbcbc;} #hbs-panel .hbs-wst.aw{background:#2b2f37;color:#cfd3da;}
             #hbs-panel .hbs-wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px;}
             /* (0.3.53) 🎯 Your targets filters - the war page's look, compact */
-            #hbs-panel .hbs-wtf{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;}
+            #hbs-panel .hbs-wtf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:4px auto 0;max-width:420px;} #hbs-panel .hbs-wtf.c3{grid-template-columns:repeat(3,minmax(0,1fr));}
+            #hbs-panel .hbs-wtf.c2 .ch.mo{grid-column:1 / -1;} #hbs-panel .hbs-wtf.m2 .ch.mo{grid-column:span 2;} #hbs-panel .hbs-wtf .ch{justify-content:center;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:4px 6px !important;}
             #hbs-panel .hbs-wtf .ch,#hbs-panel .hbs-wtfm .ch{display:inline-flex;align-items:center;border:1px solid #444;background:#26292e;color:#cfd3d8;border-radius:12px;padding:2px 8px;font:11px/16px Arial,sans-serif;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
             #hbs-panel .hbs-wtf .ch.ps{border-radius:7px;font-weight:bold;} #hbs-panel .hbs-wtf .ch.mo{border-radius:7px;font-weight:bold;color:var(--acc);border-color:var(--acc);background:transparent;}
             #hbs-panel .hbs-wtf .ch.on,#hbs-panel .hbs-wtfm .ch.on{background:rgba(255,180,84,.16);border-color:#FFB454;color:#ffd9a6;} #hbs-panel .hbs-wtfm .ch.off{opacity:.45;text-decoration:line-through;}
-            #hbs-panel .hbs-wtfm{margin-top:6px;background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:6px;}
+            #hbs-panel .hbs-wtfm{margin:6px auto 0;max-width:420px;background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:6px;}
             #hbs-panel .hbs-wtfm .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;} #hbs-panel .hbs-wtfm .wide{grid-column:span 2;}
             #hbs-panel .hbs-wtfm .sec{background:#16181b;border:1px solid #2c3036;border-radius:7px;padding:4px 5px;min-width:0;text-align:center;}
             #hbs-panel .hbs-wtfm .t{font:bold 9.5px Arial,sans-serif;color:#9aa0a8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px;} #hbs-panel .hbs-wtfm .t i{text-transform:none;font-style:normal;color:var(--acc);}
@@ -3349,7 +3375,7 @@
     //   slots (10 rows / 6 compact tiles) the rest are greyed-out unavailable ones, soonest out first. "Attack" is a
     //   plain link to Torn's attack page - nothing is started for the member.
     // =====================================================================
-    const WT_SLOTS = 10, WT_SLOTS_C = 6;
+    const WT_SLOTS = 10, WT_SLOTS_C = 6;   // (0.3.54) no longer limits 🎯 Your targets (every match, scrolling) - kept for reference
     const wt = { fid: 0, mem: null, memAt: 0, busy: false, err: '', ffBusy: false, ffErr: '', mineBusy: false, mineAt: 0, mineErr: '' };
     const warRange = () => { const r = store.get(K.warRange, null) || {}; let lo = Number(r.lo), hi = Number(r.hi);
         if (!(lo >= 1)) lo = 2; if (!(hi >= lo)) hi = Math.max(lo, 2.5); return { lo, hi }; };
@@ -3839,7 +3865,7 @@
     //   Stats (est.) · Sort · Reset. Any change by hand = "⚙ Custom". The war page's Show / Columns aren't here (they hide
     //   Torn's columns - the Suite list has none). Same data as before: no extra calls.
     // =====================================================================
-    const WTF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Hosp <5m'], ['terms', '⚖ By terms'], ['all', '👥 All']];
+    const WTF_PRE = [['hit', '🎯 Hittable'], ['ff', '📏 FF range'], ['hosp5', '⏱ Hosp <5m'], ['terms', '⚖ Terms'], ['all', '👥 All']];   // (0.3.54) short labels that fit 3 to a row
     const WTF_ACT = [['online', 'Online'], ['idle', 'Idle'], ['offline', 'Offline']];
     const WTF_ST = [['Okay', 'Okay'], ['Hospital', 'Hosp'], ['Traveling', 'Travel'], ['Abroad', 'Abroad'], ['Jail', 'Jail'], ['Federal', 'Fed']];
     const WTF_SORT = [['sug', 'Suggested (Okay first, FF high → low)'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
@@ -3884,7 +3910,10 @@
         const ch = (grp, k, l, on) => `<button type="button" class="ch ${on ? 'on' : 'off'}" data-wtfc="${grp}:${k}">${esc(l)}</button>`;
         const inp = (k, ph, v) => `<input type="text" inputmode="decimal" autocomplete="off" class="hbs-input" data-wtfi="${k}" placeholder="${ph}" value="${esc(v)}">`;
         const ffLo = F.preset === 'ff' ? R.lo.toFixed(1) : F.ffMin, ffHi = F.preset === 'ff' ? R.hi.toFixed(1) : F.ffMax;
-        return `<div class="hbs-wtf">${pre.map(([k, l]) => `<button type="button" class="ch ps${F.preset === k ? ' on' : ''}" data-wtfp="${k}">${esc(l)}</button>`).join('')}
+        // (0.3.54, user: "Your Targets filters need to be more uniform and centered.") an even grid of equal buttons:
+        // 4 quick selects -> 2 per row + ▾ More across the bottom; 5 (termed war: ⚖ By terms) -> 3 per row
+        // (0.3.54, picked B) always 3 per row; with 4 quick selects ▾ More takes the last two places
+        return `<div class="hbs-wtf c3${pre.length % 2 ? '' : ' m2'}">${pre.map(([k, l]) => `<button type="button" class="ch ps${F.preset === k ? ' on' : ''}" data-wtfp="${k}">${esc(l)}</button>`).join('')}
             <button type="button" class="ch mo${open ? ' on' : ''}" data-cfold="wtmore">${open ? '▴ Less' : '▾ More'}</button></div>
             ${open ? `<div class="hbs-wtfm"><div class="g">
               <div class="sec"><div class="t">Activity</div><div class="row">${WTF_ACT.map(([k, l]) => ch('act', k, l, F.act[k] !== 0)).join('')}</div></div>
@@ -3893,6 +3922,13 @@
               <div class="sec"><div class="t">Stats (est.)</div><div class="row">${inp('sMin', 'Min', F.sMin)} – ${inp('sMax', 'Max', F.sMax)}</div></div>
               <div class="sec wide"><div class="t">Sort</div><div class="row"><select class="hbs-input" data-wtfs>${WTF_SORT.map(([k, l]) => `<option value="${k}"${k === F.sort ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
                 <button type="button" class="hbs-btn hbs-ghost hbs-mini" data-wtfreset>Reset</button></div></div></div></div>` : ''}`;
+    }
+    let wtScrollTop = 0;
+    function wtScrollFit(box) {
+        if (box.classList.contains('hbs-wlist')) { box.style.maxHeight = ''; return; }   // (0.3.54) rows: 4 tall by CSS
+        const k = [...box.children]; if (k.length <= 4) { box.style.maxHeight = ''; return; }
+        const t0 = box.getBoundingClientRect().top, t5 = k[4].getBoundingClientRect().top;   // 5th target: the 3rd tile row / 5th row
+        if (t5 > t0) box.style.maxHeight = Math.round(t5 - t0 - 2) + 'px';
     }
     function warTargetsHtml(compact) {
         const R = warRange(), key = ffKey(), C = store.get(K.warFF, null) || {}, FM = num(C.fid) === wt.fid ? C.m || {} : {};
@@ -3917,28 +3953,38 @@
         // (0.3.53) 🎯 filters (K.wtf) in place of the FF range only; "Suggested" = the old order (Okay by FF, then soonest out)
         const TO = termNow();                                     // ⚖ (0.3.38) termed war: online / idle-too-short = "Not allowed"
         const inR = wtfSort(WF0, all.filter(x => wtfMatch(WF0, x, R, TO)));
-        const slots = compact ? WT_SLOTS_C : WT_SLOTS, show = inR.slice(0, slots);
+        // (0.3.54, user: "Show all targets within the filters as a scrollable list, with only 4 being shown.") every match is
+        // listed (was the first 6 / 10); the list is a scroll box 4 targets tall (wtScrollFit sizes it after drawing)
+        const show = inR;
         const ffT = x => x.ff == null ? '–' : x.ff.toFixed(2);
         head = head.replace('<span class="hbs-chip" data-wtfn>' + rng + '</span>', `<span class="hbs-chip">${inR.length} / ${all.length} shown</span>`);
         const atk = pid => `https://www.torn.com/page.php?sid=attack&user2ID=${pid}`;   // (0.2.97) loader.php was phased out
         let list;
         if (!Object.keys(FM).length && wt.ffBusy) list = '<div class="hbs-hint">Asking FFScouter…</div>';
         else if (!show.length) list = `<div class="hbs-hint">${WF0.preset === 'ff' ? `Nobody in ${rng} right now. Widen your range to see more targets.` : 'Nobody matches these filters right now.'}</div>`;
-        else if (compact) list = `<div class="hbs-wgrid">${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);   // (0.3.20) difficulty tag + a left edge in its colour
-            // (0.3.41, user picked #4 stats estimate and #5 last action) the name line ends in the last action ("now" green
-            // while online, else 5m / 3h / 2d), the FF line in the stats estimate (FFScouter's, as the Suite already has it)
-            const la = String(x.la || '').toLowerCase(), lt = num(x.lt), lm = lt ? Math.max(0, Math.floor((Date.now() / 1000 - lt) / 60)) : null;
-            const laTxt = la === 'online' ? 'now' : lm == null ? '' : lm < 60 ? lm + 'm' : lm < 2880 ? Math.round(lm / 60) + 'h' : Math.round(lm / 1440) + 'd';
-            const top = `<span class="hbs-tr"><b>${esc(x.name)}</b>${laTxt ? `<em class="hbs-tla${la === 'online' ? ' on' : la === 'idle' ? ' idle' : ''}">${laTxt}</em>` : ''}</span>`;
-            const est = x.est ? `<em class="hbs-test">${esc(String(x.est))}</em>` : '';
-            if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}">${top}<span class="hbs-ts">FF ${ffT(x)} · <i>Not allowed</i>${est}</span>${ffTag(x.ff, true)}</div>`;
-            // (0.3.41, user: "Still opening the attack page on PDA.") the tile is no longer a real link (data-href, no href):
-            // on PDA a link under the finger opened the attack page even when its Call / 🤝 / ✚ buttons took the tap.
-            // A tap on the tile itself (name / FF part) or its ⚔ opens the attack page (tileGo, below).
-            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" data-href="${atk(x.pid)}" role="link" tabindex="0">${top}<span class="hbs-ts">FF ${ffT(x)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
-        else list = show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}" data-tid="${x.pid}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
-            <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
-            <span class="hbs-ff hbs-ffm">FF ${ffT(x)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}" target="_blank" rel="noopener">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('');
+        // (0.3.54, user: "Clean up this UI. Create more professional looking enemy tiles with uniform button layouts and
+        // enemy details. Show the full 4 data tiles before needing to scroll." -> picked B "Rows, one per target") ONE row per
+        // target in both layouts (normal and compact): left = an online / idle / offline dot, the name, the last action;
+        // under it FF (coloured by difficulty), the stats estimate and the status. The row's left edge is the difficulty
+        // colour (the "Difficult" tag is gone - a key under the list). Right = the same four buttons on every row, added by
+        // 📞 calling (.hbc-tact): Call · 🤝 Rally · ✚ Med-out · ⚔ Attack; a termed-war "Not allowed" row ends in a red "No".
+        // Rows are a fixed height, so the scroll box shows exactly 4 (CSS) whatever the buttons do. A tap on the row (not a
+        // button) opens the attack page, as the tiles did (tileGo).
+        else {
+            const row = x => { const s = warStat(x), fd = ffDiff(x.ff);
+                const la = String(x.la || '').toLowerCase(), lt = num(x.lt), lm = lt ? Math.max(0, Math.floor((Date.now() / 1000 - lt) / 60)) : null;
+                const laTxt = la === 'online' ? 'now' : lm == null ? '' : lm < 60 ? lm + 'm' : lm < 2880 ? Math.round(lm / 60) + 'h' : Math.round(lm / 1440) + 'd';
+                const dot = la === 'online' ? 'on' : la === 'idle' ? 'idle' : 'off';
+                const top = `<span class="hbs-tr"><i class="hbs-wdot ${dot}"></i><b>${esc(x.name)}</b>${laTxt ? `<em class="hbs-tla${dot === 'off' ? '' : ' ' + dot}">${laTxt}</em>` : ''}</span>`;
+                const meta = `<span class="hbs-ts"><i class="hbs-wff">FF ${ffT(x)}</i>${x.est ? `<em class="hbs-test">${esc(String(x.est))}</em>` : ''}<i class="hbs-wsx ${s[0] || 'ok'}">${termAllowed(x, TO) ? s[1] : 'Not allowed'}</i></span>`;
+                const cls = `${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}`;
+                if (!termAllowed(x, TO)) return `<div class="${cls} nallow" data-tid="${x.pid}"><span class="hbs-wtl">${top}${meta}</span></div>`;
+                // (0.3.41, user: "Still opening the attack page on PDA.") no real link (data-href): the buttons take their taps
+                return `<a class="${cls}" data-href="${atk(x.pid)}" role="link" tabindex="0"><span class="hbs-wtl">${top}${meta}</span></a>`; };
+            list = `<div class="hbs-wgrid hbs-wlist hbs-wscroll" data-wscroll>${show.map(row).join('')}</div>`
+                + (show.length > 4 ? `<div class="hbs-wmore">▾ ${show.length - 4} more - scroll</div>` : '')
+                + '<div class="hbs-wkey"><span class="e">Easy</span><span class="m">Moderate</span><span class="d">Difficult</span><span class="i">Impossible</span></div>';
+        }
         // (0.3.40, user: "Remove the text in the screenshots") the termed-war line and the "Higher FF = more respect per
         // hit · N in range · N hittable now · checked" line are gone. "Enemy Scout" and "High Priority" targets can be
         // removed during a termed war -> no 🚨 High priority card while a termed war is set.
@@ -4047,13 +4093,41 @@
                      [int(o.needNow), 'Lead needed now', `lead ${o.lead >= 0 ? '+' : '−'}${int(Math.abs(o.lead))}`],
                      [o.win ? 'We finish' : 'They finish', 'How it ends', 'max score']]);
         // (0.3.40) the plan sentence ("They score about X, then ... The agreed score is a guide ...") was removed by the user
-        return `<div class="hbs-card hbs-term${o.halt ? ' stop' : ''}"><div class="hbs-r1"><span class="hbs-name">⚖ Termed war</span><span class="hbs-chip hbs-tbadge ${o.win ? 'w' : 'l'}">${o.win ? 'Termed win' : 'Termed loss'}</span></div>
-            <div class="hbs-tnow"><span>Right now</span><b>${esc(termLine(o))}</b></div>
+        // (0.3.54, user: "Termed War tile needs to be collapsible.") tap the head to fold it to the head + "Right now" line
+        // (open by default; remembered per device - K.cfold "termcard")
+        const M0 = store.get(K.cfold, {}) || {}, open = 'termcard' in M0 ? !!M0.termcard : true;
+        const head = `<div class="hbs-r1 hbs-tfold" data-cfold="termcard" data-cfdef="1" role="button"><span class="hbs-name">⚖ Termed war</span><span class="hbs-chip hbs-tbadge ${o.win ? 'w' : 'l'}">${o.win ? 'Termed win' : 'Termed loss'}</span><i class="hbs-tfi">${open ? '▴' : '▾'}</i></div>
+            <div class="hbs-tnow"><span>Right now</span><b>${esc(termLine(o))}</b></div>`;
+        if (!open) return `<div class="hbs-card hbs-term min${o.halt ? ' stop' : ''}">${head}</div>`;
+        return `<div class="hbs-card hbs-term${o.halt ? ' stop' : ''}">${head}
             ${o.decay && o.over && o.started ? `<div class="hbs-tnote">ℹ ${o.win ? 'Our' : 'Their'} lead is ${int(o.lead - o.needEnd)} above the plan - the war now ends ~${tLoc(o.ends)} (was ${tLoc(o.endAt)}).</div>` : ''}
             ${tl}
             ${terms.length ? `<div class="hbs-sec2">Terms</div><div class="hbs-tterms">${terms.map(t => `<div>${t}</div>`).join('')}</div>` : ''}
             <div class="hbs-hint">Set by ${esc(String(T.by || '').replace(/\s*\[\d+\]$/, '') || 'leadership')}${T.at ? ' · ' + ago(Math.floor(T.at / 1000)) : ''} · warnings only - nothing is blocked.</div></div>`;
     }
+    // (0.3.54, user: 'Merge the "Termed War" and the tile above.' -> picked B "One card, condensed") the termed war inside
+    // the war card: "Right now" under the countdown / score, the termed numbers as its tiles (the general ones - Members /
+    // Tier / Record / Stats - behind ▾ Details), the terms as small tags, then the rules line and "Set by".
+    let termDet = false;                                         // ▾ Details open (this page view)
+    function termInHtml(o, gen) {
+        const T = o.T, side = o.win ? 'their' : 'our', pills = [];
+        if (T.offOnly) pills.push(`🟢 Offline only (idle ${int(T.idleMin || 20)}m+)`);
+        if (T.noTravel) pills.push('✈ No travel');
+        if (T.noHosp) pills.push('🏥 No self-hosp');
+        if (T.custom) pills.push('📝 ' + esc(T.custom));
+        const tl = o.decay
+            ? tiles([[`${int(o.win ? o.their : o.our)}`, o.win ? 'Their score' : 'Our score', `agreed ${int(o.agreed)}`],
+                     [int(o.win ? o.stop : o.stopW), o.win ? 'Our stop' : 'Their stop', `${side} + ${int(o.needEnd)}`],
+                     [tLoc(o.ends), o.over ? 'Ends (new)' : 'Ends', termTct(T.endAt)]])
+            : tiles([[`${int(o.win ? o.their : o.our)}`, o.win ? 'Their score' : 'Our score', `agreed ${int(o.agreed)}`],
+                     [int(o.needNow), 'Lead needed', `lead ${o.lead >= 0 ? '+' : '−'}${int(Math.abs(o.lead))}`],
+                     [o.win ? 'We finish' : 'They finish', 'How it ends', 'max score']]);
+        return `<div class="hbs-tband"><span>Right now</span><b>${esc(termLine(o))}</b></div>
+            ${o.decay && o.over && o.started ? `<div class="hbs-tnote">ℹ ${o.win ? 'Our' : 'Their'} lead is ${int(o.lead - o.needEnd)} above the plan - the war now ends ~${tLoc(o.ends)} (was ${tLoc(o.endAt)}).</div>` : ''}
+            <div class="hbs-tin">${tl}</div>${termDet && gen ? gen : ''}
+            ${pills.length ? `<div class="hbs-tpills">${pills.map(x => `<span>${x}</span>`).join('')}</div>` : ''}`;
+    }
+    const termByHtml = (o, gen) => `<div class="hbs-hint">⚖ Set by ${esc(String(o.T.by || '').replace(/\s*\[\d+\]$/, '') || 'leadership')}${o.T.at ? ' · ' + ago(Math.floor(o.T.at / 1000)) : ''} · warnings only${gen ? ` · <a href="#" class="hbs-tdet" data-tdet>${termDet ? '▴ Less' : '▾ Details'}</a>` : ''}</div>`;
     // ---- the leaders' settings card ----
     let termDraft = null, termDraftId = null, termMsg = '';
     function termSetHtml(W) {
@@ -4133,11 +4207,13 @@
     }
     let warRulesOpen = false;
     // the war's mode + special rules as one line (tap = Torn's descriptions)
+    // (0.3.54, user: 'Remove the "Tug of War" tile, add this information to the panel showing the war start time.') the
+    // war's rules are a line INSIDE the war card (under the start time / score), tap = Torn's description of each one
     function warRulesRow(W) {
         const TP = W.template && Array.isArray(W.template.info) ? W.template.info : [];
         if (!TP.length) return '';
-        return `<div class="hbs-wrules" data-wrules><span>📜 <b>Rules</b> ${TP.map(r => esc(r.name)).join(' · ')}</span><i>${warRulesOpen ? '▴' : '▾'}</i></div>`
-            + (warRulesOpen ? `<div class="hbs-card">${TP.map(r => `<div class="hbs-li" style="display:block"><b>${esc(r.name)}</b>${r.kind === 'mode' ? ' <span class="hbs-chip">mode</span>' : ''}
+        return `<div class="hbs-wrules in" data-wrules><span>📜 <b>Rules</b> ${TP.map(r => esc(r.name)).join(' · ')}</span><i>${warRulesOpen ? '▴' : '▾'}</i></div>`
+            + (warRulesOpen ? `<div class="hbs-wrulesd">${TP.map(r => `<div class="hbs-li" style="display:block"><b>${esc(r.name)}</b>${r.kind === 'mode' ? ' <span class="hbs-chip">mode</span>' : ''}
                 <div class="hbs-hint" style="margin:2px 0 0;text-align:left">${r.description ? esc(r.description) : 'No description from Torn.'}</div></div>`).join('')}</div>` : '');
     }
     // =====================================================================
@@ -4187,40 +4263,42 @@
         if (!W) return await warNoneHtml();
         warLoad();                                                 // background; redraws when the enemy list arrives
         const on = W.kind === 'ongoing', lead = num(W.our) - num(W.their), st = num(W.start), TO = termState(W);
-        const tb = TO ? `<span class="hbs-chip hbs-tbadge ${TO.win ? 'w' : 'l'}">${TO.win ? 'Termed win' : 'Termed loss'}</span>` : `<span class="hbs-chip">${on ? 'Live' : 'Matched'}</span>`;
-        let out = '';
+        const tb = TO ? `<span class="hbs-chip hbs-tbadge ${TO.win ? 'w' : 'l'}">⚖ ${TO.win ? 'Termed win' : 'Termed loss'}</span>` : `<span class="hbs-chip">${on ? 'Live' : 'Matched'}</span>`;
+        // (0.3.54, user: "Move Termed Wars leader tile to the top of the page.")
+        let out = me.leader ? termSetHtml(W) : '';
         if (!on) {
             scoutLoad();
             const D = sc.d && !sc.d.none ? sc.d : null, R = (D && D.record) || [], wins = R.filter(r => r.win).length;
             const C = store.get(K.warFF, null) || {}, FM = num(C.fid) === wt.fid ? C.m || {} : {};
             const est = wt.mem ? wt.mem.reduce((a, x) => a + estNum((FM[x.pid] || {}).est), 0) : 0;
             const onl = wt.mem ? wt.mem.filter(x => /^online$/i.test(x.la || '')).length : null;
-            out += `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
+            const gen = tiles([[wt.mem ? int(wt.mem.length) : '…', 'Members', onl != null ? `${onl} online` : ''], [R[0] && R[0].rank ? esc(R[0].rank.after) : '-', 'Tier'],
+                         [R.length ? `${wins}–${R.length - wins}` : '-', 'War record', R.length ? `last ${R.length}` : ''], [est ? shortNum(est) : '-', 'Est. stats', est ? 'FFScouter total' : '']]);
+            out += `<div class="hbs-card hbs-hero${TO ? ' hbs-termh' + (TO.halt ? ' stop' : '') : ''}"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
                 <div class="hbs-wscore hbs-wcd"><span data-until="${st}" data-zero="now">-</span><small>until the war starts${st ? ' · ' + esc(ocWhen(st)) + ' your time' : ''}</small></div>`
-                + tiles([[wt.mem ? int(wt.mem.length) : '…', 'Members', onl != null ? `${onl} online` : ''], [R[0] && R[0].rank ? esc(R[0].rank.after) : '-', 'Tier'],
-                         [R.length ? `${wins}–${R.length - wins}` : '-', 'War record', R.length ? `last ${R.length}` : ''], [est ? shortNum(est) : '-', 'Est. stats', est ? 'FFScouter total' : '']]) + '</div>';
+                + (TO ? termInHtml(TO, gen) : gen) + warRulesRow(W) + (TO ? termByHtml(TO, gen) : '') + '</div>';
         } else {
             const tgt = num(W.target), pct = tgt ? Math.max(0, Math.min(100, Math.round(100 * Math.max(0, lead) / tgt))) : 0, P = warPace(W);
             const pace = P.wait ? 'Pace shows after 10 minutes of scores' : P.none ? 'Not closing at this pace' : `~${P.h < 1 ? '<1' : Math.round(P.h)}h at this pace · ends ~${esc(tLoc(P.T))}`;
-            out += `<div class="hbs-card hbs-hero"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
+            out += `<div class="hbs-card hbs-hero${TO ? ' hbs-termh' + (TO.halt ? ' stop' : '') : ''}"><div class="hbs-r1"><span class="hbs-name">⚔ vs ${esc(W.opponent || '?')}</span>${tb}</div>
                 <div class="hbs-wscore">${int(W.our)} – ${int(W.their)}<small>Lead <b class="${lead >= 0 ? 'up' : 'dn'}">${lead >= 0 ? '+' : '−'}${int(Math.abs(lead))}</b>${tgt ? ` · target ${int(tgt)}` : ''}${st ? ` · started ${ago(st)}` : ''}</small></div>
-                ${tgt ? `<div class="hbs-wprog"><i style="width:${pct}%"></i></div><div class="hbs-wpace"><span>${pct}% of the target</span><span>${pace}</span></div>` : ''}</div>`;
+                ${tgt ? `<div class="hbs-wprog"><i style="width:${pct}%"></i></div><div class="hbs-wpace"><span>${pct}% of the target</span><span>${pace}</span></div>` : ''}${TO ? termInHtml(TO, '') : ''}${warRulesRow(W)}${TO ? termByHtml(TO, '') : ''}</div>`;
         }
-        if (TO) out += termCardHtml(TO);
-        if (me.leader) out += termSetHtml(W);
+        // (0.3.54) the termed war is part of the war card now (termInHtml) - termCardHtml is no longer drawn here
         if (on) { const M = store.get(K.warMine, null) || {}, mine = M.key === num(W.opponent_id) + ':' + st ? M : null;
             out += mine ? tiles([[int(mine.hits), 'Your hits', mine.hits >= MIN_HITS ? `<span class="hbs-good">min ${MIN_HITS} met</span>` : `<span class="hbs-bad">${MIN_HITS - mine.hits} more to reach ${MIN_HITS}</span>`],
                                  [num(mine.resp).toFixed(1), 'Your respect'], [mine.hits ? (num(mine.resp) / mine.hits).toFixed(2) : '-', 'Respect / hit']])
                 : `<div class="hbs-hint">${wt.mineErr ? esc(wt.mineErr) : 'Reading your attack log…'}</div>`; }
-        out += warRulesRow(W);
         // (0.3.40, user: '"Enemy Scout" and "High Priority" targets can be removed during a termed war.') - Targets only
         const sub = TO ? 'targets' : warSub || (on ? 'targets' : 'scout');
-        out += '<div data-hbc-anchor></div>';                    // 📞 (0.3.41) your call card + 🩹 med-out list go here
+        // (0.3.54, user: "Targets should also be listed above Med out and Active Calls.") the anchor (📋 active calls, 🆘 assist
+        // requests, your call card, 🩹 med-out deals) is placed AFTER the targets / scout now - was before the chips
         if (!TO) out += chips('ws', on ? [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']] : [['scout', '🔎 Enemy Scout'], ['targets', '🎯 Targets']], sub);
         if (sub === 'scout') out += await scoutHtml(W);
         else if (TO && TO.started && TO.halt) out += `<div class="hbs-card hbs-tstop"><div class="hbs-r1"><span class="hbs-name">✋ Stop attacking</span><span class="hbs-chip">${TO.win ? 'Termed win' : 'Termed loss'}</span></div>
             <div style="text-align:left;line-height:1.45">We've reached our ${TO.win ? 'stop' : 'agreed'} score (${int(TO.our)}). ${TO.decay ? `The war ends ${TO.over ? '~' : ''}${esc(tLoc(TO.ends))} your time.` : 'They finish the war.'}</div></div>`;
         else out += warTargetsHtml(CMP());
+        out += '<div data-hbc-anchor></div>';                    // 📞 (0.3.41) your call card + 🩹 med-out list go here
         return out;
     }
     // =====================================================================
@@ -4426,6 +4504,7 @@
     function warTabBind() {
         bindChips('ws', v => { warSub = v; });
         const wr = bodyEl.querySelector('[data-wrules]'); if (wr) wr.addEventListener('click', () => { warRulesOpen = !warRulesOpen; render(true); });
+        const td = bodyEl.querySelector('[data-tdet]'); if (td) td.addEventListener('click', e => { e.preventDefault(); termDet = !termDet; render(true); });   // (0.3.54) ⚖ ▾ Details
         termBind();                                               // ⚖ (0.3.38) the leaders' termed-war settings
         // (0.3.20) 🚨 High priority: show all / top 5; leaders' note editor (the draft survives a redraw)
         const prAllBtn = bodyEl.querySelector('[data-prall]'); if (prAllBtn) prAllBtn.addEventListener('click', () => { prAll = !prAll; render(true); });
@@ -4447,6 +4526,10 @@
         bodyEl.querySelectorAll('[data-scless]').forEach(b => b.addEventListener('click', () => { delete scMore[b.dataset.scless]; render(true); }));
         bodyEl.querySelectorAll('[data-scw]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.scw); scSel = scSel === i ? null : i; render(true); }));
         bodyEl.querySelectorAll('[data-schr]').forEach(b => b.addEventListener('click', () => { const h = Number(b.dataset.schr); scHr = scHr === h ? null : h; render(true); }));
+        // (0.3.54) 🎯 Your targets scroll box: 4 targets tall (the 5th starts below the edge), the scroll position kept
+        // across the War tab's redraws
+        bodyEl.querySelectorAll('[data-wscroll]').forEach(box => { wtScrollFit(box); box.scrollTop = wtScrollTop;
+            box.addEventListener('scroll', () => { wtScrollTop = box.scrollTop; }, { passive: true }); });
         // (0.3.53) 🎯 Your targets filters
         bodyEl.querySelectorAll('[data-wtfp]').forEach(b => b.addEventListener('click', () => { const F = wtfGet(); wtfPreset(F, b.dataset.wtfp); render(true); }));
         bodyEl.querySelectorAll('[data-wtfc]').forEach(b => b.addEventListener('click', () => { const F = wtfGet(), [g, k] = b.dataset.wtfc.split(':');
@@ -14870,7 +14953,12 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
             const mh = moListHtml();
             if (mh) { if (!ml || ml.nextElementSibling !== chipsWs) { if (ml) ml.remove(); ml = document.createElement('div'); ml.className = 'hbc-molist';
                     chipsWs.parentNode.insertBefore(ml, chipsWs);
-                    ml.addEventListener('click', e => { const b = e.target.closest('[data-moend]'); if (b) { e.preventDefault(); e.stopPropagation(); doMoEnd(num(b.dataset.moend)); } }); tapify(ml); }
+                    ml.addEventListener('click', e => { const b = e.target.closest('[data-moend]'); if (b) { e.preventDefault(); e.stopPropagation(); doMoEnd(num(b.dataset.moend)); }
+                        // (0.3.54) ✚ Set deal with the enemy picked in the list
+                        const s2 = e.target.closest('[data-moset]'); if (s2 && moPick) { e.preventDefault(); e.stopPropagation(); const t = moPick; moPick = 0; doMo(t, (enOf(t) || {}).name || ('#' + t)); } });
+                    ml.addEventListener('change', e => { const sl = e.target.closest('[data-monew]'); if (!sl) return; moPick = num(sl.value);
+                        const b = ml.querySelector('[data-moset]'); if (b) b.disabled = !moPick; });
+                    tapify(ml); }
                 if (ml.dataset.h !== mh) { ml.dataset.h = mh; ml.innerHTML = mh; } }
             else if (ml) ml.remove();
             let card = P.querySelector('.hbc-suitecall');
@@ -15448,12 +15536,28 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         return `<div class="hbc-mobar">${RX} <b>Med-out deals</b> ${L.map(d => `<span>${esc(d.tname)} ↔ <b>${d.pid === me.pid ? 'you' : esc(d.name)}</b> · ${moLeftMin(d)}m${d.pid === me.pid || me.lead ? ` <button type="button" data-moend="${d.pid}">End</button>` : ''}</span>`).join('')}</div>`;
     }
     // the Suite's War tab list (termed war only)
+    // (0.3.54, user: "Med Out deals tile needs an option to create a new deal, with a dropdown showing the enemy list of
+    // names (and their FF Score if you have it enabled)") a "New deal" row under the list: the enemy faction's members
+    // (the call room's enemy list - no Torn call) A-Z, each with your FF from FFScouter when you have it; enemies already
+    // in a deal are left out. Set = the same 🩹 as on a target (doMo: one per member, 30 min; a second tap switches).
+    let moPick = 0;
+    function moNewHtml(L) {
+        const taken = new Set(L.map(d => num(d.tid))), FM = SU.ffMap ? SU.ffMap() : {};
+        const en = Object.keys(S.en || {}).map(t => ({ tid: num(t), name: (enOf(t) || {}).name || '' })).filter(x => x.tid && x.name && !taken.has(x.tid))
+            .sort((a, b) => a.name.localeCompare(b.name));
+        if (!en.length) return '';
+        if (moPick && !en.some(x => x.tid === moPick)) moPick = 0;
+        const opt = x => { const f = FM[x.tid], ff = f && f.ff != null && isFinite(f.ff) ? Number(f.ff) : null;
+            return `<option value="${x.tid}"${x.tid === moPick ? ' selected' : ''}>${esc(x.name)}${ff != null ? ` · FF ${ff >= 10 ? '9.9+' : ff.toFixed(2)}` : ''}</option>`; };
+        return `<div class="hbc-mn"><select data-monew aria-label="Enemy for a new med-out deal"><option value="0">New deal with…</option>${en.map(opt).join('')}</select>
+            <button type="button" data-moset${moPick ? '' : ' disabled'}>${RX} Set deal</button></div>`;
+    }
     function moListHtml() {
         if (!SU.termOn()) return '';
         const L = moAll().sort((x, y) => (y.pid === me.pid) - (x.pid === me.pid) || num(x.until) - num(y.until));
         return `<div class="hbc-mh">${RX} Med-out deals<small>30 min · one per member</small></div>${L.length ? L.map(d => `<div class="hbc-mr"><span><b>${esc(d.tname)}</b> ↔ ${d.pid === me.pid ? '<b class="hbc-me2">you</b>' : `<b>${esc(d.name)}</b>`}</span>
             <span class="hbc-mt" style="flex:0 0 auto">${moLeftMin(d)}m left</span>${d.pid === me.pid || me.lead ? `<button type="button" data-moend="${d.pid}"${d.pid === me.pid ? '' : ' title="Leader: end this deal"'}>End</button>` : ''}</div>`).join('')
-            : '<div class="hbc-mt">None. Tap ' + RX + ' on a target to record your deal - your termed warnings for that enemy stop for 30 min.</div>'}`;
+            : '<div class="hbc-mt">None. Tap ' + RX + ' on a target, or pick one below, to record your deal - your termed warnings for that enemy stop for 30 min.</div>'}${moNewHtml(L)}`;
     }
     // ⚖ the warning (right after a call, or when your called target comes online): Keep / 🩹 Med-out deal / Cancel
     function toastBtns(html, btns, kind, ms) {
@@ -15754,6 +15858,44 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         #hbs-panel .hbc-tact > .hbc-ra,#hbs-panel .hbc-tact > .hbc-mo{flex:0 0 26px !important;width:26px !important;min-width:26px !important;height:22px !important;margin:0 !important;}
         #hbs-panel .hbc-tact > .hbc-tatk2{display:inline-flex !important;align-items:center;justify-content:center;flex:0 0 26px;width:26px;height:22px;border-radius:3px;border:1px solid #3d6fb8;background:#1b2a40;color:#9cc4ff;font-size:13px;line-height:1;box-sizing:border-box;}
         #hbs-panel .hbs-wgrid a.off .hbc-tatk2{border-color:#555;background:transparent;color:#888;}
+        /* (0.3.54, picked B) 🎯 Your targets: one row per target, fixed 42 px, 4 on screen, four even buttons on the right */
+        #hbs-panel .hbs-wlist{display:flex !important;flex-direction:column;gap:5px;max-height:183px;padding-right:2px;}
+        #hbs-panel .hbs-wlist > a,#hbs-panel .hbs-wlist > div[data-tid]{position:relative;display:grid !important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;flex:0 0 42px;height:42px;box-sizing:border-box;
+            padding:4px 6px 4px 9px !important;border-radius:8px !important;background:#171a20;border:1px solid #2c3139;border-left:3px solid #4a505a !important;overflow:hidden;opacity:1 !important;}
+        #hbs-panel .hbs-wlist > .fd-e{border-left-color:#57d98a !important;} #hbs-panel .hbs-wlist > .fd-m{border-left-color:#ffd454 !important;}
+        #hbs-panel .hbs-wlist > .fd-d{border-left-color:#ff9646 !important;} #hbs-panel .hbs-wlist > .fd-i{border-left-color:#ff5a5a !important;}
+        #hbs-panel .hbs-wlist .hbs-wtl{display:flex !important;flex-direction:column;gap:2px;min-width:0;overflow:hidden;}
+        #hbs-panel .hbs-wlist .hbs-tr{display:flex !important;align-items:center;gap:5px;min-width:0;} #hbs-panel .hbs-wlist .hbs-tr b{flex:0 1 auto;min-width:0;font-size:12.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        #hbs-panel .hbs-wlist .hbs-wdot{flex:0 0 7px;width:7px;height:7px;border-radius:50%;background:#6b717a;} #hbs-panel .hbs-wlist .hbs-wdot.on{background:#57d98a;} #hbs-panel .hbs-wlist .hbs-wdot.idle{background:#ffd454;}
+        #hbs-panel .hbs-wlist .hbs-tla{flex:0 0 auto;font:10px Menlo,Monaco,monospace;font-style:normal;color:#98a1ab;}
+        #hbs-panel .hbs-wlist .hbs-ts{display:flex !important;align-items:center;gap:7px;min-width:0;font-size:10.5px;color:#98a1ab;white-space:nowrap;overflow:hidden;}
+        #hbs-panel .hbs-wlist .hbs-wff{font-style:normal;font-weight:bold;color:#cfd3d8;} #hbs-panel .hbs-wlist .fd-e .hbs-wff{color:#57d98a;} #hbs-panel .hbs-wlist .fd-m .hbs-wff{color:#ffd454;}
+        #hbs-panel .hbs-wlist .fd-d .hbs-wff{color:#ff9646;} #hbs-panel .hbs-wlist .fd-i .hbs-wff{color:#ff5a5a;}
+        #hbs-panel .hbs-wlist .hbs-test{margin:0;font-style:normal;font-weight:bold;color:#d9e2ec;} #hbs-panel .hbs-wlist .hbs-wsx{font-style:normal;color:#57d98a;} #hbs-panel .hbs-wlist .hbs-wsx.no{color:#ff6b6b;} #hbs-panel .hbs-wlist .hbs-wsx.aw{color:#6fb7ff;}
+        #hbs-panel .hbs-wlist .nallow .hbs-wsx{color:#ff6b6b;}
+        #hbs-panel .hbs-wlist .hbc-tact{display:grid !important;grid-template-columns:46px 26px 26px 26px;gap:3px;margin:0 !important;align-items:center;}
+        #hbs-panel .hbs-wlist .hbc-tact > *{width:auto !important;min-width:0 !important;max-width:none !important;height:26px !important;margin:0 !important;box-sizing:border-box;border-radius:6px !important;}
+        #hbs-panel .hbs-wlist .hbc-tact > .hbc-cb{font:bold 10px/24px Arial,sans-serif !important;padding:0 3px !important;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+        #hbs-panel .hbs-wlist .hbc-tact > .hbc-tatk2{border-color:#8a3a3a;background:#3a1d1d;color:#ffd0d0;}
+        #hbs-panel .hbs-wlist .nallow .hbc-tact::after{content:'No';display:flex;align-items:center;justify-content:center;height:26px;border-radius:6px;border:1px solid #ff6b6b;background:#2a0b0b;color:#ffbcbc;font:bold 10px Arial,sans-serif;}
+        #hbs-panel .hbs-wlist > .off .hbs-wtl{opacity:.75;}
+        #hbs-panel .hbs-wlist .hbc-best{box-shadow:0 0 0 1px #FFB454 inset !important;}
+        #hbs-panel .hbs-wlist .hbc-best::after{content:'★';top:1px;right:auto;left:2px;border-radius:0 0 4px 4px;font:bold 8px/10px Arial,sans-serif;padding:0 2px;}
+        #hbs-panel .hbs-wmore{text-align:center;color:#98a1ab;font-size:10.5px;margin-top:3px;}
+        #hbs-panel .hbs-wkey{display:flex;gap:8px;justify-content:center;margin-top:4px;font-size:10px;color:#98a1ab;}
+        #hbs-panel .hbs-wkey span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px;vertical-align:-1px;}
+        /* (0.3.54, user: "B, ensure sizing for PDA is compatible.") touch screens (TornPDA / phones): taller rows and bigger
+           buttons to tap (32 px), still exactly 4 rows on screen; a very narrow panel trims the Call button and the gaps */
+        @media (pointer:coarse){
+            #hbs-panel .hbs-wlist{max-height:199px;} #hbs-panel .hbs-wlist > a,#hbs-panel .hbs-wlist > div[data-tid]{flex-basis:46px;height:46px;padding:3px 5px 3px 8px !important;}
+            #hbs-panel .hbs-wlist .hbc-tact{grid-template-columns:44px 30px 30px 30px;} #hbs-panel .hbs-wlist .hbc-tact > *,#hbs-panel .hbs-wlist .nallow .hbc-tact::after{height:32px !important;}
+            #hbs-panel .hbs-wlist .hbc-tact > .hbc-cb{line-height:30px !important;} #hbs-panel .hbs-wtf .ch{min-height:30px;}
+        }
+        @media (max-width:360px){
+            #hbs-panel .hbs-wlist .hbc-tact{grid-template-columns:38px 28px 28px 28px;gap:2px;} #hbs-panel .hbs-wlist .hbs-ts{gap:5px;font-size:10px;}
+            #hbs-panel .hbs-wlist .hbs-tr b{font-size:12px;} #hbs-panel .hbs-wtf .ch{font-size:10px !important;padding:4px 3px !important;}
+        }
+        #hbs-panel .hbs-wkey .e::before{background:#57d98a;} #hbs-panel .hbs-wkey .m::before{background:#ffd454;} #hbs-panel .hbs-wkey .d::before{background:#ff9646;} #hbs-panel .hbs-wkey .i::before{background:#ff5a5a;}
         .hbc-ra{display:inline-flex;align-items:center;justify-content:center;flex:0 0 22px;width:22px;min-width:22px;height:22px;padding:0;margin:0;border-radius:3px;border:1px solid #4a5568;
             background:#22262c;color:#ddd;font:10px/1 Arial,sans-serif;cursor:pointer;touch-action:manipulation;box-sizing:border-box;white-space:nowrap;overflow:hidden;}
         .hbc-ra.on{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-ra.off{opacity:.35;cursor:default;filter:grayscale(1);}
@@ -15766,6 +15908,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         #hbs-panel .hbc-molist .hbc-mr span{flex:1;min-width:0;} #hbs-panel .hbc-molist b{color:#fff;} #hbs-panel .hbc-molist .hbc-me2{color:#9be7ad;}
         #hbs-panel .hbc-molist button{background:none;border:1px solid #b48cff;color:#e4d4ff;border-radius:5px;padding:2px 8px;font:11px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
         #hbs-panel .hbc-molist .hbc-mt{color:#b9a9e0;font-size:11px;}
+        #hbs-panel .hbc-molist .hbc-mn{display:flex;gap:6px;align-items:center;margin-top:5px;padding-top:5px;border-top:1px solid rgba(180,140,255,.18);}   /* (0.3.54) new deal */
+        #hbs-panel .hbc-molist .hbc-mn select{flex:1 1 auto;min-width:0;background:#171326;border:1px solid #6d5aa8;color:#e4d4ff;border-radius:6px;padding:4px 6px;font:12px Arial,sans-serif;}
+        #hbs-panel .hbc-molist .hbc-mn button{flex:0 0 auto;white-space:nowrap;} #hbs-panel .hbc-molist .hbc-mn button:disabled{opacity:.45;cursor:default;}
         #hbc-strip.hbc-sbad{background:#4a1616;border-color:#a33;border-bottom-color:#ff3b3b;} #hbc-strip.hbc-sbad.hbc-inline{border-color:#ff3b3b;}
         #hbc-strip .hbc-ttag{color:#ff9b9b;margin-right:4px;}
         .hbc-toast .hbc-tb.n3{flex-wrap:wrap;justify-content:flex-end;} .hbc-toast .hbc-tb button.r{background:#7a1f1f;border-color:#c44;}
