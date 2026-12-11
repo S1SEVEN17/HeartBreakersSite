@@ -51,6 +51,7 @@ import {cwRoute, cwStub, CW_DEFAULT_CONFIG, CW_ROLES, CW_MAX_HOURS, CW_MAX_SHIFT
 export {ChainRoom} from "./chainroom.js";   // the Durable Object class (wrangler.toml CHAINROOM binding)
 import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed, callsWake, feedRow, travelDep, liveRow} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
 export {CallRoom} from "./callroom.js";     // the Durable Object class (wrangler.toml CALLROOM binding)
+export {OwRoom} from "./owroom.js";         // (Suite 0.3.52) other factions' wars - the Durable Object class (wrangler.toml OWROOM binding)
 
 const COOKIE = "hb_s";
 const API_COMMENT = "Heart Breakers Hub";        // on every Torn API call the site makes
@@ -438,6 +439,7 @@ export default {
       ctx.waitUntil(ocFeedPull(env).catch(() => {}));
       ctx.waitUntil(cwShiftAlerts(env).catch(() => {}));   // Chain Watching Schedule: "your shift is starting" pings
       ctx.waitUntil(cwWake(env));                          // (Dec 10 2026) Chain Watch's always-on Torn reads keep running
+      ctx.waitUntil(owKeysPush(env));                      // (Suite 0.3.52) opt-in keys -> the other-wars room (memory only)
       return;
     }
     const minute = new Date(event.scheduledTime).getUTCMinutes(), hour = new Date(event.scheduledTime).getUTCHours();
@@ -1028,6 +1030,14 @@ async function sxRoute(env, ctx, req) {
   if (op === "war_feed") return sxJson(await warFeedSx(env, who, b || {}));
   // ⚔ WAR LIST FF / ESTIMATES (HB Suite 0.3.41) - see warFfView (members; no Torn or FFScouter call here)
   if (op === "war_ff") return sxJson(await warFfView(env, who));
+  // ⚔ OTHER FACTIONS' WARS (HB Suite 0.3.52) - page sightings, shared reads, the Hub's staggered reads, estimates: see owroom.js
+  if (op === "ow") {
+    if (!env.OWROOM) return sxJson({ok: false, error: "not set up"});
+    const r = await owStub(env).fetch("https://do/op", {method: "POST", body: JSON.stringify({who: {id: Number(who.id), name: String(who.name || "")}, b: b || {}})});
+    return sxJson(await r.json().catch(() => ({ok: false})));
+  }
+  // 🔑 KEEP THE HUB UP TO DATE (HB Suite 0.3.52) - the member's opt-in key for the Hub's reads: see keypoolSx
+  if (op === "keypool") return sxJson(await keypoolSx(env, who, b || {}));
   // 🧰 ARMORY MINIMUMS (HB Suite 0.2.78): leaders set the stock level each tracked item should stay above.
   // {min: {key: n}} - only known keys, whole numbers 0..1,000,000; a key left out keeps its value
   // 🧰 LOANS FROM THE ARMOURY PAGE (HB Suite 0.2.79) - loan staff; see loansSeen
@@ -1485,7 +1495,50 @@ async function tornUser(key, selections) {
   const r = await fetch(`https://api.torn.com/user/?selections=${selections}&key=${encodeURIComponent(key)}&comment=${encodeURIComponent(API_COMMENT)}`);
   return r.json();
 }
-const publicEntry = e => e ? {opted: true, bs: e.bs, ws: e.ws, ready: !!e.ready, oc: !!e.oc, since: e.since, updated: e.updated} : {opted: false};   // (Dec 10 2026) no cw
+const publicEntry = e => e ? {opted: true, bs: e.bs, ws: e.ws, ready: !!e.ready, oc: !!e.oc, hub: !!e.hub, since: e.since, updated: e.updated} : {opted: false};   // (Dec 10 2026) no cw · (Dec 11) + hub
+// =====================================================================================================
+// 🔑 KEEP THE HUB UP TO DATE (HB Suite 0.3.52, Dec 11 2026). User: "B, with C. Opt in keys should be on the sharing page
+// and should inform users that it's used for keeping the HUB up to date with data." A member turns it on in the Suite
+// (⚙ → Sharing); their Suite's own key is sent ONCE, checked with Torn (must be theirs), and stored exactly like the
+// site's opt-in keys: data/optin.json, AES-256-GCM sealed (sealKey), flag `hub: true`. Never logged, never sent to any
+// browser. Used ONLY by the Hub's background reads (today: other factions' wars, owroom.js), at a small capped rate,
+// round-robin with the Hub key. Off = the flag is removed and, when nothing else uses the stored key, the key is deleted.
+//   op "keypool" {do: "get"} -> {ok, on, since} · {do: "on", key} -> {ok, on: true} · {do: "off"} -> {ok, on: false}
+// =====================================================================================================
+async function keypoolSx(env, who, b) {
+  if (!env.GH_DISPATCH && !env.GH_SAVE) return {ok: false, error: "Saving isn't set up on the Hub."};
+  const id = String(Number(who.id)), tag = `(by ${String(who.name || "").slice(0, 40)} [${id}] in the Suite)`;
+  try {
+    if (b.do === "get") { const {data} = await readOptin(env, true); const e = data.members[id]; return {ok: true, on: !!(e && e.hub), since: e && e.hub ? e.hub_since || null : null}; }
+    if (b.do === "off") {
+      await writeOptin(env, id, cur => { if (!cur) return null; const nv = Object.assign({}, cur); delete nv.hub; delete nv.hub_since;
+        // nothing else uses the stored key (no stats, readiness or OC rates) -> the whole entry and its key go
+        return (nv.bs || "off") === "off" && (nv.ws || "off") === "off" && !nv.ready && !nv.oc ? null : nv; }, `Hub key opt-in turned off ${tag}`);
+      return {ok: true, on: false};
+    }
+    if (b.do !== "on") return {ok: false, error: "unknown"};
+    const key = String(b.key || "").trim();
+    if (!/^[A-Za-z0-9]{16}$/.test(key)) return {ok: false, error: "Your Suite has no API key saved (⚙ → Account)."};
+    // API: Heart Breakers Hub - key check only (who owns it) when a member opts in from the Suite
+    const d = await tornUser(key, "basic");
+    if (d.error) return {ok: false, error: `Torn said: ${d.error.error || "error " + d.error.code}`};
+    if (String(d.player_id) !== id) return {ok: false, error: "That key belongs to someone else."};
+    const sealed = await sealKey(env, key), now = Math.floor(Date.now() / 1000);
+    await writeOptin(env, id, cur => Object.assign({bs: "off", ws: "off", ready: false, oc: false, since: now}, cur || {}, {k: sealed, hub: true, hub_since: (cur && cur.hub_since) || now, updated: now}),
+      `Hub key opt-in turned on ${tag}`);
+    return {ok: true, on: true, since: now};
+  } catch (e) { return {ok: false, error: e.message || "Something went wrong"}; }
+}
+// (Suite 0.3.52) every 3 minutes: the opt-in keys (decrypted, memory only) to the other-wars room - see owroom.js "C"
+const owStub = env => env.OWROOM.get(env.OWROOM.idFromName("ow"));
+async function owKeysPush(env) {
+  if (!env.OWROOM || (!env.GH_DISPATCH && !env.GH_SAVE)) return;
+  try {
+    const {data} = await readOptin(env, false), keys = [];
+    for (const e of Object.values(data.members || {})) if (e && e.hub && e.k) { try { keys.push(await openKey(env, e.k)); } catch (x) { /* unreadable: skipped */ } }
+    await owStub(env).fetch("https://do/keys", {method: "POST", body: JSON.stringify({keys})});
+  } catch (e) { /* next run */ }
+}
 // CHAIN TIMER OPT-IN - REMOVED Dec 10 2026 (user: "Remove the hubs chain timer opt in. Shouldn't be necessary. We can make
 // a global opt in option later for all opt in settings to alleviate the Hub API when needed."). Chain Watch now reads
 // faction/chain with the Hub's own key at least every 10 s, always (chainroom.js CHAIN_FLOOR_MS), so members' stored
@@ -2161,7 +2214,8 @@ async function optinRoute(env, req, who) {
     // (Dec 10 2026) the chain timer option is gone - `cw` is no longer read or saved (cwOptinRetire)
     const bs = SHARE.includes(j.bs) ? j.bs : "off", ws = SHARE.includes(j.ws) ? j.ws : "off", ready = !!j.ready, oc = !!j.oc;
     if (bs === "off" && ws === "off" && !ready && !oc) {
-      await writeOptin(env, id, () => null, `Opt-in turned off ${tag}`);
+      // (Dec 11 2026) the Suite's "Keep the Hub up to date" key stays when it's on (only that flag left)
+      await writeOptin(env, id, cur => cur && cur.hub ? Object.assign({}, cur, {bs, ws, ready, oc, updated: Math.floor(Date.now() / 1000)}) : null, `Opt-in turned off ${tag}`);
       await ocCprDrop(env, id);
       return Response.json({opted: false}, H);
     }
@@ -2182,7 +2236,8 @@ async function optinRoute(env, req, who) {
     await writeOptin(env, id, cur => {
       if (!cur && !sealed) { missing = true; return null; }
       sealedNow = sealed || cur.k;
-      return {k: sealedNow, bs, ws, ready, oc, since: cur ? cur.since : now, updated: now};
+      return Object.assign({k: sealedNow, bs, ws, ready, oc, since: cur ? cur.since : now, updated: now},
+        cur && cur.hub ? {hub: true, hub_since: cur.hub_since || now} : {});   // (Dec 11 2026) keeps the Suite's Hub opt-in
     }, `Opt-in settings saved ${tag}`);
     if (missing) return new Response("Add your Limited API key first.", {status: 400});
     // OC pass rates: read straight away when turned on (Nov 2026: on opting in), then whenever the Hub finds a NEW

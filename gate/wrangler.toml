@@ -41,3 +41,12 @@ class_name = "CallRoom"
 [[migrations]]
 tag = "v-calls-1"
 new_sqlite_classes = ["CallRoom"]
+
+# (Suite 0.3.52, Dec 11 2026) other factions' wars: page sightings, shared reads, the Hub's staggered reads, estimates
+[[durable_objects.bindings]]
+name = "OWROOM"
+class_name = "OwRoom"
+
+[[migrations]]
+tag = "v-otherwars-1"
+new_sqlite_classes = ["OwRoom"]

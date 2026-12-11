@@ -92,3 +92,14 @@ if [ -n "${TP_API_KEY:-}" ]; then
   fi
   rm -f "$RUNNER_TEMP/secret.log"
 fi
+
+# (Suite 0.3.52, Dec 11 2026) other factions' wars: the Hub's FFScouter key for shared stat estimates (owroom.js) - the
+# same key the site's war targets use. Copied from the GitHub secret FFSCOUTER_KEY into a Worker secret (stdin, yes/no only).
+if [ -n "${FFSCOUTER_KEY:-}" ]; then
+  if printf '%s' "$FFSCOUTER_KEY" | tr -d '[:space:]' | npx wrangler secret put HUB_FFS_KEY -c "$CFG" > "$RUNNER_TEMP/secret.log" 2>&1; then
+    echo "FFScouter key: set"
+  else
+    echo "::warning::FFScouter key: couldn't set the Worker secret (other wars' estimates stay off)"
+  fi
+  rm -f "$RUNNER_TEMP/secret.log"
+fi

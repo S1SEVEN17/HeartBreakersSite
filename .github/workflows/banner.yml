@@ -137,6 +137,7 @@ jobs:
           DISCORD_WEBHOOK_CHAINS: ${{ secrets.DISCORD_WEBHOOK_CHAINS }}   # -> Worker secret CW_DISCORD_WEBHOOK (chain watch shift pings)
           DISCORD_WEBHOOK_CRIMES: ${{ secrets.DISCORD_WEBHOOK_CRIMES }}   # -> Worker secret OC_DISCORD_WEBHOOK (OC assignment pings)
           TP_API_KEY: ${{ secrets.TP_API_KEY }}      # -> Worker secret TP_API_KEY (tornprobability.com CalculateSuccess; optional)
+          FFSCOUTER_KEY: ${{ secrets.FFSCOUTER_KEY }}   # -> Worker secret HUB_FFS_KEY (other wars' stat estimates, Suite 0.3.52; optional)
         run: tools/deploy_site.sh
 
       - name: Save site fingerprint
