@@ -1036,7 +1036,7 @@ async function sxRoute(env, ctx, req) {
     const r = await owStub(env).fetch("https://do/op", {method: "POST", body: JSON.stringify({who: {id: Number(who.id), name: String(who.name || "")}, b: b || {}})});
     return sxJson(await r.json().catch(() => ({ok: false})));
   }
-  // 🔑 KEEP THE HUB UP TO DATE (HB Suite 0.3.52) - the member's opt-in key for the Hub's reads: see keypoolSx
+  // 🛰 KEEP THE HUB UP TO DATE (Dec 11 2026) - is it on (set on the Hub's My data & sharing page only): see keypoolSx
   if (op === "keypool") return sxJson(await keypoolSx(env, who, b || {}));
   // 🧰 ARMORY MINIMUMS (HB Suite 0.2.78): leaders set the stock level each tracked item should stay above.
   // {min: {key: n}} - only known keys, whole numbers 0..1,000,000; a key left out keeps its value
@@ -1497,37 +1497,19 @@ async function tornUser(key, selections) {
 }
 const publicEntry = e => e ? {opted: true, bs: e.bs, ws: e.ws, ready: !!e.ready, oc: !!e.oc, hub: !!e.hub, since: e.since, updated: e.updated} : {opted: false};   // (Dec 10 2026) no cw · (Dec 11) + hub
 // =====================================================================================================
-// 🔑 KEEP THE HUB UP TO DATE (HB Suite 0.3.52, Dec 11 2026). User: "B, with C. Opt in keys should be on the sharing page
-// and should inform users that it's used for keeping the HUB up to date with data." A member turns it on in the Suite
-// (⚙ → Sharing); their Suite's own key is sent ONCE, checked with Torn (must be theirs), and stored exactly like the
-// site's opt-in keys: data/optin.json, AES-256-GCM sealed (sealKey), flag `hub: true`. Never logged, never sent to any
-// browser. Used ONLY by the Hub's background reads (today: other factions' wars, owroom.js), at a small capped rate,
-// round-robin with the Hub key. Off = the flag is removed and, when nothing else uses the stored key, the key is deleted.
-//   op "keypool" {do: "get"} -> {ok, on, since} · {do: "on", key} -> {ok, on: true} · {do: "off"} -> {ok, on: false}
+// 🛰 KEEP THE HUB UP TO DATE (Dec 11 2026). User: "B, with C. Opt in keys should be on the sharing page and should inform
+// users that it's used for keeping the HUB up to date with data." -> then: "Do not add sending a key through the Suite. The
+// Hub Opt-In key should only be located on the HUB site and stored encrypted. You can link users to this page, but do not
+// input the key on Suite and send to the HUB." So the switch lives on the Hub's My data & sharing page (optinRoute PUT
+// {hub: true}) and uses the SAME stored key as the other opt-ins (data/optin.json, AES-256-GCM sealed, never logged or
+// sent to a browser). The Suite only asks whether it's on (op "keypool" get) and links to that page.
+// Used ONLY by the Hub's background reads (today: other factions' wars, owroom.js), at a small capped rate.
 // =====================================================================================================
 async function keypoolSx(env, who, b) {
   if (!env.GH_DISPATCH && !env.GH_SAVE) return {ok: false, error: "Saving isn't set up on the Hub."};
-  const id = String(Number(who.id)), tag = `(by ${String(who.name || "").slice(0, 40)} [${id}] in the Suite)`;
-  try {
-    if (b.do === "get") { const {data} = await readOptin(env, true); const e = data.members[id]; return {ok: true, on: !!(e && e.hub), since: e && e.hub ? e.hub_since || null : null}; }
-    if (b.do === "off") {
-      await writeOptin(env, id, cur => { if (!cur) return null; const nv = Object.assign({}, cur); delete nv.hub; delete nv.hub_since;
-        // nothing else uses the stored key (no stats, readiness or OC rates) -> the whole entry and its key go
-        return (nv.bs || "off") === "off" && (nv.ws || "off") === "off" && !nv.ready && !nv.oc ? null : nv; }, `Hub key opt-in turned off ${tag}`);
-      return {ok: true, on: false};
-    }
-    if (b.do !== "on") return {ok: false, error: "unknown"};
-    const key = String(b.key || "").trim();
-    if (!/^[A-Za-z0-9]{16}$/.test(key)) return {ok: false, error: "Your Suite has no API key saved (⚙ → Account)."};
-    // API: Heart Breakers Hub - key check only (who owns it) when a member opts in from the Suite
-    const d = await tornUser(key, "basic");
-    if (d.error) return {ok: false, error: `Torn said: ${d.error.error || "error " + d.error.code}`};
-    if (String(d.player_id) !== id) return {ok: false, error: "That key belongs to someone else."};
-    const sealed = await sealKey(env, key), now = Math.floor(Date.now() / 1000);
-    await writeOptin(env, id, cur => Object.assign({bs: "off", ws: "off", ready: false, oc: false, since: now}, cur || {}, {k: sealed, hub: true, hub_since: (cur && cur.hub_since) || now, updated: now}),
-      `Hub key opt-in turned on ${tag}`);
-    return {ok: true, on: true, since: now};
-  } catch (e) { return {ok: false, error: e.message || "Something went wrong"}; }
+  try { const {data} = await readOptin(env, true); const e = data.members[String(Number(who.id))];
+    return {ok: true, on: !!(e && e.hub), since: e && e.hub ? e.hub_since || null : null}; }
+  catch (e) { return {ok: false, error: e.message || "Something went wrong"}; }
 }
 // (Suite 0.3.52) every 3 minutes: the opt-in keys (decrypted, memory only) to the other-wars room - see owroom.js "C"
 const owStub = env => env.OWROOM.get(env.OWROOM.idFromName("ow"));
@@ -2212,10 +2194,10 @@ async function optinRoute(env, req, who) {
     const j = await req.json().catch(() => null);
     if (!j) return new Response("Bad request", {status: 400});
     // (Dec 10 2026) the chain timer option is gone - `cw` is no longer read or saved (cwOptinRetire)
-    const bs = SHARE.includes(j.bs) ? j.bs : "off", ws = SHARE.includes(j.ws) ? j.ws : "off", ready = !!j.ready, oc = !!j.oc;
-    if (bs === "off" && ws === "off" && !ready && !oc) {
-      // (Dec 11 2026) the Suite's "Keep the Hub up to date" key stays when it's on (only that flag left)
-      await writeOptin(env, id, cur => cur && cur.hub ? Object.assign({}, cur, {bs, ws, ready, oc, updated: Math.floor(Date.now() / 1000)}) : null, `Opt-in turned off ${tag}`);
+    // (Dec 11 2026) + hub: 🛰 Keep the Hub up to date - the key lent to the Hub's background reads (owroom.js)
+    const bs = SHARE.includes(j.bs) ? j.bs : "off", ws = SHARE.includes(j.ws) ? j.ws : "off", ready = !!j.ready, oc = !!j.oc, hub = !!j.hub;
+    if (bs === "off" && ws === "off" && !ready && !oc && !hub) {
+      await writeOptin(env, id, () => null, `Opt-in turned off ${tag}`);
       await ocCprDrop(env, id);
       return Response.json({opted: false}, H);
     }
@@ -2237,7 +2219,7 @@ async function optinRoute(env, req, who) {
       if (!cur && !sealed) { missing = true; return null; }
       sealedNow = sealed || cur.k;
       return Object.assign({k: sealedNow, bs, ws, ready, oc, since: cur ? cur.since : now, updated: now},
-        cur && cur.hub ? {hub: true, hub_since: cur.hub_since || now} : {});   // (Dec 11 2026) keeps the Suite's Hub opt-in
+        hub ? {hub: true, hub_since: (cur && cur.hub_since) || now} : {});   // (Dec 11 2026) 🛰 Keep the Hub up to date
     }, `Opt-in settings saved ${tag}`);
     if (missing) return new Response("Add your Limited API key first.", {status: 400});
     // OC pass rates: read straight away when turned on (Nov 2026: on opting in), then whenever the Hub finds a NEW
@@ -2245,7 +2227,7 @@ async function optinRoute(env, req, who) {
     let ocNote = null;
     if (oc) ocNote = await ocPullMember(env, id, who.name, await openKey(env, sealedNow)).catch(() => null);
     else await ocCprDrop(env, id);
-    return Response.json(Object.assign(publicEntry({bs, ws, ready, oc, since: now, updated: now}), {oc_now: ocNote}), H);
+    return Response.json(Object.assign(publicEntry({bs, ws, ready, oc, hub, since: now, updated: now}), {oc_now: ocNote}), H);
   } catch (e) {
     return new Response(e.message || "Something went wrong", {status: 502});
   }
