@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51.124
+// @version      0.3.51.125
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51.124';
+    const VERSION = '0.3.51.125';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -3755,7 +3755,10 @@
         if (f) f.click(); else toast("FFScouter's Compare activity is on Torn's war page - open the war list, then tap it again.", true);
     }
     const warNorm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const warBoxFids = () => { const box = document.querySelector('.faction-war-info, [class*="factionWarInfo___"]'); if (!box) return [];
+        const o = []; box.querySelectorAll('a[href*="step=profile"][href*="ID="]').forEach(a => { const id = num((/[?&]ID=(\d+)/.exec(a.getAttribute('href') || '') || [])[1]); if (id && !o.includes(id)) o.push(id); }); return o; };
     function warPageOurs() {
+        { const f = warBoxFids(); if (f.length >= 2) return f.includes(FACTION_ID); }
         const W = warNow(); if (!W) return nowData || store.get(K.annCache, null) ? false : null;
         const host = twAnchor(), ttl = host && host.querySelector(':scope > [class*="descTitle___"]');
         const t = warNorm(ttl && ttl.textContent), opp = warNorm(W.opponent);
@@ -9975,9 +9978,19 @@
     const WAR_ROWS = 'ul[class*="members-list"] > li.hbc-en';
     const enReal = id => { const e = S.en && S.en[id]; return !!(e && (Array.isArray(e) ? e[3] : e.name)); };
     let owC = { at: 0, v: false };
+    document.addEventListener('click', ev => {
+        const a = ev.target && ev.target.closest ? ev.target.closest('ul[class*="members-list"] a[href*="sid=attack"]') : null;
+        if (!a || ev.button > 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || !/factions\.php/.test(location.href)) return;
+        ev.preventDefault(); ev.stopPropagation();
+        if (ev.isTrusted && a._hbSkip && Date.now() < a._hbSkip) return;
+        const u = a.href, w = window.open(u, '_blank'); if (w) { try { w.opener = null; } catch (er) {   } } else location.href = u;
+    }, true);
     function ourWarHere() {
+        { const f = SU.warBoxFids ? SU.warBoxFids() : []; if (f.length >= 2) { const v = f.includes(FACTION_ID); owC = { at: Date.now(), v }; return v; } }
         if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
         if (SU.ourWarUrl && SU.ourWarUrl()) { owC = { at: Date.now(), v: true }; return true; }
+        { const fl = [...document.querySelectorAll('ul[class*="members-list"] > li a[href*="step=profile"][href*="ID="]')].slice(0, 80).map(a => num((/[?&]ID=(\d+)/.exec(a.getAttribute('href') || '') || [])[1]));
+            if (fl.length && !fl.includes(FACTION_ID)) { owC = { at: Date.now(), v: false }; return false; } }
         let v = !!(SU.ourWarPage && SU.ourWarPage() === true);
         if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
             document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
@@ -9989,6 +10002,8 @@
         if (!ourWarHere()) return 'none';
         const c = ul.__hbcSide; if (c && Date.now() - c.at < 10000 && c.n === ul.children.length) return c.v;
         let en = 0, ou = 0;
+        { const fa = ul.querySelector(':scope > li a[href*="step=profile"][href*="ID="]'); const fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+            if (fid) { const v = fid === FACTION_ID ? 'ours' : 'en'; ul.__hbcSide = { at: Date.now(), n: ul.children.length, v }; return v; } }
         [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
             if (S.ours && S.ours[m[1]]) ou++; else if (enReal(m[1])) en++; });
         let v = ou > en ? 'ours' : en > ou ? 'en' : '';
@@ -12432,6 +12447,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     ourStMap: () => ourStMap(),
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),
                     ourWarPage: () => warPageOurs(),
+                    warBoxFids: () => warBoxFids(),
                     ourFfMap: ids => ourFfMap(ids),
                     chainHit: () => { if (cw.ws || cw.syncT) cwSend({ t: 'landed' }); } });
                 const g = document.createElement('div'); g.id = 'hbc-panel'; g.hidden = true; g.dataset.suite = '1'; document.body.appendChild(g);

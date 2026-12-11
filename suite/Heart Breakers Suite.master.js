@@ -25,6 +25,10 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.52 (test) - ⚔ Torn's Attack button on every war list (ours and other wars) opens the attack in a new tab.
+ *  v0.3.52 (test) - ⚔ "Is this our war?" is decided by Torn's own war box: it links to both factions - ours only when one is
+ *          Heart Breakers (51384). Rows link to their own faction too, so a list of another faction is never treated as
+ *          ours (no Call / Active calls / our filters on other factions' wars, whatever the saved war says).
  *  v0.3.52 (test) - ⚔ Other wars' FF estimates are collected by the members: a Suite with its own FFScouter key shares the
  *          estimates it reads (numbers only) through the Hub, so members without a key get their FF too.
  *  v0.3.52 (test) - 🏦 Vault: the online dots come from the Hub's member reading (matched the Hub, refreshed each minute);
@@ -5121,7 +5125,14 @@
     // names them is the one against us, from either side's page). true / false; null = can't tell yet (our war info
     // not loaded, or no title on the page) - the calls module then decides by whose members are on the lists.
     const warNorm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    // (0.3.52, user on PDA: "VANTREX vs MAHABHARATA ... This is still incorrectly showing calls being available ... We only
+    // have 1 active war against The Blue Ducks.") THE DEFINITIVE CHECK, needing no Hub data or saved war: Torn's war box
+    // links to BOTH factions' profiles - the war is ours only when one of them is Heart Breakers (ID 51384). Checked on
+    // Chrome Dec 11 2026: the box carries /factions.php?step=profile&ID=<id> for each side. [] = no box (yet).
+    const warBoxFids = () => { const box = document.querySelector('.faction-war-info, [class*="factionWarInfo___"]'); if (!box) return [];
+        const o = []; box.querySelectorAll('a[href*="step=profile"][href*="ID="]').forEach(a => { const id = num((/[?&]ID=(\d+)/.exec(a.getAttribute('href') || '') || [])[1]); if (id && !o.includes(id)) o.push(id); }); return o; };
     function warPageOurs() {
+        { const f = warBoxFids(); if (f.length >= 2) return f.includes(FACTION_ID); }   // (0.3.52) both sides known: decided
         const W = warNow(); if (!W) return nowData || store.get(K.annCache, null) ? false : null;   // no war of ours (null = nothing read yet)
         const host = twAnchor(), ttl = host && host.querySelector(':scope > [class*="descTitle___"]');
         const t = warNorm(ttl && ttl.textContent), opp = warNorm(W.opponent);
@@ -12705,12 +12716,29 @@
     // players from the Hub's own read of the enemy faction count - those carry a name ([state, place, until, NAME])
     const enReal = id => { const e = S.en && S.en[id]; return !!(e && (Array.isArray(e) ? e[3] : e.name)); };
     let owC = { at: 0, v: false };
+    // (0.3.52, user: "Clicking the attack button on any war page should open attacks in a new window.") Torn's own Attack
+    // link on every war list (ours and other factions' wars) opens a new tab; the war page stays where it was. A touch
+    // tap the Suite already turned into a click (tapify) opens once - the browser's late click after it is dropped.
+    // Ctrl / Cmd / Shift / middle clicks are left to the browser.
+    document.addEventListener('click', ev => {
+        const a = ev.target && ev.target.closest ? ev.target.closest('ul[class*="members-list"] a[href*="sid=attack"]') : null;
+        if (!a || ev.button > 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || !/factions\.php/.test(location.href)) return;
+        ev.preventDefault(); ev.stopPropagation();
+        if (ev.isTrusted && a._hbSkip && Date.now() < a._hbSkip) return;     // the tap already opened it
+        const u = a.href, w = window.open(u, '_blank'); if (w) { try { w.opener = null; } catch (er) { /* */ } } else location.href = u;
+    }, true);
     function ourWarHere() {
+        // (0.3.52) the war box names both factions (their profile links): ours only when one is Heart Breakers - decided
+        // before anything else (no Hub data, no saved war, no cache - a stale saved war can't make another war "ours")
+        { const f = SU.warBoxFids ? SU.warBoxFids() : []; if (f.length >= 2) { const v = f.includes(FACTION_ID); owC = { at: Date.now(), v }; return v; } }
         if (Date.now() - owC.at < (owC.v ? 5000 : 1000)) return owC.v;
         // (0.3.47, user: "There seems to be a large delay when Suite is opening ... How can we reduce this starting delay?")
         // known at once, without waiting for the war box title / the call room: our OWN faction page shows our war, and a
         // faction profile is ours when it's our enemy's (the saved war) or our own
         if (SU.ourWarUrl && SU.ourWarUrl()) { owC = { at: Date.now(), v: true }; return true; }
+        // (0.3.52) a list whose rows link to ANOTHER faction only (no row of ours) can't be our war's page either
+        { const fl = [...document.querySelectorAll('ul[class*="members-list"] > li a[href*="step=profile"][href*="ID="]')].slice(0, 80).map(a => num((/[?&]ID=(\d+)/.exec(a.getAttribute('href') || '') || [])[1]));
+            if (fl.length && !fl.includes(FACTION_ID)) { owC = { at: Date.now(), v: false }; return false; } }
         let v = !!(SU.ourWarPage && SU.ourWarPage() === true);
         if (!v && (Object.keys(S.ours || {}).length || Object.keys(S.en || {}).length)) {
             document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { if (v) return;
@@ -12722,6 +12750,9 @@
         if (!ourWarHere()) return 'none';                              // (0.3.41) not confirmed as our war: no enemy list here
         const c = ul.__hbcSide; if (c && Date.now() - c.at < 10000 && c.n === ul.children.length) return c.v;
         let en = 0, ou = 0;
+        // (0.3.52) the rows' own faction link decides first: Heart Breakers' rows = our list, anyone else's = the enemy
+        { const fa = ul.querySelector(':scope > li a[href*="step=profile"][href*="ID="]'); const fid = fa ? num((/[?&]ID=(\d+)/.exec(fa.getAttribute('href') || '') || [])[1]) : 0;
+            if (fid) { const v = fid === FACTION_ID ? 'ours' : 'en'; ul.__hbcSide = { at: Date.now(), n: ul.children.length, v }; return v; } }
         [...ul.children].slice(0, 15).forEach(li => { const a = li.querySelector('a[href*="XID="]'); const m = a && /XID=(\d+)/.exec(a.getAttribute('href') || ''); if (!m) return;
             if (S.ours && S.ours[m[1]]) ou++; else if (enReal(m[1])) en++; });
         let v = ou > en ? 'ours' : en > ou ? 'en' : '';
@@ -15798,6 +15829,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     ourStMap: () => ourStMap(),   // (0.3.47) our list's Status column (travel / abroad / hospital / jail)
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),   // (0.3.48) the call room's live status table
                     ourWarPage: () => warPageOurs(),
+                    warBoxFids: () => warBoxFids(),                          // (0.3.52) the two factions in Torn's war box
                     ourFfMap: ids => ourFfMap(ids),
                     // (0.3.48) your fight ended in a win -> the Chain Watch Hub reads the chain ~3 s later (only while connected)
                     chainHit: () => { if (cw.ws || cw.syncT) cwSend({ t: 'landed' }); } });   // (0.3.41) FF / Est on our own list   // (0.3.41) nothing of ours on other factions' wars
