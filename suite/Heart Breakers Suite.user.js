@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51.118
+// @version      0.3.51.119
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51.118';
+    const VERSION = '0.3.51.119';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -10114,7 +10114,7 @@
         const mk = ff == null ? '' : ffBand(ff).toFixed(1) + '|' + ffHue(ff);
         if (Mk.dataset.k !== mk) { Mk.dataset.k = mk; Mk.hidden = !mk;
             if (mk) { Mk.style.setProperty('--b', ffBand(ff).toFixed(1)); Mk.style.setProperty('--c', ffHue(ff)); Mk.title = 'Fair fight ' + (ff >= 10 ? '9.9+' : ff.toFixed(2)); } }
-        const cr = li.querySelector('.cat-level-indicator .cat-rv-indicator-icon'), Rv = n.querySelector('.rv');
+        const cr = null, Rv = n.querySelector('.rv');
         const rvs = cr ? '' : String((X && X.rv) || ''), rvc = /every/i.test(rvs) ? '#57d98a' : /friend|faction/i.test(rvs) ? '#e8c547' : /no ?one|nobody/i.test(rvs) ? '#ff6b6b' : '';
         const rk = cr ? 'cat' + (cr.getAttribute('data-cat-rv') || '') + cr.innerHTML.length : rvc ? 'hb' + rvc : '';
         if (Rv.dataset.k !== rk) { Rv.dataset.k = rk;

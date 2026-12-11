@@ -25,6 +25,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.52 (test) - ⚔ Our war's revive icon comes from the Hub only (CAT's icon no longer read).
  *  v0.3.52 (test) - ⚔ War lists: LAct no longer needs CAT. Our war (both lists) = the Hub's own reads of both factions (every
  *          10-15 s); other wars = Torn's reading with your key (once per 2 min per faction); online = Now from Torn's row.
  *          CAT's L.Act column is hidden on war lists.
@@ -12839,7 +12840,9 @@
         if (Mk.dataset.k !== mk) { Mk.dataset.k = mk; Mk.hidden = !mk;
             if (mk) { Mk.style.setProperty('--b', ffBand(ff).toFixed(1)); Mk.style.setProperty('--c', ffHue(ff)); Mk.title = 'Fair fight ' + (ff >= 10 ? '9.9+' : ff.toFixed(2)); } }
         // CAT's revive icon (when CAT is on the page - its level tag is hidden, the icon is shown here next to the level)
-        const cr = li.querySelector('.cat-level-indicator .cat-rv-indicator-icon'), Rv = n.querySelector('.rv');
+        // (0.3.52, user: "3 and 4 should be served from the HUB.") CAT's revive icon is no longer read - always the Hub's
+        // revive setting (cr stays null, so the code below takes the Hub branch)
+        const cr = null, Rv = n.querySelector('.rv');
         // (0.3.48, user: "5. Yes." - the revive icon without CAT) no CAT icon: the Hub's revive setting for the player
         // (Torn's revive_setting, from the Hub's 30 s read) as a small cross - green everyone, amber friends & faction,
         // red no one; nothing while it's unknown
