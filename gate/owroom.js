@@ -20,9 +20,11 @@
 //      hands this room the decrypted keys every 3 minutes (memory only - never stored here, never logged, never sent
 //      out); the read gap shrinks and more factions are covered as keys are added - gap = 3 min / (1 + 2n/3), floor
 //      30 s; factions = 4 + 4n/3, max 12. Reads go round-robin over the Hub key + the opt-in keys.
-//   ESTIMATES (#5): FFScouter's battle-stat score (bss_public) is the same for everyone, so it's shared per player:
-//      the Hub's own FFScouter key (HUB_FFS_KEY, the site's FFSCOUTER_KEY) reads the faction's players it has no
-//      estimate for (one batched request, at most once per 10 min per faction), kept 7 days in D1 ow_est. Each Suite
+//   ESTIMATES (#5): FFScouter's battle-stat score (bss_public) is the same for everyone, so it's shared per player,
+//      kept 7 days in D1 ow_est. COLLECTED BY THE SUITES (Dec 11 2026, user: "Let users collect FFScouter data themselves
+//      through their Suite API keys."): a Suite with its own FFScouter key reads the players on the war list it's viewing
+//      (as it already did for its own FF) and sends the estimates here ("est"). The Hub's own FFScouter key
+//      (HUB_FFS_KEY) is only a fallback when one is set: missing players, one batched request per 10 min per faction. Each Suite
 //      works out ITS OWN fair fight from it and its own battle stats (FF = 1 + 8/3 x theirs / yours) - someone else's FF
 //      would be wrong for you.
 //   FLIGHTS (#6): dep = when the flight started (unix s), acc = how sure (+- seconds): 3 = seen on a page, else half
@@ -88,6 +90,19 @@ export class OwRoom {
       if (now - F.at < 10e3) return { ok: true, late: true };                      // someone else's read just landed
       this.merge(F, b.members.slice(0, 120), now, "suite");
       return { ok: true };
+    }
+    // (Dec 11 2026, user: "Let users collect FFScouter data themselves through their Suite API keys.") a Suite with its
+    // own FFScouter key sends the estimates it just read for players on these war lists - shared with every other Suite
+    //   {do: "est", list: [[pid, bss_public, "1.2b"]]} -> {ok, n}
+    if (b.do === "est") {
+      const D = await this.db(); let n = 0;
+      for (const x of (Array.isArray(b.list) ? b.list : []).slice(0, 200)) {
+        const id = Number(x && x[0]), bss = Number(x && x[1]); if (!id || !(bss > 0) || bss > 1e7) continue;
+        const e = { bss, bs: String((x && x[2]) || "").slice(0, 12), at: now }; this.est.set(id, e); n++;
+        if (D) await D.prepare("INSERT INTO ow_est (pid, bss, bs, at) VALUES (?, ?, ?, ?) ON CONFLICT (pid) DO UPDATE SET bss = excluded.bss, bs = excluded.bs, at = excluded.at")
+          .bind(id, e.bss, e.bs, now).run().catch(() => {});
+      }
+      return { ok: true, n };
     }
     if (b.do !== "view") return { ok: false, error: "unknown" };
     const fids = (Array.isArray(b.fids) ? b.fids : []).map(Number).filter(x => x > 0).slice(0, 2);

@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.52 (test) - ⚔ Other wars' FF estimates are collected by the members: a Suite with its own FFScouter key shares the
+ *          estimates it reads (numbers only) through the Hub, so members without a key get their FF too.
  *  v0.3.52 (test) - 🏦 Vault: the online dots come from the Hub's member reading (matched the Hub, refreshed each minute);
  *          the ☰ Menu badge no longer repeats the Vault count (Vault has its own button).
  *  v0.3.52 (test) - 🏦 Vault Send opens Torn's own Give to User link (giveMoneyTo + money) - player, amount and Give money
@@ -3518,11 +3520,17 @@
             // [HB Suite] FFScouter API — other factions' war lists: fair fight + estimate (your FFScouter key, this device)
             const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ask.join(',')}`));
             if (Array.isArray(rows)) {
-                const want = new Set(ask.map(String)); let back = 0, ffn = 0;
+                const want = new Set(ask.map(String)), up = []; let back = 0, ffn = 0;
                 rows.forEach(r => { if (!r || r.player_id == null || !want.has(String(r.player_id))) return; back++;
                     const ff = r.fair_fight != null && isFinite(Number(r.fair_fight)) ? Number(r.fair_fight) : null; if (ff != null) ffn++;
-                    m[r.player_id] = { ff, est: r.bs_estimate_human || '', at }; });
+                    m[r.player_id] = { ff, est: r.bs_estimate_human || '', at };
+                    if (num(r.bss_public) > 0) up.push([num(r.player_id), Math.round(num(r.bss_public)), String(r.bs_estimate_human || '').slice(0, 12)]); });
                 owfx.ask = ask.length; owfx.back = back; owfx.ffn = ffn;
+                // (0.3.52, user: "Let users collect FFScouter data themselves through their Suite API keys.") the estimates just
+                // read (FFScouter's battle-stat score - the same for everyone) go to the Hub for every other Suite viewing
+                // this war; each works out its own FF from it. Numbers only - never the key.
+                // [HB Suite] Hub API — op "ow" est: other wars' FFScouter estimates you just read, shared through the Hub
+                if (up.length && owHubOn()) hub('ow', { do: 'est', list: up.slice(0, 200) }).catch(() => {});
                 const keep = Object.keys(m).sort((a, b) => num(m[b].at) - num(m[a].at)).slice(0, 600), o = {};
                 keep.forEach(k => { o[k] = m[k]; }); owFfSet({ at, m: o });
                 if (!back) owfx.err = `sent back no players (asked ${ask.length})`; else { owfx.err = ''; owfx.okAt = at; } }
