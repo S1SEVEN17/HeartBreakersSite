@@ -25,7 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.52 (test) - ⛓ "Hits ready" also counts idle and Away members whose Torn last action is under 10 min old (needs the Hub's la_at).
+ *  v0.3.52 (test) - ⛓ "Hits ready" also counts Away members whose Torn last action is under 10 min old (needs the Hub's la_at);
+ *          idle members still don't count (as before).
  *  v0.3.52 (test) - ⛓ Chain Watch queue: the top 3 cards are active members only (online, idle or Away); offline members who
  *          are still queued move to an "Offline · still queued" list under them (keeping their queue #); fewer than 3
  *          active = a dashed "No one else active" slot. The count reads "N active".
@@ -6416,12 +6417,15 @@
     // still there.") who counts toward "⚡ ~N hits ready / available": not Away, and active - OR idle with a Torn last
     // action under 10 min old (la_at = epoch s from the Hub's own faction/members read; a Hub without it = idle doesn't count)
     const CW_IDLE_LA_S = 600;
-    // (0.3.52, user: "Idle = away." -> picked "Away follows the idle rule") an Away member counts the same way as an idle
-    // one: only with a Torn last action under 10 min old (an offline Away member doesn't count)
+    // (0.3.52, user: "Idle = away." -> picked "Away follows the idle rule") an Away member counts only while their Torn
+    // last action is under 10 min old (Torn's own reading decides, whatever the Suite's presence dot says)
     function cwHitsReady(x) {
         const p = x.presence || (x.inactive ? 'offline' : 'active'), recent = num(x.la_at) > 0 && Date.now() / 1000 - num(x.la_at) < CW_IDLE_LA_S;
-        if (x.away) return p !== 'offline' && recent;
-        return p === 'active' || (p === 'idle' && recent);
+        if (x.away) return recent;
+        // (0.3.52, user: "Idle and away members are the same ... Idle follows old away rules, while away follows the new
+        // 'idle' rule regarding hits counting ... This confusion was because I referred to 'Away' users as idle.") the
+        // 10-min rule is for AWAY only; the Hub's idle presence is back to the old rule - not counted
+        return p === 'active';
     }
     // every second: rotate the tags (every 3 s) and re-time the cooldowns (every 15 s); a timer that ran out redraws the tab
     let cwRotN = 0, cwQT = 0;
