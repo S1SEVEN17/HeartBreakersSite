@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.53.135
+// @version      0.3.53.136
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.53.135';
+    const VERSION = '0.3.53.136';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1197,6 +1197,7 @@
             #hbs-panel .hbs-wpace{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--mut);flex-wrap:wrap;}
             #hbs-panel .hbs-wrules{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 0;padding:6px 9px;border:1px solid var(--edge);border-radius:8px;background:var(--well);font-size:11.5px;cursor:pointer;text-align:left;}
             #hbs-panel .hbs-wrules span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #hbs-panel .hbs-wrules i{font-style:normal;opacity:.6;}
+            #hbs-panel .hbs-tfold{cursor:pointer;} #hbs-panel .hbs-tfold .hbs-tfi{font-style:normal;color:var(--acc);margin-left:6px;font-size:12px;}   /* (0.3.54) ⚖ card folds */
             #hbs-panel .hbs-wrules.in{margin:8px 0 0;} #hbs-panel .hbs-wrulesd{margin-top:4px;text-align:left;}   /* (0.3.54) inside the war card */
             /* (0.3.54) 🎯 Your targets: every match, 4 on screen, the rest scrolls (the height is set after drawing - wtScrollFit) */
             #hbs-panel .hbs-wscroll{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}
@@ -2883,8 +2884,11 @@
             : tiles([[`${int(o.win ? o.their : o.our)}`, o.win ? 'Their score' : 'Our score', `agreed ${int(o.agreed)}`],
                      [int(o.needNow), 'Lead needed now', `lead ${o.lead >= 0 ? '+' : '−'}${int(Math.abs(o.lead))}`],
                      [o.win ? 'We finish' : 'They finish', 'How it ends', 'max score']]);
-        return `<div class="hbs-card hbs-term${o.halt ? ' stop' : ''}"><div class="hbs-r1"><span class="hbs-name">⚖ Termed war</span><span class="hbs-chip hbs-tbadge ${o.win ? 'w' : 'l'}">${o.win ? 'Termed win' : 'Termed loss'}</span></div>
-            <div class="hbs-tnow"><span>Right now</span><b>${esc(termLine(o))}</b></div>
+        const M0 = store.get(K.cfold, {}) || {}, open = 'termcard' in M0 ? !!M0.termcard : true;
+        const head = `<div class="hbs-r1 hbs-tfold" data-cfold="termcard" data-cfdef="1" role="button"><span class="hbs-name">⚖ Termed war</span><span class="hbs-chip hbs-tbadge ${o.win ? 'w' : 'l'}">${o.win ? 'Termed win' : 'Termed loss'}</span><i class="hbs-tfi">${open ? '▴' : '▾'}</i></div>
+            <div class="hbs-tnow"><span>Right now</span><b>${esc(termLine(o))}</b></div>`;
+        if (!open) return `<div class="hbs-card hbs-term min${o.halt ? ' stop' : ''}">${head}</div>`;
+        return `<div class="hbs-card hbs-term${o.halt ? ' stop' : ''}">${head}
             ${o.decay && o.over && o.started ? `<div class="hbs-tnote">ℹ ${o.win ? 'Our' : 'Their'} lead is ${int(o.lead - o.needEnd)} above the plan - the war now ends ~${tLoc(o.ends)} (was ${tLoc(o.endAt)}).</div>` : ''}
             ${tl}
             ${terms.length ? `<div class="hbs-sec2">Terms</div><div class="hbs-tterms">${terms.map(t => `<div>${t}</div>`).join('')}</div>` : ''}
