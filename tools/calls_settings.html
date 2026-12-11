@@ -27,6 +27,10 @@ button.alt{background:#1a1012;color:#ddd;border:1px solid var(--edge);font-weigh
 .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:10px}
 .msg{min-height:20px;font-size:13px;text-align:right;margin-top:6px}.msg.ok{color:var(--green)}.msg.bad{color:var(--red)}
 .note{color:var(--sub);font-size:12px;margin-top:8px}
+/* (Dec 11 2026) ✈ CAT accuracy test */
+table.tt{width:100%;border-collapse:collapse;font-size:13px}table.tt th,table.tt td{padding:6px 5px;border-top:1px solid #2a1416;text-align:right}
+table.tt th{color:var(--sub);font-weight:400;font-size:11px;text-transform:uppercase}table.tt td:first-child,table.tt th:first-child{text-align:left}
+.win{color:var(--green)}.lose{color:var(--red)}
 </style></head><body>
 __MENU__
 <h1>Calls</h1>
@@ -43,7 +47,35 @@ __MENU__
   <div class="note">Also released straight away: a caller in jail, federal jail, travelling or fallen; a target that's hit, travelling, federal or moved country. Calls clear when the war ends.</div>
 </div>
 
+<!-- (Dec 11 2026) ✈ CAT ACCURACY TEST - user: "I want to test the accuracy of our system vs CAT ... this should be kept on
+     the HUB." Our war only: every flight that lands is compared - CAT's prediction (from testers' Suites with CAT on), ours
+     (what the Suite shows) and a hidden Last Action model - against the moment Torn showed them landed. No names or ids. -->
+<div class="card">
+  <h2>✈ Flight accuracy test - CAT vs ours</h2>
+  <div class="note" style="margin-top:0">Every landing in our war, last 30 days. Error = predicted landing minus actual (+ = predicted too late). Actual landing: seen on a member's war page (to the second) or the Hub's read (within 10-15 s). CAT's numbers come from testers running CAT alongside the Suite.</div>
+  <div id="tt">Loading…</div>
+  <div class="acts"><button class="alt" id="ttr" type="button">Refresh</button></div>
+</div>
+
 <script>
+// ✈ the test's summary (worker callsLeaderRoute travtest.json)
+const fmtS = v => v == null ? "-" : (v < 0 ? "−" : v > 0 ? "+" : "") + (Math.abs(v) >= 90 ? (Math.abs(v) / 60).toFixed(1) + " min" : Math.abs(v) + " s");
+async function ttLoad() {
+  const el = document.getElementById("tt"); el.textContent = "Loading…";
+  try { const r = await fetch("calls/travtest.json", {cache: "no-store", credentials: "same-origin"}); const j = await r.json();
+    if (!j.ok) { el.textContent = j.error || "Couldn't load the test."; return; }
+    if (!j.landings) { el.innerHTML = '<div class="note">No landings recorded yet - it fills in during our next war (CAT numbers need testers with CAT on).</div>'; return; }
+    const S = j.sources, rows = [["CAT - first prediction", S.cat_first], ["CAT - latest prediction", S.cat_latest], ["Ours (what the Suite shows)", S.ours],
+      ["· ours, start seen on a page", S.ours_seen], ["· ours, start between reads", S.ours_between], ["Last Action model (hidden test)", S.last_action]];
+    const best = Math.min(...rows.filter(x => x[1].n).map(x => x[1].median_abs));
+    el.innerHTML = `<table class="tt"><tr><th>Source</th><th>Flights</th><th>Median off</th><th>Average off</th><th>Bias</th><th>≤ 1 min</th><th>≤ 3 min</th><th>In ±3%</th></tr>${rows.map(([n, x]) =>
+      `<tr><td>${n}</td><td>${x.n || 0}</td><td class="${x.n && x.median_abs === best ? "win" : ""}">${x.n ? fmtS(x.median_abs) : "-"}</td><td>${x.n ? fmtS(x.mean_abs) : "-"}</td><td>${x.n ? fmtS(x.bias) : "-"}</td><td>${x.n ? x.within60 + "%" : "-"}</td><td>${x.n ? x.within180 + "%" : "-"}</td><td>${x.in_window != null && x.n ? x.in_window + "%" : "-"}</td></tr>`).join("")}</table>
+      <div class="note">Head to head (flights both predicted): ours closer <b class="win">${j.head.ours_closer}</b> · CAT closer <b class="lose">${j.head.cat_closer}</b> of ${j.head.n}. ${j.landings} landings since ${new Date(j.since).toLocaleDateString()} · actual from ${Object.entries(j.actual_src).map(([k, v]) => k + " " + v).join(", ")} · planes ${Object.entries(j.plane).map(([k, v]) => k + " " + v).join(", ")}.</div>
+      <table class="tt" style="margin-top:8px"><tr><th>Latest landings</th><th>Ours</th><th>LA model</th><th>CAT first</th><th>CAT latest</th></tr>${j.recent.slice(0, 15).map(r =>
+        `<tr><td>${r.home ? "→ Torn from " : "→ "}${r.place} <small style="color:var(--sub)">${r.plane} · ${r.side === "en" ? "enemy" : "ours"}</small></td><td>${fmtS(r.ours)}</td><td>${r.la_kind === "la" ? fmtS(r.la) : r.la_kind || "-"}</td><td>${fmtS(r.cat1)}${r.cat1_before != null ? `<small style="color:var(--sub)"> (${Math.round(r.cat1_before / 60)} min out)</small>` : ""}</td><td>${fmtS(r.cat2)}</td></tr>`).join("")}</table>`;
+  } catch (e) { el.textContent = "Couldn't reach the Hub - try again."; }
+}
+document.getElementById("ttr").onclick = ttLoad;
 const CONF = __CONFIG__;
 let DEF = {idleMin: 10, hospMin: 5, answerSec: 60};
 const $ = id => document.getElementById(id);
@@ -66,6 +98,6 @@ $("save").onclick = async () => {
   } catch (e) { say("Couldn't reach the Hub - try again."); }
   $("save").disabled = false;
 };
-load();
+load(); ttLoad();
 </script>
 </body></html>

@@ -370,7 +370,7 @@ export class CallRoom {
         S.wid = wid; S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; S.calls = {}; S.en = {}; S.enAt = 0; S.cat = {}; S.catAt = 0; S.mo = {}; S.as = {}; S.ra = {}; S.seq++;
         S.stx = { en: {}, ours: {} }; S.sseq = (S.sseq || 0) + 1;                           // (Suite 0.3.48) a new war: a clean status table
         S.speed = {};                                    // (Suite 0.3.48, user: "No memory between wars. Every war should reset Business class markers.")
-        S.act = null;                                    // (Suite 0.3.53) ⇄ Compare activity starts clean for each war
+        S.tt = {};                                       // (Dec 11 2026) ✈ CAT accuracy test: flights in progress (results stay in D1)
         await this.save(); this.broadcastState();
       } else { S.fid = fid; S.start = wid ? Number(w.start) || 0 : 0; }
       S.end = wid ? Number(w.end) || 0 : 0;                // (Suite 0.3.41) known end -> calls clear the moment it passes
@@ -396,8 +396,8 @@ export class CallRoom {
       this.stFromReports("en", L, now); if (Array.isArray(m.ours)) this.stFromReports("ours", m.ours.slice(0, 120).filter(okOu), now);
       await this.commitIfChanged(); return null; }
     const res = (ok, extra) => Object.assign({ t: "res", rid: m.rid || null, ok, at: now }, extra || {});
-    // (Suite 0.3.53) ⇄ Compare activity - both factions' online / idle counts from this room's own reads (actAdd)
-    if (t === "act") { await this.warCtx(); if (!S.wid) return res(false, { why: "nowar" }); return res(true, { act: this.actOut() }); }
+    // (Dec 11 2026) ✈ CAT accuracy test: CAT's predicted landings a tester's war page shows - [[side, id, landing (unix s)]]
+    if (t === "tt") { this.ttCat(Array.isArray(m.list) ? m.list.slice(0, 150) : [], now); return null; }
     if (t === "call") {
       await this.warCtx();
       if (!S.wid || !S.fid) return res(false, { why: "nowar" });
@@ -660,6 +660,56 @@ export class CallRoom {
   // class (Torn's business ticket), around the standard time = standard. Kept per player (S.speed, both lists) for THIS
   // war only - a new war starts with none (user: "No memory between wars. Every war should reset Business class
   // markers."); private jet / airstrip flights leave it as it is (their own times are used).
+  // =====================================================================================================================
+  // ✈ CAT ACCURACY TEST (Dec 11 2026). User: "I want to test the accuracy of our system vs CAT ... Build CAT accuracy test,
+  // this should be kept on the HUB. Update Suite as necessary for the reads that are needed, if any. These reads should
+  // already happen with the war hub data." Our war only (this room). For every flight of either list that LANDS:
+  //   ACTUAL   the moment the live table saw Traveling end (a member's page "rep" = to the second; the room's read "hub"
+  //            = within 10-15 s)
+  //   OURS     the flight start the live table holds (dep: "rep" = seen leaving, "hub" = between two reads) + the flight
+  //            time for that country / plane / learnt business class (FLIGHT_MIN) - what the Suite shows (+-3% window)
+  //   LA       SHADOW (not shown anywhere): at the room's first read of the flight, a member who isn't Online -> take-off
+  //            = their Last Action (buying the ticket is an action) ("la"); Online -> Last Action only caps it ("cap", no
+  //            prediction)
+  //   CAT      testers' Suites with CAT running send CAT's own ETA for flying rows (op "tt", at most once a minute each):
+  //            the first and the latest prediction are kept
+  // One row per landing in D1 travel_test (no names, no player ids - the same as flightLog); kept 30 days; the leaders'
+  // Hub page (Calls settings) shows the summary (worker callsLeaderRoute "travtest.json"). No extra Torn calls.
+  // =====================================================================================================================
+  ttEntry(side, id, now) { const S = this.s; S.tt = S.tt || {}; const k = side + ":" + id;
+    if (!S.tt[k]) { S.tt[k] = { first: now }; const ks = Object.keys(S.tt); if (ks.length > 400) ks.sort((a, b) => S.tt[a].first - S.tt[b].first).slice(0, ks.length - 400).forEach(x => delete S.tt[x]); }
+    return S.tt[k]; }
+  ttLa(side, id, r, now) {
+    const e = this.ttEntry(side, id, now); if (e.laK) return;
+    const lt = Number(r.lt) || 0; if (!lt) return;
+    if (String(r.la || "") !== "Online") { e.laK = "la"; e.laDep = lt; } else { e.laK = "cap"; e.laCap = lt; }
+  }
+  ttCat(list, now) {
+    const T = (this.s.stx || {});
+    for (const x of list) {
+      const side = x && x[0] === "ours" ? "ours" : "en", id = Number(x && x[1]) || 0, land = Number(x && x[2]) || 0;
+      if (!id || !land || !(T[side] && T[side][id] && T[side][id].state === "Traveling")) continue;
+      const e = this.ttEntry(side, id, now);
+      if (!e.c1) e.c1 = [Math.round(now / 1000), land]; e.c2 = [Math.round(now / 1000), land]; e.cn = (e.cn || 0) + 1;
+    }
+  }
+  async ttLand(side, id, prev, row) {
+    const S = this.s, k = side + ":" + id, e = (S.tt || {})[k]; if (S.tt) delete S.tt[k];
+    try {
+      const f = travelOf(prev.desc), fr = flightRow(f.place); if (!fr || !this.env.OC_DB) return;
+      const pt = String(prev.pt || ""), idx = /private/i.test(pt) ? 2 : /light/i.test(pt) ? 1 : prev.sp === "biz" ? 3 : 0, fl = fr[idx] * 60;
+      const actual = Math.round((Number(row.t) || Date.now()) / 1000), ours = Number(prev.dep) ? Number(prev.dep) + fl : 0;
+      const la = e && e.laK === "la" && e.laDep ? e.laDep + fl : 0;
+      if (!ours && !la && !(e && e.c1)) return;                          // nothing to compare
+      const D = this.env.OC_DB;
+      if (!this.ttReady) { await D.prepare("CREATE TABLE IF NOT EXISTS travel_test (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, wid INTEGER, side TEXT, home INTEGER, place TEXT, plane TEXT, fl INTEGER, actual INTEGER, actual_src TEXT, ours INTEGER, ours_src TEXT, la INTEGER, la_kind TEXT, cat1 INTEGER, cat1_at INTEGER, cat2 INTEGER, cat2_at INTEGER, cat_n INTEGER)").run(); this.ttReady = true; }
+      await D.prepare("INSERT INTO travel_test (at, wid, side, home, place, plane, fl, actual, actual_src, ours, ours_src, la, la_kind, cat1, cat1_at, cat2, cat2_at, cat_n) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(Date.now(), Number(S.wid) || 0, side, f.home ? 1 : 0, String(f.place || "").slice(0, 30), ["airliner", "airstrip", "private jet", "business"][idx], fl,
+          actual, row.src === "rep" ? "page" : "hub", ours, String(prev.ds || ""), la, e && e.laK ? e.laK : "", e && e.c1 ? e.c1[1] : 0, e && e.c1 ? e.c1[0] : 0,
+          e && e.c2 ? e.c2[1] : 0, e && e.c2 ? e.c2[0] : 0, e ? e.cn || 0 : 0).run();
+      if (Math.random() < 0.05) await D.prepare("DELETE FROM travel_test WHERE at < ?").bind(Date.now() - 30 * 864e5).run();
+    } catch (x) { /* the test never gets in the way */ }
+  }
   stLearn(side, id, prev, now) {
     if (!prev || !prev.dep || !isAirliner(prev.pt)) return;
     const f = travelOf(prev.desc), fr = flightRow(f.place); if (!fr) return;
@@ -705,6 +755,7 @@ export class CallRoom {
     const prev = T[id];
     if (prev && prev.state === "Traveling" && row.state !== "Traveling") {   // landed
       this.flightLog(side, prev, row);                                 // (Dec 9 2026) the plane-type check (see flightLog)
+      this.ttLand(side, id, prev, row);                                // (Dec 11 2026) ✈ CAT accuracy test (see ttLand)
       this.stLearn(side, id, prev, row.t || Date.now()); }
     row.sp = this.stSp(side, id, row);
     if (prev && this.stKey(prev) === this.stKey(row)) return;
@@ -726,6 +777,7 @@ export class CallRoom {
       // a report's flight start (to the second) beats the read's estimate for the same flight
       if (row.state === "Traveling" && prev && prev.state === "Traveling" && prev.dep && sameFlight(prev.desc, row.desc)) { row.dep = prev.dep; row.ds = prev.ds || ""; }
       else if (row.state === "Traveling" && row.dep) row.ds = "hub";     // (Dec 9 2026) the read's own estimate
+      if (row.state === "Traveling") this.ttLa(side, r.pid, r, now);  // (Dec 11 2026) ✈ test: the Last Action flight start (shadow)
       this.stPut(side, r.pid, row, out); });
     this.stSend(out);
   }
@@ -944,36 +996,6 @@ export class CallRoom {
       Object.keys(S.en).forEach(id => { if (!ids.has(String(id))) delete S.en[id]; });
       const T = (S.stx || {}).en; if (T) Object.keys(T).forEach(id => { if (!ids.has(String(id))) delete T[id]; }); }
     S.enAt = now;
-    this.actAdd("en", M, now);                                          // (Suite 0.3.53) ⇄ Compare activity
-  }
-  // =====================================================================================================================
-  // ⇄ COMPARE ACTIVITY (Suite 0.3.53, Dec 11 2026). User: "We will replace FFScouters Compare Activity with our own on the
-  // HUB, from results already pulled by the HUB every 10-15 seconds from wars. This only needs to be done with wars we are
-  // enlisted for." Every read this room already makes of the enemy faction and of ours (readEnemy / readOurs - every
-  // 15 s before the war, 10 s during it) is counted by Torn's last-action status: Online / Idle / Offline. No extra call.
-  //   S.act = {wid, from, h: {en, ours: {on[24], idle[24], n[24], tot}}, tl: [[slot (unix s, 15 min), enOn, enIdle, enN,
-  //   ourOn, ourIdle, ourN]] (last 48 h), now: {en, ours: {on, idle, tot, at}}} - sums; averages are worked out on "act".
-  // A new war starts it clean (warCtx resets S.act); the hours are TCT (UTC).
-  // =====================================================================================================================
-  actAdd(side, M, now) {
-    const S = this.s; if (!S.wid || !Array.isArray(M) || !M.length) return;
-    const blank = () => ({ on: Array(24).fill(0), idle: Array(24).fill(0), n: Array(24).fill(0), tot: 0 });
-    if (!S.act || S.act.wid !== S.wid) S.act = { wid: S.wid, from: now, h: { en: blank(), ours: blank() }, tl: [], now: {} };
-    const A = S.act; let on = 0, idle = 0;
-    for (const m of M) { const st = String(((m && m.last_action) || {}).status || ""); if (st === "Online") on++; else if (st === "Idle") idle++; }
-    const H = A.h[side], hr = new Date(now).getUTCHours(); H.on[hr] += on; H.idle[hr] += idle; H.n[hr] += 1; H.tot = M.length;
-    A.now[side] = { on, idle, tot: M.length, at: now };
-    const slot = Math.floor(now / 900e3) * 900; let row = A.tl[A.tl.length - 1];
-    if (!row || row[0] !== slot) { row = [slot, 0, 0, 0, 0, 0, 0]; A.tl.push(row); if (A.tl.length > 192) A.tl.splice(0, A.tl.length - 192); }
-    const o = side === "en" ? 1 : 4; row[o] += on; row[o + 1] += idle; row[o + 2] += 1;
-  }
-  actOut() {
-    const A = this.s.act; if (!A || A.wid !== this.s.wid) return null;
-    const avg = (a, n) => a.map((v, i) => n[i] ? Math.round(10 * v / n[i]) / 10 : null);
-    const side = H => ({ on: avg(H.on, H.n), idle: avg(H.idle, H.n), tot: H.tot, n: H.n.reduce((x, y) => x + y, 0) });
-    const r1 = (v, n) => n ? Math.round(10 * v / n) / 10 : null;
-    return { wid: A.wid, from: A.from, h: { en: side(A.h.en), ours: side(A.h.ours) }, now: A.now || {},
-      tl: A.tl.map(r => [r[0], r1(r[1], r[3]), r1(r[2], r[3]), r1(r[4], r[6]), r1(r[5], r[6])]) };
   }
   async readOurs(now) {
     const S = this.s, d = await this.tornGet("faction/members"); if (!d) return;
@@ -993,7 +1015,6 @@ export class CallRoom {
     // hb_live = {state, until, desc, dep, pt, sp, t, rv} as the live table has them (see readEnemy)
     { const T = (S.stx || {}).ours || {}; M.forEach(m => { const r = T[Number(m.id)]; if (r) m.hb_live = liveRow({}, r); }); }
     if (M.length >= 5) await this.shareSnap("members:30s", M, now);       // (Dec 9 2026) for Chain Watch - see shareSnap
-    this.actAdd("ours", M, now);                                        // (Suite 0.3.53) ⇄ Compare activity
     const o = {};
     M.forEach(m => { const id = Number(m.id) || 0; if (!id) return;
       const st = String((m.status || {}).state || "Okay"), la = m.last_action || {};

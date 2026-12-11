@@ -25,9 +25,11 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.53 (test) - ⇄ COMPARE ACTIVITY is our own: the Hub counts both factions' Online / Idle on every war read it already
- *          makes (every 10-15 s, our enlisted war only, from the match). War tab card: now (us / them), by TCT hour (us
- *          beside them), last 24 h lines. The ⇄ buttons (Threats card, termed card) open it - FFScouter isn't needed.
+ *  v0.3.53 (test) - ✈ CAT accuracy test: with CAT on, our war page sends CAT's predicted landings to the Hub once a minute;
+ *          the Hub compares CAT, ours and a hidden Last Action model with each real landing (leaders: Hub → Calls page).
+ *  v0.3.53 (test) - ⚔ FF comes only from FFScouter (your own key, or CAT's saved FFScouter FF on other wars); the Hub shares
+ *          stat estimates only - no FF is worked out from them (the daily battle-stats read is gone). The FFScouter
+ *          script's row badges are no longer read.
  *  v0.3.52 (Dec 11 2026) - PUBLISHED (user: "Publish to main branch, if you havent already.") - every test change below (test builds 0.3.51.110 - 0.3.51.125).
  *  v0.3.52 - ⚔ Torn's Attack button on every war list (ours and other wars) opens the attack in a new tab.
  *  v0.3.52 - ⚔ "Is this our war?" is decided by Torn's own war box: it links to both factions - ours only when one is
@@ -850,7 +852,6 @@
         ocShareAt: 'hbs_share_ocat',           // ms the OC pass rates were last read + sent (any tab) (0.2.55)
         sharePingAt: 'hbs_share_pingat',       // ms the Hub was last asked (any tab) (0.2.55)
         shareDay: 'hbs_share_day',             // TCT day (YYYY-MM-DD) the stats were last sent
-        myBss: 'hbs_my_bss',                   // (0.3.52) {v: your battle-stat score, day} - other wars' FF from the Hub's estimates (once a day)
         ocCurSig: 'hbs_oc_cur_sig',            // (0.2.76) the crime the Hub last showed this member in ("<crime id>" or "0") - a change sends the pass rates
         myOcSync: 'hbs_myoc_sync',             // (0.2.89) the check-in's myoc {at, d} (shared between tabs)
         ocAlAck: 'hbs_oc_al_ack',              // (0.2.94) icon alert: the assignment key you've seen on the OC tab
@@ -1946,16 +1947,6 @@
             #hbs-panel .hbs-scbars i{cursor:pointer;touch-action:manipulation;} #hbs-panel .hbs-scbars i.sel{outline:1.5px solid #fff;outline-offset:0;}
             #hbs-panel .hbs-sctip{position:absolute;top:-4px;background:#2a2f37;border:1px solid var(--acc);border-radius:6px;padding:2px 6px;font-size:10.5px;white-space:nowrap;pointer-events:none;}
             #hbs-panel .hbs-scchart + .hbs-scax{margin-left:20px;}
-            /* (0.3.53) ⇄ Compare activity: per hour a pair of bars (us green / them red), online solid + idle light; last 24 h lines */
-            #hbs-panel .hbs-actbars{position:absolute;inset:0;display:flex;align-items:flex-end;gap:2px;}
-            #hbs-panel .hbs-actbars > i{flex:1 1 0;display:flex;align-items:flex-end;gap:1px;height:100%;min-width:0;}
-            #hbs-panel .hbs-actbars span{flex:1 1 0;display:flex;flex-direction:column-reverse;height:100%;min-width:0;}
-            #hbs-panel .hbs-actbars span b{display:block;background:#3ecf6e;border-radius:1px 1px 0 0;} #hbs-panel .hbs-actbars span em{display:block;background:rgba(62,207,110,.4);}
-            #hbs-panel .hbs-actbars span.e b{background:#ff6b6b;} #hbs-panel .hbs-actbars span.e em{background:rgba(255,107,107,.4);}
-            #hbs-panel .hbs-actbars span.na{background:none;}
-            #hbs-panel .hbs-actk{display:inline-block;width:8px;height:8px;border-radius:2px;margin:0 3px 0 6px;vertical-align:0;} #hbs-panel .hbs-actk.o{background:#3ecf6e;} #hbs-panel .hbs-actk.e{background:#ff6b6b;}
-            #hbs-panel .hbs-actsv{display:block;width:100%;height:62px;margin-top:4px;border-bottom:1px dashed var(--edge);}
-            #hbs-panel .hbs-actsv polyline{fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke;} #hbs-panel .hbs-actsv .o{stroke:#3ecf6e;} #hbs-panel .hbs-actsv .e{stroke:#ff6b6b;}
             /* (0.3.20) FFScouter difficulty tags (rows, tiles, High priority) + the 🚨 High priority card */
             #hbs-panel .hbs-fd{display:inline-block;font:600 10px/1.5 var(--font);border-radius:9px;padding:0 6px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;}
             #hbs-panel .hbs-fd.e{background:rgba(62,207,110,.18);color:#57d98a;} #hbs-panel .hbs-fd.m{background:rgba(255,212,84,.18);color:#ffd454;}
@@ -3666,23 +3657,13 @@
             owh.at = 0;                                                    // the next view picks the merged table up at once
         } catch (e) { /* the Hub reads it itself within 3 min */ }
     }
-    // (0.3.52) your own battle-stat score (sqrt(str) + sqrt(def) + sqrt(spd) + sqrt(dex)) for FF from the Hub's shared
-    // estimates: FF = 1 + 8/3 x theirs / yours (Torn wiki; the same as the site's war targets). Once a TCT day, only while
-    // another faction's war list needs it (no FFScouter key of your own for those players)
-    let myBssBusy = false;
-    function myBss() {
-        const c = store.get(K.myBss, null);
-        if ((!c || c.day !== tctDay()) && getKey() && !myBssBusy && document.visibilityState === 'visible') { myBssBusy = true;
-            // [HB Suite] Torn API — other factions' wars: your own battle stats for your FF from shared estimates (once a day; the number stays on this device)
-            tornGet('https://api.torn.com/user/?selections=battlestats').then(d => { const v = ['strength', 'defense', 'speed', 'dexterity'].reduce((a, k) => a + Math.sqrt(Math.max(0, num(d && d[k]))), 0);
-                if (v > 0) store.set(K.myBss, { v: Math.round(v), day: tctDay() }); }).catch(() => {}).then(() => { myBssBusy = false; }); }
-        return c && num(c.v) > 0 ? num(c.v) : 0;
-    }
-    // the Hub's estimate for a player -> {ff (yours), est ("1.2b"), age (days)} | null
+    // the Hub's shared STAT ESTIMATE for a player -> {ff: null, est ("1.2b"), age (days)} | null
+    // (0.3.53, user: "Each player has their own FFScores compared to other enemies. Use FFScouter to generate these scores.
+    // Stat estimates can be shared via the HUB, but not FF Scores, as these are unique to each user.") no FF is worked out
+    // here any more (the once-a-day battle stats read is gone) - FF comes only from FFScouter with your own key
     function owEst(tid) {
         const e = owh.est[tid]; if (!e || !(num(e[0]) > 0)) return null;
-        const mine = myBss();
-        return { ff: mine > 0 ? 1 + 8 / 3 * num(e[0]) / mine : null, est: String(e[1] || '').toLowerCase(), age: num(e[2]) };
+        return { ff: null, est: String(e[1] || '').toLowerCase(), age: num(e[2]) };
     }
     let ffmSig = '', ffmV = {};
     function ffMerged() {
@@ -4135,7 +4116,6 @@
         out += warRulesRow(W);
         // (0.3.40, user: '"Enemy Scout" and "High Priority" targets can be removed during a termed war.') - Targets only
         const sub = TO ? 'targets' : warSub || (on ? 'targets' : 'scout');
-        if (actOpen) out += actHtml(W);                          // (0.3.53) ⇄ Compare activity (ours, from the Hub)
         out += '<div data-hbc-anchor></div>';                    // 📞 (0.3.41) your call card + 🩹 med-out list go here
         if (!TO) out += chips('ws', on ? [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']] : [['scout', '🔎 Enemy Scout'], ['targets', '🎯 Targets']], sub);
         if (sub === 'scout') out += await scoutHtml(W);
@@ -4269,7 +4249,7 @@
         {
             const R0 = D.record || [], H = D.hitters || {}, U = D.us, C = D.chains || {}, ph = C.pace || {}, po = C.ours || {}, wins = R0.filter(r => r.win).length;
             const vs = (u, sfx) => u != null ? `us ${int(u)}${sfx || ''}` : '';
-            out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">⚠ Threats</span><span class="hbs-chip">vs ${esc(D.name || W.opponent || '?')}</span><button type="button" class="hbs-btn hbs-mini hbs-ghost" data-ffcmp>⇄ Compare activity</button></div>
+            out += `<div class="hbs-card hbs-gold"><div class="hbs-r1"><span class="hbs-name">⚠ Threats</span><span class="hbs-chip">vs ${esc(D.name || W.opponent || '?')}</span>${ffsSeen() ? '<button type="button" class="hbs-btn hbs-mini hbs-ghost" data-ffcmp>⇄ Compare activity</button>' : ''}</div>
                 ${D.summary ? `<div style="text-align:left;line-height:1.45">${esc(D.summary)}</div>` : ''}
                 <div class="hbs-sct4">${tiles([[R0.length ? `${wins}–${R0.length - wins}` : '-', 'Last ' + (R0.length || 10), 'W–L'],
                     [H.active != null ? int(H.active) : '-', 'Active hitters', vs(U && U.active)],
@@ -4364,8 +4344,7 @@
         // (0.3.17) Enemy Scout: tap a W/L box -> that war's details (again = close); tap an hour bar -> its count
         // (0.3.21) Enemy Scout lists: Show more (+5) / Show less
         bodyEl.querySelectorAll('[data-scmore]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.scmore; scMore[k] = (scMore[k] || Number(b.dataset.scstart) || 5) + 5; render(true); }));
-        bodyEl.querySelectorAll('[data-ffcmp]').forEach(b => b.addEventListener('click', ffCompare));   // (0.3.53) ⇄ our Compare activity
-        bodyEl.querySelectorAll('[data-actx]').forEach(b => b.addEventListener('click', () => { actOpen = false; render(true); }));
+        bodyEl.querySelectorAll('[data-ffcmp]').forEach(b => b.addEventListener('click', ffCompare));   // (0.3.41) ⇄ FFScouter's Compare activity
         bodyEl.querySelectorAll('[data-scless]').forEach(b => b.addEventListener('click', () => { delete scMore[b.dataset.scless]; render(true); }));
         bodyEl.querySelectorAll('[data-scw]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.scw); scSel = scSel === i ? null : i; render(true); }));
         bodyEl.querySelectorAll('[data-schr]').forEach(b => b.addEventListener('click', () => { const h = Number(b.dataset.schr); scHr = scHr === h ? null : h; render(true); }));
@@ -5113,7 +5092,7 @@
         return `<div class="hbs-tw${min ? ' min' : ''}${o.started && o.halt ? ' stop' : ''}"><div class="r1"><span class="nm"><b>⚖ Termed war</b> <span class="vs">vs ${en}</span></span>
             <span class="ex"><small>Expected final</small>${F ? `<span class="rows"><span class="them">${en}</span><b>${ap}${int(F.them)}</b><span class="us">${OUR}</span><b>${ap}${int(F.us)}</b></span>` : exp}</span>
             <span class="rt"><span class="bd ${o.win ? 'w' : 'l'}">${o.win ? 'TERMED WIN' : 'TERMED LOSS'}</span><button type="button" class="mn" data-twmin>${min ? '▾ Show' : '▴ Hide'}</button></span></div>
-            <div class="cmp"><button type="button" class="cp" data-twcmp>⇄ Compare activity</button></div>
+            ${ffsSeen() ? '<div class="cmp"><button type="button" class="cp" data-twcmp>⇄ Compare activity</button></div>' : ''}
             <div class="now"><small>Right now</small><b>${esc(termLine(o))}</b><div class="xf">Expected final: ${exp}</div></div>
             <div class="tl">${tl}</div>
             ${chips.length ? `<div class="tm">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}${mo}</div>`;
@@ -5125,48 +5104,10 @@
     // button); FFScouter only puts that button on Torn's war page, so elsewhere the Suite says so.
     const ffsSeen = () => { if (store.get('hbs_ffs_seen', 0)) return true;
         if (document.querySelector('[class*="_ff-filter-box"], .ff-column, .ffscouter-cell, .ffscouter-header')) { store.set('hbs_ffs_seen', 1); return true; } return false; };
-    // =================================================================================================================
-    // ⇄ COMPARE ACTIVITY - OUR OWN (0.3.53, Dec 11 2026). User: "We will replace FFScouters Compare Activity with our own
-    // on the HUB, from results already pulled by the HUB every 10-15 seconds from wars. This only needs to be done with
-    // wars we are enlisted for." The call room counts both factions' Online / Idle / Offline on every read it already makes
-    // (gate/callroom.js actAdd) from the match onwards; this card asks it (calls module ask {t:"act"}, at most every
-    // 30 s) - no Torn call, no FFScouter. The ⇄ buttons (Threats card, termed card) open it on the War tab.
-    // =================================================================================================================
-    let actOpen = false, actD = null, actAt = 0, actBusy = false, actErr = '';
-    function ffCompare() {   // (name kept - the buttons call it) now opens OUR compare card
-        actOpen = true; tab = 'wars'; store.set(K.tab, tab); if (collapsed) setCollapsed(false); else render();
-    }
-    async function actLoad() {
-        if (actBusy || Date.now() - actAt < 30e3 || !HBC || !HBC.act) return;
-        actBusy = true;
-        try { const r = await HBC.act(); if (r && r.ok && r.act) { actD = r.act; actErr = ''; } else actErr = r && r.why === 'nowar' ? 'No war of ours on the Hub yet.' : 'The Hub didn\'t answer - try again in a moment.'; actAt = Date.now(); }
-        catch (e) { actErr = 'The Hub didn\'t answer - try again in a moment.'; actAt = Date.now(); }
-        actBusy = false; if (tab === 'wars' && actOpen && !collapsed) render(true);
-    }
-    function actHtml(W) {
-        actLoad();
-        const head = `<div class="hbs-r1"><span class="hbs-name">⇄ Compare activity</span><span class="hbs-chip">vs ${esc((W && W.opponent) || '?')}</span><button type="button" class="hbs-btn hbs-mini hbs-ghost" data-actx>✕</button></div>`;
-        const A = actD;
-        if (!A) return `<div class="hbs-card">${head}<div class="hbs-hint">${actErr ? esc(actErr) : 'Loading from the Hub…'}</div></div>`;
-        const E = A.h.en, O = A.h.ours, Ne = A.now.en || {}, No = A.now.ours || {};
-        const nowT = (x, lbl) => [x.tot ? `${int(x.on || 0)}<small style="opacity:.6"> +${int(x.idle || 0)}</small>` : '-', lbl, x.tot ? `online + idle of ${int(x.tot)}` : ''];
-        // by TCT hour: ours (green) beside theirs (red), Online solid + Idle lighter on top
-        const tops = []; for (let h = 0; h < 24; h++) tops.push(num(E.on[h]) + num(E.idle[h]), num(O.on[h]) + num(O.idle[h]));
-        const top = Math.max(10, Math.ceil(Math.max(...tops) / 10) * 10), pc = v => Math.max(0, Math.round(100 * num(v) / top));
-        const lines = []; for (let y = 0; y <= top; y += 10) lines.push(y);
-        const bar = (S, h, c) => S.on[h] == null ? `<span class="na"></span>` : `<span class="${c}"><b style="height:${pc(S.on[h])}%"></b><em style="height:${pc(S.idle[h])}%"></em></span>`;
-        const hours = []; for (let h = 0; h < 24; h++) hours.push(`<i title="${String(h).padStart(2, '0')}:00 TCT - us ${O.on[h] == null ? '-' : O.on[h] + ' on, ' + O.idle[h] + ' idle'} · them ${E.on[h] == null ? '-' : E.on[h] + ' on, ' + E.idle[h] + ' idle'}">${bar(O, h, 'o')}${bar(E, h, 'e')}</i>`);
-        // the last 24 hours, 15-minute steps: online counts as two lines
-        const tl = (A.tl || []).slice(-96), mx = Math.max(10, ...tl.map(r => Math.max(num(r[1]) + num(r[2]), num(r[3]) + num(r[4]))));
-        const since = A.from ? Math.max(0, Math.round((Date.now() - A.from) / 3600e3)) : 0;
-        return `<div class="hbs-card hbs-actc">${head}
-            <div class="hbs-sct4">${tiles([nowT(No, 'Us now'), nowT(Ne, 'Them now')])}</div>
-            <div class="hbs-r1" style="margin-top:6px"><span class="hbs-name" style="font-size:12px">By hour <small style="opacity:.6;font-weight:normal">TCT · average</small></span><span class="hbs-chip"><span class="hbs-actk o"></span>us <span class="hbs-actk e"></span>them</span></div>
-            <div class="hbs-scchart hbs-actch">${lines.map(y => `<div class="g" style="bottom:${100 * y / top}%"></div><span class="y" style="bottom:${100 * y / top}%">${y}</span>`).join('')}<div class="hbs-actbars">${hours.join('')}</div></div>
-            <div class="hbs-scax"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
-            ${tl.length > 1 ? `<div class="hbs-r1" style="margin-top:8px"><span class="hbs-name" style="font-size:12px">Last ${Math.round(tl.length / 4)} h <small style="opacity:.6;font-weight:normal">online + idle</small></span></div>
-            <svg class="hbs-actsv" viewBox="0 0 300 62" preserveAspectRatio="none"><polyline points="${tl.map((r, i) => r[3] == null ? '' : `${(i / Math.max(1, tl.length - 1) * 300).toFixed(1)},${(60 - 60 * (num(r[3]) + num(r[4])) / mx).toFixed(1)}`).filter(Boolean).join(' ')}" class="o"/><polyline points="${tl.map((r, i) => r[1] == null ? '' : `${(i / Math.max(1, tl.length - 1) * 300).toFixed(1)},${(60 - 60 * (num(r[1]) + num(r[2])) / mx).toFixed(1)}`).filter(Boolean).join(' ')}" class="e"/></svg>` : ''}
-            <div class="hbs-hint">From the Hub's own war reads (every 10-15 s) since the match${since ? ` · ${since} h of data` : ''} - no API calls from your key. Solid = online, light = idle.</div></div>`;
+    function ffCompare() {
+        const f = [...document.querySelectorAll('button')].find(x => /Compare Activity/i.test(x.textContent) && !x.closest('#hbs-panel, #hbs-twcard, #hbf-panel'));
+        // [HB Suite] FFScouter — presses FFScouter's own "Compare Activity" (FFScouter does the rest)
+        if (f) f.click(); else toast("FFScouter's Compare activity is on Torn's war page - open the war list, then tap it again.", true);
     }
     // (0.3.41, user: "The header is still delayed in showing. It's taking 5+ seconds to be shown. How can we render this
     // faster? Is it relying on other information before posting?") it waited for CAT to draw its own bar first (CAT reads
@@ -13247,6 +13188,7 @@
         } catch (e) { /* */ } }
     }
     const outSeen = {}, outWarned = {}, outBooked = {}, relDone = {};
+    let ttAt = 0;                                                       // (0.3.53) ✈ CAT accuracy test - last sample
     function outTick() {
         if (!S.wid) return;
         const M = (SU.laMap && SU.laMap()) || {}, mine = myCall();
@@ -13438,6 +13380,20 @@
             const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '']); repO = {};      // (0.3.48) our list, the same
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
             send({ t: 'st', list: list2, ours: listO }); }, 300); }
+        // (0.3.53, user: "Build CAT accuracy test, this should be kept on the HUB. Update Suite as necessary for the reads
+        // that are needed, if any.") the ONE thing the Hub can't see: CAT's own landing prediction. With CAT running on our
+        // war page, once a minute, CAT's "ETA ~1:32" / "ETA ~49min" of every flying row (both lists) goes to the call room
+        // as a landing time [side, player id, unix s] - the Hub compares it, ours and a hidden Last Action model with the
+        // real landing (gate/callroom.js ttLand; leaders see it on the Hub's Calls page). Nothing else is read or sent.
+        try { if (CAT.on && live && Date.now() - ttAt > 60e3) { ttAt = Date.now(); const L = [], nw = Date.now() / 1000;
+            document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { const side = ulSide(ul); if (side !== 'en' && side !== 'ours') return;
+                [...ul.children].forEach(li => { const c = li.querySelector('.cat-travel-text'); if (!c) return;
+                    const t = String(((c.closest('[class*="status"]') || c.parentElement || c).textContent) || '').replace(/\s+/g, ' ');
+                    const hm = /ETA\s*~?\s*(\d+):(\d{2})/i.exec(t), mn = /ETA\s*~?\s*(\d+)\s*min/i.exec(t), sec = hm ? num(hm[1]) * 3600 + num(hm[2]) * 60 : mn ? num(mn[1]) * 60 : 0;
+                    const a = li.querySelector('a[href*="XID="]'), id = a ? num((/XID=(\d+)/.exec(a.getAttribute('href') || '') || [])[1]) : 0;
+                    if (id && sec) L.push([side, id, Math.round(nw + sec)]); }); });
+            // [HB Suite] Hub API (calling) — CallRoom "tt": CAT's predicted landings on this war page (accuracy test)
+            if (L.length) send({ t: 'tt', list: L.slice(0, 150) }); } } catch (e) { /* the test never breaks the page */ }
         // (0.2.0, user "2. Yes") pass what CAT shows as called to the Hub - on a change, and every 30 s while anything
         // is called (so it doesn't go stale). Waits 3 s after CAT appears so its first load isn't sent as "nobody".
         try { catMirSync(); } catch (e) { /* */ }                          // (0.3.41) end CAT copies of ended Suite calls
@@ -14090,13 +14046,13 @@ ${WF_PANEL_CSS}`;
         // (0.3.52) the Hub's shared FFScouter estimate (7 days) with YOUR battle stats -> your FF (owroom.js, picked "B")
         const h = SU.owEst ? SU.owEst(tid) : null; if (h && h.ff != null) return { ff: h.ff, est: h.est, src: 'h' };
         const cc = owCatFf(tid);
-        const b = li.querySelector('.ff-column'), bt = b ? b.textContent : '', n = /fair fight\s*([\d.]+)/i.exec(bt);
+        // (0.3.53, user: "3. Replace with ours.") the FFScouter SCRIPT's row badges (.ff-column / .ffscouter-cell /
+        // data-est-value) are no longer read - the estimate comes from the Hub's shared estimates instead. Still used on
+        // other factions' wars (user: "use CAT for outside wars"): CAT's saved FFScouter FF and its IPS column.
         const ti = (li.querySelector('.ti-column') || {}).textContent || '', cf = /FF\s*([\d.]+)/.exec(ti), ce = /^\s*([\d.]+\s*[KMBT])/i.exec(ti);
-        const fs = ((li.querySelector('.ffscouter-cell') || {}).textContent || '').trim(), dv = num(li.getAttribute('data-est-value'));
-        const be = /^\s*([\d.]+\s*[kmbt])/i.exec(bt);
-        const est = fs || (be ? be[1].replace(/\s/g, '').toLowerCase() : '') || (dv > 0 ? shortMoney(dv).replace(/^\$/, '').toLowerCase() : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '') || (h ? h.est : '');   // (0.3.52) + the Hub's estimate (no FF of yours yet)
+        const est = (h ? h.est : '') || (ce ? ce[1].replace(/\s/g, '').toLowerCase() : '');
         if (cc && cc.ff != null) return { ff: cc.ff, est: est || cc.est, src: 'c' };                  // (test 3) CAT's saved FFScouter FF
-        return { ff: n ? Number(n[1]) : cf ? Number(cf[1]) : null, est: est || (cc ? cc.est : ''), src: 'r' };
+        return { ff: cf ? Number(cf[1]) : null, est: est || (cc ? cc.est : ''), src: h ? 'h' : 'r' };
     }
     // one row in our format (cells made once, rewritten only when they change)
     function owRow(li, r, f) {
@@ -15844,7 +15800,6 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         set, save: (k, v) => { set[k] = v; store.set(k, v); if (k === 'catOne') CAT.atkW = 0; drawAll(); },
         catState: () => (CAT.on ? 'found on this page' : CAT.everSeen ? 'not on this page' : 'not seen yet'),
         ourWar: () => ourWarHere(),                                    // (0.3.41) this page's war confirmed as ours
-        act: () => ask({ t: 'act' }),                                  // (0.3.53) ⇄ Compare activity from the call room's own reads
         stLive: () => !!(ws && ws.readyState === 1 && !polling && S.stxAt),   // (0.3.48) the live status table is coming in
         // (0.3.47) our own faction page, or the enemy's / our faction profile (the saved war): ours without any check
         ourWarUrl: () => { const W = warNow(); if (!W) return false; const u = location.href;
