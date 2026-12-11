@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.52 (test) - 🏦 Vault Send opens Torn's own Give to User link (giveMoneyTo + money) - player, amount and Give money
+ *          already filled in; the leader presses Give.
  *  v0.3.52 (test) - ✈ Flight estimates allow for Torn's +-3% flight-time variance: the countdown runs to the EARLIEST landing,
  *          then shows "landing"; the tooltip gives the window ("lands between 14:02 and 14:10").
  *  v0.3.52 (test) - ⚔ OTHER FACTIONS' WARS without CAT, through the Hub (picked "B, with C"): Suites viewing a war report
@@ -11424,29 +11426,17 @@
         if (bal == null) { vt.msg = `Torn didn't list ${x.name}'s balance (your key needs faction API access).`; return; }
         vt.fb[x.pid] = bal;
         if (bal < num(x.amount)) { vt.msg = `${x.name} has ${money(bal)} - not enough for ${money(x.amount)}.`; return; }
-        store.set('vaultFill', { pid: num(x.pid), name: String(x.name || ''), amount: num(x.amount), at: Date.now() });
-        const u = 'https://www.torn.com/factions.php?step=your&type=1#/tab=controls', w = window.open(u, '_blank');
+        // (0.3.52, user: "The Vault tab did not load the url to give the money correctly. This can be done via a link, like the
+        // Payout Calculator pay system.") Torn's own link fills Give to User - the player, the amount and "Give money"
+        // (giveMoneyTo / money; the Payout Calculator uses addMoneyTo for Add to balance). Checked on Chrome Dec 11 2026.
+        // The leader still checks it and presses Torn's Give button - nothing is sent by the Suite.
+        const u = `https://www.torn.com/factions.php?step=your#/tab=controls&giveMoneyTo=${num(x.pid)}&money=${Math.round(num(x.amount))}`, w = window.open(u, '_blank');
         if (w) { try { w.opener = null; } catch (e) { /* */ } } else location.href = u;
-        toast(`${x.name} has ${money(bal)} ✓ - Give to User opened with ${money(x.amount)}. Press Torn's Give, then ✓ Sent here.`, true);
+        toast(`${x.name} has ${money(bal)} ✓ - Give to User opened with ${money(x.amount)}. Press Torn's Give money, then ✓ Sent here.`, true);
     }
-    // on Torn's faction Controls page: type the player + amount into Give to User (once per Send, only while you're looking
-    // at the page); you pick the player from Torn's list and press Give yourself
-    setInterval(() => {
-        try {
-            const f = store.get('vaultFill', null); if (!f || Date.now() - num(f.at) > 180e3) return;
-            if (!/factions\.php/.test(location.href) || document.visibilityState !== 'visible' || !document.hasFocus()) return;
-            const P = document.querySelector('#option-give-to-user'); if (!P || !P.offsetWidth) return;
-            const who = P.querySelector('input[name="searchAccount"]'), amt = [...P.querySelectorAll('input.input-money[type="text"]')].find(i => i.offsetWidth > 0);
-            if (!who || !amt) return;
-            const setV = (i, v) => { const dsc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'); dsc.set.call(i, v);
-                ['input', 'change', 'keyup'].forEach(t => i.dispatchEvent(new Event(t, { bubbles: true }))); };
-            setV(who, `${f.name} [${f.pid}]`); setV(amt, Math.round(num(f.amount)).toLocaleString('en-US'));
-            const g = P.querySelector('#give-money'); if (g && !g.checked) g.click();
-            store.set('vaultFill', null);
-            P.scrollIntoView({ block: 'center' }); P.style.outline = '2px solid #FFB454'; setTimeout(() => { P.style.outline = ''; }, 8000);
-            toast(`🏦 ${f.name}: ${money(f.amount)} typed in - pick ${f.name} from Torn's list, check the amount, then press Give money.`, true);
-        } catch (e) { /* never in the way */ }
-    }, 1000);
+    // (0.3.52) the old "type it into the Give to User form" helper (vaultFill) is gone - Torn's link does it; a fill left
+    // from an older build is cleared
+    try { store.set('vaultFill', null); } catch (e) { /* */ }
     // the badge + a toast for new requests (Leader / Co-leader only; every 60 s while the page is visible)
     async function vtPoll() {
         if (!vtBanker() || document.visibilityState !== 'visible') return;

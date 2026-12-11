@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51.121
+// @version      0.3.51.122
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51.121';
+    const VERSION = '0.3.51.122';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -8921,27 +8921,11 @@
         if (bal == null) { vt.msg = `Torn didn't list ${x.name}'s balance (your key needs faction API access).`; return; }
         vt.fb[x.pid] = bal;
         if (bal < num(x.amount)) { vt.msg = `${x.name} has ${money(bal)} - not enough for ${money(x.amount)}.`; return; }
-        store.set('vaultFill', { pid: num(x.pid), name: String(x.name || ''), amount: num(x.amount), at: Date.now() });
-        const u = 'https://www.torn.com/factions.php?step=your&type=1#/tab=controls', w = window.open(u, '_blank');
+        const u = `https://www.torn.com/factions.php?step=your#/tab=controls&giveMoneyTo=${num(x.pid)}&money=${Math.round(num(x.amount))}`, w = window.open(u, '_blank');
         if (w) { try { w.opener = null; } catch (e) {   } } else location.href = u;
-        toast(`${x.name} has ${money(bal)} ✓ - Give to User opened with ${money(x.amount)}. Press Torn's Give, then ✓ Sent here.`, true);
+        toast(`${x.name} has ${money(bal)} ✓ - Give to User opened with ${money(x.amount)}. Press Torn's Give money, then ✓ Sent here.`, true);
     }
-    setInterval(() => {
-        try {
-            const f = store.get('vaultFill', null); if (!f || Date.now() - num(f.at) > 180e3) return;
-            if (!/factions\.php/.test(location.href) || document.visibilityState !== 'visible' || !document.hasFocus()) return;
-            const P = document.querySelector('#option-give-to-user'); if (!P || !P.offsetWidth) return;
-            const who = P.querySelector('input[name="searchAccount"]'), amt = [...P.querySelectorAll('input.input-money[type="text"]')].find(i => i.offsetWidth > 0);
-            if (!who || !amt) return;
-            const setV = (i, v) => { const dsc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'); dsc.set.call(i, v);
-                ['input', 'change', 'keyup'].forEach(t => i.dispatchEvent(new Event(t, { bubbles: true }))); };
-            setV(who, `${f.name} [${f.pid}]`); setV(amt, Math.round(num(f.amount)).toLocaleString('en-US'));
-            const g = P.querySelector('#give-money'); if (g && !g.checked) g.click();
-            store.set('vaultFill', null);
-            P.scrollIntoView({ block: 'center' }); P.style.outline = '2px solid #FFB454'; setTimeout(() => { P.style.outline = ''; }, 8000);
-            toast(`🏦 ${f.name}: ${money(f.amount)} typed in - pick ${f.name} from Torn's list, check the amount, then press Give money.`, true);
-        } catch (e) {   }
-    }, 1000);
+    try { store.set('vaultFill', null); } catch (e) {   }
     async function vtPoll() {
         if (!vtBanker() || document.visibilityState !== 'visible') return;
         try {
