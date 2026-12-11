@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.50
+// @version      0.3.51
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,11 +25,12 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.51 (test) - 🏦 VAULT tab (☰ Menu): ask for money from your faction balance (your own key reads it), one request at a
+ *  v0.3.51 (Dec 10 2026) - PUBLISHED (user: "Build and publish to the main branch.") - every test change below (test builds 0.3.50.105 - 0.3.50.109 + the bar change).
+ *  v0.3.51 - 🏦 VAULT tab (in the bottom tab bar: Home · Chain · OC · War · Vault · ☰ Menu): ask for money from your faction balance (your own key reads it), one request at a
  *          time, flag "only while I'm online", a note; Leader / Co-leader / Leadership: the Queue (Ready / Held), Send → checks the
  *          member's balance and opens Torn's Give to User with the player + amount typed in, ✓ Sent / ✕ Decline. Badge +
  *          a toast for new requests (leaders). Also: the 🏆 Boards tab opens again; Sort list has "Score low → high".
- *  v0.3.51 (test) - 📣 OC Notify (members without the Suite) no longer alerts: no launcher / dock / pill light, not counted in
+ *  v0.3.51 - 📣 OC Notify (members without the Suite) no longer alerts: no launcher / dock / pill light, not counted in
  *          🔔 Leader alerts, its OC card isn't red. The lists stay as they were.
  *  v0.3.50 (Dec 10 2026) - PUBLISHED (user: "Publish to the main build.") - every test change below (test builds 0.3.49.86 - 0.3.49.104).
  *  v0.3.50 - Assist requests + rallies work on the enlisted war's enemies from the moment the war is matched (not
@@ -780,7 +781,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.50';
+    const VERSION = '0.3.51';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -2411,7 +2412,9 @@
         // (0.3.33, user: "Remove it") the 👤 Me tab is gone - your profile is on 🏠 Home; a saved 'me' tab opens Home
         { id: 'boards', icon: '🏆', label: 'Boards' }, { id: 'members', icon: '👥', label: 'Members' },
         { id: 'history', icon: '📜', label: 'History' }, { id: 'news', icon: '📰', label: 'News' }, { id: 'payouts', icon: '💰', label: 'Payouts' }, { id: 'scripts', icon: '🧩', label: 'Scripts' },
-        { id: 'vault', icon: '🏦', label: 'Vault' },   // (0.3.51 test) ask for money from your faction balance; Leader / Co-leader: the queue
+        { id: 'vault', icon: '🏦', label: 'Vault', main: true },   // (0.3.51) ask for money from your faction balance; Leader / Co-leader / Leadership: the queue
+        // (0.3.51, user: "Vault tab should be on the list of tabs on the main page of the Suite") - main: true puts 🏦 in the
+        // bottom bar between ⚔ War and ☰ Menu (BAR_MAX 4 -> 5), so it is no longer in the ☰ Menu grid
         // href = a Hub page that opens in a new tab (0.2.1, user: "OC Management, Panel Editor and Payout Calculator should
         // just link to the hub, not have independently built pages")
         { id: 'alerts', icon: '🔔', label: 'Alerts', lead: true }, { id: 'announce', icon: '📢', label: 'Announce', lead: true }, { id: 'ocm', icon: '🗂', label: 'OC Management ↗', lead: true, href: '/l/oc.html' },
@@ -6809,7 +6812,7 @@
     // (0.2.1: the Home panel show / hide / reorder was REVERTED - user: "Revert the panel show/hide functions. We'll
     // revisit this later." The tab layout stays.)
     // =====================================================================
-    const BAR_MAX = 4;
+    const BAR_MAX = 5;   // (0.3.51) was 4 - 🏦 Vault joined the bar (Home · Chain · OC · War · Vault + ☰ Menu)
     const LAY_DEF = () => ({ order: [], bar: TABS.filter(t => t.main && t.id !== 'more').map(t => t.id), hide: [] });
     let LAY = null;
     const lay = () => LAY || (LAY = LAY_DEF());   // (0.2.15) Layout settings removed (user) - the default order / bar, saved layouts ignored
