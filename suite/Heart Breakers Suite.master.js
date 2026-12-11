@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51
+// @version      0.3.52
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,36 +25,37 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.52 (test) - ⚔ Torn's Attack button on every war list (ours and other wars) opens the attack in a new tab.
- *  v0.3.52 (test) - ⚔ "Is this our war?" is decided by Torn's own war box: it links to both factions - ours only when one is
+ *  v0.3.52 (Dec 11 2026) - PUBLISHED (user: "Publish to main branch, if you havent already.") - every test change below (test builds 0.3.51.110 - 0.3.51.125).
+ *  v0.3.52 - ⚔ Torn's Attack button on every war list (ours and other wars) opens the attack in a new tab.
+ *  v0.3.52 - ⚔ "Is this our war?" is decided by Torn's own war box: it links to both factions - ours only when one is
  *          Heart Breakers (51384). Rows link to their own faction too, so a list of another faction is never treated as
  *          ours (no Call / Active calls / our filters on other factions' wars, whatever the saved war says).
- *  v0.3.52 (test) - ⚔ Other wars' FF estimates are collected by the members: a Suite with its own FFScouter key shares the
+ *  v0.3.52 - ⚔ Other wars' FF estimates are collected by the members: a Suite with its own FFScouter key shares the
  *          estimates it reads (numbers only) through the Hub, so members without a key get their FF too.
- *  v0.3.52 (test) - 🏦 Vault: the online dots come from the Hub's member reading (matched the Hub, refreshed each minute);
+ *  v0.3.52 - 🏦 Vault: the online dots come from the Hub's member reading (matched the Hub, refreshed each minute);
  *          the ☰ Menu badge no longer repeats the Vault count (Vault has its own button).
- *  v0.3.52 (test) - 🏦 Vault Send opens Torn's own Give to User link (giveMoneyTo + money) - player, amount and Give money
+ *  v0.3.52 - 🏦 Vault Send opens Torn's own Give to User link (giveMoneyTo + money) - player, amount and Give money
  *          already filled in; the leader presses Give.
- *  v0.3.52 (test) - ✈ Flight estimates allow for Torn's +-3% flight-time variance: the countdown runs to the EARLIEST landing,
+ *  v0.3.52 - ✈ Flight estimates allow for Torn's +-3% flight-time variance: the countdown runs to the EARLIEST landing,
  *          then shows "landing"; the tooltip gives the window ("lands between 14:02 and 14:10").
- *  v0.3.52 (test) - ⚔ OTHER FACTIONS' WARS without CAT, through the Hub (picked "B, with C"): Suites viewing a war report
+ *  v0.3.52 - ⚔ OTHER FACTIONS' WARS without CAT, through the Hub (picked "B, with C"): Suites viewing a war report
  *          changes seen on Torn's rows (flight starts to the second), one Suite reads that faction only when something
  *          changed, the Hub reads each viewed faction every 3 min (faster with opt-in keys) - everyone shares one table:
  *          where they're flying + landing window, hospital / jail release, last action. FF: the Hub's shared FFScouter
  *          estimates (7 days) + your own battle stats (read once a day) = your FF.
- *  v0.3.52 (test) - 🛰 ⚙ → Sharing: "Keep the Hub up to date" shows whether you lend a key to the Hub's background reads -
+ *  v0.3.52 - 🛰 ⚙ → Sharing: "Keep the Hub up to date" shows whether you lend a key to the Hub's background reads -
  *          switched on / off only on the Hub's My data & sharing page (the Suite never sends a key).
- *  v0.3.52 (test) - ⚔ Our war's revive icon comes from the Hub only (CAT's icon no longer read).
- *  v0.3.52 (test) - ⚔ War lists: LAct no longer needs CAT. Our war (both lists) = the Hub's own reads of both factions (every
+ *  v0.3.52 - ⚔ Our war's revive icon comes from the Hub only (CAT's icon no longer read).
+ *  v0.3.52 - ⚔ War lists: LAct no longer needs CAT. Our war (both lists) = the Hub's own reads of both factions (every
  *          10-15 s); other wars = Torn's reading with your key (once per 2 min per faction); online = Now from Torn's row.
  *          CAT's L.Act column is hidden on war lists.
- *  v0.3.52 (test) - ⛓ "Hits ready": Away and idle are one rule - counted while their Torn last action is under 10 min old
+ *  v0.3.52 - ⛓ "Hits ready": Away and idle are one rule - counted while their Torn last action is under 10 min old
  *          (needs the Hub's la_at).
- *  v0.3.52 (test) - ⛓ Chain Watch queue: the top 3 cards are active members only (online, idle or Away); offline members who
+ *  v0.3.52 - ⛓ Chain Watch queue: the top 3 cards are active members only (online, idle or Away); offline members who
  *          are still queued move to an "Offline · still queued" list under them (keeping their queue #); fewer than 3
  *          active = a dashed "No one else active" slot. The count reads "N active".
- *  v0.3.52 (test) - 🏦 Vault: "Mine" is now "My Requests"; "Only while I'm online" is a checkbox.
- *  v0.3.52 (test) - ⛓ Chain Watch reads your energy and cooldown icons straight off Torn's page (sidebar / PDA header bar),
+ *  v0.3.52 - 🏦 Vault: "Mine" is now "My Requests"; "Only while I'm online" is a checkbox.
+ *  v0.3.52 - ⛓ Chain Watch reads your energy and cooldown icons straight off Torn's page (sidebar / PDA header bar),
  *          every second while the Suite is open and Torn is the focused tab: your line and queue tile change the moment
  *          Torn's bar does, a cooldown that ends early clears, a new cooldown triggers one fresh API read; queued, the
  *          change reaches the Hub at once (then at most every 5 s). No extra API use for the reading.
@@ -814,7 +815,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51';
+    const VERSION = '0.3.52';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
