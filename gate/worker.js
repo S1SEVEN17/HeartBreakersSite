@@ -624,7 +624,11 @@ async function vaultOp(env, who, b) {
   if (!banker) return {ok: false, why: "bankers", error: "Leader, Co-leader and Leadership only."};
   if (d === "queue") {
     const q = await DB.prepare("SELECT * FROM vault_req WHERE status = 'pending' ORDER BY at ASC LIMIT 100").all();
-    return {ok: true, list: (q.results || []).map(vaultRow)};
+    // (Dec 11 2026, user: "User is online, but the script doesn't show it. Any time a status icon is shown via Suite, it
+    // should match the data on the hub.") each requester's Online / Idle / Offline from the Hub's own member reading
+    const list = (q.results || []).map(vaultRow), S = await hubMemberStatus(env);
+    const on = {}; for (const r of list) { const x = S.m[String(r.pid)]; if (x) on[r.pid] = x; }
+    return {ok: true, list, on, on_at: S.at};
   }
   if (d === "count") {
     const q = await DB.prepare("SELECT id FROM vault_req WHERE status = 'pending' ORDER BY at ASC LIMIT 100").all();
@@ -3400,6 +3404,16 @@ async function warFeedOurs(env) {
     // (Dec 10 2026) + the call room's live-table extras (hb_live: newest state, business class sp, t, revive setting)
     return liveRow({pid: Number(m.id), state: st, until: Number(s.until) || 0, desc: String(s.description || "").slice(0, 60), dep: Number(m.hb_dep) || 0,
       pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : ""}, m.hb_live); })};
+}
+// (Dec 11 2026) OUR MEMBERS' ONLINE STATUS AS THE HUB HAS IT - one place for every status icon the Suite shows: the call
+// room's 30 s reading during a war ('members:30s', while under 2 min old), else the Hub's 3-minute reading
+// ('members:live', ocFeedPull). No Torn call. -> {at (ms), m: {pid: {s: "Online"|"Idle"|"Offline", lt (unix s)}}}
+async function hubMemberStatus(env) {
+  const pick = async ds => { const r = await ocSnapGet(env, "hub", ds).catch(() => null); return r && Array.isArray(r.data) ? r : null; };
+  let r = await pick("members:30s"); if (!r || Date.now() - Number(r.as_of) > 120e3) r = await pick("members:live");
+  const m = {}; if (r) for (const x of r.data) { const id = Number(x && x.id); if (!id) continue; const la = x.last_action || {};
+    m[String(id)] = {s: String(la.status || ""), lt: Number(la.timestamp) || 0}; }
+  return {at: r ? Number(r.as_of) || 0 : 0, m};
 }
 // a completed-crimes list -> the compact rows of oc_snap hub 'recent' (the Hub's pull and the feeder's upload)
 const ocRecentRows = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.executed_at).map(c => {

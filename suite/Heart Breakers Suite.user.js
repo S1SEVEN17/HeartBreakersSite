@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.51.122
+// @version      0.3.51.123
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.51.122';
+    const VERSION = '0.3.51.123';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -5702,7 +5702,8 @@
         const put = (host, cls, k) => { if (!host) return; let b = host.querySelector('.hbs-badge');
             if (!k) { if (b) b.remove(); return; }
             if (!b) { b = el('span', 'hbs-badge' + (cls ? ' ' + cls : '')); host.appendChild(b); } b.textContent = k > 99 ? '99+' : String(k); };
-        if (tabsEl) { put(tabsEl.querySelector('button[data-tab="more"]'), '', n); put(tabsEl.querySelector('button[data-tab="vault"]'), '', nv); }
+        const vIn = !!(tabsEl && tabsEl.querySelector('button[data-tab="vault"]'));
+        if (tabsEl) { put(tabsEl.querySelector('button[data-tab="more"]'), '', vIn ? na : n); put(tabsEl.querySelector('button[data-tab="vault"]'), '', nv); }
         if (bodyEl) { put(bodyEl.querySelector('.hbs-more button[data-gotab="alerts"]'), '', na); put(bodyEl.querySelector('.hbs-more button[data-gotab="vault"]'), '', nv); }
         if (launcher) put(launcher, 'hbs-lb', n);
     }
@@ -8785,15 +8786,8 @@
     }
     async function vtQueueLoad() {
         // [HB Suite] Hub API — op "vault" queue (Leader / Co-leader): every request waiting
-        try { const r = await hub('vault', { do: 'queue' }); if (r && r.ok) { vt.queue = r.list || []; vt.n = vt.queue.length; vt.ids = vt.queue.map(x => x.id); } } catch (e) { vt.msg = 'The Hub didn\'t answer - try ↻.'; }
-        if ((vt.queue || []).some(x => x.online) && getKey() && Date.now() - vt.onAt > 60e3) {
-            vt.onAt = Date.now();
-            try {
-                // [HB Suite] Torn API — Vault (leaders): who's online, for "only while I'm online" requests (faction/members, your key; at most once a minute)
-                const d = await tornGet('https://api.torn.com/v2/faction/members'), L = Array.isArray(d && d.members) ? d.members : Object.values((d && d.members) || {});
-                const o = {}; L.forEach(m => { const id = num(m.id || m.player_id); if (id) o[id] = String((m.last_action || {}).status || ''); }); vt.on = o;
-            } catch (e) {   }
-        }
+        try { const r = await hub('vault', { do: 'queue' }); if (r && r.ok) { vt.qr = r; vt.queue = r.list || []; vt.n = vt.queue.length; vt.ids = vt.queue.map(x => x.id); } } catch (e) { vt.msg = 'The Hub didn\'t answer - try ↻.'; }
+        try { const r = vt.qr; if (r && r.on) { const o = {}; Object.entries(r.on).forEach(([id, x]) => { o[id] = String((x && x.s) || ''); }); vt.on = o; } } catch (e) {   }
     }
     function vtCss() {
         if (document.getElementById('hbs-vt-css')) return;
@@ -8934,7 +8928,7 @@
             const ids = r.ids || [], was = vt.ids;
             if (was) { const fresh = ids.filter(i => !was.includes(i)); if (fresh.length) toast(`🏦 ${fresh.length === 1 ? 'A new vault request' : fresh.length + ' new vault requests'} - open 🏦 Vault → Queue.`, true); }
             vt.ids = ids; vt.n = num(r.n); drawBadges();
-            if (fresh0(ids, was) && tab === 'vault' && vt.sub === 'queue' && !collapsed && !showSettings) render(true);
+            if (tab === 'vault' && vt.sub === 'queue' && !collapsed && !showSettings && !vt.busy) render(true);
         } catch (e) {   }
     }
     const fresh0 = (a, b) => !b || a.length !== b.length || a.some((x, i) => x !== b[i]);

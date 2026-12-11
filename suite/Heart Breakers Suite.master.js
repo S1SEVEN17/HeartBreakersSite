@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.52 (test) - 🏦 Vault: the online dots come from the Hub's member reading (matched the Hub, refreshed each minute);
+ *          the ☰ Menu badge no longer repeats the Vault count (Vault has its own button).
  *  v0.3.52 (test) - 🏦 Vault Send opens Torn's own Give to User link (giveMoneyTo + money) - player, amount and Give money
  *          already filled in; the leader presses Give.
  *  v0.3.52 (test) - ✈ Flight estimates allow for Torn's +-3% flight-time variance: the countdown runs to the EARLIEST landing,
@@ -7537,7 +7539,10 @@
         const put = (host, cls, k) => { if (!host) return; let b = host.querySelector('.hbs-badge');
             if (!k) { if (b) b.remove(); return; }
             if (!b) { b = el('span', 'hbs-badge' + (cls ? ' ' + cls : '')); host.appendChild(b); } b.textContent = k > 99 ? '99+' : String(k); };
-        if (tabsEl) { put(tabsEl.querySelector('button[data-tab="more"]'), '', n); put(tabsEl.querySelector('button[data-tab="vault"]'), '', nv); }
+        // (0.3.52, user: "These are the same alert, but showing twice.") the ☰ Menu badge counts only what's INSIDE the menu:
+        // with 🏦 Vault in the bottom bar its requests show on the Vault button alone (the launcher keeps the total)
+        const vIn = !!(tabsEl && tabsEl.querySelector('button[data-tab="vault"]'));
+        if (tabsEl) { put(tabsEl.querySelector('button[data-tab="more"]'), '', vIn ? na : n); put(tabsEl.querySelector('button[data-tab="vault"]'), '', nv); }
         if (bodyEl) { put(bodyEl.querySelector('.hbs-more button[data-gotab="alerts"]'), '', na); put(bodyEl.querySelector('.hbs-more button[data-gotab="vault"]'), '', nv); }
         if (launcher) put(launcher, 'hbs-lb', n);
     }
@@ -11288,15 +11293,11 @@
     }
     async function vtQueueLoad() {
         // [HB Suite] Hub API — op "vault" queue (Leader / Co-leader): every request waiting
-        try { const r = await hub('vault', { do: 'queue' }); if (r && r.ok) { vt.queue = r.list || []; vt.n = vt.queue.length; vt.ids = vt.queue.map(x => x.id); } } catch (e) { vt.msg = 'The Hub didn\'t answer - try ↻.'; }
-        if ((vt.queue || []).some(x => x.online) && getKey() && Date.now() - vt.onAt > 60e3) {
-            vt.onAt = Date.now();
-            try {
-                // [HB Suite] Torn API — Vault (leaders): who's online, for "only while I'm online" requests (faction/members, your key; at most once a minute)
-                const d = await tornGet('https://api.torn.com/v2/faction/members'), L = Array.isArray(d && d.members) ? d.members : Object.values((d && d.members) || {});
-                const o = {}; L.forEach(m => { const id = num(m.id || m.player_id); if (id) o[id] = String((m.last_action || {}).status || ''); }); vt.on = o;
-            } catch (e) { /* shown as "online: ?" */ }
-        }
+        try { const r = await hub('vault', { do: 'queue' }); if (r && r.ok) { vt.qr = r; vt.queue = r.list || []; vt.n = vt.queue.length; vt.ids = vt.queue.map(x => x.id); } } catch (e) { vt.msg = 'The Hub didn\'t answer - try ↻.'; }
+        // (0.3.52, user: "User is online, but the script doesn't show it. Any time a status icon is shown via Suite, it should
+        // match the data on the hub.") the dots (and "only while I'm online" holds) come with the queue from the Hub's own
+        // member reading - no Torn call of yours (the old faction/members read only ran for online-only requests)
+        try { const r = vt.qr; if (r && r.on) { const o = {}; Object.entries(r.on).forEach(([id, x]) => { o[id] = String((x && x.s) || ''); }); vt.on = o; } } catch (e) { /* */ }
     }
     function vtCss() {
         if (document.getElementById('hbs-vt-css')) return;
@@ -11446,7 +11447,7 @@
             const ids = r.ids || [], was = vt.ids;
             if (was) { const fresh = ids.filter(i => !was.includes(i)); if (fresh.length) toast(`🏦 ${fresh.length === 1 ? 'A new vault request' : fresh.length + ' new vault requests'} - open 🏦 Vault → Queue.`, true); }
             vt.ids = ids; vt.n = num(r.n); drawBadges();
-            if (fresh0(ids, was) && tab === 'vault' && vt.sub === 'queue' && !collapsed && !showSettings) render(true);
+            if (tab === 'vault' && vt.sub === 'queue' && !collapsed && !showSettings && !vt.busy) render(true);   // (0.3.52) every minute: new requests + the Hub's online dots
         } catch (e) { /* the next minute */ }
     }
     const fresh0 = (a, b) => !b || a.length !== b.length || a.some((x, i) => x !== b[i]);
