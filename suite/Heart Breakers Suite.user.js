@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.53.136
+// @version      0.3.53.137
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.53.136';
+    const VERSION = '0.3.53.137';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1541,11 +1541,12 @@
             #hbs-panel .hbs-wst{font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap;background:#2f5f3a;color:#b6f0c4;} #hbs-panel .hbs-wst.no{background:#5f2f2f;color:#ffbcbc;} #hbs-panel .hbs-wst.aw{background:#2b2f37;color:#cfd3da;}
             #hbs-panel .hbs-wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px;}
             /* (0.3.53) 🎯 Your targets filters - the war page's look, compact */
-            #hbs-panel .hbs-wtf{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;}
+            #hbs-panel .hbs-wtf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:4px auto 0;max-width:420px;} #hbs-panel .hbs-wtf.c3{grid-template-columns:repeat(3,minmax(0,1fr));}
+            #hbs-panel .hbs-wtf.c2 .ch.mo{grid-column:1 / -1;} #hbs-panel .hbs-wtf .ch{justify-content:center;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:4px 6px !important;}
             #hbs-panel .hbs-wtf .ch,#hbs-panel .hbs-wtfm .ch{display:inline-flex;align-items:center;border:1px solid #444;background:#26292e;color:#cfd3d8;border-radius:12px;padding:2px 8px;font:11px/16px Arial,sans-serif;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
             #hbs-panel .hbs-wtf .ch.ps{border-radius:7px;font-weight:bold;} #hbs-panel .hbs-wtf .ch.mo{border-radius:7px;font-weight:bold;color:var(--acc);border-color:var(--acc);background:transparent;}
             #hbs-panel .hbs-wtf .ch.on,#hbs-panel .hbs-wtfm .ch.on{background:rgba(255,180,84,.16);border-color:#FFB454;color:#ffd9a6;} #hbs-panel .hbs-wtfm .ch.off{opacity:.45;text-decoration:line-through;}
-            #hbs-panel .hbs-wtfm{margin-top:6px;background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:6px;}
+            #hbs-panel .hbs-wtfm{margin:6px auto 0;max-width:420px;background:#1b1d21;border:1px solid #3a3326;border-radius:9px;padding:6px;}
             #hbs-panel .hbs-wtfm .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;} #hbs-panel .hbs-wtfm .wide{grid-column:span 2;}
             #hbs-panel .hbs-wtfm .sec{background:#16181b;border:1px solid #2c3036;border-radius:7px;padding:4px 5px;min-width:0;text-align:center;}
             #hbs-panel .hbs-wtfm .t{font:bold 9.5px Arial,sans-serif;color:#9aa0a8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px;} #hbs-panel .hbs-wtfm .t i{text-transform:none;font-style:normal;color:var(--acc);}
@@ -2755,7 +2756,7 @@
         const ch = (grp, k, l, on) => `<button type="button" class="ch ${on ? 'on' : 'off'}" data-wtfc="${grp}:${k}">${esc(l)}</button>`;
         const inp = (k, ph, v) => `<input type="text" inputmode="decimal" autocomplete="off" class="hbs-input" data-wtfi="${k}" placeholder="${ph}" value="${esc(v)}">`;
         const ffLo = F.preset === 'ff' ? R.lo.toFixed(1) : F.ffMin, ffHi = F.preset === 'ff' ? R.hi.toFixed(1) : F.ffMax;
-        return `<div class="hbs-wtf">${pre.map(([k, l]) => `<button type="button" class="ch ps${F.preset === k ? ' on' : ''}" data-wtfp="${k}">${esc(l)}</button>`).join('')}
+        return `<div class="hbs-wtf c${pre.length % 2 ? 3 : 2}">${pre.map(([k, l]) => `<button type="button" class="ch ps${F.preset === k ? ' on' : ''}" data-wtfp="${k}">${esc(l)}</button>`).join('')}
             <button type="button" class="ch mo${open ? ' on' : ''}" data-cfold="wtmore">${open ? '▴ Less' : '▾ More'}</button></div>
             ${open ? `<div class="hbs-wtfm"><div class="g">
               <div class="sec"><div class="t">Activity</div><div class="row">${WTF_ACT.map(([k, l]) => ch('act', k, l, F.act[k] !== 0)).join('')}</div></div>
@@ -3030,12 +3031,12 @@
                                  [num(mine.resp).toFixed(1), 'Your respect'], [mine.hits ? (num(mine.resp) / mine.hits).toFixed(2) : '-', 'Respect / hit']])
                 : `<div class="hbs-hint">${wt.mineErr ? esc(wt.mineErr) : 'Reading your attack log…'}</div>`; }
         const sub = TO ? 'targets' : warSub || (on ? 'targets' : 'scout');
-        out += '<div data-hbc-anchor></div>';
         if (!TO) out += chips('ws', on ? [['targets', '🎯 Targets'], ['scout', '🔎 Enemy Scout']] : [['scout', '🔎 Enemy Scout'], ['targets', '🎯 Targets']], sub);
         if (sub === 'scout') out += await scoutHtml(W);
         else if (TO && TO.started && TO.halt) out += `<div class="hbs-card hbs-tstop"><div class="hbs-r1"><span class="hbs-name">✋ Stop attacking</span><span class="hbs-chip">${TO.win ? 'Termed win' : 'Termed loss'}</span></div>
             <div style="text-align:left;line-height:1.45">We've reached our ${TO.win ? 'stop' : 'agreed'} score (${int(TO.our)}). ${TO.decay ? `The war ends ${TO.over ? '~' : ''}${esc(tLoc(TO.ends))} your time.` : 'They finish the war.'}</div></div>`;
         else out += warTargetsHtml(CMP());
+        out += '<div data-hbc-anchor></div>';
         return out;
     }
     let refBusy = false;
