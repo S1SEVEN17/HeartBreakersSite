@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.52
+// @version      0.3.53
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,25 +25,26 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.53 (test) - 📞 Attacking a teammate's called target (HB or CAT) shows the big red attack-page card, like the termed
+ *  v0.3.53 (Dec 11 2026) - PUBLISHED (user: "Build and publish. Publish main branch.") - every test change below (test builds 0.3.52.127 - 0.3.52.133).
+ *  v0.3.53 - 📞 Attacking a teammate's called target (HB or CAT) shows the big red attack-page card, like the termed
  *          war warnings: "📞 ALREADY CALLED" - Join rally · Leave page · Clear call (leaders) · Close. With a termed warning
  *          too, the termed card names the caller.
- *  v0.3.53 (test) - 🎯 War tab "Your targets" has its own filters, like the war page: quick select (Hittable now, My FF
+ *  v0.3.53 - 🎯 War tab "Your targets" has its own filters, like the war page: quick select (Hittable now, My FF
  *          range, Hosp <5m, By terms, All) always shown; ▾ More opens Activity, Status, FF score, Stats and Sort right
  *          under it. My FF range's boxes set your range (the old ✎ range box is gone).
- *  v0.3.53 (test) - ⚔ Other wars' Status cells have no hover text (it showed twice) - as on our own war.
- *  v0.3.53 (test) - 🏥⛓ Hospital and jail timers on every page that shows those statuses (faction rosters, profiles, friends
+ *  v0.3.53 - ⚔ Other wars' Status cells have no hover text (it showed twice) - as on our own war.
+ *  v0.3.53 - 🏥⛓ Hospital and jail timers on every page that shows those statuses (faction rosters, profiles, friends
  *          / enemies / target lists, search), in the war list's style. The page's own release time is used first; only
  *          lists that don't carry one ask Torn with your key - one call per player on screen, kept until the release.
- *  v0.3.53 (test) - ✈ Take-offs seen on ANY page count: statuses on profiles, rosters and lists are shared with the Hub
+ *  v0.3.53 - ✈ Take-offs seen on ANY page count: statuses on profiles, rosters and lists are shared with the Hub
  *          (changes only), which keeps each traveller's take-off window until the flight ends. War lists: a take-off we
  *          saw (or caught between two readings) comes first, then CAT, then a wider window shown as ">1:12" (lands in
  *          more than) then "<0:40" (in less than); "<" only when they were already flying when first seen.
- *  v0.3.53 (test) - ✈ Status changes seen on a war page now carry Torn's own destination (the page's country code) and the
+ *  v0.3.53 - ✈ Status changes seen on a war page now carry Torn's own destination (the page's country code) and the
  *          exact Last Action: flights show where they're going at once, and the Hub's Last Action model gets the take-off.
- *  v0.3.53 (test) - ✈ CAT accuracy test: with CAT on, our war page sends CAT's predicted landings to the Hub once a minute;
+ *  v0.3.53 - ✈ CAT accuracy test: with CAT on, our war page sends CAT's predicted landings to the Hub once a minute;
  *          the Hub compares CAT, ours and a hidden Last Action model with each real landing (leaders: Hub → Calls page).
- *  v0.3.53 (test) - ⚔ FF comes only from FFScouter (your own key, or CAT's saved FFScouter FF on other wars); the Hub shares
+ *  v0.3.53 - ⚔ FF comes only from FFScouter (your own key, or CAT's saved FFScouter FF on other wars); the Hub shares
  *          stat estimates only - no FF is worked out from them (the daily battle-stats read is gone). The FFScouter
  *          script's row badges are no longer read.
  *  v0.3.52 (Dec 11 2026) - PUBLISHED (user: "Publish to main branch, if you havent already.") - every test change below (test builds 0.3.51.110 - 0.3.51.125).
@@ -836,7 +837,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.52';
+    const VERSION = '0.3.53';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
