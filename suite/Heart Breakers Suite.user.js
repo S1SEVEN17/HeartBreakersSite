@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.53.138
+// @version      0.3.53.139
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.53.138';
+    const VERSION = '0.3.53.139';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1551,7 +1551,7 @@
             #hbs-panel .hbs-wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px;}
             /* (0.3.53) 🎯 Your targets filters - the war page's look, compact */
             #hbs-panel .hbs-wtf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:4px auto 0;max-width:420px;} #hbs-panel .hbs-wtf.c3{grid-template-columns:repeat(3,minmax(0,1fr));}
-            #hbs-panel .hbs-wtf.c2 .ch.mo{grid-column:1 / -1;} #hbs-panel .hbs-wtf .ch{justify-content:center;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:4px 6px !important;}
+            #hbs-panel .hbs-wtf.c2 .ch.mo{grid-column:1 / -1;} #hbs-panel .hbs-wtf.m2 .ch.mo{grid-column:span 2;} #hbs-panel .hbs-wtf .ch{justify-content:center;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:4px 6px !important;}
             #hbs-panel .hbs-wtf .ch,#hbs-panel .hbs-wtfm .ch{display:inline-flex;align-items:center;border:1px solid #444;background:#26292e;color:#cfd3d8;border-radius:12px;padding:2px 8px;font:11px/16px Arial,sans-serif;cursor:pointer;white-space:nowrap;touch-action:manipulation;}
             #hbs-panel .hbs-wtf .ch.ps{border-radius:7px;font-weight:bold;} #hbs-panel .hbs-wtf .ch.mo{border-radius:7px;font-weight:bold;color:var(--acc);border-color:var(--acc);background:transparent;}
             #hbs-panel .hbs-wtf .ch.on,#hbs-panel .hbs-wtfm .ch.on{background:rgba(255,180,84,.16);border-color:#FFB454;color:#ffd9a6;} #hbs-panel .hbs-wtfm .ch.off{opacity:.45;text-decoration:line-through;}
@@ -2720,7 +2720,7 @@
             ${list.length > 5 ? `<button type="button" class="hbs-btn hbs-ghost hbs-mini hbs-pall" data-prall>${prAll ? 'Show top 5 ▴' : `Show all ${list.length} ▾`}</button>` : ''}
             <div class="hbs-hint">🔥 Hitting us +3 · ⚔ Hitter +3 · ⛓ Chainer +2 · 🟢 Online +1 · 💪 Strong +1${P.on ? '' : ' · 🔥 starts when the war does'}</div></div>`;
     }
-    const WTF_PRE = [['hit', '🎯 Hittable now'], ['ff', '📏 My FF range'], ['hosp5', '⏱ Hosp <5m'], ['terms', '⚖ By terms'], ['all', '👥 All']];
+    const WTF_PRE = [['hit', '🎯 Hittable'], ['ff', '📏 FF range'], ['hosp5', '⏱ Hosp <5m'], ['terms', '⚖ Terms'], ['all', '👥 All']];
     const WTF_ACT = [['online', 'Online'], ['idle', 'Idle'], ['offline', 'Offline']];
     const WTF_ST = [['Okay', 'Okay'], ['Hospital', 'Hosp'], ['Traveling', 'Travel'], ['Abroad', 'Abroad'], ['Jail', 'Jail'], ['Federal', 'Fed']];
     const WTF_SORT = [['sug', 'Suggested (Okay first, FF high → low)'], ['ff_d', 'FF high → low'], ['ff_a', 'FF low → high'], ['st_d', 'Stats high → low'], ['st_a', 'Stats low → high'],
@@ -2765,7 +2765,7 @@
         const ch = (grp, k, l, on) => `<button type="button" class="ch ${on ? 'on' : 'off'}" data-wtfc="${grp}:${k}">${esc(l)}</button>`;
         const inp = (k, ph, v) => `<input type="text" inputmode="decimal" autocomplete="off" class="hbs-input" data-wtfi="${k}" placeholder="${ph}" value="${esc(v)}">`;
         const ffLo = F.preset === 'ff' ? R.lo.toFixed(1) : F.ffMin, ffHi = F.preset === 'ff' ? R.hi.toFixed(1) : F.ffMax;
-        return `<div class="hbs-wtf c${pre.length % 2 ? 3 : 2}">${pre.map(([k, l]) => `<button type="button" class="ch ps${F.preset === k ? ' on' : ''}" data-wtfp="${k}">${esc(l)}</button>`).join('')}
+        return `<div class="hbs-wtf c3${pre.length % 2 ? '' : ' m2'}">${pre.map(([k, l]) => `<button type="button" class="ch ps${F.preset === k ? ' on' : ''}" data-wtfp="${k}">${esc(l)}</button>`).join('')}
             <button type="button" class="ch mo${open ? ' on' : ''}" data-cfold="wtmore">${open ? '▴ Less' : '▾ More'}</button></div>
             ${open ? `<div class="hbs-wtfm"><div class="g">
               <div class="sec"><div class="t">Activity</div><div class="row">${WTF_ACT.map(([k, l]) => ch('act', k, l, F.act[k] !== 0)).join('')}</div></div>
@@ -2777,6 +2777,7 @@
     }
     let wtScrollTop = 0;
     function wtScrollFit(box) {
+        if (box.classList.contains('hbs-wlist')) { box.style.maxHeight = ''; return; }
         const k = [...box.children]; if (k.length <= 4) { box.style.maxHeight = ''; return; }
         const t0 = box.getBoundingClientRect().top, t5 = k[4].getBoundingClientRect().top;
         if (t5 > t0) box.style.maxHeight = Math.round(t5 - t0 - 2) + 'px';
@@ -2806,16 +2807,20 @@
         let list;
         if (!Object.keys(FM).length && wt.ffBusy) list = '<div class="hbs-hint">Asking FFScouter…</div>';
         else if (!show.length) list = `<div class="hbs-hint">${WF0.preset === 'ff' ? `Nobody in ${rng} right now. Widen your range to see more targets.` : 'Nobody matches these filters right now.'}</div>`;
-        else if (compact) list = `<div class="hbs-wgrid hbs-wscroll" data-wscroll>${show.map(x => { const s = warStat(x); const fd = ffDiff(x.ff);
-            const la = String(x.la || '').toLowerCase(), lt = num(x.lt), lm = lt ? Math.max(0, Math.floor((Date.now() / 1000 - lt) / 60)) : null;
-            const laTxt = la === 'online' ? 'now' : lm == null ? '' : lm < 60 ? lm + 'm' : lm < 2880 ? Math.round(lm / 60) + 'h' : Math.round(lm / 1440) + 'd';
-            const top = `<span class="hbs-tr"><b>${esc(x.name)}</b>${laTxt ? `<em class="hbs-tla${la === 'online' ? ' on' : la === 'idle' ? ' idle' : ''}">${laTxt}</em>` : ''}</span>`;
-            const est = x.est ? `<em class="hbs-test">${esc(String(x.est))}</em>` : '';
-            if (!termAllowed(x, TO)) return `<div class="off nallow" data-tid="${x.pid}">${top}<span class="hbs-ts">FF ${ffT(x)} · <i>Not allowed</i>${est}</span>${ffTag(x.ff, true)}</div>`;
-            return `<a class="${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}" data-href="${atk(x.pid)}" role="link" tabindex="0">${top}<span class="hbs-ts">FF ${ffT(x)} · <i>${s[1]}</i>${est}</span>${ffTag(x.ff, true)}</a>`; }).join('')}</div>`;
-        else list = '<div class="hbs-wscroll" data-wscroll>' + show.map(x => { const s = warStat(x); return `<div class="hbs-wrow${x.state === 'Okay' ? '' : ' off'}" data-tid="${x.pid}"><span class="n"><a href="https://www.torn.com/profiles.php?XID=${x.pid}" title="Torn profile">${esc(x.name)}</a>
-            <small>Lvl ${x.level}${x.est ? ' · est ' + esc(x.est) : ''}${x.la ? ' · ' + esc(x.la.toLowerCase()) : ''}</small>${ffTag(x.ff)}</span>
-            <span class="hbs-ff hbs-ffm">FF ${ffT(x)}</span><span class="hbs-wst ${s[0]}">${s[1]}</span>${termAllowed(x, TO) ? `<a class="hbs-btn${x.state === 'Okay' ? '' : ' hbs-ghost'}" href="${atk(x.pid)}" target="_blank" rel="noopener">Attack</a>` : '<span class="hbs-btn hbs-ghost hbs-nallow" title="Termed war: offline / idle targets only">Not allowed</span>'}</div>`; }).join('') + '</div>';
+        else {
+            const row = x => { const s = warStat(x), fd = ffDiff(x.ff);
+                const la = String(x.la || '').toLowerCase(), lt = num(x.lt), lm = lt ? Math.max(0, Math.floor((Date.now() / 1000 - lt) / 60)) : null;
+                const laTxt = la === 'online' ? 'now' : lm == null ? '' : lm < 60 ? lm + 'm' : lm < 2880 ? Math.round(lm / 60) + 'h' : Math.round(lm / 1440) + 'd';
+                const dot = la === 'online' ? 'on' : la === 'idle' ? 'idle' : 'off';
+                const top = `<span class="hbs-tr"><i class="hbs-wdot ${dot}"></i><b>${esc(x.name)}</b>${laTxt ? `<em class="hbs-tla${dot === 'off' ? '' : ' ' + dot}">${laTxt}</em>` : ''}</span>`;
+                const meta = `<span class="hbs-ts"><i class="hbs-wff">FF ${ffT(x)}</i>${x.est ? `<em class="hbs-test">${esc(String(x.est))}</em>` : ''}<i class="hbs-wsx ${s[0] || 'ok'}">${termAllowed(x, TO) ? s[1] : 'Not allowed'}</i></span>`;
+                const cls = `${x.state === 'Okay' ? 'ok' : 'off'}${fd ? ' fd-' + fd[0] : ''}`;
+                if (!termAllowed(x, TO)) return `<div class="${cls} nallow" data-tid="${x.pid}"><span class="hbs-wtl">${top}${meta}</span></div>`;
+                return `<a class="${cls}" data-href="${atk(x.pid)}" role="link" tabindex="0"><span class="hbs-wtl">${top}${meta}</span></a>`; };
+            list = `<div class="hbs-wgrid hbs-wlist hbs-wscroll" data-wscroll>${show.map(row).join('')}</div>`
+                + (show.length > 4 ? `<div class="hbs-wmore">▾ ${show.length - 4} more - scroll</div>` : '')
+                + '<div class="hbs-wkey"><span class="e">Easy</span><span class="m">Moderate</span><span class="d">Difficult</span><span class="i">Impossible</span></div>';
+        }
         return `${TO ? '' : warPrioHtml(all)}<div class="hbs-card">${head}${list}
             ${wt.ffErr ? `<div class="hbs-msg">${esc(wt.ffErr)}</div>` : ''}${wt.err ? `<div class="hbs-msg">${esc(wt.err)}</div>` : ''}</div>`;
     }
@@ -12402,6 +12407,44 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         #hbs-panel .hbc-tact > .hbc-ra,#hbs-panel .hbc-tact > .hbc-mo{flex:0 0 26px !important;width:26px !important;min-width:26px !important;height:22px !important;margin:0 !important;}
         #hbs-panel .hbc-tact > .hbc-tatk2{display:inline-flex !important;align-items:center;justify-content:center;flex:0 0 26px;width:26px;height:22px;border-radius:3px;border:1px solid #3d6fb8;background:#1b2a40;color:#9cc4ff;font-size:13px;line-height:1;box-sizing:border-box;}
         #hbs-panel .hbs-wgrid a.off .hbc-tatk2{border-color:#555;background:transparent;color:#888;}
+        /* (0.3.54, picked B) 🎯 Your targets: one row per target, fixed 42 px, 4 on screen, four even buttons on the right */
+        #hbs-panel .hbs-wlist{display:flex !important;flex-direction:column;gap:5px;max-height:183px;padding-right:2px;}
+        #hbs-panel .hbs-wlist > a,#hbs-panel .hbs-wlist > div[data-tid]{position:relative;display:grid !important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;flex:0 0 42px;height:42px;box-sizing:border-box;
+            padding:4px 6px 4px 9px !important;border-radius:8px !important;background:#171a20;border:1px solid #2c3139;border-left:3px solid #4a505a !important;overflow:hidden;opacity:1 !important;}
+        #hbs-panel .hbs-wlist > .fd-e{border-left-color:#57d98a !important;} #hbs-panel .hbs-wlist > .fd-m{border-left-color:#ffd454 !important;}
+        #hbs-panel .hbs-wlist > .fd-d{border-left-color:#ff9646 !important;} #hbs-panel .hbs-wlist > .fd-i{border-left-color:#ff5a5a !important;}
+        #hbs-panel .hbs-wlist .hbs-wtl{display:flex !important;flex-direction:column;gap:2px;min-width:0;overflow:hidden;}
+        #hbs-panel .hbs-wlist .hbs-tr{display:flex !important;align-items:center;gap:5px;min-width:0;} #hbs-panel .hbs-wlist .hbs-tr b{flex:0 1 auto;min-width:0;font-size:12.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        #hbs-panel .hbs-wlist .hbs-wdot{flex:0 0 7px;width:7px;height:7px;border-radius:50%;background:#6b717a;} #hbs-panel .hbs-wlist .hbs-wdot.on{background:#57d98a;} #hbs-panel .hbs-wlist .hbs-wdot.idle{background:#ffd454;}
+        #hbs-panel .hbs-wlist .hbs-tla{flex:0 0 auto;font:10px Menlo,Monaco,monospace;font-style:normal;color:#98a1ab;}
+        #hbs-panel .hbs-wlist .hbs-ts{display:flex !important;align-items:center;gap:7px;min-width:0;font-size:10.5px;color:#98a1ab;white-space:nowrap;overflow:hidden;}
+        #hbs-panel .hbs-wlist .hbs-wff{font-style:normal;font-weight:bold;color:#cfd3d8;} #hbs-panel .hbs-wlist .fd-e .hbs-wff{color:#57d98a;} #hbs-panel .hbs-wlist .fd-m .hbs-wff{color:#ffd454;}
+        #hbs-panel .hbs-wlist .fd-d .hbs-wff{color:#ff9646;} #hbs-panel .hbs-wlist .fd-i .hbs-wff{color:#ff5a5a;}
+        #hbs-panel .hbs-wlist .hbs-test{margin:0;font-style:normal;font-weight:bold;color:#d9e2ec;} #hbs-panel .hbs-wlist .hbs-wsx{font-style:normal;color:#57d98a;} #hbs-panel .hbs-wlist .hbs-wsx.no{color:#ff6b6b;} #hbs-panel .hbs-wlist .hbs-wsx.aw{color:#6fb7ff;}
+        #hbs-panel .hbs-wlist .nallow .hbs-wsx{color:#ff6b6b;}
+        #hbs-panel .hbs-wlist .hbc-tact{display:grid !important;grid-template-columns:46px 26px 26px 26px;gap:3px;margin:0 !important;align-items:center;}
+        #hbs-panel .hbs-wlist .hbc-tact > *{width:auto !important;min-width:0 !important;max-width:none !important;height:26px !important;margin:0 !important;box-sizing:border-box;border-radius:6px !important;}
+        #hbs-panel .hbs-wlist .hbc-tact > .hbc-cb{font:bold 10px/24px Arial,sans-serif !important;padding:0 3px !important;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+        #hbs-panel .hbs-wlist .hbc-tact > .hbc-tatk2{border-color:#8a3a3a;background:#3a1d1d;color:#ffd0d0;}
+        #hbs-panel .hbs-wlist .nallow .hbc-tact::after{content:'No';display:flex;align-items:center;justify-content:center;height:26px;border-radius:6px;border:1px solid #ff6b6b;background:#2a0b0b;color:#ffbcbc;font:bold 10px Arial,sans-serif;}
+        #hbs-panel .hbs-wlist > .off .hbs-wtl{opacity:.75;}
+        #hbs-panel .hbs-wlist .hbc-best{box-shadow:0 0 0 1px #FFB454 inset !important;}
+        #hbs-panel .hbs-wlist .hbc-best::after{content:'★';top:1px;right:auto;left:2px;border-radius:0 0 4px 4px;font:bold 8px/10px Arial,sans-serif;padding:0 2px;}
+        #hbs-panel .hbs-wmore{text-align:center;color:#98a1ab;font-size:10.5px;margin-top:3px;}
+        #hbs-panel .hbs-wkey{display:flex;gap:8px;justify-content:center;margin-top:4px;font-size:10px;color:#98a1ab;}
+        #hbs-panel .hbs-wkey span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px;vertical-align:-1px;}
+        /* (0.3.54, user: "B, ensure sizing for PDA is compatible.") touch screens (TornPDA / phones): taller rows and bigger
+           buttons to tap (32 px), still exactly 4 rows on screen; a very narrow panel trims the Call button and the gaps */
+        @media (pointer:coarse){
+            #hbs-panel .hbs-wlist{max-height:199px;} #hbs-panel .hbs-wlist > a,#hbs-panel .hbs-wlist > div[data-tid]{flex-basis:46px;height:46px;padding:3px 5px 3px 8px !important;}
+            #hbs-panel .hbs-wlist .hbc-tact{grid-template-columns:44px 30px 30px 30px;} #hbs-panel .hbs-wlist .hbc-tact > *,#hbs-panel .hbs-wlist .nallow .hbc-tact::after{height:32px !important;}
+            #hbs-panel .hbs-wlist .hbc-tact > .hbc-cb{line-height:30px !important;} #hbs-panel .hbs-wtf .ch{min-height:30px;}
+        }
+        @media (max-width:360px){
+            #hbs-panel .hbs-wlist .hbc-tact{grid-template-columns:38px 28px 28px 28px;gap:2px;} #hbs-panel .hbs-wlist .hbs-ts{gap:5px;font-size:10px;}
+            #hbs-panel .hbs-wlist .hbs-tr b{font-size:12px;} #hbs-panel .hbs-wtf .ch{font-size:10px !important;padding:4px 3px !important;}
+        }
+        #hbs-panel .hbs-wkey .e::before{background:#57d98a;} #hbs-panel .hbs-wkey .m::before{background:#ffd454;} #hbs-panel .hbs-wkey .d::before{background:#ff9646;} #hbs-panel .hbs-wkey .i::before{background:#ff5a5a;}
         .hbc-ra{display:inline-flex;align-items:center;justify-content:center;flex:0 0 22px;width:22px;min-width:22px;height:22px;padding:0;margin:0;border-radius:3px;border:1px solid #4a5568;
             background:#22262c;color:#ddd;font:10px/1 Arial,sans-serif;cursor:pointer;touch-action:manipulation;box-sizing:border-box;white-space:nowrap;overflow:hidden;}
         .hbc-ra.on{background:#2f7d32;border-color:#4caf50;color:#fff;} .hbc-ra.off{opacity:.35;cursor:default;filter:grayscale(1);}
