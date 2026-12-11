@@ -25,7 +25,7 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.52 (test) - ⛓ "Hits ready" also counts idle members whose Torn last action is under 10 min old (needs the Hub's la_at).
+ *  v0.3.52 (test) - ⛓ "Hits ready" also counts idle and Away members whose Torn last action is under 10 min old (needs the Hub's la_at).
  *  v0.3.52 (test) - ⛓ Chain Watch queue: the top 3 cards are active members only (online, idle or Away); offline members who
  *          are still queued move to an "Offline · still queued" list under them (keeping their queue #); fewer than 3
  *          active = a dashed "No one else active" slot. The count reads "N active".
@@ -6416,10 +6416,12 @@
     // still there.") who counts toward "⚡ ~N hits ready / available": not Away, and active - OR idle with a Torn last
     // action under 10 min old (la_at = epoch s from the Hub's own faction/members read; a Hub without it = idle doesn't count)
     const CW_IDLE_LA_S = 600;
+    // (0.3.52, user: "Idle = away." -> picked "Away follows the idle rule") an Away member counts the same way as an idle
+    // one: only with a Torn last action under 10 min old (an offline Away member doesn't count)
     function cwHitsReady(x) {
-        if (x.away) return false;
-        const p = x.presence || (x.inactive ? 'offline' : 'active');
-        return p === 'active' || (p === 'idle' && num(x.la_at) > 0 && Date.now() / 1000 - num(x.la_at) < CW_IDLE_LA_S);
+        const p = x.presence || (x.inactive ? 'offline' : 'active'), recent = num(x.la_at) > 0 && Date.now() / 1000 - num(x.la_at) < CW_IDLE_LA_S;
+        if (x.away) return p !== 'offline' && recent;
+        return p === 'active' || (p === 'idle' && recent);
     }
     // every second: rotate the tags (every 3 s) and re-time the cooldowns (every 15 s); a timer that ran out redraws the tab
     let cwRotN = 0, cwQT = 0;
