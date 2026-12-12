@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.56
+// @version      0.3.57
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -39,7 +39,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.56';
+    const VERSION = '0.3.57';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -11311,8 +11311,9 @@ ${R} > .hbo-nm .mk path${FX}{fill:var(--c,#888) !important;stroke:#111 !importan
    (or CAT's "Atk") as the same ⚔ button our own war list uses; not attackable (Torn's grey text) = a dimmed ⚔ */
 ${R} > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;margin:0 !important;display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0 !important;border-radius:3px;background:#1d2a3a !important;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;position:relative !important;padding:0 !important;}
 ${R} > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
-${R} > [class*="attack"] > span${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;margin:0 !important;display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444 !important;border-radius:3px;background:transparent !important;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
-${R} > [class*="attack"] > span${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
+${R} > [class*="attack"] > [class*="cat-"]${FX}{display:none !important;}   /* (0.3.57) CAT's own badges: not a second ⚔ */
+${R} > [class*="attack"] > span:not([class*="cat-"])${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;margin:0 !important;display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444 !important;border-radius:3px;background:transparent !important;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
+${R} > [class*="attack"] > span:not([class*="cat-"])${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
 ${R} > :not(.hbo-k):not([class*="points"]):not([class*="attack"])${FX}{${HB_GONE}}
 ${R} > .hbo-nm${FX}{${fix}${name}position:relative !important;order:0 !important;display:flex !important;flex-direction:column !important;justify-content:center;padding:0 4px 0 8px !important;line-height:1.15;text-align:left;text-decoration:none !important;}
 ${R} > .hbo-nm b${FX}{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:bold 13px/1.15 Arial,sans-serif !important;color:#80868e !important;}
@@ -11327,6 +11328,8 @@ ${R} > [class*="points"]${FX}{${fix}${col(46)}order:2 !important;display:block !
 ${R} > .hbo-st${FX}{${fix}${col(74)}order:3 !important;display:flex !important;flex-direction:column !important;align-items:center;justify-content:center;font:bold 11px/1.15 Arial,sans-serif !important;text-align:center;white-space:nowrap;padding:0 !important;}
 ${R} > .hbo-st .l1${FX}{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;} ${R} > .hbo-st .l2${FX}{display:block;font:10px/1.15 Consolas,Menlo,monospace !important;}
 ${R} > .hbo-st .est${FX}{font:italic 8.5px Arial,sans-serif !important;opacity:.75;margin-left:2px;}
+${R} > .hbo-st.hosp > .l2${FX}, ${R} > .hbo-st.jail > .l2${FX}{order:1;font:bold 13px/1.1 Consolas,Menlo,monospace !important;}   /* (0.3.57) timer on top, big */
+${R} > .hbo-st.hosp > .l1${FX}, ${R} > .hbo-st.jail > .l1${FX}{order:2;font:bold 9px/1.1 Arial,sans-serif !important;opacity:.85;}   /* (0.3.57) the word under it, small */
 ${R} > .hbo-st.ok${FX}{color:#57d98a !important;} ${R} > .hbo-st.hosp${FX}{color:#ff6b6b !important;} ${R} > .hbo-st.jail${FX}{color:#d9a35a !important;}
 ${R} > .hbo-st.trav${FX}{color:#6fb7ff !important;} ${R} > .hbo-st.abr${FX}{color:#b99cff !important;} ${R} > .hbo-st.oth${FX}{color:#9aa0a8 !important;}
 ${R} > [class*="attack"]${FX}{${fix}${col(50)}order:4 !important;display:flex !important;align-items:center;justify-content:center;padding:0 !important;}
@@ -11599,15 +11602,21 @@ ul.hbc-fit:not(.hbc-compact) > li.hbc-en > .hbc-col${FX}{flex:0 0 94px !importan
 ul.hbc-compact > li.hbc-en .rally-button${FX}{display:none !important;}   /* CAT's own - our 🤝 presses it for you */
 ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0 46px !important;width:46px !important;max-width:46px !important;height:22px;order:1 !important;}
 /* (0.3.42, user: "Swap these 2 buttons") Call · ⚔ · 🤝 - the attack button next to Call, Rally last */
-ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}, ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}{order:2 !important;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}, ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="cat-"])${FX}{order:2 !important;}
+/* (0.3.57, user: "Attack buttons get weird sometimes and shift positions once a target is available.") CAT drops its own
+   bits into Torn's Attack cell - e.g. its "soft uncall" countdown (span.cat-soft-uncall-badge, "21s") on an available
+   target someone called in CAT. It was styled as a second ⚔ and pushed the cell 27 px into LAct. CAT's call state is
+   already on our Call button (labelled CAT), so every CAT node in the cell is hidden and only Torn's own link / span
+   is the ⚔. (Checked on Chrome: Call 46 + 🤝 22 + ⚔ 26 = the 108 px cell again.) */
+ul.hbc-compact > li.hbc-en > [class*="attack"] > [class*="cat-"]${FX}{display:none !important;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-ra${FX}{order:3 !important;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-mo${FX}{order:4 !important;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
   display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0;border-radius:3px;background:#1d2a3a;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;position:relative !important;padding:0 !important;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}  /* (0.3.41) centred over the whole button - Torn's hidden "Attack" text no longer shifts it */
-ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
+ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="cat-"])${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
   display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444;border-radius:3px;background:transparent;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
-ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="cat-"])${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
 .hbc-row.hbc-fit${FX}{display:flex !important;flex-wrap:nowrap !important;align-items:center !important;padding-right:0 !important;}
 .hbc-row.hbc-fit > *:not([class*="member"]):not(.hbc-hl)${FX}{display:none !important;}
 .hbc-row.hbc-fit > .hbc-hl${FX}{display:flex !important;}`;
@@ -11891,7 +11900,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                 else if (b.dataset.aj) doJoin(num(b.dataset.aj), b.dataset.an || '');
                 else if (b.dataset.help) doHelp(num(b.dataset.help), b.dataset.an || '');
                 else if (b.dataset.aclr) doClear(num(b.dataset.aclr)); }); }
-        if (pin.parentElement !== host || host.firstElementChild !== pin) host.insertBefore(pin, host.firstElementChild);
+        if (pin.parentElement !== host) host.insertBefore(pin, host.firstElementChild);
+        if (/sid=attack/.test(location.href) || /loader\.php/.test(location.pathname)) {
+            const hh = pin.offsetHeight; if (hh > num(pin.dataset.mh) && location.href === pin.dataset.mu) { pin.dataset.mh = hh; pin.style.minHeight = hh + 'px'; }
+            if (pin.dataset.mu !== location.href) { pin.dataset.mu = location.href; pin.dataset.mh = String(hh); pin.style.minHeight = hh ? hh + 'px' : ''; } }
+        else if (pin.style.minHeight) { pin.style.minHeight = ''; pin.dataset.mh = ''; pin.dataset.mu = ''; }
         return pin;
     }
     function placeStrip(inl) {
@@ -12018,7 +12031,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         if (K.need.test(have)) return `<span class="tmp ok">✓ ${esc(K.name)} equipped</span>`;
         return `<span class="tmp bad">✗ Not equipped - bring ${esc(K.item)}<small>${have ? `you have ${esc(have)}` : 'no temporary equipped'}</small></span>`;
     }
-    let asx = null;
+    let asx = null, asMaxH = 0;
     const asJoined = {};
     function asJoin(tid) {
         const a = asOn(tid); if (!a || num(a.pid) === me.pid || asMineJoined(a)) return;
@@ -12031,7 +12044,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
     function asDrawAtk(tid, tname) {
         const wrap = document.querySelector('[class*="playersModelWrap"]');
         const a = asOn(tid);
-        if (!wrap || !me.pid || (!a && !asWarOk(tid))) { if (asx) asx.remove(); return; }
+        const stOk = !!(S.wid && S.fid && S.en && Object.keys(S.en).length);
+        if (!wrap || !me.pid) return;
+        if (!a && !asWarOk(tid)) { if (asx && (stOk || num(asx.dataset.tid) !== num(tid))) { asx.remove(); asx.style.minHeight = ''; asMaxH = 0; } return; }
         if (!asx) { asx = document.createElement('div'); asx.className = 'hbc-asx'; tapify(asx);
             asx.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
                 if (b.dataset.ask) asAsk(num(asx.dataset.tid), asx.dataset.tn || '', b.dataset.ask);
@@ -12058,6 +12073,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         }
         if (asx.className !== cls) asx.className = cls;
         if (asx.dataset.h !== html) { asx.dataset.h = html; asx.innerHTML = html; }
+        { const hh = asx.offsetHeight; if (hh > asMaxH) { asMaxH = hh; asx.style.minHeight = hh + 'px'; } }
         const sf = [...document.querySelectorAll('[class*="dialog"] button')].some(b => /^\s*Start fight\s*$/i.test(b.textContent || ''));
         if (asx._sf && !sf && !fightDone) asFightStart(tid);
         asx._sf = sf;
@@ -12335,6 +12351,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
         li.hbc-en .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1){color:inherit !important;font-size:inherit !important;font-weight:inherit !important;line-height:inherit !important;font-family:inherit !important;}
         .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
         .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
+        /* (0.3.57, user: "Jail and Hospital times need to be bigger. Swap the Hospital/Jail text size/location with the
+           timer." - timer on top, the word under it) hospital / jail with a timer: the timer is the big first line, the
+           state the small second one (only the order and sizes change - same text, same h:mm:ss / m:ss clock) */
+        .hbc-st.hosp[data-two="1"] .l2, .hbc-st.jail[data-two="1"] .l2{order:1;font:bold 13px/1.1 Consolas,Menlo,monospace;}
+        .hbc-st.hosp[data-two="1"] .l1, .hbc-st.jail[data-two="1"] .l1{order:2;font:bold 9px/1.1 Arial,sans-serif;opacity:.85;}
 
         .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
         li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
