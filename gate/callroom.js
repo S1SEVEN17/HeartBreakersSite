@@ -199,7 +199,21 @@ export function feedRow(m, prev, prevAt, now) {
   return { pid: Number(m.id), name: String(m.name || "").slice(0, 40), level: Math.max(0, Math.min(100, Number(m.level) || 0)),
     state: st, until: Number(s.until) || 0, la: String((m.last_action || {}).status || "").slice(0, 12), lt: Number((m.last_action || {}).timestamp) || 0,
     desc, dep: travelDep(st, desc, prev, prevAt, now), pt: st === "Traveling" ? String(s.plane_image_type || "").slice(0, 20) : "",
-    rv: String(m.revive_setting || "").slice(0, 24) };       // (Suite 0.3.48, user: revive icon without CAT) v2 revive_setting as Torn gives it
+    rv: enemyRv(m) };       // (Suite 0.3.48, user: revive icon without CAT) - (Dec 12 2026) the enemy's: see enemyRv
+}
+// (Dec 12 2026, user: "Our revives status are shown, but not the enemies." -> "Green for Everyone, Red for Noone/Friends &
+// Faction only." / "Use the HUBs primary secret key. I own that API key and I am able to revive players, so it should read
+// accurately.") Torn gives another faction's revive_setting as "Unknown"; is_revivable says whether the KEY's owner can
+// revive the player - feedRow is only used for the enemy faction, read with the Hub's own key (HUB_TORN_KEY here and in
+// the worker's war feed), whose owner can revive. So: revive_setting when Torn gives it (Everyone -> green; anything else ->
+// red), else is_revivable true -> "Everyone" (green), false -> "No one / F&F" (red: no one, or their own faction only).
+// The Suite colours by the words (every = green, no one = red). Nothing when Torn gives neither.
+export function enemyRv(m) {
+  const rs = String((m && m.revive_setting) || "");
+  if (rs && !/unknown/i.test(rs)) return /every/i.test(rs) ? "Everyone" : "No one / F&F";
+  if (m && m.is_revivable === true) return "Everyone";
+  if (m && m.is_revivable === false) return "No one / F&F";
+  return "";
 }
 
 /* ----------------------------------------------------------------------------
