@@ -5739,9 +5739,19 @@ ARMORY_MAX_DAYS = 0       # Nov 2026: was 30 - reads never reached further back 
                           # "I want to pull all armory usage logs for the entire duration of the faction history, primarily
                           # looking for xanax usage." -> "1. Yes." = lift the cap for the ARMORY LOG ONLY, as a one-time
                           # catch-up back to the faction's founding.) 0 = no cap. Other history reads keep their limits.
-ARMORY_KEY_PAGES = 10     # (Dec 12 2026) backfill pages per KEY per 3-hour slot - the safe pace (~80 pages / ~8,000 records
-                          # a day per key). Torn's daily read limit (code 14) is per PLAYER, so every extra key = more
-                          # catch-up; a key that hits it is paused until the next UTC day, the others carry on.
+# (Dec 12 2026, user: "I want to reduce the possibility of hitting members API limits. Reduce the rates to a safe limit
+#  ... take into consideration the HUB data that is being pulled regularly and during wars. During high use times, these
+#  rates should slow and pause if necessary to retain use for the primary HUB functions. Armory Backlogs are a minor
+#  necessity and should be treated like it.")  The catch-up is the LOWEST priority read: a trickle, per MEMBER (Torn's
+#  daily read limit is per player, not per key), and it stops entirely whenever the Hub is busy.
+ARMORY_BACK_MAIN = 2      # backfill pages per full run on the faction key (the Hub's primary key - every regular Hub read
+                          # uses it too): 2 pages x 8 runs = ~1,600 records a day at most
+ARMORY_BACK_MEMBER = 1    # backfill pages per full run per opted-in MEMBER: ~800 records a day at most - a small slice of
+                          # their own daily allowance, so their own tools / scripts keep almost all of it
+ARMORY_QUIET_HOURS = 6    # the catch-up pauses for ALL keys: a ranked war starting within 24 h, running, or ended less than
+ARMORY_WAR_LEAD = 24      #   ARMORY_QUIET_HOURS ago (war reports / payouts are read then), or a chain running now
+ARMORY_LIMIT_REST = 3     # a member whose key hits the daily read limit (code 14) is left alone for 3 UTC days ...
+ARMORY_LIMIT_RETIRE = 2   # ... and after a 2nd hit, never used for the catch-up again (their own use clearly needs it)
 ARMORY_RECENT = 40        # latest uses kept per member for the Armory Monitor's member view
 # Categories (Nov 2026 rework): USED items only - loans / items given out are kept in the log but never counted.
 # Tracked PER MEMBER (most important first): Xanax, Medical (incl. Empty Blood Bags filled from the armory), points
@@ -5848,6 +5858,42 @@ def _armory_errtxt(e) -> str:
     return f"Torn error {m.group(1)}" if m else t[:80]
 
 
+def armory_hub_busy(main_key: str, wars: list) -> str:
+    """Why the armory catch-up should pause now ("" = quiet). Primary Hub work comes first: a ranked war soon / now /
+    just ended (from the war list this run already read - no extra call), or a chain running (1 cheap /faction/chain
+    call - not a history read, so it doesn't count toward the daily read limit)."""
+    import time
+    now = int(time.time())
+    for w in wars or []:
+        st, en = int(w.get("start") or 0), int(w.get("end") or 0)
+        if not st:
+            continue
+        if st - ARMORY_WAR_LEAD * 3600 <= now and (not en or en + ARMORY_QUIET_HOURS * 3600 > now):
+            return "ranked war"
+    oc = ongoing_chain(main_key)
+    if oc and oc.get("current", 0) > 0 and oc.get("timeout_at", 0) > now:
+        return "chain running"
+    return ""
+
+
+def armory_main_owner(main_key: str, log: dict) -> str:
+    """The faction key's owner (member id) - so a member whose own opted-in key is also the faction key's owner isn't
+    read twice against the same daily limit. 1 call (v2 user/basic, not a history read), cached a week in the
+    private log."""
+    import time
+    c = log.get("main_owner") or {}
+    if c.get("id") and int(c.get("at") or 0) > time.time() - 7 * 86400:
+        return str(c["id"])
+    try:
+        d = fetch_url("https://api.torn.com/v2/user/basic", main_key)   # [HB Hub] Armory Monitor API - faction key's owner
+        pid = (d.get("profile") or d).get("id") or d.get("player_id")
+    except SystemExit:
+        pid = None
+    if pid:
+        log["main_owner"] = {"id": str(pid), "at": int(time.time())}
+    return str(pid or c.get("id") or "")
+
+
 def armory_keys(main_key: str) -> list:
     """(Dec 12 2026, user: "Use any opted in keys, if they have the data. I believe all members can see armory use, so
     any Opt-In API keys should be able to pull the same data.") the keys the armory BACKFILL may use: the faction key
@@ -5870,7 +5916,7 @@ def armory_keys(main_key: str) -> list:
     return out
 
 
-def update_armory_log(key: str, founded: int = 0):
+def update_armory_log(key: str, founded: int = 0, wars: list = None):
     """Full runs -> data/armory_log.json:
       1) forward: everything since the newest news read (a new log starts at the 1st of this month)
       2) backfill: month by month, newest month first - the window [month start, oldest read) is read OLDEST first
@@ -5932,7 +5978,7 @@ def update_armory_log(key: str, founded: int = 0):
             budget["err"] = _armory_err(e)
             budget["limit"] = budget["limit"] or (budget["err"] == "limit" and k_ == key)
             return lo, hi, False
-        for _ in range(pages):
+        for i_ in range(pages):
             if budget["n"] <= 0:
                 return lo, hi, False
             budget["n"] -= 1
@@ -5945,6 +5991,8 @@ def update_armory_log(key: str, founded: int = 0):
             nxt = ((data.get("_metadata") or {}).get("links") or {}).get("next")
             if not nxt or not items:
                 return lo, hi, True
+            if i_ + 1 >= pages or budget["n"] <= 0:    # (Dec 12 2026) budget used up: don't read a page we won't
+                return lo, hi, False                   # use (it counted toward the daily limit for nothing)
             time.sleep(API_PAGE_DELAY)
             try:
                 data = fetch_url(nxt, k_)
@@ -5961,10 +6009,13 @@ def update_armory_log(key: str, founded: int = 0):
     _lo, hi, _end = walk(max(log["last"] + 1, floor), now, "ASC", ARMORY_PAGES_NEW, "new")
     if hi:
         log["last"] = max(log["last"], hi)
-    # 2) backfill, newest month first. (Dec 12 2026) the catch-up uses EVERY usable key (armory_keys): each gets
-    #    ARMORY_KEY_PAGES pages a slot; a key that hits Torn's daily read limit (code 14, per player) is paused until the
-    #    next UTC day, a key without access to the faction's news is skipped for a week - the others carry on.
-    #    log["keys"] = {label: {"paused": UTC day, "bad": until}} (private data repo; workflow logs show counts only)
+    # 2) backfill, newest month first - the LOWEST priority read (Dec 12 2026). Skipped entirely while the Hub is busy
+    #    (armory_hub_busy: ranked war near / on / just ended, chain running). Otherwise a trickle per MEMBER: the faction
+    #    key ARMORY_BACK_MAIN pages, each other opted-in member ARMORY_BACK_MEMBER page (the faction key's owner is read
+    #    once, not twice). A key that hits Torn's daily read limit (code 14, per player) rests ARMORY_LIMIT_REST UTC days
+    #    and is retired from the catch-up after ARMORY_LIMIT_RETIRE hits; a key without access to the faction's news is
+    #    skipped for a week. log["keys"] = {label: {"paused": UTC day, "hits": n, "bad": until}}, log["main_owner"]
+    #    (private data repo; workflow logs show counts only - never ids or keys)
     stop = max(_utc_month_start(founded) if founded else 0, floor)
     if log.get("paused_day") and not log["done"]:              # the old single-key pause = the faction key's pause
         log.setdefault("keys", {}).setdefault("main", {})["paused"] = int(log["paused_day"])
@@ -5973,17 +6024,25 @@ def update_armory_log(key: str, founded: int = 0):
     if log["done"] and log["oldest"] > stop:                   # (Dec 12 2026) "complete" was the old 30-day cap -
         log["done"], log["back"] = False, None                 # the cap is lifted, so carry on back to the founding
         print("Armory log: older history re-opened - catching up back to the faction's founding")
-    used = {"keys": 0, "paused": 0, "noaccess": 0}
-    for label, k_ in ([] if log["done"] else armory_keys(key)):
+    used = {"keys": 0, "paused": 0, "noaccess": 0, "retired": 0}
+    busy = "" if log["done"] else armory_hub_busy(key, wars)
+    if busy:
+        print(f"Armory log: catch-up paused - {busy} (the Hub's own reads come first)")
+    owner = armory_main_owner(key, log) if not (log["done"] or busy) else ""
+    for label, k_ in ([] if (log["done"] or busy) else armory_keys(key)):
+        if label != "main" and owner and label == owner:         # same player as the faction key: one limit, read once
+            continue
         st_ = KS.setdefault(label, {})
+        if int(st_.get("hits") or 0) >= ARMORY_LIMIT_RETIRE:
+            used["retired"] += 1; continue
         if int(st_.get("paused") or 0) >= today:
             used["paused"] += 1; continue
         if int(st_.get("bad") or 0) > now:
             used["noaccess"] += 1; continue
         if label == "main" and budget["limit"]:                  # the forward read already hit the limit
-            st_["paused"] = today; used["paused"] += 1; continue
+            st_["paused"] = today + (ARMORY_LIMIT_REST - 1) * 86400; used["paused"] += 1; continue
         used["keys"] += 1
-        pages_left = ARMORY_KEY_PAGES
+        pages_left = ARMORY_BACK_MAIN if label == "main" else ARMORY_BACK_MEMBER
         while not log["done"] and pages_left > 0:
             if log["oldest"] <= stop:                           # read back to the founding: complete
                 log["done"], log["back"] = True, None
@@ -5998,15 +6057,16 @@ def update_armory_log(key: str, founded: int = 0):
                 log["oldest"], log["back"] = w0, None            # that whole month is read
             else:
                 log["back"] = {"w0": w0, "pos": (hi or pos - 1) + 1 if hi else pos}
-                if budget.get("err") == "limit":
-                    st_["paused"] = today; used["paused"] += 1
+                if budget.get("err") == "limit":                 # rest 3 UTC days; the 2nd hit retires the key
+                    st_["paused"] = today + (ARMORY_LIMIT_REST - 1) * 86400
+                    st_["hits"] = int(st_.get("hits") or 0) + 1; used["paused"] += 1
                 elif budget.get("err") == "access":
                     st_["bad"] = now + 7 * 86400; used["noaccess"] += 1
                 break
         time.sleep(API_PAGE_DELAY)
-    if not log["done"]:
-        print(f"Armory log: catch-up used {used['keys']} key(s) · {used['paused']} paused for today (daily read limit)"
-              f" · {used['noaccess']} without access to the faction news")
+    if not (log["done"] or busy):
+        print(f"Armory log: catch-up used {used['keys']} member(s) · {used['paused']} resting (daily read limit)"
+              f" · {used['retired']} retired · {used['noaccess']} without access to the faction news")
     log["events"].sort()
     log["read"] = now
     ARMORY_LOG_PATH.write_text(json.dumps(log, separators=(",", ":")) + "\n", encoding="utf-8")
@@ -11911,7 +11971,7 @@ def main():
         item_types(api_key)                       # item categories for the Armory Monitor (weekly, 1 call)
         _b = raw["basic"].get("basic", raw["basic"])
         update_armory_log(api_key, int(datetime.now(timezone.utc).timestamp()) - int(_b.get("days_old") or 0) * 86400
-                          if _b.get("days_old") else 0)
+                          if _b.get("days_old") else 0, _as_list((raw.get("rankedwars") or {}).get("rankedwars")))
         #   ^ armory usage: everything new, then older months a few pages at a time back to the faction's founding
         update_armory_loans(api_key)              # who has which armory items on loan now (1 call)
     db_ = write_databases(out, raw, cfg)          # shared data layer (db/*.json)
