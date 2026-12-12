@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.55.144
+// @version      0.3.55.145
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.55.144';
+    const VERSION = '0.3.55.145';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2391,11 +2391,62 @@
             GM_xmlhttpRequest({ method: 'GET', url, timeout: 15000, onload: r => res(r.responseText), onerror: () => rej(new Error('no answer')), ontimeout: () => rej(new Error('timed out')) });
         } catch (e) { rej(e); } });
     }
+    const FFS_DB = 'FFSV3-cache', FFS_STORE = 'cache', FFS_LOCAL_MS = 10 * 60e3;
+    const ffsx = { on: null, onAt: 0, nodbAt: 0 };
+    function ffScriptOn() {
+        if (ffsx.on != null && Date.now() - ffsx.onAt < 60e3) return ffsx.on;
+        let on = false;
+        try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || '';
+            if (k === 'ffsv3-config' || k.startsWith('ffscouterv3.') || k.startsWith('ffscouterv2-')) { on = true; break; } } } catch (e) {   }
+        if (!on) on = !!document.querySelector('.ff-column, .ffscouter-cell, .ffscouter-header, [class*="_ff-filter-box"]');
+        if (on && ffsx.nodbAt && Date.now() - ffsx.nodbAt < FFS_LOCAL_MS && !ffsLsAny()) on = false;
+        ffsx.on = on; ffsx.onAt = Date.now(); return on;
+    }
+    function ffsLsAny() { try { for (let i = 0; i < localStorage.length; i++) if (String(localStorage.key(i) || '').startsWith('ffscouterv2-')) return true; } catch (e) {   } return false; }
+    const ffOn = () => !!ffKey() || ffScriptOn();
+    function ffsOpen() {
+        return new Promise(res => {
+            let req; try { if (!window.indexedDB) return res(null); req = indexedDB.open(FFS_DB); } catch (e) { return res(null); }
+            req.onupgradeneeded = () => { try { req.transaction.abort(); } catch (e) {   } };
+            req.onerror = ev => { try { ev.preventDefault(); } catch (e) {   } res(null); };
+            req.onblocked = () => res(null);
+            req.onsuccess = () => { const db = req.result; db.onversionchange = () => { try { db.close(); } catch (e) {   } };
+                if (!db.objectStoreNames.contains(FFS_STORE)) { try { db.close(); } catch (e) {   } return res(null); }
+                res(db); };
+        });
+    }
+    async function ffScriptRows(ids) {
+        const want = [...new Set((ids || []).map(String))].filter(Boolean).slice(0, 400), got = new Map();
+        if (!want.length) return [];
+        let db = null;
+        try {
+            if (indexedDB && typeof indexedDB.databases === 'function') {
+                const L = await indexedDB.databases(); if (L.some(d => d && d.name === FFS_DB)) db = await ffsOpen(); }
+            else db = await ffsOpen();
+        } catch (e) { db = null; }
+        if (db) {
+            try { await new Promise(res => { const tx = db.transaction(FFS_STORE, 'readonly'), st = tx.objectStore(FFS_STORE);
+                want.forEach(id => { const r = st.get(Number(id)); r.onsuccess = () => { if (r.result) got.set(id, r.result);
+                    else { const r2 = st.get(id); r2.onsuccess = () => { if (r2.result) got.set(id, r2.result); }; } }; });
+                tx.oncomplete = res; tx.onerror = res; tx.onabort = res; }); } catch (e) {   }
+            try { db.close(); } catch (e) {   }
+            ffsx.nodbAt = 0;
+        } else ffsx.nodbAt = Date.now();
+        want.forEach(id => { if (got.has(id)) return;
+            try { const v = JSON.parse(localStorage.getItem('ffscouterv2-' + id) || 'null'); if (v && typeof v === 'object') got.set(id, Object.assign({ player_id: id }, v)); } catch (e) {   } });
+        const out = [];
+        got.forEach((v, id) => { if (!v || v.no_data) return;
+            const ff = v.fair_fight != null ? v.fair_fight : v.value, bs = v.bs_estimate;
+            if ((ff == null || !isFinite(Number(ff))) && bs == null) return;
+            out.push({ player_id: num(v.player_id) || num(id), fair_fight: ff != null && isFinite(Number(ff)) ? Number(ff) : null,
+                bs_estimate: bs != null ? num(bs) : null, bs_estimate_human: String(v.bs_estimate_human || ''), last_updated: num(v.last_updated), local: true }); });
+        return out;
+    }
     async function warLoad() {
         const W = warNow(); if (!W || !warVisible() || wt.busy) return;
         const fid = num(W.opponent_id);
         if (wt.fid !== fid) { wt.fid = fid; wt.mem = null; wt.memAt = 0; }
-        if (!ffKey()) { warMine(); return; }
+        if (!ffOn()) { warMine(); return; }
         if (Date.now() - wt.memAt < 30000) return;
         wt.busy = true; wt.memAt = Date.now();
         try { wt.mem = await warRosterRead(fid); wt.err = ''; }
@@ -2483,22 +2534,23 @@
     }
     const ofx = { busy: false, tried: 0 };
     async function ourFfLoad(ids) {
-        const key = ffKey(); if (!key || ofx.busy) return;
+        const key = ffKey(); if (!(key || ffScriptOn()) || ofx.busy) return;
         ofx.busy = true; ofx.tried = Date.now();
         try {
-            const C = store.get(K.ourFF, null) || {}, m = Object.assign({}, C.m || {}), at = Date.now();
+            const C = store.get(K.ourFF, null) || {}, m = Object.assign({}, key && C.s ? {} : C.m || {}), at = Date.now();
             // [HB Suite] FFScouter API — war list: fair fight + estimate of OUR members (your FFScouter key, this device)
-            const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ids.slice(0, 200).join(',')}`));
+            const rows = key ? JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ids.slice(0, 200).join(',')}`))
+                : await ffScriptRows(ids.slice(0, 200));
             if (Array.isArray(rows)) { rows.forEach(r => { if (r && r.player_id != null) m[r.player_id] = { ff: r.fair_fight != null ? Number(r.fair_fight) : null, est: r.bs_estimate_human || '' }; });
-                ids.slice(0, 200).forEach(p => { if (!m[p]) m[p] = { ff: null, est: '' }; });
-                store.set(K.ourFF, { at, m }); }
+                if (key) ids.slice(0, 200).forEach(p => { if (!m[p]) m[p] = { ff: null, est: '' }; });
+                store.set(K.ourFF, key ? { at, m } : { at, m, s: 1 }); }
         } catch (e) {   }
         ofx.busy = false;
     }
     function ourFfMap(ids) {
         const C = store.get(K.ourFF, null) || {}, m = C.m || {};
-        if (ffKey() && !ofx.busy && Array.isArray(ids) && ids.length && Date.now() - ofx.tried > 60e3
-            && (Date.now() - num(C.at) > 24 * 3600e3 || ids.some(id => !m[id]))) ourFfLoad(ids);
+        if (ffOn() && !ofx.busy && Array.isArray(ids) && ids.length && Date.now() - ofx.tried > 60e3
+            && (Date.now() - num(C.at) > (C.s ? FFS_LOCAL_MS : 24 * 3600e3) || ids.some(id => !m[id]) || (C.s && ffKey()))) ourFfLoad(ids);
         return m;
     }
     const owfx = { busy: false, tried: 0, err: '', okAt: 0, ask: 0, back: 0, ffn: 0, mem: null, saveBad: false };
@@ -2515,32 +2567,35 @@
         if (!ok) { try { localStorage.setItem(K.owFF + '_ls', JSON.stringify(v)); } catch (e) {   } }
     }
     async function owFfLoad(ids) {
-        const key = ffKey(); if (!key || owfx.busy || !ids.length) return;
+        const key = ffKey(); if (!(key || ffScriptOn()) || owfx.busy || !ids.length) return;
         owfx.busy = true; owfx.tried = Date.now();
         try {
             const C = owFfGet() || {}, m = Object.assign({}, C.m || {}), at = Date.now(), ask = ids.slice(0, 200);
             // [HB Suite] FFScouter API — other factions' war lists: fair fight + estimate (your FFScouter key, this device)
-            const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ask.join(',')}`));
+            const rows = key ? JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${ask.join(',')}`))
+                : await ffScriptRows(ask);
+            owfx.local = !key;
             if (Array.isArray(rows)) {
                 const want = new Set(ask.map(String)), up = []; let back = 0, ffn = 0;
                 rows.forEach(r => { if (!r || r.player_id == null || !want.has(String(r.player_id))) return; back++;
                     const ff = r.fair_fight != null && isFinite(Number(r.fair_fight)) ? Number(r.fair_fight) : null; if (ff != null) ffn++;
-                    m[r.player_id] = { ff, est: r.bs_estimate_human || '', at };
-                    if (num(r.bss_public) > 0) up.push([num(r.player_id), Math.round(num(r.bss_public)), String(r.bs_estimate_human || '').slice(0, 12)]); });
+                    m[r.player_id] = key ? { ff, est: r.bs_estimate_human || '', at } : { ff, est: r.bs_estimate_human || '', at, s: 1 };
+                    if (key && num(r.bss_public) > 0) up.push([num(r.player_id), Math.round(num(r.bss_public)), String(r.bs_estimate_human || '').slice(0, 12)]); });
                 owfx.ask = ask.length; owfx.back = back; owfx.ffn = ffn;
                 // [HB Suite] Hub API — op "ow" est: other wars' FFScouter estimates you just read, shared through the Hub
                 if (up.length && owHubOn()) hub('ow', { do: 'est', list: up.slice(0, 200) }).catch(() => {});
                 const keep = Object.keys(m).sort((a, b) => num(m[b].at) - num(m[a].at)).slice(0, 600), o = {};
                 keep.forEach(k => { o[k] = m[k]; }); owFfSet({ at, m: o });
-                if (!back) owfx.err = `sent back no players (asked ${ask.length})`; else { owfx.err = ''; owfx.okAt = at; } }
+                if (!back && key) owfx.err = `sent back no players (asked ${ask.length})`; else { owfx.err = ''; owfx.okAt = at; } }
             else owfx.err = String((rows && (rows.error || rows.message)) || (rows && rows.code != null ? 'error code ' + rows.code : 'an answer it couldn\'t read')).slice(0, 80);
         } catch (e) { owfx.err = String((e && e.message) || 'no answer').slice(0, 80); }
         owfx.busy = false;
     }
     function owFfMap(ids) {
         const C = owFfGet() || {}, m = C.m || {};
-        if (ffKey() && !owfx.busy && Array.isArray(ids) && ids.length && Date.now() - owfx.tried > 60e3 && document.visibilityState === 'visible') {
-            const need = ids.filter(id => !m[id] || Date.now() - num(m[id].at) > (m[id].ff == null ? 30 * 60e3 : 6 * 3600e3));
+        if (ffOn() && !owfx.busy && Array.isArray(ids) && ids.length && Date.now() - owfx.tried > 60e3 && document.visibilityState === 'visible') {
+            const kk = !!ffKey();
+            const need = ids.filter(id => !m[id] || (kk && m[id].s) || Date.now() - num(m[id].at) > (m[id].s ? FFS_LOCAL_MS : m[id].ff == null ? 30 * 60e3 : 6 * 3600e3));
             owfx.saved = !need.length;
             if (need.length) owFfLoad(need); }
         return m;
@@ -2632,14 +2687,18 @@
         ffmSig = sig; ffmV = o; return o;
     }
     async function warFF() {
-        const key = ffKey(); if (!key || !wt.mem || !wt.mem.length || wt.ffBusy) return;
+        const key = ffKey(); if (!(key || ffScriptOn()) || !wt.mem || !wt.mem.length || wt.ffBusy) return;
+        if (!key && Date.now() - num(wt.ffsAt) < 60e3) return;
         const wst = num((warNow() || {}).start);
         let C = store.get(K.warFF, null) || {}; if (num(C.fid) !== wt.fid || num(C.war) !== wst) C = { fid: wt.fid, war: wst, at: 0, m: {} };
-        const need = wt.mem.map(x => x.pid).filter(p => !C.m[p]);
+        const need = wt.mem.map(x => x.pid).filter(p => !C.m[p] || (C.m[p].s && (key || Date.now() - num(C.m[p].at) > FFS_LOCAL_MS)));
         if (!need.length) return;
         wt.ffBusy = true;
         try {
-            for (let i = 0; i < need.length; i += 200) {
+            if (!key) { wt.ffsAt = Date.now();
+                (await ffScriptRows(need)).forEach(r => { if (r && r.player_id != null) C.m[r.player_id] = { ff: r.fair_fight != null ? Number(r.fair_fight) : null, est: r.bs_estimate_human || '', s: 1, at: Date.now() }; });
+            }
+            else for (let i = 0; i < need.length; i += 200) {
                 // [HB Suite] FFScouter API — War tab: fair fight + stat estimate for the enemy faction (your FFScouter key, this device)
                 const rows = JSON.parse(await warHttp(`https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${need.slice(i, i + 200).join(',')}`));
                 if (!Array.isArray(rows)) throw new Error((rows && (rows.error || rows.message)) || 'FFScouter refused the request');
@@ -2831,10 +2890,10 @@
         if (t5 > t0) box.style.maxHeight = Math.round(t5 - t0 - 2) + 'px';
     }
     function warTargetsHtml(compact) {
-        const R = warRange(), key = ffKey(), C = store.get(K.warFF, null) || {}, FM = num(C.fid) === wt.fid ? C.m || {} : {};
+        const R = warRange(), key = ffOn(), C = store.get(K.warFF, null) || {}, FM = num(C.fid) === wt.fid ? C.m || {} : {};
         const rng = `FF ${R.lo.toFixed(1)} – ${R.hi.toFixed(1)}`;
         let head = `<div class="hbs-r1"><span class="hbs-name">🎯 Your targets</span><span class="hbs-chip" data-wtfn>${rng}</span></div>`;
-        if (!key) return `<div class="hbs-card">${head}<div class="hbs-hint">Add your <b>FFScouter key</b> in ⚙ Settings to see the enemy members in your fair-fight range - the hits that pay the most respect. The key stays on this device.</div></div>`;
+        if (!key) return `<div class="hbs-card">${head}<div class="hbs-hint">Add your <b>FFScouter key</b> in ⚙ Settings (or use the FFScouter script on this device) to see the enemy members in your fair-fight range - the hits that pay the most respect. The key stays on this device.</div></div>`;
         const WF0 = wtfGet(), TO0 = termNow();
         if (WF0.preset === 'terms' && !TO0) wtfPreset(WF0, 'ff');
         head += wtfHtml(WF0, R, TO0);
@@ -5565,24 +5624,25 @@
         return { visible, hidden, filtered };
     }
     function ffBadge(id) {
-        if (!ffKey()) return '';
+        if (!ffOn()) return '';
         const c = ffCache()[String(id)]; if (!c) return '';
         const cls = c.ff == null ? '' : c.ff < 1.5 ? ' hbs-ffe' : c.ff < 2.5 ? ' hbs-ffm' : ' hbs-ffh';
-        return `<span class="hbs-ff${cls}" title="FFScouter fair fight">FF ${c.ff != null ? Number(c.ff).toFixed(2) : '?'}${c.est ? ' · ' + esc(c.est) : ''}</span>`;
+        return `<span class="hbs-ff${cls}" title="FFScouter fair fight${c.s ? ' (the FFScouter script\'s reading)' : ''}">FF ${c.ff != null ? Number(c.ff).toFixed(2) : '?'}${c.est ? ' · ' + esc(c.est) : ''}</span>`;
     }
     let ffBusy = false, ffAt = 0;
     function refreshFF(ids) {
-        const key = ffKey(); if (!key || !ids.length || ffBusy || Date.now() - ffAt < 60000) return;
-        const C = ffCache(), now = Date.now(), need = ids.filter(id => { const c = C[String(id)]; return !c || now - num(c.at) > 300000; });
+        const key = ffKey(); if (!(key || ffScriptOn()) || !ids.length || ffBusy || Date.now() - ffAt < 60000) return;
+        const C = ffCache(), now = Date.now(), need = ids.filter(id => { const c = C[String(id)]; return !c || (key && c.s) || now - num(c.at) > 300000; });
         if (!need.length) return;
         ffBusy = true; ffAt = now;
-        // [HB Suite] FFScouter API — fair-fight + stat estimates for the retal targets (your own FFScouter key, this device)
-        const url = `https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${need.slice(0, 205).join(',')}`;
-        const done = txt => { ffBusy = false; let rows = null; try { rows = JSON.parse(txt); } catch (e) { return; }
-            if (!Array.isArray(rows)) return;
-            const F = ffCache(); rows.forEach(r => { if (r && r.player_id != null) F[String(r.player_id)] = { ff: r.fair_fight, est: r.bs_estimate_human || '', at: Date.now() }; });
+        const doneRows = rows => { ffBusy = false; if (!Array.isArray(rows)) return;
+            const F = ffCache(); rows.forEach(r => { if (r && r.player_id != null) F[String(r.player_id)] = key ? { ff: r.fair_fight, est: r.bs_estimate_human || '', at: Date.now() } : { ff: r.fair_fight, est: r.bs_estimate_human || '', at: Date.now(), s: 1 }; });
             const ks = Object.keys(F); if (ks.length > 300) ks.sort((a, b) => num(F[a].at) - num(F[b].at)).slice(0, ks.length - 300).forEach(k => delete F[k]);
             store.set(K.ffCache, F); cwShow(); };
+        if (!key) { ffScriptRows(need.slice(0, 205)).then(doneRows).catch(() => { ffBusy = false; }); return; }
+        // [HB Suite] FFScouter API — fair-fight + stat estimates for the retal targets (your own FFScouter key, this device)
+        const url = `https://ffscouter.com/api/v1/get-stats?key=${encodeURIComponent(key)}&targets=${need.slice(0, 205).join(',')}`;
+        const done = txt => { let rows = null; try { rows = JSON.parse(txt); } catch (e) { ffBusy = false; return; } doneRows(rows); };
         try {
             if (typeof PDA_httpGet === 'function') { Promise.resolve(PDA_httpGet(url)).then(r => done((r && (r.responseText || r.response || r.body)) || '')).catch(() => { ffBusy = false; }); return; }
             GM_xmlhttpRequest({ method: 'GET', url, timeout: 15000, onload: r => done(r.responseText), onerror: () => { ffBusy = false; }, ontimeout: () => { ffBusy = false; } });
@@ -5603,8 +5663,8 @@
     function retalsHtml() {
         if (!cw.queued) return cwFold('data-rtfold', '↩', 'Retals', '<small>join the queue to see</small>', rtOpen(), false)
             + (rtOpen() ? `<div class="hbs-foldb"><div class="hbs-hint">Join the queue to see retaliation targets (as in Chain Watch).</div></div>` : '');
-        const { visible, hidden, filtered } = rtVisible(), F = store.get(K.rtFf, {}) || {}, hasFf = !!ffKey();
-        if (ffKey()) refreshFF(rtGroups().map(g => g.attacker_id));
+        const { visible, hidden, filtered } = rtVisible(), F = store.get(K.rtFf, {}) || {}, hasFf = ffOn();
+        if (hasFf) refreshFF(rtGroups().map(g => g.attacker_id));
         const soon = visible.length ? Math.min(...visible.map(g => num(g.expiry))) : 0;
         const meta = visible.length ? `<b class="hbs-foldn">${visible.length}</b> ⏱ <span data-exp="${cwLocal(soon)}" data-zero="gone">-</span>` : '<small>none right now</small>';
         let out = cwFold('data-rtfold', '↩', 'Retals', meta, rtOpen(), visible.length > 0);
@@ -7130,7 +7190,7 @@
     const WAR_TARGET_FF_MAX = 2.0, WAR_TARGET_POOL = 5;
     async function warTarget() {
         const W = warNow(); if (!W || W.kind !== 'ongoing') return { why: 'no war on' };
-        if (!ffKey()) return { why: 'no FFScouter key in ⚙' };
+        if (!ffOn()) return { why: 'no FFScouter key in ⚙' };
         const fid = num(W.opponent_id);
         if (wt.fid !== fid) { wt.fid = fid; wt.mem = null; wt.memAt = 0; }
         if (!wt.mem || Date.now() - wt.memAt > 30000) {
@@ -8118,7 +8178,7 @@
             let st = 'unknown';
             if (bs != null) { st = cr.minBs > 0 ? nearMin(bs, cr.minBs) : 'pass';
                 if (st === 'pass' && cr.maxBs > 0 && bs > cr.maxBs) st = bs <= cr.maxBs * (1 + RS_NEAR) ? 'near' : 'fail'; }
-            out.push({ key: 'bs', label: 'BS', value: bs == null ? (c.ff ? 'no est.' : (rsFf() ? '?' : 'no key')) : ((c.ff.bsHuman || big(bs)) + ' est'), state: st }); }
+            out.push({ key: 'bs', label: 'BS', value: bs == null ? (c.ff ? 'no est.' : (rsFf() || ffScriptOn() ? '?' : 'no key')) : ((c.ff.bsHuman || big(bs)) + ' est'), state: st }); }
         if (cr.minRwHits > 0) { const rw = q ? q.rwHits : null; out.push({ key: 'rw', label: 'RW hits', value: rw == null ? '?' : big(rw), state: rw == null ? 'unknown' : nearMin(rw, cr.minRwHits) }); }
         if (cr.maxLastActionHrs > 0) { let st = 'unknown', val = '?';
             if (q && q.lastActionTs) { const h = (Date.now() / 1000 - q.lastActionTs) / 3600; st = h <= cr.maxLastActionHrs ? 'pass' : (h <= cr.maxLastActionHrs * 2 ? 'near' : 'fail'); val = ago(q.lastActionTs); }
@@ -8175,8 +8235,16 @@
     const rsFfNeeded = c => !!(c && c.quick) && (!c.ff || Date.now() - c.ff.at > (c.ff.bs == null ? RS_TTL.ffNone : RS_TTL.ff));
     let rsFfNote = '';
     async function rsFlushFf(ids) {
-        const key = rsFf(); if (!key) { rsFfNote = 'Battle stats: add your FFScouter key in ⚙ (Suite settings).'; return; }
+        const key = rsFf();
+        if (!key && !ffScriptOn()) { rsFfNote = 'Battle stats: add your FFScouter key in ⚙ (Suite settings).'; return; }
         ids = ids.filter(id => rsFfNeeded(rsDb.candidates[id]));
+        if (!key) {
+            let found = 0;
+            (await ffScriptRows(ids)).forEach(r => { const c = r && rsDb.candidates[String(r.player_id)]; if (!c || r.bs_estimate == null) return; found++;
+                c.ff = { bs: num(r.bs_estimate), bsHuman: r.bs_estimate_human || '', ff: r.fair_fight == null ? null : num(r.fair_fight), at: Date.now() }; });
+            if (ids.length) rsFfNote = `Battle stats: ${found} found in the FFScouter script's readings - add your FFScouter key in ⚙ for the rest.`;
+            rsSave(); return;
+        }
         let found = 0, none = 0;
         for (let i = 0; i < ids.length; i += 200) {
             const chunk = ids.slice(i, i + 200);
@@ -11137,7 +11205,7 @@ ${WF_PANEL_CSS}`;
         owCatMemo.set(tid, { at: Date.now(), v }); return v;
     }
     function owFfRow(li, tid, KM) {
-        const k = KM[tid]; if (k && (k.ff != null || k.est)) return { ff: k.ff != null ? Number(k.ff) : null, est: String(k.est || ''), src: 'a' };
+        const k = KM[tid]; if (k && (k.ff != null || k.est)) return { ff: k.ff != null ? Number(k.ff) : null, est: String(k.est || ''), src: k.s ? 's' : 'a' };
         const h = SU.owEst ? SU.owEst(tid) : null; if (h && h.ff != null) return { ff: h.ff, est: h.est, src: 'h' };
         const cc = owCatFf(tid);
         const ti = (li.querySelector('.ti-column') || {}).textContent || '', cf = /FF\s*([\d.]+)/.exec(ti), ce = /^\s*([\d.]+\s*[KMBT])/i.exec(ti);
@@ -11367,8 +11435,8 @@ ${H} > [data-hboar]${FX}::after{content:" " attr(data-hboar);color:#FFB454;font-
     function owFfLine() {
         const I = SU.ffOthersInfo ? SU.ffOthersInfo() : null, f = owFfStat || {}; if (!I) return '';
         const parts = [];
-        if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.h) parts.push(`Hub estimates ${f.h}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
-        const key = !I.key ? 'no FFScouter key in ⚙ on this device' : I.err ? `FFScouter answered: ${esc(I.err)}` : I.busy ? 'reading FFScouter…'
+        if (f.a) parts.push(`your FFScouter key ${f.a}`); if (f.s) parts.push(`FFScouter script ${f.s}`); if (f.h) parts.push(`Hub estimates ${f.h}`); if (f.c) parts.push(`CAT's FFScouter ${f.c}`); if (f.r) parts.push(`row numbers ${f.r}`); if (f.n) parts.push(`no FF ${f.n}`);
+        const key = !I.key ? (I.script ? (I.ask ? `no key in ⚙ - FFScouter script's readings: found ${I.back} of ${I.ask}` : 'no key in ⚙ - using the FFScouter script\'s readings') : 'no FFScouter key in ⚙ on this device') : I.err ? `FFScouter answered: ${esc(I.err)}` : I.busy ? 'reading FFScouter…'
             : I.okAt ? (I.ask ? `FFScouter: asked ${I.ask} · sent ${I.back} · with FF ${I.ffn}${I.saveBad ? ' · saved to the backup store' : ''}` : '') : I.saved ? 'FFScouter: saved readings' : 'waiting for FFScouter';
         return `<div class="ffl">FF / Est: ${parts.join(' · ') || '–'}${key ? ` <span class="${I.err ? 'bad' : ''}">(${key})</span>` : ''}</div>`;
     }
@@ -12916,7 +12984,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{
                     owEst: tid => owEst(tid),
                     owJailDrop: pid => owJailDrop(pid),
                     ffOthers: ids => owFfMap(ids),
-                    ffOthersInfo: () => ({ key: !!ffKey(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),
+                    ffOthersInfo: () => ({ key: !!ffKey(), script: !ffKey() && ffScriptOn(), err: owfx.err, okAt: owfx.okAt, busy: owfx.busy, ask: owfx.ask, back: owfx.back, ffn: owfx.ffn, saved: owfx.saved, saveBad: owfx.saveBad }),
                     laMap: () => laMap(),
                     ourStMap: () => ourStMap(),
                     stPush: (fid, en, ours, full) => stPush(fid, en, ours, full),
