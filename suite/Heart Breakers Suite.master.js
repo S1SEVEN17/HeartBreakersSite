@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.57 (test) - 🏥 War lists (ours + other wars): hospital / jail timers are the big top line now and the word
+ *          "Hospital" / "Jail" sits small under them (user: "Swap the Hospital/Jail text size/location with the timer.").
  *  v0.3.57 (test) - ⚔ War list: the Attack buttons no longer shift into the LAct column when a target becomes available -
  *          CAT's "soft uncall" countdown badge (and any other CAT bit in Torn's Attack cell) was drawn as a second ⚔; CAT's
  *          bits in that cell are hidden now (its call still shows on our Call button, labelled CAT).
@@ -14646,6 +14648,8 @@ ${R} > [class*="points"]${FX}{${fix}${col(46)}order:2 !important;display:block !
 ${R} > .hbo-st${FX}{${fix}${col(74)}order:3 !important;display:flex !important;flex-direction:column !important;align-items:center;justify-content:center;font:bold 11px/1.15 Arial,sans-serif !important;text-align:center;white-space:nowrap;padding:0 !important;}
 ${R} > .hbo-st .l1${FX}{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;} ${R} > .hbo-st .l2${FX}{display:block;font:10px/1.15 Consolas,Menlo,monospace !important;}
 ${R} > .hbo-st .est${FX}{font:italic 8.5px Arial,sans-serif !important;opacity:.75;margin-left:2px;}
+${R} > .hbo-st.hosp > .l2${FX}, ${R} > .hbo-st.jail > .l2${FX}{order:1;font:bold 13px/1.1 Consolas,Menlo,monospace !important;}   /* (0.3.57) timer on top, big */
+${R} > .hbo-st.hosp > .l1${FX}, ${R} > .hbo-st.jail > .l1${FX}{order:2;font:bold 9px/1.1 Arial,sans-serif !important;opacity:.85;}   /* (0.3.57) the word under it, small */
 ${R} > .hbo-st.ok${FX}{color:#57d98a !important;} ${R} > .hbo-st.hosp${FX}{color:#ff6b6b !important;} ${R} > .hbo-st.jail${FX}{color:#d9a35a !important;}
 ${R} > .hbo-st.trav${FX}{color:#6fb7ff !important;} ${R} > .hbo-st.abr${FX}{color:#b99cff !important;} ${R} > .hbo-st.oth${FX}{color:#9aa0a8 !important;}
 ${R} > [class*="attack"]${FX}{${fix}${col(50)}order:4 !important;display:flex !important;align-items:center;justify-content:center;padding:0 !important;}
@@ -15850,6 +15854,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
         li.hbc-en .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-nm b > .nt:not(#hbcx0):not(#hbcx1){color:inherit !important;font-size:inherit !important;font-weight:inherit !important;line-height:inherit !important;font-family:inherit !important;}
         .hbc-st .l2{display:block;font:10px/1.15 Consolas,Menlo,monospace;white-space:nowrap;} .hbc-st:not([data-two="1"]) .l2{display:none;}
         .hbc-st .est{display:none;font:italic 8.5px Arial,sans-serif;opacity:.75;margin-left:2px;} .hbc-st[data-e="1"] .est{display:inline;}
+        /* (0.3.57, user: "Jail and Hospital times need to be bigger. Swap the Hospital/Jail text size/location with the
+           timer." - timer on top, the word under it) hospital / jail with a timer: the timer is the big first line, the
+           state the small second one (only the order and sizes change - same text, same h:mm:ss / m:ss clock) */
+        .hbc-st.hosp[data-two="1"] .l2, .hbc-st.jail[data-two="1"] .l2{order:1;font:bold 13px/1.1 Consolas,Menlo,monospace;}
+        .hbc-st.hosp[data-two="1"] .l1, .hbc-st.jail[data-two="1"] .l1{order:2;font:bold 9px/1.1 Arial,sans-serif;opacity:.85;}
 
         .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
         li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
