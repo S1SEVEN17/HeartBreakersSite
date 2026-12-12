@@ -25,6 +25,10 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.57 (test) - ⚔ Attack pages no longer jump (user: "Users are reporting jumpy/jittery attack pages."): the 🤝 Ask-for-help
+ *          box above the fight panel stays put through a reconnect (it used to vanish and come back, moving the whole fight
+ *          panel ~90-120 px - phones / PDA reconnect often) and never gets shorter on the same page; the call strip at the
+ *          top (phones / PDA) keeps its height on the attack page and no longer swaps places with other page blocks.
  *  v0.3.57 (test) - 🏥 War lists (ours + other wars): hospital / jail timers are the big top line now and the word
  *          "Hospital" / "Jail" sits small under them (user: "Swap the Hospital/Jail text size/location with the timer.").
  *  v0.3.57 (test) - ⚔ War list: the Attack buttons no longer shift into the LAct column when a target becomes available -
@@ -15325,7 +15329,16 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
                 else if (b.dataset.aj) doJoin(num(b.dataset.aj), b.dataset.an || '');
                 else if (b.dataset.help) doHelp(num(b.dataset.help), b.dataset.an || '');
                 else if (b.dataset.aclr) doClear(num(b.dataset.aclr)); }); }        // (0.3.41) leaders: clear a call (was the test panel's)
-        if (pin.parentElement !== host || host.firstElementChild !== pin) host.insertBefore(pin, host.firstElementChild);
+        // (0.3.57, jumpy attack pages) only put the pin back when it's been taken out of the page - it no longer fights other
+        // scripts / Torn for the very first slot every second (two blocks swapping places = the page jumping each second)
+        if (pin.parentElement !== host) host.insertBefore(pin, host.firstElementChild);
+        // (0.3.57) on an attack page the pin (your call strip / rally line, inline on phones + TornPDA) keeps the tallest
+        // height it had on this page: a strip going away when your call ends (or a bonus line coming and going) no longer
+        // pulls the fight panel up under your finger
+        if (/sid=attack/.test(location.href) || /loader\.php/.test(location.pathname)) {
+            const hh = pin.offsetHeight; if (hh > num(pin.dataset.mh) && location.href === pin.dataset.mu) { pin.dataset.mh = hh; pin.style.minHeight = hh + 'px'; }
+            if (pin.dataset.mu !== location.href) { pin.dataset.mu = location.href; pin.dataset.mh = String(hh); pin.style.minHeight = hh ? hh + 'px' : ''; } }
+        else if (pin.style.minHeight) { pin.style.minHeight = ''; pin.dataset.mh = ''; pin.dataset.mu = ''; }
         return pin;
     }
     function placeStrip(inl) {
@@ -15494,7 +15507,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
         return `<span class="tmp bad">✗ Not equipped - bring ${esc(K.item)}<small>${have ? `you have ${esc(have)}` : 'no temporary equipped'}</small></span>`;
     }
     // ---- attack page: the box above the enemy's fight panel ----
-    let asx = null;
+    let asx = null, asMaxH = 0;   // (0.3.57) asMaxH: the box's tallest height on this page - it never shrinks below it (no jump)
     // (0.3.49 test 2, user: "Ensure that clicking the assist buttons on the war page acknowledge the request and opens the
     // attack page.") a tap on ASSIST (row), Help (Assist requests lists) or Help (the toast) = join the request (the asker's
     // "N joining") + the attack page in a new tab. Not for your own request; joined once per request.
@@ -15510,7 +15523,15 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
     function asDrawAtk(tid, tname) {
         const wrap = document.querySelector('[class*="playersModelWrap"]');
         const a = asOn(tid);
-        if (!wrap || !me.pid || (!a && !asWarOk(tid))) { if (asx) asx.remove(); return; }       // (test 5) no request + not a war enemy: no box
+        // (0.3.57, user: "Users are reporting jumpy/jittery attack pages." - checked on Chrome: the box is in the page flow
+        // right above the fight panel, so every time it went away and came back the whole fight panel jumped ~90-120 px.
+        // It went away whenever the calling state was missing for a moment - a reconnect (phones / TornPDA drop the live
+        // connection far more often than a desktop) empties the enemy list until the Hub answers again.) Now the box is
+        // only removed when the state is LOADED and says this player isn't a war enemy (or the page changed); while the
+        // state is missing the box stays exactly as it was.
+        const stOk = !!(S.wid && S.fid && S.en && Object.keys(S.en).length);
+        if (!wrap || !me.pid) return;       // (0.3.57) Torn redrawing its fight panel for a moment: leave the box as it is
+        if (!a && !asWarOk(tid)) { if (asx && (stOk || num(asx.dataset.tid) !== num(tid))) { asx.remove(); asx.style.minHeight = ''; asMaxH = 0; } return; }   // (test 5) no request + not a war enemy: no box
         if (!asx) { asx = document.createElement('div'); asx.className = 'hbc-asx'; tapify(asx);
             asx.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
                 if (b.dataset.ask) asAsk(num(asx.dataset.tid), asx.dataset.tn || '', b.dataset.ask);
@@ -15538,6 +15559,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
         }
         if (asx.className !== cls) asx.className = cls;
         if (asx.dataset.h !== html) { asx.dataset.h = html; asx.innerHTML = html; }
+        // (0.3.57) no jump when the box gets shorter (5 Ask buttons -> "requested" line -> "Assisting" line): it keeps the
+        // tallest height it had on this attack page, so the fight panel under it never moves up and back down
+        { const hh = asx.offsetHeight; if (hh > asMaxH) { asMaxH = hh; asx.style.minHeight = hh + 'px'; } }
         // the "Start fight" button went away without a click this script saw (a keyboard, another script): the fight started
         const sf = [...document.querySelectorAll('[class*="dialog"] button')].some(b => /^\s*Start fight\s*$/i.test(b.textContent || ''));
         if (asx._sf && !sf && !fightDone) asFightStart(tid);

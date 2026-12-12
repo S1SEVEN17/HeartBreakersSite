@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.56.148
+// @version      0.3.56.149
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.56.148';
+    const VERSION = '0.3.56.149';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -11901,7 +11901,11 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
                 else if (b.dataset.aj) doJoin(num(b.dataset.aj), b.dataset.an || '');
                 else if (b.dataset.help) doHelp(num(b.dataset.help), b.dataset.an || '');
                 else if (b.dataset.aclr) doClear(num(b.dataset.aclr)); }); }
-        if (pin.parentElement !== host || host.firstElementChild !== pin) host.insertBefore(pin, host.firstElementChild);
+        if (pin.parentElement !== host) host.insertBefore(pin, host.firstElementChild);
+        if (/sid=attack/.test(location.href) || /loader\.php/.test(location.pathname)) {
+            const hh = pin.offsetHeight; if (hh > num(pin.dataset.mh) && location.href === pin.dataset.mu) { pin.dataset.mh = hh; pin.style.minHeight = hh + 'px'; }
+            if (pin.dataset.mu !== location.href) { pin.dataset.mu = location.href; pin.dataset.mh = String(hh); pin.style.minHeight = hh ? hh + 'px' : ''; } }
+        else if (pin.style.minHeight) { pin.style.minHeight = ''; pin.dataset.mh = ''; pin.dataset.mu = ''; }
         return pin;
     }
     function placeStrip(inl) {
@@ -12028,7 +12032,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
         if (K.need.test(have)) return `<span class="tmp ok">✓ ${esc(K.name)} equipped</span>`;
         return `<span class="tmp bad">✗ Not equipped - bring ${esc(K.item)}<small>${have ? `you have ${esc(have)}` : 'no temporary equipped'}</small></span>`;
     }
-    let asx = null;
+    let asx = null, asMaxH = 0;
     const asJoined = {};
     function asJoin(tid) {
         const a = asOn(tid); if (!a || num(a.pid) === me.pid || asMineJoined(a)) return;
@@ -12041,7 +12045,9 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
     function asDrawAtk(tid, tname) {
         const wrap = document.querySelector('[class*="playersModelWrap"]');
         const a = asOn(tid);
-        if (!wrap || !me.pid || (!a && !asWarOk(tid))) { if (asx) asx.remove(); return; }
+        const stOk = !!(S.wid && S.fid && S.en && Object.keys(S.en).length);
+        if (!wrap || !me.pid) return;
+        if (!a && !asWarOk(tid)) { if (asx && (stOk || num(asx.dataset.tid) !== num(tid))) { asx.remove(); asx.style.minHeight = ''; asMaxH = 0; } return; }
         if (!asx) { asx = document.createElement('div'); asx.className = 'hbc-asx'; tapify(asx);
             asx.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
                 if (b.dataset.ask) asAsk(num(asx.dataset.tid), asx.dataset.tn || '', b.dataset.ask);
@@ -12068,6 +12074,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
         }
         if (asx.className !== cls) asx.className = cls;
         if (asx.dataset.h !== html) { asx.dataset.h = html; asx.innerHTML = html; }
+        { const hh = asx.offsetHeight; if (hh > asMaxH) { asMaxH = hh; asx.style.minHeight = hh + 'px'; } }
         const sf = [...document.querySelectorAll('[class*="dialog"] button')].some(b => /^\s*Start fight\s*$/i.test(b.textContent || ''));
         if (asx._sf && !sf && !fightDone) asFightStart(tid);
         asx._sf = sf;
