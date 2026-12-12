@@ -5744,10 +5744,13 @@ ARMORY_MAX_DAYS = 0       # Nov 2026: was 30 - reads never reached further back 
 #  rates should slow and pause if necessary to retain use for the primary HUB functions. Armory Backlogs are a minor
 #  necessity and should be treated like it.")  The catch-up is the LOWEST priority read: a trickle, per MEMBER (Torn's
 #  daily read limit is per player, not per key), and it stops entirely whenever the Hub is busy.
-ARMORY_BACK_MAIN = 2      # backfill pages per full run on the faction key (the Hub's primary key - every regular Hub read
-                          # uses it too): 2 pages x 8 runs = ~1,600 records a day at most
-ARMORY_BACK_MEMBER = 1    # backfill pages per full run per opted-in MEMBER: ~800 records a day at most - a small slice of
-                          # their own daily allowance, so their own tools / scripts keep almost all of it
+# (Dec 12 2026, user: "Speed up the rates to 25% of a users limit.") Torn doesn't publish the daily read limit; our
+# estimate is ~8,000-15,000 records a day per player, so 25% is taken of the LOW end (8,000) to stay safe:
+ARMORY_LIMIT_EST = 8000   # estimated daily read limit per player (records) - the low end of the estimate
+ARMORY_SHARE = 0.25       # the catch-up may use at most this share of each MEMBER's daily limit (faction key included)
+ARMORY_DAY_PAGES = int(ARMORY_LIMIT_EST * ARMORY_SHARE // 100)   # = 20 pages (2,000 records) per member per UTC day
+                          # spread over the day's 3-hour runs (about 3 pages a run), so a member's own tools always
+                          # keep ~75% of their allowance whatever time of day they play
 ARMORY_QUIET_HOURS = 6    # the catch-up pauses for ALL keys: a ranked war starting within 24 h, running, or ended less than
 ARMORY_WAR_LEAD = 24      #   ARMORY_QUIET_HOURS ago (war reports / payouts are read then), or a chain running now
 ARMORY_LIMIT_REST = 3     # a member whose key hits the daily read limit (code 14) is left alone for 3 UTC days ...
@@ -6010,11 +6013,12 @@ def update_armory_log(key: str, founded: int = 0, wars: list = None):
     if hi:
         log["last"] = max(log["last"], hi)
     # 2) backfill, newest month first - the LOWEST priority read (Dec 12 2026). Skipped entirely while the Hub is busy
-    #    (armory_hub_busy: ranked war near / on / just ended, chain running). Otherwise a trickle per MEMBER: the faction
-    #    key ARMORY_BACK_MAIN pages, each other opted-in member ARMORY_BACK_MEMBER page (the faction key's owner is read
-    #    once, not twice). A key that hits Torn's daily read limit (code 14, per player) rests ARMORY_LIMIT_REST UTC days
+    #    (armory_hub_busy: ranked war near / on / just ended, chain running). Otherwise at most ARMORY_SHARE (25%) of each
+    #    MEMBER's estimated daily limit - ARMORY_DAY_PAGES a UTC day, spread evenly over the day's runs (the faction key's
+    #    owner is read once, not twice). A key that hits Torn's daily read limit (code 14, per player) rests ARMORY_LIMIT_REST UTC days
     #    and is retired from the catch-up after ARMORY_LIMIT_RETIRE hits; a key without access to the faction's news is
-    #    skipped for a week. log["keys"] = {label: {"paused": UTC day, "hits": n, "bad": until}}, log["main_owner"]
+    #    skipped for a week. log["keys"] = {label: {"paused": UTC day, "hits": n, "bad": until, "day": UTC day,
+    #    "pg": pages read that day}}, log["main_owner"]
     #    (private data repo; workflow logs show counts only - never ids or keys)
     stop = max(_utc_month_start(founded) if founded else 0, floor)
     if log.get("paused_day") and not log["done"]:              # the old single-key pause = the faction key's pause
@@ -6041,8 +6045,15 @@ def update_armory_log(key: str, founded: int = 0, wars: list = None):
             used["noaccess"] += 1; continue
         if label == "main" and budget["limit"]:                  # the forward read already hit the limit
             st_["paused"] = today + (ARMORY_LIMIT_REST - 1) * 86400; used["paused"] += 1; continue
+        if int(st_.get("day") or 0) != today:                    # a new UTC day: a fresh 25% share
+            st_["day"], st_["pg"] = today, 0
+        day_left = ARMORY_DAY_PAGES - int(st_.get("pg") or 0)
+        runs_left = max(1, (today + 86400 - now) // 10800 + 1)    # 3-hour runs still to come today (this one too)
+        pages_left = min(day_left, -(-day_left // runs_left))    # this run's even share of what's left today
+        if pages_left <= 0:
+            continue
         used["keys"] += 1
-        pages_left = ARMORY_BACK_MAIN if label == "main" else ARMORY_BACK_MEMBER
+        pages_start = pages_left
         while not log["done"] and pages_left > 0:
             if log["oldest"] <= stop:                           # read back to the founding: complete
                 log["done"], log["back"] = True, None
@@ -6063,6 +6074,7 @@ def update_armory_log(key: str, founded: int = 0, wars: list = None):
                 elif budget.get("err") == "access":
                     st_["bad"] = now + 7 * 86400; used["noaccess"] += 1
                 break
+        st_["pg"] = int(st_.get("pg") or 0) + (pages_start - pages_left)   # pages this member read today
         time.sleep(API_PAGE_DELAY)
     if not (log["done"] or busy):
         print(f"Armory log: catch-up used {used['keys']} member(s) · {used['paused']} resting (daily read limit)"
