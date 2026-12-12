@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.55
+// @version      0.3.56
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.56 (test) - 📊 No FFScouter key in ⚙? The Suite now uses the FFScouter script's own saved readings on this device
+ *  v0.3.56 (Dec 12 2026) - PUBLISHED (user: "publish as main branch.") - test build 0.3.55.145.
+ *  v0.3.56 - 📊 No FFScouter key in ⚙? The Suite now uses the FFScouter script's own saved readings on this device
  *          (user: "If no FFScouter key is installed on Suite, but there are FFScouter readings from the original script,
  *          use the script values.") - Your targets, the war lists (ours + other wars), Retals, the ⛓🎯 war target and
  *          Recruit Scout's battle stats. Read only from the script's cache (FF Scouter V2: IndexedDB FFSV3-cache; older
@@ -862,7 +863,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.55';
+    const VERSION = '0.3.56';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
