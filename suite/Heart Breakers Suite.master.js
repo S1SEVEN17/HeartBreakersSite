@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.56
+// @version      0.3.57
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,13 +25,14 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.57 (test) - ⚔ Attack pages no longer jump (user: "Users are reporting jumpy/jittery attack pages."): the 🤝 Ask-for-help
+ *  v0.3.57 (Dec 12 2026) - PUBLISHED as a hotfix (user: "Publish as main build hotfix.") - test builds 0.3.56.147 - 0.3.56.149.
+ *  v0.3.57 - ⚔ Attack pages no longer jump (user: "Users are reporting jumpy/jittery attack pages."): the 🤝 Ask-for-help
  *          box above the fight panel stays put through a reconnect (it used to vanish and come back, moving the whole fight
  *          panel ~90-120 px - phones / PDA reconnect often) and never gets shorter on the same page; the call strip at the
  *          top (phones / PDA) keeps its height on the attack page and no longer swaps places with other page blocks.
- *  v0.3.57 (test) - 🏥 War lists (ours + other wars): hospital / jail timers are the big top line now and the word
+ *  v0.3.57 - 🏥 War lists (ours + other wars): hospital / jail timers are the big top line now and the word
  *          "Hospital" / "Jail" sits small under them (user: "Swap the Hospital/Jail text size/location with the timer.").
- *  v0.3.57 (test) - ⚔ War list: the Attack buttons no longer shift into the LAct column when a target becomes available -
+ *  v0.3.57 - ⚔ War list: the Attack buttons no longer shift into the LAct column when a target becomes available -
  *          CAT's "soft uncall" countdown badge (and any other CAT bit in Torn's Attack cell) was drawn as a second ⚔; CAT's
  *          bits in that cell are hidden now (its call still shows on our Call button, labelled CAT).
  *  v0.3.56 (Dec 12 2026) - PUBLISHED (user: "publish as main branch.") - test build 0.3.55.145.
@@ -872,7 +873,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.56';
+    const VERSION = '0.3.57';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
