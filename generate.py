@@ -5723,8 +5723,8 @@ def _spark(vals: list) -> str:
 # Log: data/armory_log.json {"items": [item names], "last": newest news time read, "oldest": oldest time read,
 #   "done": the whole history is read, "events": [[time, member id, item index, count, kind]]} (kind u/l/g/r)
 # Every full update reads FORWARD first (everything new), then BACKFILLS older news in month windows, newest month
-# first - but (Nov 2026) never further back than ARMORY_MAX_DAYS (30): no backlog catch-up, the log is built going
-# forward. Page budgets (Torn caps history reads per key per day - "Daily read limit", code 14):
+# first. (Nov 2026 it stopped at ARMORY_MAX_DAYS = 30; Dec 12 2026 the cap is lifted for this log ONLY - a one-time
+# catch-up back to the faction's founding, spread over the faction key + every opted-in member's key, see armory_keys.) Page budgets (Torn caps history reads per key per day - "Daily read limit", code 14):
 # ARMORY_PAGES_NEW forward + ARMORY_PAGES_BACK backfill (100 news rows a page).
 # ==========================================================================
 ARMORY_LOG_PATH = ROOT / "data" / "armory_log.json"
@@ -5735,8 +5735,13 @@ ARMORY_PAGES_BACK = 150   # catch-up pace (Nov 2026): ~2 busy months per 3-hour 
                           # Torn's daily read cap (code 14) is unpublished, so the pace adapts: a code 14 halves the
                           # backfill pages (log["back_pages"], min 10) and pauses the backfill until the next UTC day -
                           # the forward read always goes first, so new uses are never held up by the catch-up.
-ARMORY_MAX_DAYS = 30      # Nov 2026: reads never reach further back than this (no backlog catch-up - Torn's daily
-                          # read limit). Older news already saved stays; the log grows going forward from here.
+ARMORY_MAX_DAYS = 0       # Nov 2026: was 30 - reads never reached further back (no backlog catch-up). (Dec 12 2026, user:
+                          # "I want to pull all armory usage logs for the entire duration of the faction history, primarily
+                          # looking for xanax usage." -> "1. Yes." = lift the cap for the ARMORY LOG ONLY, as a one-time
+                          # catch-up back to the faction's founding.) 0 = no cap. Other history reads keep their limits.
+ARMORY_KEY_PAGES = 10     # (Dec 12 2026) backfill pages per KEY per 3-hour slot - the safe pace (~80 pages / ~8,000 records
+                          # a day per key). Torn's daily read limit (code 14) is per PLAYER, so every extra key = more
+                          # catch-up; a key that hits it is paused until the next UTC day, the others carry on.
 ARMORY_RECENT = 40        # latest uses kept per member for the Armory Monitor's member view
 # Categories (Nov 2026 rework): USED items only - loans / items given out are kept in the log but never counted.
 # Tracked PER MEMBER (most important first): Xanax, Medical (incl. Empty Blood Bags filled from the armory), points
@@ -5824,6 +5829,47 @@ ARMORY_LOG_V = 4        # 2: month windows (v1 marked it "complete" after the ne
                         #    history once (this month first) to pick up the fills; nothing already read is counted twice
 
 
+def _armory_err(e) -> str:
+    """A Torn error from a news read -> "limit" (code 14, daily read limit) / "access" (the key can't read the faction's
+    news: no faction API access, not in the faction, key gone) / "" (anything else - tried again next slot)."""
+    t = str(e)
+    if "'code': 14" in t or "error 14" in t or "Daily read limit" in t:
+        return "limit"
+    if any(x in t for x in ("error 16", "'code': 16", "error 7", "'code': 7", "error 2:", "'code': 2,", "error 10", "'code': 10")):
+        return "access"
+    return ""
+
+
+def _armory_errtxt(e) -> str:
+    """The error for the workflow log - Torn's code and message only (never a key, id or name)."""
+    import re
+    t = str(e)
+    m = re.search(r"code'?:?\s*(\d+)", t) or re.search(r"error (\d+)", t)
+    return f"Torn error {m.group(1)}" if m else t[:80]
+
+
+def armory_keys(main_key: str) -> list:
+    """(Dec 12 2026, user: "Use any opted in keys, if they have the data. I believe all members can see armory use, so
+    any Opt-In API keys should be able to pull the same data.") the keys the armory BACKFILL may use: the faction key
+    (TORN_API_KEY) first, then every opted-in member's key (data/optin.json - per the user, ANY opted-in key, not only
+    the "🛰 Keep the Hub up to date" ones; Dec 12 2026: 4 opted in, 0 with that switch on). A key that can't read the
+    faction's news is skipped (update_armory_log remembers it for a week). [(label, key)] - label = "main" or the
+    member's id (kept in the private data repo's log only; workflow logs show counts, never ids or keys)."""
+    out = [("main", main_key)] if main_key else []
+    try:
+        opt = json.loads(OPTIN_PATH.read_text(encoding="utf-8")).get("members", {})
+    except (OSError, ValueError):
+        opt = {}
+    for mid, e in sorted(opt.items(), key=lambda x: str(x[0])):
+        if not isinstance(e, dict) or not e.get("k"):
+            continue
+        try:
+            out.append((str(mid), _optin_open(e["k"])))
+        except Exception:
+            continue                                   # can't be opened (secrets changed) - skipped
+    return out
+
+
 def update_armory_log(key: str, founded: int = 0):
     """Full runs -> data/armory_log.json:
       1) forward: everything since the newest news read (a new log starts at the 1st of this month)
@@ -5872,15 +5918,19 @@ def update_armory_log(key: str, founded: int = 0):
                 continue
             seen.add(k_); log["events"].append([t, mid, idx[item], cnt, kind]); stats[which] += 1
 
-    def walk(t0, t1, sort, pages, which):
-        """Read news in [t0, t1] (up to `pages` pages). Returns (oldest, newest) time seen, and whether the
-        window was read to its end (no more pages) - False if the page budget or an error stopped it."""
+    def walk(t0, t1, sort, pages, which, k_=None):
+        """Read news in [t0, t1] (up to `pages` pages) with key k_ (the faction key by default). Returns (oldest,
+        newest) time seen, and whether the window was read to its end (no more pages) - False if the page budget or
+        an error stopped it. budget["err"] = this key's last error: "limit" (code 14) / "access" (no permission)."""
+        k_ = k_ or key
         lo = hi = None
+        budget["err"] = None
         try:
-            data = fetch_section("news", key, {"cat": "armoryAction", "from": t0, "to": t1, "sort": sort, "limit": 100})
+            data = fetch_section("news", k_, {"cat": "armoryAction", "from": t0, "to": t1, "sort": sort, "limit": 100})
         except SystemExit as e:
-            print(f"Armory log ({which}) stopped: {e}")
-            budget["limit"] = budget["limit"] or "'code': 14" in str(e) or "Daily read limit" in str(e)
+            print(f"Armory log ({which}) stopped: {_armory_errtxt(e)}")
+            budget["err"] = _armory_err(e)
+            budget["limit"] = budget["limit"] or (budget["err"] == "limit" and k_ == key)
             return lo, hi, False
         for _ in range(pages):
             if budget["n"] <= 0:
@@ -5897,43 +5947,66 @@ def update_armory_log(key: str, founded: int = 0):
                 return lo, hi, True
             time.sleep(API_PAGE_DELAY)
             try:
-                data = fetch_url(nxt, key)
+                data = fetch_url(nxt, k_)
             except SystemExit as e:
-                print(f"Armory log ({which}) continues next run: {e}")
-                budget["limit"] = budget["limit"] or "'code': 14" in str(e) or "Daily read limit" in str(e)
+                print(f"Armory log ({which}) continues next run: {_armory_errtxt(e)}")
+                budget["err"] = _armory_err(e)
+                budget["limit"] = budget["limit"] or (budget["err"] == "limit" and k_ == key)
                 return lo, hi, False
         return lo, hi, False
 
-    floor = now - ARMORY_MAX_DAYS * 86400                  # never read further back than this
+    floor = now - ARMORY_MAX_DAYS * 86400 if ARMORY_MAX_DAYS else 0   # (Dec 12 2026) 0 = no cap (the full history)
     # 1) forward (oldest first, so an unfinished read carries on from where it stopped) - after a long gap
     #    only the last ARMORY_MAX_DAYS are read
     _lo, hi, _end = walk(max(log["last"] + 1, floor), now, "ASC", ARMORY_PAGES_NEW, "new")
     if hi:
         log["last"] = max(log["last"], hi)
-    # 2) backfill, newest month first, while the page budget lasts
-    stop = max(_utc_month_start(founded) if founded else 0, floor)   # backfill: last ARMORY_MAX_DAYS only
-    back_pages = 0 if (log.get("paused_day") or budget["limit"]) else back_cap
-    if log.get("paused_day") and not log["done"]:
-        print("Armory log: backfill paused until tomorrow (Torn daily read limit)")
-    while not log["done"] and budget["n"] > 0 and back_pages > 0:
-        if log["oldest"] <= stop:                           # read back as far as allowed
-            log["done"], log["back"] = True, None
-            break
-        w0 = max(_utc_month_start(log["oldest"] - 1), stop)  # the month just before what's read (not past stop)
-        bk = log.get("back") or {}
-        pos = bk.get("pos", w0) if bk.get("w0") == w0 else w0
-        before = budget["n"]
-        _lo, hi, ended = walk(pos, log["oldest"] - 1, "ASC", back_pages, "back")
-        back_pages -= before - budget["n"]
-        if ended:
-            log["oldest"], log["back"] = w0, None            # that whole month is read
-        else:
-            log["back"] = {"w0": w0, "pos": (hi or pos - 1) + 1 if hi else pos}
-            break
-    if budget["limit"]:                        # Torn's daily read cap: slow the catch-up, pause it until tomorrow
-        log["back_pages"] = max(10, back_cap // 2)
-        log["paused_day"] = today
-        print(f"Armory log: daily read limit - backfill paused until tomorrow, then {log['back_pages']} pages/slot")
+    # 2) backfill, newest month first. (Dec 12 2026) the catch-up uses EVERY usable key (armory_keys): each gets
+    #    ARMORY_KEY_PAGES pages a slot; a key that hits Torn's daily read limit (code 14, per player) is paused until the
+    #    next UTC day, a key without access to the faction's news is skipped for a week - the others carry on.
+    #    log["keys"] = {label: {"paused": UTC day, "bad": until}} (private data repo; workflow logs show counts only)
+    stop = max(_utc_month_start(founded) if founded else 0, floor)
+    if log.get("paused_day") and not log["done"]:              # the old single-key pause = the faction key's pause
+        log.setdefault("keys", {}).setdefault("main", {})["paused"] = int(log["paused_day"])
+    log.pop("paused_day", None)
+    KS = log.setdefault("keys", {})
+    if log["done"] and log["oldest"] > stop:                   # (Dec 12 2026) "complete" was the old 30-day cap -
+        log["done"], log["back"] = False, None                 # the cap is lifted, so carry on back to the founding
+        print("Armory log: older history re-opened - catching up back to the faction's founding")
+    used = {"keys": 0, "paused": 0, "noaccess": 0}
+    for label, k_ in ([] if log["done"] else armory_keys(key)):
+        st_ = KS.setdefault(label, {})
+        if int(st_.get("paused") or 0) >= today:
+            used["paused"] += 1; continue
+        if int(st_.get("bad") or 0) > now:
+            used["noaccess"] += 1; continue
+        if label == "main" and budget["limit"]:                  # the forward read already hit the limit
+            st_["paused"] = today; used["paused"] += 1; continue
+        used["keys"] += 1
+        pages_left = ARMORY_KEY_PAGES
+        while not log["done"] and pages_left > 0:
+            if log["oldest"] <= stop:                           # read back to the founding: complete
+                log["done"], log["back"] = True, None
+                break
+            w0 = max(_utc_month_start(log["oldest"] - 1), stop)  # the month just before what's read (not past stop)
+            bk = log.get("back") or {}
+            pos = bk.get("pos", w0) if bk.get("w0") == w0 else w0
+            budget["n"] = pages_left
+            _lo, hi, ended = walk(pos, log["oldest"] - 1, "ASC", pages_left, "back", k_)
+            pages_left = budget["n"]
+            if ended:
+                log["oldest"], log["back"] = w0, None            # that whole month is read
+            else:
+                log["back"] = {"w0": w0, "pos": (hi or pos - 1) + 1 if hi else pos}
+                if budget.get("err") == "limit":
+                    st_["paused"] = today; used["paused"] += 1
+                elif budget.get("err") == "access":
+                    st_["bad"] = now + 7 * 86400; used["noaccess"] += 1
+                break
+        time.sleep(API_PAGE_DELAY)
+    if not log["done"]:
+        print(f"Armory log: catch-up used {used['keys']} key(s) · {used['paused']} paused for today (daily read limit)"
+              f" · {used['noaccess']} without access to the faction news")
     log["events"].sort()
     log["read"] = now
     ARMORY_LOG_PATH.write_text(json.dumps(log, separators=(",", ":")) + "\n", encoding="utf-8")
