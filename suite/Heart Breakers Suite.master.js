@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.57
+// @version      0.3.58
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,15 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.58 (Dec 12 2026) - PUBLISHED (user: "Build and publish to main.") - alerts that reach a phone's lock screen / a watch
+ *          (user picked "1. Yes 2. Yes 3. Yes 4. No 5. Assist Requests yes. Not for termed warnings."):
+ *  v0.3.58 - 📞 Your called target's TornPDA notifications open that target's attack page when tapped (desktop notifications too).
+ *  v0.3.58 - 📞 The release itself ("out of hospital / jail - hit now!") is booked with TornPDA in advance, like the heads-up,
+ *          so it arrives with the phone locked or TornPDA in the background - which is when a watch (e.g. Garmin) gets it.
+ *          Seen out early while the Suite runs: the heads-up is taken back and the "out now" replaces the booked one.
+ *  v0.3.58 - ⏱ ⚙ → 📞 Calls → Heads-up: 10 / 20 / 30 / 60 s before your target's release (was a fixed 30 s).
+ *  v0.3.58 - 🆘 A teammate's new assist request is also a phone notification on TornPDA (a desktop one when the tab is in
+ *          the background), with the assist 📳 Vibrate switch; tap = the attack page; taken back when the request ends.
  *  v0.3.57 (Dec 12 2026) - PUBLISHED as a hotfix (user: "Publish as main build hotfix.") - test builds 0.3.56.147 - 0.3.56.149.
  *  v0.3.57 - ⚔ Attack pages no longer jump (user: "Users are reporting jumpy/jittery attack pages."): the 🤝 Ask-for-help
  *          box above the fight panel stays put through a reconnect (it used to vanish and come back, moving the whole fight
@@ -873,7 +882,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.57';
+    const VERSION = '0.3.58';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -8106,9 +8115,10 @@
         box.innerHTML = stCard('📞', 'Calls', 'War calling', `
             ${sw('sound', '🔔 Sound', 'Queued target out, termed warnings')}
             ${sw('vib', '📳 Vibrate', 'Phones / TornPDA')}
+            ${stRow('⏱ Heads-up', 'Before your called target leaves hospital / jail (TornPDA notifications open the attack page)', stSeg([[10, '10s'], [20, '20s'], [30, '30s'], [60, '60s']], num(S2.outLead) || 30, 'data-hbclead'))}
             ${stSub('🆘 Assist requests')}
             ${sw('asSound', '🔔 Sound', 'A teammate asks for help · someone joins your request')}
-            ${sw('asVib', '📳 Vibrate', 'Phones / TornPDA')}
+            ${sw('asVib', '📳 Vibrate', 'Phones / TornPDA · also a phone notification (watches)')}
             ${sw('hide', '🙈 Hide called', "Hide teammates' calls on the war list and War tab (yours always shows)")}
             ${stSub('⏱ When a caller steps away', lead ? 'leaders edit' : 'set by leaders')}
             ${fld('idleMin', 'Away', 'Offline or idle this long → asked "still on it?"', 1, 120, 'min')}
@@ -8118,6 +8128,9 @@
             <div class="hbs-msg hbs-stmsg" data-ctmsg style="display:none"></div>
             <div class="hbs-stnote"><span class="hbs-stdot${HBC.live() ? '' : ' w'}"></span>${HBC.live() ? 'Calling live' : 'Calling not live - reconnecting'}</div>`, 'this device');
         box.querySelectorAll('[data-hbc]').forEach(c => c.addEventListener('change', () => HBC.save(c.dataset.hbc, c.checked)));
+        // (0.3.58) the heads-up seconds (10 / 20 / 30 / 60) - this device
+        box.querySelectorAll('[data-hbclead]').forEach(b => b.addEventListener('click', () => { HBC.save('outLead', num(b.dataset.hbclead));
+            box.querySelectorAll('[data-hbclead]').forEach(x => x.classList.toggle('hbs-on', x === b)); }));
         const sv = box.querySelector('[data-ctsave]');
         if (sv) sv.addEventListener('click', async () => {
             const data = {}; box.querySelectorAll('[data-ct]').forEach(i => { data[i.dataset.ct] = Number(i.value); });
@@ -12558,6 +12571,9 @@
     const logList = [];                                 // [{at, text, ms, slow}]
     const set = { sound: store.get('sound', true), vib: store.get('vib', true), hide: store.get('hide', false),
         asSound: store.get('asSound', true), asVib: store.get('asVib', true),          // (0.3.49 test 5) assist requests' own alerts
+        // (0.3.58, user picked "3. Yes" - adjustable heads-up, CAT uses 20 s) seconds before your called target's hospital /
+        // jail release that the "out in N s" heads-up comes (this device; 10 / 20 / 30 / 60)
+        outLead: [10, 20, 30, 60].includes(num(store.get('outLead', 30))) ? num(store.get('outLead', 30)) : 30,
         // (0.2.0) CAT: show CAT's calls · also call / cancel in CAT when I use HB · one Call column (optional, off)
         catShow: store.get('catShow', true), catMirror: store.get('catMirror', true), catOne: store.get('catOne', false) };
     const myCall = () => { const k = Object.keys(S.calls).find(t => num(S.calls[t].pid) === me.pid); return k ? num(k) : 0; };
@@ -13611,15 +13627,26 @@
     // All from the live status data (the call room's pushes / the war feed) - a check once a second, on any Torn page.
     // (No tap-to-watch: removed at the user's request - alerts are for your call only.)
     // ===============================================================================================================
-    const outPdaId = tid => 4900 + (num(tid) % 97);
-    function outPdaCancel(tid) { if (isPDA()) { try { pdaCall('cancelNotification', { id: outPdaId(tid) }); } catch (e) { /* */ } } }
-    function outNotify(text, tid) {
+    // (0.3.58, user: "1. Yes 2. Yes 3. Yes" - after a member's Garmin watch got CAT's alerts but not the Suite's: a watch only
+    // buzzes for notifications the PHONE shows, and on iPhone only while the phone is locked - when TornPDA isn't running)
+    //   1. TAP TO ATTACK: every called-target notification opens that target's attack page when tapped (TornPDA's
+    //      urlCallback; desktop: the notification's click)
+    //   2. "OUT NOW" BOOKED AHEAD: besides the heads-up, the moment of release itself is booked with TornPDA in advance
+    //      (its own id), so it arrives with the phone locked / the app in the background; when the Suite is running and
+    //      sees the target out, its own "out" notification replaces the booked one (same id - never two)
+    //   3. ADJUSTABLE HEADS-UP: set.outLead (10 / 20 / 30 / 60 s, ⚙ → 📞 Calls; was a fixed 30 s)
+    const outPdaId = tid => 4900 + (num(tid) % 97);                  // the heads-up
+    const outPdaId2 = tid => 5000 + (num(tid) % 97);                 // (0.3.58) the release itself ("out now")
+    const outAtkUrl = tid => 'https://www.torn.com/page.php?sid=attack&user2ID=' + num(tid);
+    function outPdaCancel(tid) { if (isPDA()) { try { pdaCall('cancelNotification', { id: outPdaId(tid) }); pdaCall('cancelNotification', { id: outPdaId2(tid) }); } catch (e) { /* */ } } }
+    function outNotify(text, tid, now) {
         toast(text, 'inf'); try { alertMe(); } catch (e) { /* */ }
         if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
-            try { const n = new Notification('⚔ Heart Breakers', { body: text, tag: 'hbc-out-' + tid, renotify: true }); n.onclick = () => { try { window.focus(); n.close(); } catch (e) { /* */ } }; } catch (e) { /* */ } }
+            try { const n = new Notification('⚔ Heart Breakers', { body: text, tag: 'hbc-out-' + tid, renotify: true });
+                n.onclick = () => { try { window.focus(); window.open(outAtkUrl(tid), '_blank'); n.close(); } catch (e) { /* */ } }; } catch (e) { /* */ } }   // (0.3.58) tap = attack page
         if (isPDA()) { try {
             pdaCall('showToast', { text: text.slice(0, 120), seconds: 5, clickClose: true, bgColor: { r: 17, g: 19, b: 24, a: 1 }, textColor: { r: 255, g: 180, b: 84, a: 1 } });
-            pdaCall('scheduleNotification', { id: outPdaId(tid), title: '⚔ Heart Breakers', subtitle: text.slice(0, 140), timestamp: Date.now() + 1000, overwriteID: true, launchNativeToast: false });
+            pdaCall('scheduleNotification', { id: now ? outPdaId2(tid) : outPdaId(tid), title: '⚔ Heart Breakers', subtitle: text.slice(0, 140), timestamp: Date.now() + 1000, overwriteID: true, launchNativeToast: false, urlCallback: outAtkUrl(tid) });
         } catch (e) { /* */ } }
     }
     const outSeen = {}, outWarned = {}, outBooked = {}, relDone = {};
@@ -13633,15 +13660,24 @@
             const X = M[tid]; if (!X || !X.state) return;
             const name = (S.calls[tid] && S.calls[tid].tname) || ('#' + tid), was = outSeen[tid];
             // attackable again
-            if (was && was !== 'Okay' && X.state === 'Okay') outNotify(`✅ ${name} ${was === 'Hospital' ? 'is out of hospital' : was === 'Jail' ? 'is out of jail' : 'is back in Torn'} - hit now!`, tid);
-            // 30 s heads-up (exact release times)
+            // (0.3.58) out (early or on time): a heads-up still booked for later is taken back - the "out now" one replaces the booked release
+            if (was && was !== 'Okay' && X.state === 'Okay' && isPDA()) { try { pdaCall('cancelNotification', { id: outPdaId(tid) }); } catch (e) { /* */ } delete outBooked[tid]; }
+            if (was && was !== 'Okay' && X.state === 'Okay') outNotify(`✅ ${name} ${was === 'Hospital' ? 'is out of hospital' : was === 'Jail' ? 'is out of jail' : 'is back in Torn'} - hit now!`, tid, true);
+            // heads-up (exact release times) - set.outLead seconds before (0.3.58: was a fixed 30 s)
             if ((X.state === 'Hospital' || X.state === 'Jail') && X.until) {
-                const left = X.until - nowS, k = tid + ':' + X.until;
-                if (left > 0 && left <= 30 && !outWarned[k]) { outWarned[k] = 1; outNotify(`⏱ ${name} is out of ${X.state === 'Hospital' ? 'hospital' : 'jail'} in ${Math.ceil(left)} s`, tid); }
-                // TornPDA: booked ahead, so it comes even with the app in the background
-                if (isPDA() && left > 35 && outBooked[tid] !== X.until) { outBooked[tid] = X.until;
-                    try { pdaCall('scheduleNotification', { id: outPdaId(tid), title: '⚔ Heart Breakers', subtitle: `⏱ ${name} is out of ${X.state === 'Hospital' ? 'hospital' : 'jail'} in 30 s`,
-                        timestamp: Math.round((X.until - 30) * 1000 - num(S.offset)), overwriteID: true, launchNativeToast: false }); } catch (e) { /* */ } }
+                const lead = num(set.outLead) || 30, left = X.until - nowS, k = tid + ':' + X.until, where = X.state === 'Hospital' ? 'hospital' : 'jail';
+                if (left > 0 && left <= lead && !outWarned[k]) { outWarned[k] = 1; outNotify(`⏱ ${name} is out of ${where} in ${Math.ceil(left)} s`, tid); }
+                // TornPDA: booked ahead, so it comes even with the app in the background / the phone locked (a watch then
+                // gets it too) - the heads-up (if there's still time for it) and (0.3.58) the release itself; booked again
+                // if the release time changes or the heads-up setting does. Tapping either opens the attack page.
+                const bk = X.until + ':' + lead;
+                if (isPDA() && left > 2 && outBooked[tid] !== bk) { outBooked[tid] = bk;
+                    try {
+                        if (left > lead + 5) pdaCall('scheduleNotification', { id: outPdaId(tid), title: '⚔ Heart Breakers', subtitle: `⏱ ${name} is out of ${where} in ${lead} s`,
+                            timestamp: Math.round((X.until - lead) * 1000 - num(S.offset)), overwriteID: true, launchNativeToast: false, urlCallback: outAtkUrl(tid) });
+                        pdaCall('scheduleNotification', { id: outPdaId2(tid), title: '⚔ Heart Breakers', subtitle: `✅ ${name} is out of ${where} - hit now!`,
+                            timestamp: Math.round(X.until * 1000 - num(S.offset)), overwriteID: true, launchNativeToast: false, urlCallback: outAtkUrl(tid) });
+                    } catch (e) { /* */ } }
             }
             // auto-release: your target flies OUT of Torn (flying home / unknown after being abroad = not out)
             if (tid === mine && X.state === 'Traveling' && !relDone[tid]) {
@@ -15451,6 +15487,19 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
                 o.frequency.value = f; g.gain.value = 0.08; o.connect(g); g.connect(audioCtx.destination); o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.13); }); } catch (e) { /* */ } }
         if (set.asVib) { try { navigator.vibrate && navigator.vibrate(join ? [80] : [120, 60, 120, 60, 120]); } catch (e) { /* */ } }
     }
+    // (0.3.58, user: "5. Assist Requests yes.") a teammate's new assist request also as a PHONE notification (TornPDA - shown
+    // with the app in the background / the phone locked, so a watch buzzes too) and a desktop notification when the tab is
+    // in the background - with the assist 📳 Vibrate switch (⚙ → 📞 Calls → Assist requests). Tap = that target's attack
+    // page (opening it joins the request, as before). Taken back when the request ends.
+    const asPdaId = tid => 5100 + (num(tid) % 97);
+    function asNotify(e, K) {
+        if (!set.asVib) return;
+        const text = `${K.ic} ${e.by} asks for ${K.l} on ${e.tname}${K.item ? ' - bring ' + K.item : ''}`;
+        if (isPDA()) { try { pdaCall('scheduleNotification', { id: asPdaId(e.tid), title: '🆘 Assist request', subtitle: text.slice(0, 140), timestamp: Date.now() + 1000, overwriteID: true, launchNativeToast: false, urlCallback: asAtkUrl(e.tid) }); } catch (er) { /* */ } }
+        else if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+            try { const n = new Notification('🆘 Assist request', { body: text, tag: 'hbc-as-' + e.tid, renotify: true });
+                n.onclick = () => { try { window.focus(); asJoin(e.tid); asOpen(e.tid); n.close(); } catch (er) { /* */ } }; } catch (er) { /* */ } }
+    }
     function asOpen(tid) { const w = window.open(asAtkUrl(tid), '_blank'); if (w) { try { w.opener = null; } catch (er) { /* */ } } else location.href = asAtkUrl(tid); }   // a new tab (0.3.46)
     function asEvent(e, ms) {
         const K = AS_K[e.kind] || AS_K.help;
@@ -15463,9 +15512,10 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
             addLog(`${e.by} asked for ${K.l} on ${e.tname}`, ms, 'Hub → you');
             if (num(e.byPid) === me.pid || e.ch) return;
             toastAct(`${K.ic} <b>${esc(e.by)}</b> asks for <b>${esc(K.l)}</b> on <b>${esc(e.tname)}</b>${K.item ? ` · bring ${esc(K.item)}` : ''}`, 'Help', () => { asJoin(e.tid); asOpen(e.tid); }, 'err', 20000);
-            asSound(false); return;
+            asSound(false); asNotify(e, K); return;
         }
         addLog(`${K.l} assist on ${e.tname} ended: ${AS_WHY[e.why] || e.why}`, ms, 'Hub → you');
+        if (isPDA()) { try { pdaCall('cancelNotification', { id: asPdaId(e.tid) }); } catch (er) { /* */ } }   // (0.3.58) its phone notification goes too
         if (e.why === 'switch') return;
         if (num(e.byPid) === me.pid && e.why !== 'cleared') toast(`Your ${K.l} assist on ${e.tname} ended: ${AS_WHY[e.why] || e.why}.`, 'inf', 6000);
         else if ((e.j || []).map(num).includes(me.pid)) toast(`🤝 The ${K.l} assist on ${e.tname} ended: ${AS_WHY[e.why] || e.why}.`, 'inf', 6000);
