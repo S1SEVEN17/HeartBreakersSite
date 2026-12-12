@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.57 (test) - ⚔ War list: the Attack buttons no longer shift into the LAct column when a target becomes available -
+ *          CAT's "soft uncall" countdown badge (and any other CAT bit in Torn's Attack cell) was drawn as a second ⚔; CAT's
+ *          bits in that cell are hidden now (its call still shows on our Call button, labelled CAT).
  *  v0.3.56 (Dec 12 2026) - PUBLISHED (user: "publish as main branch.") - test build 0.3.55.145.
  *  v0.3.56 - 📊 No FFScouter key in ⚙? The Suite now uses the FFScouter script's own saved readings on this device
  *          (user: "If no FFScouter key is installed on Suite, but there are FFScouter readings from the original script,
@@ -14626,8 +14629,9 @@ ${R} > .hbo-nm .mk path${FX}{fill:var(--c,#888) !important;stroke:#111 !importan
    (or CAT's "Atk") as the same ⚔ button our own war list uses; not attackable (Torn's grey text) = a dimmed ⚔ */
 ${R} > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;margin:0 !important;display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0 !important;border-radius:3px;background:#1d2a3a !important;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;position:relative !important;padding:0 !important;}
 ${R} > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
-${R} > [class*="attack"] > span${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;margin:0 !important;display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444 !important;border-radius:3px;background:transparent !important;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
-${R} > [class*="attack"] > span${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
+${R} > [class*="attack"] > [class*="cat-"]${FX}{display:none !important;}   /* (0.3.57) CAT's own badges: not a second ⚔ */
+${R} > [class*="attack"] > span:not([class*="cat-"])${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;margin:0 !important;display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444 !important;border-radius:3px;background:transparent !important;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
+${R} > [class*="attack"] > span:not([class*="cat-"])${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
 ${R} > :not(.hbo-k):not([class*="points"]):not([class*="attack"])${FX}{${HB_GONE}}
 ${R} > .hbo-nm${FX}{${fix}${name}position:relative !important;order:0 !important;display:flex !important;flex-direction:column !important;justify-content:center;padding:0 4px 0 8px !important;line-height:1.15;text-align:left;text-decoration:none !important;}
 ${R} > .hbo-nm b${FX}{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:bold 13px/1.15 Arial,sans-serif !important;color:#80868e !important;}
@@ -14957,15 +14961,21 @@ ul.hbc-fit:not(.hbc-compact) > li.hbc-en > .hbc-col${FX}{flex:0 0 94px !importan
 ul.hbc-compact > li.hbc-en .rally-button${FX}{display:none !important;}   /* CAT's own - our 🤝 presses it for you */
 ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-cb.hbc-incell${FX}{flex:0 0 46px !important;width:46px !important;max-width:46px !important;height:22px;order:1 !important;}
 /* (0.3.42, user: "Swap these 2 buttons") Call · ⚔ · 🤝 - the attack button next to Call, Rally last */
-ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}, ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}{order:2 !important;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}, ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="cat-"])${FX}{order:2 !important;}
+/* (0.3.57, user: "Attack buttons get weird sometimes and shift positions once a target is available.") CAT drops its own
+   bits into Torn's Attack cell - e.g. its "soft uncall" countdown (span.cat-soft-uncall-badge, "21s") on an available
+   target someone called in CAT. It was styled as a second ⚔ and pushed the cell 27 px into LAct. CAT's call state is
+   already on our Call button (labelled CAT), so every CAT node in the cell is hidden and only Torn's own link / span
+   is the ⚔. (Checked on Chrome: Call 46 + 🤝 22 + ⚔ 26 = the 108 px cell again.) */
+ul.hbc-compact > li.hbc-en > [class*="attack"] > [class*="cat-"]${FX}{display:none !important;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-ra${FX}{order:3 !important;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > .hbc-mo${FX}{order:4 !important;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
   display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #3b6fb0;border-radius:3px;background:#1d2a3a;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;text-decoration:none;position:relative !important;padding:0 !important;}
 ul.hbc-compact > li.hbc-en > [class*="attack"] > a${FX}::before{content:'⚔';font-size:13px;color:#9cc4ff;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}  /* (0.3.41) centred over the whole button - Torn's hidden "Attack" text no longer shifts it */
-ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
+ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="cat-"])${FX}{flex:0 0 26px !important;width:26px !important;min-width:26px !important;max-width:26px !important;height:22px !important;align-self:center !important;margin:0 !important;
   display:inline-flex !important;align-items:center;justify-content:center;border:1px solid #444;border-radius:3px;background:transparent;font-size:0 !important;color:transparent !important;overflow:hidden;box-sizing:border-box;opacity:.5;position:relative !important;padding:0 !important;}
-ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo)${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
+ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="cat-"])${FX}::before{content:'⚔';font-size:13px;color:#888;position:absolute !important;left:0;top:0;right:0;bottom:0;display:flex !important;align-items:center;justify-content:center;line-height:1;}
 .hbc-row.hbc-fit${FX}{display:flex !important;flex-wrap:nowrap !important;align-items:center !important;padding-right:0 !important;}
 .hbc-row.hbc-fit > *:not([class*="member"]):not(.hbc-hl)${FX}{display:none !important;}
 .hbc-row.hbc-fit > .hbc-hl${FX}{display:flex !important;}`;
