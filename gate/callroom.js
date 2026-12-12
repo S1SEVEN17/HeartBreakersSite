@@ -992,17 +992,6 @@ export class CallRoom {
         const D = r ? JSON.parse(r.data) : null; if (D && Number(D.fid) === Number(S.fid) && Array.isArray(D.members)) this.feedPrev = { fid: Number(S.fid), at: Number(r.as_of), m: Object.fromEntries(D.members.map(x => [x.pid, x])) }; } catch (e) { /* no previous feed */ } }
       const P = this.feedPrev && this.feedPrev.fid === Number(S.fid) ? this.feedPrev : { at: 0, m: {} };
       const feed = M.filter(m => m && Number(m.id) > 0).slice(0, 150).map(m => feedRow(m, P.m[Number(m.id)], P.at, now));
-      // (Dec 12 2026, user: "Still not showing their revive statuses.") what Torn's enemy read says about revives - COUNTS
-      // only (no names / ids): revive_setting values, is_revivable true / false / missing, and what the war list got.
-      // Saved to D1 (oc_snap hub 'calls:rvdiag') when it changes; leaders read it at /l/calls/rvdiag.json
-      { const D = { at: now, n: M.length, rs: {}, ir: { yes: 0, no: 0, missing: 0 }, out: { green: 0, red: 0, none: 0 } };
-        M.forEach(m => { const rs = m && m.revive_setting != null ? String(m.revive_setting) : "(missing)"; D.rs[rs] = (D.rs[rs] || 0) + 1;
-          if (m && m.is_revivable === true) D.ir.yes++; else if (m && m.is_revivable === false) D.ir.no++; else D.ir.missing++; });
-        feed.forEach(x => { if (/every/i.test(x.rv)) D.out.green++; else if (x.rv) D.out.red++; else D.out.none++; });
-        const k = JSON.stringify([D.rs, D.ir, D.out]);
-        if (k !== this.rvDiagK && this.env.OC_DB) { this.rvDiagK = k;
-          try { await this.env.OC_DB.prepare("INSERT INTO oc_snap (env, ds, as_of, data, by) VALUES ('hub', 'calls:rvdiag', ?, ?, 'calls') " +
-            "ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data, by = excluded.by").bind(now, JSON.stringify(D)).run(); } catch (e) { /* next change */ } } }
       if (feed.length) {
         this.stFromRead("en", feed, now);                               // (Suite 0.3.48) -> the live table + push
         // (Dec 10 2026, user: "Yes, the backup should show the same data as the live feed when possible.") the shared war

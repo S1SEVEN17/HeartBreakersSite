@@ -5519,11 +5519,6 @@ async function callsLeaderRoute(env, req, who, sub) {
   // per source - CAT's first / latest prediction, ours (what the Suite shows), the shadow Last Action model - how far
   // off the predicted landing was (seconds, + = predicted too late), how often within 1 / 3 min, and for ours how often
   // inside the +-3% window. ?wid=<war id> for one war. No names or ids are stored.
-  // (Dec 12 2026) the enemy revive check: what Torn's enemy read (Hub key) said about revives - counts only (callroom.js)
-  if (req.method === "GET" && sub === "rvdiag.json") {
-    let d = null; try { const r = await env.OC_DB.prepare("SELECT as_of, data FROM oc_snap WHERE env = 'hub' AND ds = 'calls:rvdiag'").first(); d = r ? JSON.parse(r.data) : null; } catch (e) { d = null; }
-    return new Response(JSON.stringify({ok: true, diag: d}), {headers: {"content-type": "application/json", "cache-control": "no-store"}});
-  }
   if (req.method === "GET" && sub === "travtest.json") {
     let rows = [];
     try { const wid = Number(new URL(req.url).searchParams.get("wid")) || 0;
