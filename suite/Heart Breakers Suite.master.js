@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.59
+// @version      0.3.60
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.60 (test) - 💰 PAYOUT RUN REMOVED (user: "Remove this payout system. Not necessary. We will continue through the
+ *  v0.3.60 (Dec 13 2026) - PUBLISHED (user: "Publish.") - test builds 0.3.59.153 - 0.3.59.154.
+ *  v0.3.60 - 💰 PAYOUT RUN REMOVED (user: "Remove this payout system. Not necessary. We will continue through the
  *          HUB."): Vault → 💰 Payouts, the Give to user panel / phone bar and the vault-log checks are gone - payouts stay
  *          on the Hub (Payout calculator). Nothing else in the Vault tab changed. (The Hub's op "payrun" is removed too.)
  *  v0.3.59 (Dec 13 2026) - PUBLISHED (user: "Build and publish to main branch." / "This can be built into the Vault tab.")
@@ -896,7 +897,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.59';
+    const VERSION = '0.3.60';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
