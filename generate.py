@@ -5425,7 +5425,11 @@ REL_CHAIN_MIN = 1000    # reliability: chains of this many hits count ("large ch
 #   * crimes are NOT part of the rating any more (user) - War 55 + Chains 25 + Activity 20
 REL_MIN_HITS = 10        # WAR: taking part = 10+ war hits (user, Nov 30 2026: "Taking Part should require at the very least 10 war hits." - was 5)
 REL_MIN_CHAIN_HITS = 5   # LARGE CHAIN: taking part = 5+ hits in it (unchanged - the user's change was for war hits)
-REL_MIN_WARS = 3
+REL_MIN_WARS = 1         # (Dec 13 2026, user: "Reliability Ranking should take into account the wars you have participated in and
+                         # not give "Not enough results" - Newer members are participating in wars, but sometimes not chains, and
+                         # getting failing rates because their wars don't count yet.") was 3: with 1-2 wars the War part (55) was
+                         # left out, so a new member's score was only Chains + Activity - and missing large chains failed them.
+                         # Now every war counts from the first one (large chains still need REL_MIN_CHAINS to be judged).
 REL_MIN_CHAINS = 2
 REL_W_WAR, REL_W_CHAIN, REL_W_ACT = 55, 25, 20
 REL_RECEIPT_LAST = 10   # the receipt's "last wars" list (user, Nov 11 2026: last 10)

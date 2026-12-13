@@ -415,7 +415,7 @@ Promise.all(["members", "wars", "chains", "crimes", "payouts"].map(get)
         : card(label, R.parts[k], AP[k], v => n1(v) + " pts", note, v => `${n1(v)} <span style="font-size:14px;color:#9a9a9c">/ ${max} pts</span>`);
       $("relsec").style.display = $("relsec").dataset.off ? "none" : "";
       $("relt").textContent = "";
-      $("relhn").innerHTML = (na ? `<b>Not enough data</b> yet - needs ${RU.min_wars} wars or ${RU.min_chains} large chains since joining. `
+      $("relhn").innerHTML = (na ? `<b>Not enough data</b> yet - needs ${RU.min_wars} war${RU.min_wars == 1 ? "" : "s"} or ${RU.min_chains} large chains since joining. `
           : `Grade <b style="color:${G[1]}">${G[0]}</b> from <b>${sc}</b> of 100. `)
         + `War up to ${WT.war} · large chains (${RU.chain_min}+ hits) up to ${WT.chains} · activity up to ${WT.activity} pts. `
         + `Wars and large chains from the last ${RU.recent_days || 90} days count double. `
@@ -426,7 +426,7 @@ Promise.all(["members", "wars", "chains", "crimes", "payouts"].map(get)
         + `Their whole time in the faction; taking part = ${RU.min_hits}+ war hits / ${RU.min_chain_hits}+ chain hits; a termed war only counts when they took part (never against them); excused leave isn't counted; a part without enough data is left out and the score comes from the rest.`
         + `<br>Grades: S 95+ · A 85+ · B 75+ · C 65+ · D 55+ · E 45+ · F under 45 · ${who_}.`;
       const rc = a => a && a[1] ? ` · last ${RU.recent_days || 90} days ${a[0]}/${a[1]} (×2)` : "";
-      $("relb").innerHTML = part("⚔️ War", "war", WT.war, `${RU.min_hits}+ hits in ${D.wars_hit}/${D.wars_in} wars${rc(D.wars_recent)}`, RU.min_wars + " wars")
+      $("relb").innerHTML = part("⚔️ War", "war", WT.war, `${RU.min_hits}+ hits in ${D.wars_hit}/${D.wars_in} wars${rc(D.wars_recent)}`, RU.min_wars + (RU.min_wars == 1 ? " war" : " wars"))
         + part("⛓️ Large chains", "chains", WT.chains, `${RU.min_chain_hits}+ hits in ${D.chains_hit}/${D.chains_elig} chains (half = full marks)${rc(D.chains_recent)}`, RU.min_chains + " chains")
         + part("🕐 Activity", "activity", WT.activity, `idle ${D.idle_days} days`, "");
       // (v3, Nov 30 2026) base score + Chain Watch bonus - OC delay penalty, then "How to raise the grade" (own view + leaders)
