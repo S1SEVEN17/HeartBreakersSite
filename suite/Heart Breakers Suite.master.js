@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.58
+// @version      0.3.59
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,17 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.59 (Dec 13 2026) - PUBLISHED (user: "Build and publish to main branch." / "This can be built into the Vault tab.")
+ *  v0.3.59 - 💰 PAYOUT RUN (leaders): Vault → 💰 Payouts lists each war's payout receipt with ▶ Start / Continue and a Pay
+ *          button per member. It switches THIS tab to Faction → Controls → Give to user and, one member at a time, types
+ *          the player (Torn's own search, the match with that ID), the payout and ticks "Add to balance". You press Torn's
+ *          Add Money and confirm - the Suite never does - and the next member fills in by itself. Progress is shared on the
+ *          Hub (op "payrun"): every leader sees one list, a member another leader has filled in is locked to them for 2 min,
+ *          "Also paying now" shows who else is at it. Payments are verified from the vault log with your key (faction news
+ *          depositFunds - the war report's Vault Check rule): Sent · checking → ✔ Verified, ⚠ different amount / not in the
+ *          log yet under Check. Already-paid members need a second tap. Desktop: a panel under Torn's money form; phones /
+ *          TornPDA: the payments still to make under the form + the current member and Skip / Refill / Pause / All pinned
+ *          to the bottom.
  *  v0.3.58 (Dec 12 2026) - PUBLISHED (user: "Build and publish to main.") - alerts that reach a phone's lock screen / a watch
  *          (user picked "1. Yes 2. Yes 3. Yes 4. No 5. Assist Requests yes. Not for termed warnings."):
  *  v0.3.58 - 📞 Your called target's TornPDA notifications open that target's attack page when tapped (desktop notifications too).
@@ -882,7 +893,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.58';
+    const VERSION = '0.3.59';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -11750,12 +11761,15 @@
         const bank = vtBanker();
         if (!vt.sub) vt.sub = 'req';
         if (vt.sub === 'queue' && !bank) vt.sub = 'req';
+        if (vt.sub === 'pay' && !(me && me.leader)) vt.sub = 'req';         // (0.3.59) 💰 Payouts - leaders only
         if (vt.sub === 'queue') await vtQueueLoad(); else { await Promise.all([vtMineLoad(), vtBalLoad(false)]); }
         if (bank && vt.queue == null && vt.sub !== 'queue') vtQueueLoad().then(() => drawBadges()).catch(() => {});
         const M = vt.mine || {}, A = M.active, H = M.history || [];
         const seg = `<div class="hbs-vtseg"><button type="button" data-vt="sub:req" class="${vt.sub === 'req' ? 'on' : ''}">🏦 Request</button><button type="button" data-vt="sub:mine" class="${vt.sub === 'mine' ? 'on' : ''}">📋 My Requests${A ? ' · 1' : ''}</button>`
-            + (bank ? `<button type="button" data-vt="sub:queue" class="${vt.sub === 'queue' ? 'on' : ''}">💼 Queue${vt.n ? ' · ' + vt.n : ''}</button>` : '') + `</div>`;
+            + (bank ? `<button type="button" data-vt="sub:queue" class="${vt.sub === 'queue' ? 'on' : ''}">💼 Queue${vt.n ? ' · ' + vt.n : ''}</button>` : '')
+            + (me && me.leader ? `<button type="button" data-vt="sub:pay" class="${vt.sub === 'pay' ? 'on' : ''}">💰 Payouts${prRun() ? ' ▶' : ''}</button>` : '') + `</div>`;   // (0.3.59) the payout run
         const msg = vt.msg ? `<div class="hbs-hint hbs-vtwarn">${esc(vt.msg)}</div>` : '';
+        if (vt.sub === 'pay') return seg + msg + await vtPayHtml();       // (0.3.59) 💰 PAYOUT RUN
         const stOf = r => r.status === 'pending' ? `<span class="hbs-vtst wait">⌛ Waiting for a leader</span>` : r.status === 'sent' ? `<span class="hbs-vtst sent">✓ Sent${r.by ? ' by ' + esc(r.by) : ''}</span>`
             : r.status === 'declined' ? `<span class="hbs-vtst dec">✕ Declined${r.by ? ' by ' + esc(r.by) : ''}</span>` : `<span class="hbs-vtst cancelled">Cancelled</span>`;
         const reqCard = (r, cancel) => `<div class="hbs-vtreq"><div class="r1"><b>${money(r.amount)}</b>${stOf(r)}<span class="sp"></span>${cancel ? '<button type="button" class="hbs-btn hbs-ghost hbs-mini" data-vt="cancel">✕ Cancel</button>' : ''}</div>`
@@ -11799,6 +11813,10 @@
         box.querySelectorAll('[data-vt]').forEach(b => b.addEventListener('click', async ev => {
             ev.preventDefault(); const [a, v] = String(b.dataset.vt).split(':'); vt.msg = '';
             if (a === 'sub') { vt.sub = v; return render(); }
+            // (0.3.59) 💰 Payouts: open a war's list / start or continue its payout run / fill one member first
+            if (a === 'popen') { prx.open = num(v); return render(true); }
+            if (a === 'prgo') { await prStart(num(v), 0); return render(true); }
+            if (a === 'prpay') { const [w, id] = String(v).split('.'); await prStart(num(w), num(id)); return render(true); }
             if (a === 'q') { vt.amt = Number(v).toLocaleString('en-US'); return render(true); }
             if (a === 'online') { vt.online = !vt.online; return render(true); }
             if (a === 'bal') { await vtBalLoad(true); return render(true); }
@@ -11830,6 +11848,378 @@
             finally { vt.busy = false; render(true); }
         }));
     }
+    // =====================================================================================================
+    // 💰 PAYOUT RUN (0.3.59) - leaders only
+    // user (Dec 13 2026): "I want to make a tool for leaders when payout receipts are created. This should open the "Give to
+    //   user" faction tab when its not already, input the users ID and war payout, select Add to balance and allow the user
+    //   to quickly deposit their balances. ... The user would still need to click the "Add Money" button and any prompts after
+    //   that in order to complete the transfer, but the quick input of details should make payouts much faster ... than
+    //   opening 60+ tabs on larger wars" -> picked: "1. Shared on the hub. War reports already do checks for war payouts to
+    //   confirm they are all processed. The suite could also poll the api for payments to verify when they're processed.
+    //   2. Auto-Advance. 3. Leaders only. 4. Together. On B, populate the empty field with payments that still need to be
+    //   made" -> "Build and publish to main branch." -> "This can be built into the Vault tab."
+    // HOW IT WORKS
+    //   - Vault tab -> 💰 Payouts (leaders): each war's current payout receipt (db/payouts.json) with ▶ Start / Continue and
+    //     a Pay button per member. Starting switches THIS tab to Faction -> Controls -> Give to user (never a tab per member).
+    //   - On Give to user, for one member at a time the Suite types the player (Torn's own search box, then picks the match
+    //     with that ID), the amount, and ticks "Add to balance" - checked on Chrome Dec 13 2026 (no submit): the search picks
+    //     "Name [ID]", the money box keeps the exact amount, the button reads "add money". The fields are outlined amber.
+    //   - The LEADER presses Torn's Add Money and answers Torn's prompt. The Suite never presses either (money is never moved by
+    //     the Suite). When Torn shows it worked (a success line naming the amount, or the form clearing after the prompt),
+    //     the row is "sent" and the next member is filled in (auto-advance). If the Suite can't tell, it asks "Did it go
+    //     through?" with ✔ Yes / Refill.
+    //   - SHARED ON THE HUB (op "payrun"): every leader on the same war sees one list; the member a leader has filled in is
+    //     locked to them for 2 minutes (renewed while it stays filled in) so two leaders never pay the same member.
+    //   - VERIFIED: the leader's own key reads the faction's vault log (faction news "depositFunds" - the same check as the war
+    //     report's Vault Check: an amount within $1, or several that add up) once when the run opens, 10 s after each send and
+    //     every 30 s while a sent row isn't verified yet (only while this page is visible). Rows paid by hand show up too.
+    //   - A member already sent / verified is only filled again after a second tap ("Already paid - tap again").
+    //   - Desktop: the panel sits under Torn's money form. Phones / TornPDA: the payments still to make fill the space under
+    //     the form and the current member + Skip / All / Pause are pinned to the bottom of the screen.
+    // =====================================================================================================
+    const PR_GIVE = 'https://www.torn.com/factions.php?step=your&type=1#/tab=controls&option=give-to-user';
+    const PR_K = 'hbs_payrun';                                       // this device: {war, opp, end, paused, first}
+    const prx = { st: null, stAt: 0, stBusy: false, cur: 0, curAt: 0, fill: null, arm: 0, armYes: 0, ask: 0, mem: null, memWar: 0, pre: null,
+                 ver: { at: 0, busy: false, full: 0, next: 0 }, tap: {}, msg: '', all: false, sentAt: {}, list: null, listAt: 0, open: 0, st2: {} };
+    const prRun = () => { const r = store.get(PR_K, null); return r && num(r.war) ? r : null; };
+    const prOnGive = () => /\/factions\.php/.test(location.pathname) && /option=give-to-user/.test(location.hash) && !!document.getElementById('give-money');
+    const prMobile = () => isPDA() || window.innerWidth < 700;
+    // the war's members with a payout (current receipt), biggest first: [{id, n, pay, w}]
+    async function prMembers(war) {
+        if (prx.mem && prx.memWar === war) return prx.mem;
+        const [PO, N] = await Promise.all([readFile('m', 'db/payouts.json'), names()]);
+        const p = ((PO && PO.payouts) || []).find(x => num(x.war) === num(war)); if (!p) return [];
+        prx.mem = (p.m || []).filter(x => num(x[1]) > 0).map(x => ({ id: num(x[0]), n: nameOf(N, num(x[0])), pay: Math.round(num(x[1])), w: num(x[2]) + num(x[3]) }))
+            .sort((a, b) => b.pay - a.pay);
+        prx.memWar = war; return prx.mem;
+    }
+    async function prPayouts() {                                     // the latest payouts for the Vault tab list
+        if (prx.list && Date.now() - prx.listAt < 60e3) return prx.list;
+        const PO = await readFile('m', 'db/payouts.json');
+        prx.list = ((PO && PO.payouts) || []).slice().sort((a, b) => num(b.end) - num(a.end)).slice(0, 6); prx.listAt = Date.now();
+        return prx.list;
+    }
+    // [HB Suite] Hub API — op "payrun" (leaders): the shared progress of a war's payout run (no money moves through the Hub)
+    async function prHub(d, war, extra) {
+        const r = await hub('payrun', Object.assign({ do: d, war: num(war) }, extra || {}));
+        if (r && r.rows) { prx.st2[num(war)] = r; if (prRun() && num(prRun().war) === num(war)) { prx.st = r; prx.stAt = Date.now(); } }
+        return r;
+    }
+    const prRow = id => (prx.st && prx.st.rows && prx.st.rows[id]) || null;
+    const prLock = id => (prx.st && prx.st.locks && prx.st.locks[id]) || null;
+    const prDone = id => { const r = prRow(id); return !!r && (r.st === 'sent' || r.st === 'verified'); };
+    function prNext(M) { return M.find(m => !prRow(m.id) && !(prLock(m.id) && !prLock(m.id).mine)); }
+    // ---- start a run (from the Vault tab) ----
+    async function prStart(war, first) {
+        const PO = await prPayouts(), p = PO.find(x => num(x.war) === num(war)) || {};
+        store.set(PR_K, { war: num(war), opp: p.opponent || '', end: num(p.end), paused: false, first: num(first) || 0 });
+        prx.cur = 0; prx.fill = null; prx.st = null; prx.ver = { at: 0, busy: false, full: 0, next: 0 }; prx.msg = '';
+        if (/\/factions\.php/.test(location.pathname) && /step=your/.test(location.search)) location.hash = '#/tab=controls&option=give-to-user';
+        else location.href = PR_GIVE;                               // the same tab - never one tab per member
+        collapseIfMobile();
+    }
+    function collapseIfMobile() { try { if (prMobile() && typeof setCollapsed === 'function') setCollapsed(true); } catch (e) { /* */ } }
+    // ---- Torn's form ----
+    function prForm() { const g = document.getElementById('give-money'); return g ? g.closest('form') : null; }
+    const prSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    function prType(inp, v) { prSetter.call(inp, v); inp.dispatchEvent(new Event('input', { bubbles: true })); }
+    function prFilledOk(m) {                                         // is Torn's form still on this member + amount + Add to balance?
+        const f = prForm(); if (!f || !m) return false;
+        const u = f.querySelector('input[name="searchAccount"]'), h = f.querySelector('input.input-money[type="hidden"]'), r = document.getElementById('add-money-to-balance');
+        return !!(u && h && r && u.value.includes('[' + m.id + ']') && num(String(h.value).replace(/[^\d]/g, '')) === m.pay && r.checked);
+    }
+    async function prFill(m) {
+        const f = prForm(); if (!f || !m) return false;
+        const u = f.querySelector('input[name="searchAccount"]'), vis = f.querySelector('input.input-money:not([type="hidden"])');
+        if (!u || !vis) return false;
+        prx.fill = { id: m.id, at: Date.now() }; prx.arm = 0; prx.armYes = 0; prx.ask = 0; prx.msg = `Filling in ${m.n}…`; prDraw();
+        // 1) the player: Torn's own search (Faction list), then the match with this ID
+        u.focus(); prType(u, m.n);
+        let pick = null; const t0 = Date.now();
+        while (Date.now() - t0 < 4000 && !pick) { await sleep(150);
+            pick = [...f.querySelectorAll('.torn-react-autocomplete button.item')].find(b => new RegExp('\\bID ' + m.id + '\\b').test(b.getAttribute('aria-label') || '') || (b.textContent || '').includes('[' + m.id + ']')); }
+        if (pick) pick.click();                                      // choosing the player in Torn's own list (not a send)
+        else { prType(u, `${m.n} [${m.id}]`); }
+        await sleep(250);
+        // 2) the amount (Torn's money box keeps the formatted + the plain value)
+        vis.focus(); prType(vis, String(m.pay)); vis.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true })); vis.dispatchEvent(new Event('change', { bubbles: true })); vis.blur();
+        // 3) Add to balance
+        const r = document.getElementById('add-money-to-balance'); if (r && !r.checked) r.click();
+        await sleep(200);
+        const ok = prFilledOk(m);
+        [u, vis].forEach(x => x.classList.add('hbs-prfill'));
+        prx.msg = ok ? '' : `Couldn't fill ${m.n} completely - check the player and the amount, or tap ↺ Refill.`;
+        prDraw(); return ok;
+    }
+    function prClearHl() { document.querySelectorAll('.hbs-prfill').forEach(x => x.classList.remove('hbs-prfill')); }
+    // ---- did Torn take it? ----
+    document.addEventListener('click', ev => {
+        try {
+            if (!prRun() || !prx.fill || !prOnGive()) return;
+            const b = ev.target && ev.target.closest && ev.target.closest('button, input[type="button"], input[type="submit"], a'); if (!b) return;
+            const tx = String(b.textContent || b.value || '').trim().toLowerCase(), f = prForm();
+            if (f && f.contains(b) && /add money/.test(tx)) { prx.arm = Date.now(); prx.ask = 0; prx.pre = new Set(prMsgEls(prx.mem && prx.mem.find(m => m.id === prx.fill.id))); }
+            else if (prx.arm && /^(yes|confirm|ok|add|add money)$/.test(tx)) prx.armYes = Date.now();
+            else if (prx.arm && /^(no|cancel)$/.test(tx)) { prx.arm = 0; prx.armYes = 0; }
+        } catch (e) { /* */ }
+    }, true);
+    function prSentSeen(m) {
+        if (!prx.arm || !m) return false;
+        const f = prForm(), u = f && f.querySelector('input[name="searchAccount"]'), h = f && f.querySelector('input.input-money[type="hidden"]');
+        if (prx.armYes && u && h && !u.value && !String(h.value || '').replace(/[^\d]/g, '')) return true;   // the form cleared after Torn's prompt
+        // a NEW success line naming this amount (lines already on screen when Add Money was pressed - e.g. the last member's,
+        // or Torn's "are you sure?" prompt - don't count)
+        return prMsgEls(m).some(e => !(prx.pre && prx.pre.has(e)));
+    }
+    function prMsgEls(m) {
+        if (!m) return [];
+        const box = document.getElementById('option-give-to-user') || document.body, amt = money(m.pay);
+        return [...box.querySelectorAll('div, span, p')].filter(e => !e.closest('#hbs-pr, #hbs-prbar') && e.children.length < 6 && (e.textContent || '').includes(amt)
+            && /has been|have been|success|added|increased|given/i.test(e.textContent || '') && !/are you sure|\?/i.test(e.textContent || ''));
+    }
+    async function prMarkSent(m) {
+        prx.sentAt[m.id] = Date.now(); prx.fill = null; prx.cur = 0; prx.arm = 0; prx.armYes = 0; prx.ask = 0; prClearHl();
+        try { await prHub('mark', prRun().war, { pid: m.id, st: 'sent', amount: m.pay }); } catch (e) { prx.msg = 'Sent - but the Hub didn\'t save it; it\'ll be verified from the vault log.'; }
+        prx.ver.next = Date.now() + 10000;                            // check the vault log in 10 s
+        toast(`✔ ${m.n}: ${money(m.pay)} sent.`);
+    }
+    // ---- verify against the faction's vault log (your key) ----
+    async function prVerify() {
+        const R = prRun(); if (!R || prx.ver.busy || !getKey() || document.visibilityState !== 'visible') return;
+        const M = await prMembers(R.war); if (!M.length) return;
+        prx.ver.busy = true;
+        try {
+            const full = !prx.ver.full, sent = Object.entries((prx.st && prx.st.rows) || {}).filter(([, r]) => r.st === 'sent').map(([, r]) => num(r.at));
+            const from = full ? Math.max(0, num(R.end) - 3600) : Math.floor((Math.min(...(sent.length ? sent : [Date.now()])) - 180000) / 1000);
+            const pays = {};
+            // [HB Suite] Torn API — Payout run (leaders): the faction's vault log - money added to balances (faction news, depositFunds, your key)
+            let url = `https://api.torn.com/v2/faction/news?cat=depositFunds&from=${from}&limit=100&sort=DESC`;
+            for (let pg = 0; pg < (full ? 8 : 3) && url; pg++) {
+                const d = await tornGet(url), items = (d && Array.isArray(d.news)) ? d.news : [];
+                items.forEach(n => { const t = String(n.text || '').replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&');
+                    const mm = /increased\s*<a[^>]*XID=(\d+)[^>]*>[^<]*<\/a>\s*'s money balance by \$([\d,]+)/i.exec(t);
+                    if (mm) (pays[mm[1]] = pays[mm[1]] || []).push(num(mm[2].replace(/,/g, ''))); });
+                const nx = d && d._metadata && d._metadata.links && d._metadata.links.next;
+                url = items.length >= 100 && nx ? String(nx).replace(/([?&])(key|comment)=[^&]*/g, '$1').replace(/[?&]+$/, '').replace(/&&+/g, '&') : '';
+            }
+            const res = {};
+            M.forEach(m => { const got = pays[String(m.id)] || []; if (!got.length) return;
+                const sum = got.reduce((a, b) => a + b, 0);
+                const ok = got.some(a => Math.abs(a - m.pay) <= 1) || Math.abs(sum - m.pay) <= got.length;
+                const r = prRow(m.id);
+                if (ok) { if (!r || r.st !== 'verified') res[m.id] = { st: 'ok', got: sum, amount: m.pay }; }
+                else if (!r || r.st !== 'diff' || num(r.got) !== sum) res[m.id] = { st: 'diff', got: sum, amount: m.pay }; });
+            if (Object.keys(res).length) await prHub('verify', R.war, { res });
+            prx.ver.full = Date.now(); prx.ver.at = Date.now();
+        } catch (e) { prx.ver.at = Date.now(); prx.msg = 'Vault log check failed (' + String((e && e.message) || e).slice(0, 60) + ') - trying again shortly.'; }
+        finally { prx.ver.busy = false; }
+    }
+    // ---- the panel (desktop) + the bottom bar (phones / TornPDA) ----
+    function prCss() {
+        if (document.getElementById('hbs-pr-css')) return;
+        const st = document.createElement('style'); st.id = 'hbs-pr-css'; st.textContent = `
+            .hbs-prfill{border-color:#FFB454 !important;box-shadow:0 0 0 2px rgba(255,180,84,.4) !important;}
+            #hbs-pr{background:#16181d;border:1px solid #3a2f1e;border-radius:8px;overflow:hidden;margin:10px 0;font:12px Arial,sans-serif;color:#ddd;}
+            #hbs-pr .h{display:flex;align-items:center;gap:8px;background:#1e2128;padding:8px 10px;border-bottom:1px solid #3a2f1e;}
+            #hbs-pr .h b{color:#FFB454;} #hbs-pr .h .s{margin-left:auto;font-size:11px;color:#9aa;text-align:right;line-height:1.3;}
+            #hbs-pr .pg,#hbs-prbar .pg{height:6px;background:#2a2d35;display:flex;} #hbs-pr .pg i,#hbs-prbar .pg i{display:block;height:100%;}
+            .hbs-prv{background:#3ecf74;} .hbs-prs{background:#FFB454;}
+            #hbs-pr .lg{display:flex;gap:10px;padding:5px 10px;font-size:10px;color:#9aa;border-bottom:1px solid #2a2d35;flex-wrap:wrap;}
+            #hbs-pr .lg span:before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:-1px;}
+            #hbs-pr .lg .v:before{background:#3ecf74;} #hbs-pr .lg .s2:before{background:#FFB454;} #hbs-pr .lg .r:before{background:#2a2d35;}
+            #hbs-pr .al{padding:6px 10px;font-size:11px;color:#9cc4ff;background:#151d2a;border-bottom:1px solid #2a2d35;}
+            #hbs-pr .nt,#hbs-prbar .nt{padding:7px 10px;font-size:11px;color:#c9b27f;background:#221d14;border-bottom:1px solid #2a2d35;}
+            #hbs-pr .nt.w,#hbs-prbar .nt.w{color:#ff9a9a;background:#2a1717;}
+            #hbs-pr .nw{padding:10px;border-bottom:1px solid #2a2d35;display:flex;gap:10px;align-items:center;}
+            #hbs-pr .nw .who{flex:1;min-width:0;} #hbs-pr .nw .who b{font-size:15px;color:#fff;} #hbs-pr .nw .who small{display:block;color:#9aa;margin-top:2px;}
+            .hbs-pramt{font:bold 17px Consolas,Menlo,monospace;color:#3ecf74;white-space:nowrap;}
+            #hbs-pr .gp{padding:5px 10px;font-size:10px;font-weight:bold;color:#9aa;background:#1b1e24;letter-spacing:.4px;}
+            #hbs-pr .ls{max-height:360px;overflow:auto;-webkit-overflow-scrolling:touch;}
+            #hbs-pr .rw{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid #22252c;cursor:pointer;}
+            #hbs-pr .rw.me{background:#221d14;} #hbs-pr .rw .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+            #hbs-pr .rw .n small{color:#888;margin-left:4px;} #hbs-pr .rw .a{font-family:Consolas,Menlo,monospace;text-align:right;white-space:nowrap;}
+            #hbs-pr .tg{min-width:64px;max-width:120px;text-align:center;font-size:10px;font-weight:bold;border-radius:9px;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+            .hbs-prok{background:#173322;color:#3ecf74;} .hbs-prsn{background:#3a2f1e;color:#FFB454;} .hbs-prnx{background:#4a3612;color:#ffd08a;}
+            .hbs-prwt{background:#24272e;color:#8a92a0;} .hbs-prsk{background:#2e2025;color:#ff8a8a;} .hbs-prot{background:#18243a;color:#9cc4ff;} .hbs-prdf{background:#3a1d1d;color:#ff8a8a;}
+            #hbs-pr .ft,#hbs-prbar .ft{display:flex;gap:6px;padding:8px 10px;align-items:center;flex-wrap:wrap;}
+            #hbs-pr button,#hbs-prbar button{background:#2a2d35;color:#ddd;border:0;border-radius:6px;padding:7px 11px;font:bold 12px Arial,sans-serif;cursor:pointer;touch-action:manipulation;}
+            #hbs-pr button.p,#hbs-prbar button.p{background:#FFB454;color:#1a1308;}
+            #hbs-pr .mr{padding:8px 10px;color:#888;text-align:center;font-size:11px;}
+            #hbs-prbar{position:fixed;left:0;right:0;bottom:0;z-index:2147483600;background:#16181d;border-top:2px solid #FFB454;padding:8px 8px calc(8px + env(safe-area-inset-bottom));font:12px Arial,sans-serif;color:#ddd;}
+            #hbs-prbar .w{display:flex;align-items:center;gap:8px;margin-top:6px;} #hbs-prbar .w .who{flex:1;min-width:0;} #hbs-prbar .w .who b{color:#fff;font-size:14px;}
+            #hbs-prbar .ft{padding:8px 0 0;} #hbs-prbar .ft button{flex:1;padding:10px 0;}
+            #hbs-prbar .nt{margin:6px -8px 0;padding:6px 10px;}
+            body.hbs-prpad{padding-bottom:150px !important;}`;
+        document.head.appendChild(st);
+    }
+    function prRowsView(M) {
+        const out = { todo: [], check: [], paid: [] };
+        M.forEach(m => { const r = prRow(m.id), l = prLock(m.id);
+            if (r && (r.st === 'sent' || r.st === 'verified')) {
+                const late = r.st === 'sent' && Date.now() - num(r.at) > 5 * 60e3;
+                (late ? out.check : out.paid).push([m, r.st === 'verified' ? 'ok' : late ? 'late' : 'sent', r, l]); }
+            else if (r && (r.st === 'diff' || r.st === 'skip')) out.check.push([m, r.st, r, l]);
+            else out.todo.push([m, '', r, l]); });
+        return out;
+    }
+    function prTag(m, k, r, l, nextId) {
+        if (prx.fill && prx.fill.id === m.id) return '<span class="tg hbs-prnx">FILLED - YOU</span>';
+        if (l && !l.mine) return `<span class="tg hbs-prot">${esc(String(l.by || '?').toUpperCase())} HAS IT</span>`;
+        if (k === 'ok') return '<span class="tg hbs-prok">✔ VERIFIED</span>';
+        if (k === 'sent') return '<span class="tg hbs-prsn">SENT · CHECKING</span>';
+        if (k === 'late') return '<span class="tg hbs-prdf">⚠ NOT IN LOG YET</span>';
+        if (k === 'diff') return `<span class="tg hbs-prdf">⚠ ${esc(shortMoney(r && r.got))} FOUND</span>`;
+        if (k === 'skip') return '<span class="tg hbs-prsk">SKIPPED</span>';
+        return m.id === nextId ? '<span class="tg hbs-prwt" style="color:#ffd08a">NEXT</span>' : '<span class="tg hbs-prwt">WAITING</span>';
+    }
+    function prDraw() {
+        const R = prRun(), f = prForm();
+        const old = document.getElementById('hbs-pr'), oldBar = document.getElementById('hbs-prbar');
+        if (!R || !f || !prOnGive() || !(me && me.leader) || !prx.mem || prx.memWar !== num(R.war)) {
+            if (old) old.remove(); if (oldBar) oldBar.remove(); document.body.classList.remove('hbs-prpad'); return; }
+        prCss();
+        const M = prx.mem, V = prRowsView(M), mob = prMobile();
+        const paid = M.filter(m => prDone(m.id)), ver = M.filter(m => (prRow(m.id) || {}).st === 'verified');
+        const tot = M.reduce((a, m) => a + m.pay, 0), paidAmt = paid.reduce((a, m) => a + m.pay, 0);
+        const cur = prx.fill ? M.find(m => m.id === prx.fill.id) : null, nx = prNext(M.filter(m => !(prx.fill && prx.fill.id === m.id)));
+        const others = ((prx.st && prx.st.active) || []).filter(a => !a.me);
+        const pv = Math.round(100 * ver.length / Math.max(1, M.length)), ps = Math.round(100 * (paid.length - ver.length) / Math.max(1, M.length));
+        const bar = `<div class="pg"><i class="hbs-prv" style="width:${pv}%"></i><i class="hbs-prs" style="width:${ps}%"></i></div>`;
+        const alsoTx = others.length ? `👥 Also paying now: ${others.map(a => `<b>${esc(a.name)}</b>${a.cur ? ' - has <b>' + esc((M.find(m => m.id === a.cur) || {}).n || '#' + a.cur) + '</b> open' : ''}`).join(' · ')}` : '';
+        let note = '', warn = false;
+        if (R.paused) note = '⏸ Paused - tap ▶ Resume to carry on.';
+        else if (prx.msg) { note = esc(prx.msg); warn = /couldn|fail|changed|didn/i.test(prx.msg); }
+        else if (prx.ask && cur) note = `Did ${esc(cur.n)}'s payment go through? Tap <b>✔ Yes, next</b> - or ↺ Refill if it didn't.`;
+        else if (cur && prx.arm) note = `Waiting for Torn… answer Torn's prompt to finish ${esc(cur.n)}'s payment.`;
+        else if (cur) { if (prFilledOk(cur)) note = 'Filled in - check the name and amount, then press <b>Add Money</b> on Torn and confirm. The next member fills in by itself.';
+            else { note = `Torn's form no longer matches ${esc(cur.n)} - tap ↺ Refill.`; warn = true; } }
+        else if (!V.todo.length) note = V.check.length ? '✔ Everyone on the list is done or needs a check below.' : '✔ All payouts sent.';
+        const rowH = ([m, k, r, l]) => `<div class="rw${prx.fill && prx.fill.id === m.id ? ' me' : ''}" data-prpick="${m.id}"><span class="n">${prx.fill && prx.fill.id === m.id ? '<b>' + esc(m.n) + '</b>' : esc(m.n)}<small>${k === 'ok' || k === 'sent' ? (r && r.by ? 'by ' + esc(r.by) : 'by hand') : m.w + ' hits'}</small></span><span class="a">${money(m.pay)}</span>${prTag(m, k, r, l, nx && nx.id)}</div>`;
+        const btns = `${R.paused ? '<button type="button" class="p" data-pr="resume">▶ Resume</button>' : `<button type="button" data-pr="skip">⏭ Skip</button><button type="button" data-pr="refill">↺ Refill</button>${prx.ask ? '<button type="button" class="p" data-pr="yes">✔ Yes, next</button>' : ''}<button type="button" data-pr="pause">⏸ Pause</button>`}`;
+        let html;
+        if (!mob) {
+            html = `<div class="h">💰 <b>Payout run</b> · vs ${esc(R.opp || '?')}<span class="s">${paid.length} / ${M.length} paid · ${shortMoney(paidAmt)} of ${shortMoney(tot)}<br>${ver.length} verified · ${paid.length - ver.length} checking</span></div>${bar}`
+                + `<div class="lg"><span class="v">Verified in vault log</span><span class="s2">Sent, checking</span><span class="r">To pay</span></div>`
+                + (alsoTx ? `<div class="al">${alsoTx}</div>` : '') + (note ? `<div class="nt${warn ? ' w' : ''}">${note}</div>` : '')
+                + (cur ? `<div class="nw"><div class="who"><b>${esc(cur.n)}</b><small>#${M.indexOf(cur) + 1} of ${M.length} · ${cur.w} war hits</small></div><span class="hbs-pramt">${money(cur.pay)}</span></div>` : '')
+                + `<div class="ls">${V.todo.length ? `<div class="gp">TO PAY · ${V.todo.length}</div>` + V.todo.map(rowH).join('') : ''}`
+                + (V.check.length ? `<div class="gp">CHECK · ${V.check.length}</div>` + V.check.map(rowH).join('') : '')
+                + (V.paid.length ? `<div class="gp">PAID · ${V.paid.length}</div>` + V.paid.map(rowH).join('') : '') + `</div>`
+                + `<div class="ft">${btns}<span style="margin-left:auto;font-size:11px;color:#9aa">tap a row to fill it</span><button type="button" data-pr="stop">✕ End</button></div>`;
+        } else {
+            const show = V.todo.concat(V.check), lim = prx.all ? show.length : 7;
+            html = `<div class="h">💰 <b>vs ${esc(R.opp || '?')}</b> · still to pay<span class="s">${V.todo.length} left · ${shortMoney(V.todo.reduce((a, [m]) => a + m.pay, 0))}</span></div>${bar}`
+                + (alsoTx ? `<div class="al">${alsoTx}</div>` : '')
+                + `<div>${show.slice(0, lim).map(rowH).join('')}</div>`
+                + (show.length > lim || V.paid.length ? `<div class="mr">${show.length > lim ? `+ ${show.length - lim} more · ` : ''}✔ ${paid.length} paid (${ver.length} verified)</div>` : '')
+                + (prx.all && V.paid.length ? `<div class="gp">PAID · ${V.paid.length}</div>` + V.paid.map(rowH).join('') : '')
+                + `<div class="ft"><button type="button" data-pr="stop">✕ End run</button></div>`;
+        }
+        let el = old;
+        if (!el) { el = document.createElement('div'); el.id = 'hbs-pr'; el.addEventListener('click', prClick); }
+        if (el.parentElement !== f.parentElement || el.previousElementSibling !== f) f.insertAdjacentElement('afterend', el);
+        if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+        if (mob) {
+            let b = oldBar;
+            if (!b) { b = document.createElement('div'); b.id = 'hbs-prbar'; b.addEventListener('click', prClick); document.body.appendChild(b); }
+            const bh = `<div style="display:flex;justify-content:space-between;font-size:11px;color:#9aa;margin-bottom:5px"><span>💰 vs ${esc(R.opp || '?')}</span><span>${paid.length} / ${M.length} paid</span></div>${bar}`
+                + (cur ? `<div class="w"><div class="who"><b>${esc(cur.n)}</b> <small style="color:#888">#${M.indexOf(cur) + 1} of ${M.length}</small></div><span class="hbs-pramt" style="font-size:15px">${money(cur.pay)}</span></div>` : '')
+                + (note ? `<div class="nt${warn ? ' w' : ''}">${note}</div>` : '')
+                + `<div class="ft">${btns.replace('⏸ Pause', '⏸').replace('↺ Refill', '↺')}<button type="button" data-pr="all">${prx.all ? '▾ Less' : '☰ All'}</button></div>`;
+            if (b.dataset.h !== bh) { b.dataset.h = bh; b.innerHTML = bh; }
+            document.body.classList.add('hbs-prpad');
+        } else { if (oldBar) oldBar.remove(); document.body.classList.remove('hbs-prpad'); }
+    }
+    async function prPick(id, force) {
+        const R = prRun(), M = prx.mem || []; const m = M.find(x => x.id === id); if (!R || !m) return;
+        const l = prLock(id);
+        if (l && !l.mine) { prx.msg = `${l.by} has ${m.n} open right now.`; return prDraw(); }
+        if (prDone(id) && !force) {
+            if (Date.now() - num(prx.tap[id]) > 4000) { prx.tap[id] = Date.now(); prx.msg = `${m.n} is already paid - tap again to fill them in anyway.`; return prDraw(); }
+        }
+        prx.tap[id] = 0;
+        if (R.paused) { R.paused = false; store.set(PR_K, R); }
+        try {
+            const r = await prHub('lock', R.war, { pid: id });
+            if (!(r && r.ok)) { prx.msg = r && r.why === 'taken' ? `${r.by || 'Another leader'} has ${m.n} open right now.` : 'The Hub didn\'t answer - try again.'; return prDraw(); }
+        } catch (e) { prx.msg = 'The Hub didn\'t answer - try again.'; return prDraw(); }
+        prx.cur = id; prx.curAt = Date.now(); prx.msg = '';
+        await prFill(m);
+    }
+    async function prClick(ev) {
+        const t = ev.target; if (!t || !t.closest) return;
+        const R = prRun(); if (!R) return;
+        const row = t.closest('[data-prpick]'), b = t.closest('[data-pr]');
+        if (row && !b) { ev.preventDefault(); return prPick(num(row.dataset.prpick)); }
+        if (!b) return; ev.preventDefault();
+        const a = b.dataset.pr, M = prx.mem || [], cur = prx.fill ? M.find(m => m.id === prx.fill.id) : null;
+        if (a === 'all') { prx.all = !prx.all; return prDraw(); }
+        if (a === 'pause') { R.paused = true; store.set(PR_K, R); prx.fill = null; prx.cur = 0; prClearHl(); try { await prHub('unlock', R.war); } catch (e) { /* */ } return prDraw(); }
+        if (a === 'resume') { R.paused = false; store.set(PR_K, R); prx.msg = ''; return prDraw(); }
+        if (a === 'stop') { store.set(PR_K, null); prx.fill = null; prx.cur = 0; prClearHl(); try { await prHub('unlock', R.war); } catch (e) { /* */ } prDraw(); toast('Payout run ended - continue it any time from Vault → 💰 Payouts.'); return; }
+        if (a === 'refill' && cur) { prx.msg = ''; return prFill(cur); }
+        if (a === 'yes' && cur) return prMarkSent(cur);
+        if (a === 'skip' && cur) { prx.fill = null; prx.cur = 0; prClearHl(); try { await prHub('mark', R.war, { pid: cur.id, st: 'skip', amount: cur.pay }); } catch (e) { /* */ } return prDraw(); }
+    }
+    // ---- the loop (1 s): only on Give to user, run open, leaders ----
+    let prBusy = false;
+    async function prTick() {
+        if (prBusy) return;
+        const R = prRun();
+        if (!R || !(me && me.leader) || !prOnGive()) { if (document.getElementById('hbs-pr') || document.getElementById('hbs-prbar')) prDraw(); return; }
+        prBusy = true;
+        try {
+            const M = await prMembers(R.war);
+            if (!M.length) { prx.msg = 'This payout has no members to pay.'; return; }
+            if (document.visibilityState === 'visible' && Date.now() - prx.stAt > 4000) {
+                try { await prHub('state', R.war, { cur: prx.fill ? prx.fill.id : 0 }); } catch (e) { /* next tick */ } }
+            if (!prx.st) return;
+            if (!prx.ver.full || (Date.now() > prx.ver.next && prx.ver.next) || (Object.values(prx.st.rows || {}).some(r => r.st === 'sent') && Date.now() - prx.ver.at > 30000)) {
+                prx.ver.next = 0; prVerify(); }
+            const cur = prx.fill ? M.find(m => m.id === prx.fill.id) : null;
+            if (cur) {
+                if (prDone(cur.id) && !prx.arm) { prx.fill = null; prx.cur = 0; prClearHl(); }   // another leader / the log says it's paid
+                else if (prx.arm && prSentSeen(cur)) await prMarkSent(cur);
+                else if (prx.arm && !prx.ask && Date.now() - Math.max(prx.arm, prx.armYes) > 8000) prx.ask = Date.now();   // can't tell: ask
+            }
+            if (!prx.fill && !R.paused) {                                // auto-advance: the next member nobody has
+                const first = num(R.first); let m = first ? M.find(x => x.id === first && !prRow(x.id)) : null;
+                if (first) { R.first = 0; store.set(PR_K, R); }
+                m = m || prNext(M);
+                if (m) await prPick(m.id, false);
+            }
+        } catch (e) { prx.msg = String((e && e.message) || e).slice(0, 100); }
+        finally { prBusy = false; try { prDraw(); } catch (e) { /* */ } }
+    }
+    setInterval(() => { prTick(); }, 1000);
+    // ---- Vault tab → 💰 Payouts (leaders) ----
+    async function vtPayHtml() {
+        const L = await prPayouts(), R = prRun();
+        if (!L.length) return '<div class="hbs-hint">No payout receipts on the Hub yet - make one with the Payout calculator.</div>';
+        const open = prx.open || (R && num(R.war)) || num(L[0].war);
+        if (!prx.st2[open] || Date.now() - num(prx.st2[open].at_) > 15000) { try { const r = await prHub('state', open, { cur: 0 }); if (r) r.at_ = Date.now(); } catch (e) { /* */ } }
+        const S = prx.st2[open] || { rows: {}, locks: {}, active: [] };
+        let out = `<div class="hbs-hint">Fills in Torn's Faction → Controls → <b>Give to user</b> for one member at a time: the player, their payout and <b>Add to balance</b>. You press Torn's <b>Add Money</b> and confirm - the next member fills in by itself. Progress is shared with every leader; payments are checked against the vault log.</div>`;
+        for (const p of L) {
+            const war = num(p.war), mem = (p.m || []).filter(x => num(x[1]) > 0), sel = war === open;
+            const rows = sel ? S.rows || {} : {}, done = mem.filter(x => rows[x[0]] && (rows[x[0]].st === 'sent' || rows[x[0]].st === 'verified')).length;
+            const running = R && num(R.war) === war;
+            out += `<div class="hbs-card"><div class="hbs-r1" data-vt="popen:${war}" style="cursor:pointer"><span class="hbs-name">vs ${esc(p.opponent || '?')}</span><span class="hbs-chip">${shortMoney(p.paid)}</span></div>`
+                + `<div class="hbs-sub">${fmtD(p.end)} · ${mem.length} members${sel ? ` · <b style="color:#FFB454">${done} paid</b>` : ''}${sel && (S.active || []).filter(a => !a.me).length ? ' · 👥 ' + esc(S.active.filter(a => !a.me).map(a => a.name).join(', ')) + ' paying' : ''}</div>`;
+            if (sel) {
+                const N = await names();
+                out += `<div class="hbs-actions" style="margin:7px 0"><button type="button" class="hbs-btn" data-vt="prgo:${war}">${running || done ? '▶ Continue payout run' : '▶ Start payout run'}</button></div>`
+                    + `<div class="hbs-list">${mem.slice().sort((a, b) => b[1] - a[1]).map(x => { const r = rows[x[0]], l = (S.locks || {})[x[0]];
+                        const tg = r && r.st === 'verified' ? '<span class="hbs-vtst sent">✔ verified</span>' : r && r.st === 'sent' ? '<span class="hbs-vtst wait">sent · checking</span>'
+                            : r && r.st === 'diff' ? `<span class="hbs-vtst dec">⚠ ${esc(shortMoney(r.got))} found</span>` : l && !l.mine ? `<span class="hbs-vtst wait">${esc(l.by)} has it</span>`
+                            : `<button type="button" class="hbs-btn hbs-mini" data-vt="prpay:${war}.${num(x[0])}">${r && r.st === 'skip' ? 'Pay (skipped)' : 'Pay'}</button>`;
+                        return `<div class="hbs-li"><span>${esc(nameOf(N, num(x[0])))}</span><span style="display:flex;gap:8px;align-items:center"><b>${money(x[1])}</b>${tg}</span></div>`; }).join('')}</div>`;
+            }
+            out += `</div>`;
+        }
+        return out;
+    }
+
     // Send: the member's balance with YOUR key (faction/balance), then Torn's Give to User with the player + amount typed in
     async function vtSend(id) {
         const x = (vt.queue || []).find(q => q.id === id); if (!x) return;
