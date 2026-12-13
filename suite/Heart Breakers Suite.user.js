@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.59.152
+// @version      0.3.59.153
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.59.152';
+    const VERSION = '0.3.59.153';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -9166,7 +9166,7 @@
     }
     const PR_GIVE = 'https://www.torn.com/factions.php?step=your&type=1#/tab=controls&option=give-to-user';
     const PR_K = 'hbs_payrun';
-    const prx = { st: null, stAt: 0, stBusy: false, cur: 0, curAt: 0, fill: null, arm: 0, armYes: 0, ask: 0, mem: null, memWar: 0, pre: null,
+    const prx = { st: null, stAt: 0, stBusy: false, verW: {}, verWBusy: 0, cur: 0, curAt: 0, fill: null, arm: 0, armYes: 0, ask: 0, mem: null, memWar: 0, pre: null,
                  ver: { at: 0, busy: false, full: 0, next: 0 }, tap: {}, msg: '', all: false, sentAt: {}, list: null, listAt: 0, open: 0, st2: {} };
     const prRun = () => { const r = store.get(PR_K, null); return r && num(r.war) ? r : null; };
     const prOnGive = () => /\/factions\.php/.test(location.pathname) && /option=give-to-user/.test(location.hash) && !!document.getElementById('give-money');
@@ -9261,33 +9261,41 @@
         prx.ver.next = Date.now() + 10000;
         toast(`✔ ${m.n}: ${money(m.pay)} sent.`);
     }
+    async function prVerifyWar(war, end, full, sentFrom) {
+        if (!getKey()) return false;
+        const PO = await prPayouts(), p = PO.find(x => num(x.war) === num(war)); if (!p) return false;
+        const M = (p.m || []).filter(x => num(x[1]) > 0).map(x => ({ id: num(x[0]), pay: Math.round(num(x[1])) }));
+        if (!M.length) return false;
+        const S = prx.st2[num(war)] || { rows: {} };
+        const from = full ? Math.max(0, num(end || p.end) - 3600) : Math.floor(num(sentFrom) / 1000) - 180;
+        const pays = {}, ta = document.createElement('textarea');
+        // [HB Suite] Torn API — Payout run (leaders): the faction's vault log - money added to balances (faction news, depositFunds, your key)
+        let url = `https://api.torn.com/v2/faction/news?cat=depositFunds&from=${from}&limit=100&sort=DESC`;
+        for (let pg = 0; pg < (full ? 10 : 3) && url; pg++) {
+            const d = await tornGet(url), items = (d && Array.isArray(d.news)) ? d.news : [];
+            items.forEach(n => { ta.innerHTML = String(n.text || ''); const t = ta.value;
+                const mm = /increased\s*<a[^>]*XID=(\d+)[^>]*>[^<]*<\/a>\s*['’]s money balance by \$([\d,]+)/i.exec(t);
+                if (mm) (pays[mm[1]] = pays[mm[1]] || []).push(num(mm[2].replace(/,/g, ''))); });
+            const nx = d && d._metadata && d._metadata.links && d._metadata.links.next;
+            url = items.length >= 100 && nx ? String(nx).replace(/([?&])(key|comment)=[^&]*/g, '$1').replace(/[?&]+$/, '').replace(/&&+/g, '&') : '';
+        }
+        const res = {};
+        M.forEach(m => { const got = pays[String(m.id)] || []; if (!got.length) return;
+            const sum = got.reduce((a, b) => a + b, 0), r = (S.rows || {})[m.id];
+            const ok = got.some(a => Math.abs(a - m.pay) <= 1) || Math.abs(sum - m.pay) <= got.length;
+            if (ok) { if (!r || r.st !== 'verified') res[m.id] = { st: 'ok', got: sum, amount: m.pay }; }
+            else if (!r || r.st !== 'diff' || num(r.got) !== sum) res[m.id] = { st: 'diff', got: sum, amount: m.pay }; });
+        if (Object.keys(res).length) await prHub('verify', war, { res });
+        prx.verW[num(war)] = Date.now();
+        return true;
+    }
     async function prVerify() {
         const R = prRun(); if (!R || prx.ver.busy || !getKey() || document.visibilityState !== 'visible') return;
-        const M = await prMembers(R.war); if (!M.length) return;
         prx.ver.busy = true;
         try {
-            const full = !prx.ver.full, sent = Object.entries((prx.st && prx.st.rows) || {}).filter(([, r]) => r.st === 'sent').map(([, r]) => num(r.at));
-            const from = full ? Math.max(0, num(R.end) - 3600) : Math.floor((Math.min(...(sent.length ? sent : [Date.now()])) - 180000) / 1000);
-            const pays = {};
-            // [HB Suite] Torn API — Payout run (leaders): the faction's vault log - money added to balances (faction news, depositFunds, your key)
-            let url = `https://api.torn.com/v2/faction/news?cat=depositFunds&from=${from}&limit=100&sort=DESC`;
-            for (let pg = 0; pg < (full ? 8 : 3) && url; pg++) {
-                const d = await tornGet(url), items = (d && Array.isArray(d.news)) ? d.news : [];
-                items.forEach(n => { const t = String(n.text || '').replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&');
-                    const mm = /increased\s*<a[^>]*XID=(\d+)[^>]*>[^<]*<\/a>\s*'s money balance by \$([\d,]+)/i.exec(t);
-                    if (mm) (pays[mm[1]] = pays[mm[1]] || []).push(num(mm[2].replace(/,/g, ''))); });
-                const nx = d && d._metadata && d._metadata.links && d._metadata.links.next;
-                url = items.length >= 100 && nx ? String(nx).replace(/([?&])(key|comment)=[^&]*/g, '$1').replace(/[?&]+$/, '').replace(/&&+/g, '&') : '';
-            }
-            const res = {};
-            M.forEach(m => { const got = pays[String(m.id)] || []; if (!got.length) return;
-                const sum = got.reduce((a, b) => a + b, 0);
-                const ok = got.some(a => Math.abs(a - m.pay) <= 1) || Math.abs(sum - m.pay) <= got.length;
-                const r = prRow(m.id);
-                if (ok) { if (!r || r.st !== 'verified') res[m.id] = { st: 'ok', got: sum, amount: m.pay }; }
-                else if (!r || r.st !== 'diff' || num(r.got) !== sum) res[m.id] = { st: 'diff', got: sum, amount: m.pay }; });
-            if (Object.keys(res).length) await prHub('verify', R.war, { res });
-            prx.ver.full = Date.now(); prx.ver.at = Date.now();
+            const full = !prx.ver.full, sent = Object.values((prx.st && prx.st.rows) || {}).filter(r => r.st === 'sent').map(r => num(r.at));
+            await prVerifyWar(R.war, R.end, full, sent.length ? Math.min(...sent) : Date.now());
+            prx.ver.full = prx.ver.full || Date.now(); prx.ver.at = Date.now();
         } catch (e) { prx.ver.at = Date.now(); prx.msg = 'Vault log check failed (' + String((e && e.message) || e).slice(0, 60) + ') - trying again shortly.'; }
         finally { prx.ver.busy = false; }
     }
@@ -9473,7 +9481,15 @@
         const open = prx.open || (R && num(R.war)) || num(L[0].war);
         if (!prx.st2[open] || Date.now() - num(prx.st2[open].at_) > 15000) { try { const r = await prHub('state', open, { cur: 0 }); if (r) r.at_ = Date.now(); } catch (e) {   } }
         const S = prx.st2[open] || { rows: {}, locks: {}, active: [] };
-        let out = `<div class="hbs-hint">Fills in Torn's Faction → Controls → <b>Give to user</b> for one member at a time: the player, their payout and <b>Add to balance</b>. You press Torn's <b>Add Money</b> and confirm - the next member fills in by itself. Progress is shared with every leader; payments are checked against the vault log.</div>`;
+        let chk = '';
+        if (getKey() && !prx.verWBusy && Date.now() - num(prx.verW[open]) > 60e3) {
+            prx.verWBusy = open;
+            prVerifyWar(open, 0, true).catch(() => { prx.verW[open] = Date.now(); }).finally(() => { prx.verWBusy = 0;
+                if (tab === 'vault' && vt.sub === 'pay' && !collapsed && !showSettings) render(true); });
+        }
+        if (prx.verWBusy === open) chk = '<div class="hbs-hint">🔎 Checking the vault log for payments already made…</div>';
+        else if (!getKey()) chk = '<div class="hbs-hint hbs-vtwarn">Add your Torn API key in ⚙ so payments already made can be found in the vault log.</div>';
+        let out = chk + `<div class="hbs-hint">Fills in Torn's Faction → Controls → <b>Give to user</b> for one member at a time: the player, their payout and <b>Add to balance</b>. You press Torn's <b>Add Money</b> and confirm - the next member fills in by itself. Progress is shared with every leader; payments are checked against the vault log.</div>`;
         for (const p of L) {
             const war = num(p.war), mem = (p.m || []).filter(x => num(x[1]) > 0), sel = war === open;
             const rows = sel ? S.rows || {} : {}, done = mem.filter(x => rows[x[0]] && (rows[x[0]].st === 'sent' || rows[x[0]].st === 'verified')).length;
