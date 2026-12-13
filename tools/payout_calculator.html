@@ -123,10 +123,8 @@ __MENU__
 
 <div class="card">
   <h2>Bonus &amp; Penalty Rules</h2>
-  <div class="small">Applied after the base payout. Example: War Hits ≥ 200 → bonus $5,000,000; War Hits &lt; 10 → penalty 50%.</div>
   <div class="list" id="rules"></div>
   <button class="alt" id="addBonus">+ Bonus rule</button><button class="alt" id="addPenalty">+ Penalty rule</button>
-  <label>Individual adjustments</label>
   <div class="list" id="adjust"></div>
   <button class="alt" id="addAdj">+ Individual bonus / penalty</button>
 </div>
@@ -143,7 +141,6 @@ __MENU__
   <h2>Payout Results</h2>
   <div class="sum" id="totals"></div>
   <h3 style="margin:14px 0 6px">Metrics</h3>
-  <div class="small" id="metricsNote"></div>
   <div class="scroll"><table id="metricsTable"></table></div>
   <h3 style="margin:14px 0 6px">Members</h3>
   <div class="scroll"><table id="results"></table></div>
@@ -152,14 +149,16 @@ __MENU__
 <!-- 4. payment execution -->
 <div class="card" id="payCard" style="display:none">
   <h2>Payment Execution</h2>
-  <div class="small">Needs Money Giving / Money Managing permission in Torn. Each link opens the faction vault with the
-    member and amount filled in - you still press the button in Torn. Tick members off as you go (remembered for this war).</div>
-  <button id="openAll">Open all in tabs</button>
+  <!-- (Dec 13 2026, user: "add an option near the delay for how many tabs to open at once. This should allow the user to do
+       payouts in batches, and the payouts that were loaded should be marked as paid." + "Remove batch link. Remove Copy all
+       links") Open next batch: opens the next N unticked members' vault links (one every <delay> s) and ticks each one as
+       paid as its tab opens. Untick anyone whose payment you didn't finish. -->
+  <button id="openAll">Open next batch</button>
+  <label class="small" style="display:inline-block">Tabs per batch <input id="openBatch" inputmode="numeric" data-num="int" value="10"
+    style="width:60px"></label>
   <label class="small" style="display:inline-block">Delay <input id="openDelay" inputmode="decimal" data-num="dec" value="3"
-    style="width:60px" inputmode="decimal"> s per tab</label><button class="alt" id="copyLinks">Copy all links</button>
-  <button class="alt" id="copyBatch">Copy batch link</button>
+    style="width:60px"> s per tab</label>
   <div class="small" id="openStatus"></div>
-  <div class="small">Batch link = one link for the "Batch Balance" userscript (adds every amount in one go).</div>
   <div class="scroll"><table id="payTable" class="pay"></table></div>
   <div class="small" id="payProgress"></div>
 </div>
@@ -189,11 +188,6 @@ __MENU__
   <button class="gold" id="saveReceipt">Save receipt to archive</button>
   <div class="small" id="saveStatus"></div>
   <button class="alt" id="copyJson">Copy receipt data</button><button class="alt" id="dlJson">Download</button>
-  <div class="small">With saving set up, <b>Save receipt</b> also draws the War Payout image here and publishes it at once
-    (the first time on a device loads the drawing engine, ~15 s), so <b>Create Newsletter</b> can use it straight away.
-    Without it, "Save receipt" opens GitHub with the receipt file filled in - press <b>Commit changes</b>.
-    The site adds the receipt to the members' <a id="rcptLink" href="#">Payouts archive</a> and updates the war's post in
-    Discord (#war-reports) on its next update.</div>
   <button class="gold" id="makeNews">Create Newsletter</button>
   <div id="newsBox" style="display:none">
     <h3 style="margin:14px 0 6px">Faction Newsletter</h3>
@@ -255,9 +249,8 @@ function renderSettings() {
     <input data-e="${i}" data-f="value" value="${e.value}" inputmode="decimal" data-num="dec">
     <button class="alt" data-del-e="${i}">✕</button></div>`).join("");
   // metrics
-  $("metricHelp").textContent = S.mode == "pct"
-    ? "Percentage mode: each metric gets this share of the net budget, split by each member's share of that metric."
-    : "Flat mode: each member earns this many dollars per unit of the metric.";
+  // (Dec 13 2026) the percentage-mode explanation was removed at the user's request; flat mode keeps its one line
+  $("metricHelp").textContent = S.mode == "pct" ? "" : "Flat mode: each member earns this many dollars per unit of the metric.";
   $("metrics").innerHTML = METRICS.map(([k, lab, help]) => `<div class="metric">
     <b>${lab}</b><input data-m="${k}" value="${S.weights[k] || 0}" inputmode="decimal" data-num="dec">
     <span class="small">${S.mode == "pct" ? "% of budget" : "$ per unit"}</span>
@@ -580,8 +573,6 @@ function compute() {
       <td>${fmtU(m.k, m.units)}</td><td><b>${perMoney(m.per)}</b></td></tr>`).join("") +
     (adjB ? `<tr><td>Bonuses</td>${S.mode == "pct" ? "<td></td>" : ""}<td>+${money(adjB)}</td><td></td><td></td></tr>` : "") +
     (adjP ? `<tr><td>Penalties</td>${S.mode == "pct" ? "<td></td>" : ""}<td>-${money(adjP)}</td><td></td><td></td></tr>` : "");
-  $("metricsNote").textContent = `${S.mode == "pct" ? "Percentage split of the net" : "Flat rate per unit"} · ` +
-    `Qualify: ${S.minHits}+ total hits (war + outside) · ${rows.filter(r => qual(r.id)).length} qualified`;
   // totals
   $("totals").innerHTML = [[money(S.budget), "Budget"], ["-" + money(exp), "Expenses"], [money(net), "Net to members"],
     [money(paid), "Allocated"], net - paid >= 0 ? [money(net - paid), "Remaining"]
@@ -610,40 +601,47 @@ function renderPay() {
      <td><a href="${vaultLink(r)}" target="_blank" rel="noopener">Add to vault</a></td></tr>`).join("");
   const n = rows.filter(r => done.has(r.id)).length;
   $("payProgress").textContent = `${n} of ${rows.length} paid · ${money(rows.filter(r => !done.has(r.id)).reduce((a, r) => a + r.pay, 0))} left to pay`;
+  if (typeof openLabel === "function") openLabel();
 }
 document.addEventListener("change", e => { const id = e.target.dataset.paid; if (!id) return;
   const s = paidSet(); e.target.checked ? s.add(+id) : s.delete(+id); save("hb_paid_" + war.id, [...s]); renderPay(); });
-// Open all: one tab at a time with a pause between, so Torn isn't hit by ~50 page loads at once.
-// Pressing the button again while it runs stops it. Browsers only allow tabs opened after a delay
-// when pop-ups are allowed for this site - if one is blocked we stop and say so.
+// Open next batch (Dec 13 2026): the next N members not ticked as paid, one tab every <delay> s (so Torn isn't hit by many
+// page loads at once), each TICKED AS PAID as its tab opens - the user then finishes each one in Torn (Add Money + confirm)
+// and unticks anyone they didn't. Pressing the button while a batch is opening stops it. Browsers only allow tabs opened
+// after a delay when pop-ups are allowed for this site - if one is blocked we stop and say so (that member stays unticked).
 let openTimer = null;
-function stopOpening(msg) { clearTimeout(openTimer); openTimer = null; $("openAll").textContent = "Open all in tabs";
-  $("openStatus").textContent = msg || ""; }
+const batchSize = () => Math.min(100, Math.max(1, Math.round(num($("openBatch").value) || 10)));
+function openLabel() { try { if (openTimer) return; } catch (e) { return; }    // (before the batch code has loaded: nothing to do)
+  const left = lastResult ? lastResult.rows.filter(r => r.pay > 0 && !paidSet().has(r.id)).length : 0;
+  $("openAll").textContent = left ? `Open next ${Math.min(batchSize(), left)}` : "Everyone ticked as paid"; }
+function stopOpening(msg) { clearTimeout(openTimer); openTimer = null; openLabel(); $("openStatus").textContent = msg || ""; }
+function tickPaid(id) { const s = paidSet(); s.add(+id); save("hb_paid_" + war.id, [...s]); renderPay(); }
 $("openAll").onclick = () => {
-  if (openTimer) return stopOpening("Stopped.");
+  if (openTimer) return stopOpening("Stopped - the tabs already opened are ticked as paid.");
   if (!lastResult) return; const done = paidSet();
-  const queue = lastResult.rows.filter(r => r.pay > 0 && !done.has(r.id));
-  if (!queue.length) return stopOpening("Everyone is already ticked as paid.");
+  const left = lastResult.rows.filter(r => r.pay > 0 && !done.has(r.id));
+  if (!left.length) return stopOpening("Everyone is already ticked as paid.");
+  const queue = left.slice(0, batchSize());
   const delay = Math.min(30, Math.max(1, num($("openDelay").value) || 3)) * 1000;
-  save("hb_open_delay", delay / 1000);
+  save("hb_open_delay", delay / 1000); save("hb_open_batch", batchSize());
   let i = 0;
   $("openAll").textContent = "Stop opening";
   const next = () => {
     const r = queue[i];
     const w = window.open(vaultLink(r), "_blank");
-    if (!w) return stopOpening(`Pop-up blocked at ${r.name} (${i + 1} of ${queue.length}). Allow pop-ups for this site, then press Open all again - ticked members are skipped.`);
+    if (!w) return stopOpening(`Pop-up blocked at ${r.name} (${i + 1} of ${queue.length}). Allow pop-ups for this site, then press the button again - ticked members are skipped.`);
+    tickPaid(r.id);                                  // loaded = marked as paid (untick it if the payment wasn't finished)
     i++;
-    if (i >= queue.length) return stopOpening(`Opened ${queue.length} tabs.`);
+    if (i >= queue.length) { const rest = left.length - queue.length;
+      return stopOpening(`Opened ${queue.length} tab${queue.length == 1 ? "" : "s"} and ticked ${queue.length == 1 ? "it" : "them"} as paid.${rest ? ` ${rest} left - finish these, then open the next batch.` : " That's everyone."}`); }
     $("openStatus").textContent = `Opened ${i} of ${queue.length} - next: ${queue[i].name} in ${delay / 1000}s`;
     openTimer = setTimeout(next, delay);
   };
   openTimer = -1; next();
 };
 if (load("hb_open_delay")) $("openDelay").value = load("hb_open_delay");
-$("copyLinks").onclick = () => { if (!lastResult) return;
-  navigator.clipboard.writeText(lastResult.rows.filter(r => r.pay > 0).map(r => `${r.name}: ${vaultLink(r)}`).join("\n")).then(() => alert("Copied")); };
-$("copyBatch").onclick = () => { if (!lastResult) return; const rows = lastResult.rows.filter(r => r.pay > 0);
-  navigator.clipboard.writeText(`https://www.torn.com/factions.php?step=your#/tab=controls&batbal_uids=${rows.map(r => r.id).join(",")}&batbal_amounts=${rows.map(r => r.pay).join(",")}`).then(() => alert("Copied")); };
+if (load("hb_open_batch")) $("openBatch").value = load("hb_open_batch");
+$("openBatch").addEventListener("input", openLabel);
 
 // ---------------- receipt ----------------
 // ---- Termed yes / no (required) - answered per war: loading another war clears the answer ----
@@ -949,7 +947,7 @@ $("dlJson").onclick = () => { if (!lastResult) return; const a = document.create
   a.download = `${war.id}-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}.json`; a.click(); };
 
 // ---------------- start ----------------
-$("rcptLink").href = CFG.receipts_url;
+// (Dec 13 2026) the receipt help text with the Payouts archive link was removed at the user's request
 const k = localStorage.getItem("hb_payout_key"); if (k) $("key").value = k;
 $("remember").onchange = e => { if (!e.target.checked) localStorage.removeItem("hb_payout_key"); };
 S = Object.assign(defaults(), S);
