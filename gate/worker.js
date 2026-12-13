@@ -644,100 +644,6 @@ async function vaultOp(env, who, b) {
   }
   return {ok: false, why: "bad"};
 }
-// =====================================================================================================
-// 💰 PAYOUT RUN (Dec 13 2026, Suite 0.3.59) - user: "I want to make a tool for leaders when payout receipts are created.
-// This should open the "Give to user" faction tab ..., input the users ID and war payout, select Add to balance and allow
-// the user to quickly deposit their balances. ... The user would still need to click the "Add Money" button and any prompts
-// after that in order to complete the transfer" -> "1. Shared on the hub. ... The suite could also poll the api for payments
-// to verify when they're processed. 2. Auto-Advance. 3. Leaders only. 4. Together." -> "Build and publish to main branch."
-// The Hub only keeps the SHARED PROGRESS of a war's payout run so several leaders can pay at once without paying anyone
-// twice: who is done (sent / verified / different amount / skipped), which member each leader has filled in right now
-// (a 2-minute lock, renewed while that leader's Suite has it filled in) and who is paying. Money is never moved by the Hub
-// or the Suite: the leader presses Torn's own Add Money button and answers Torn's prompt. "verified" comes from the
-// leader's Suite reading the faction's vault log (depositFunds news) with the leader's own key - the Hub reads nothing.
-//   op "payrun" {do, war}   (leaders only)
-//     state {cur?}                 -> {ok, rows: {pid: {st, amount, got, by, at}}, locks: {pid: {by, bid, until}}, active: [...]}
-//     lock {pid}                   -> state + {got: true} | {ok:false, why:"taken", by}    (your other locks are released)
-//     unlock                       -> state                                                   (all your locks on this war)
-//     mark {pid, st, amount}       -> state       st: "sent" | "skip" | "todo" (todo = forget the row)
-//     verify {res: {pid: {st: "ok"|"diff", got}}} -> state   (from the leader's own vault-log read)
-// =====================================================================================================
-let PAYRUN_DB_OK = false;
-const PAYRUN_LOCK_MS = 120000;
-async function payrunDb(env) {
-  if (PAYRUN_DB_OK) return;
-  await env.OC_DB.prepare("CREATE TABLE IF NOT EXISTS payrun_row (war INTEGER NOT NULL, pid INTEGER NOT NULL, st TEXT NOT NULL, amount INTEGER, got INTEGER, " +
-    "by_pid INTEGER, by_name TEXT, at INTEGER NOT NULL, PRIMARY KEY (war, pid))").run();
-  await env.OC_DB.prepare("CREATE TABLE IF NOT EXISTS payrun_lock (war INTEGER NOT NULL, pid INTEGER NOT NULL, by_pid INTEGER NOT NULL, by_name TEXT, until INTEGER NOT NULL, PRIMARY KEY (war, pid))").run();
-  await env.OC_DB.prepare("CREATE TABLE IF NOT EXISTS payrun_act (war INTEGER NOT NULL, by_pid INTEGER NOT NULL, by_name TEXT, cur INTEGER, at INTEGER NOT NULL, PRIMARY KEY (war, by_pid))").run();
-  PAYRUN_DB_OK = true;
-}
-async function payrunState(env, war, who) {
-  const DB = env.OC_DB, now = Date.now();
-  const [R, L, A] = await Promise.all([
-    DB.prepare("SELECT * FROM payrun_row WHERE war = ?").bind(war).all(),
-    DB.prepare("SELECT * FROM payrun_lock WHERE war = ? AND until > ?").bind(war, now).all(),
-    DB.prepare("SELECT * FROM payrun_act WHERE war = ? AND at > ? ORDER BY at DESC LIMIT 10").bind(war, now - 45000).all()]);
-  const rows = {}, locks = {};
-  for (const r of R.results || []) rows[r.pid] = {st: r.st, amount: r.amount || 0, got: r.got || 0, by: r.by_name || "", at: r.at};
-  for (const l of L.results || []) locks[l.pid] = {by: l.by_name || "", bid: l.by_pid, until: l.until, mine: l.by_pid === who.id};
-  const active = (A.results || []).map(a => ({name: a.by_name || "", pid: a.by_pid, cur: a.cur || 0, at: a.at, me: a.by_pid === who.id}));
-  return {ok: true, war, rows, locks, active, now};
-}
-async function payrunOp(env, who, b) {
-  if (!env.OC_DB) return {ok: false, error: "no database"};
-  await payrunDb(env);
-  const DB = env.OC_DB, d = String(b.do || ""), now = Date.now(), war = Math.floor(Number(b.war) || 0);
-  if (!(war > 0)) return {ok: false, why: "bad"};
-  const nm = String(who.name || "").slice(0, 40), pid = Math.floor(Number(b.pid) || 0);
-  if (d === "state") {
-    const cur = Math.floor(Number(b.cur) || 0);
-    await DB.prepare("INSERT INTO payrun_act (war, by_pid, by_name, cur, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (war, by_pid) DO UPDATE SET by_name = excluded.by_name, cur = excluded.cur, at = excluded.at")
-      .bind(war, who.id, nm, cur, now).run();
-    if (cur) await DB.prepare("UPDATE payrun_lock SET until = ? WHERE war = ? AND pid = ? AND by_pid = ?").bind(now + PAYRUN_LOCK_MS, war, cur, who.id).run();   // still filled in: keep it
-    return payrunState(env, war, who);
-  }
-  if (d === "lock") {
-    if (!(pid > 0)) return {ok: false, why: "bad"};
-    const l = await DB.prepare("SELECT * FROM payrun_lock WHERE war = ? AND pid = ? AND until > ?").bind(war, pid, now).first();
-    if (l && l.by_pid !== who.id) return Object.assign(await payrunState(env, war, who), {ok: false, why: "taken", by: l.by_name || ""});
-    await DB.prepare("DELETE FROM payrun_lock WHERE war = ? AND by_pid = ? AND pid != ?").bind(war, who.id, pid).run();
-    await DB.prepare("INSERT INTO payrun_lock (war, pid, by_pid, by_name, until) VALUES (?, ?, ?, ?, ?) ON CONFLICT (war, pid) DO UPDATE SET by_pid = excluded.by_pid, by_name = excluded.by_name, until = excluded.until")
-      .bind(war, pid, who.id, nm, now + PAYRUN_LOCK_MS).run();
-    await DB.prepare("INSERT INTO payrun_act (war, by_pid, by_name, cur, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (war, by_pid) DO UPDATE SET by_name = excluded.by_name, cur = excluded.cur, at = excluded.at")
-      .bind(war, who.id, nm, pid, now).run();
-    return Object.assign(await payrunState(env, war, who), {got: true});
-  }
-  if (d === "unlock") {
-    await DB.prepare("DELETE FROM payrun_lock WHERE war = ? AND by_pid = ?").bind(war, who.id).run();
-    await DB.prepare("UPDATE payrun_act SET cur = 0, at = ? WHERE war = ? AND by_pid = ?").bind(now, war, who.id).run();
-    return payrunState(env, war, who);
-  }
-  if (d === "mark") {
-    const st = String(b.st || "");
-    if (!(pid > 0) || !["sent", "skip", "todo"].includes(st)) return {ok: false, why: "bad"};
-    if (st === "todo") await DB.prepare("DELETE FROM payrun_row WHERE war = ? AND pid = ?").bind(war, pid).run();
-    else await DB.prepare("INSERT INTO payrun_row (war, pid, st, amount, got, by_pid, by_name, at) VALUES (?, ?, ?, ?, 0, ?, ?, ?) " +
-      "ON CONFLICT (war, pid) DO UPDATE SET st = excluded.st, amount = excluded.amount, by_pid = excluded.by_pid, by_name = excluded.by_name, at = excluded.at")
-      .bind(war, pid, st, Math.max(0, Math.floor(Number(b.amount) || 0)), who.id, nm, now).run();
-    await DB.prepare("DELETE FROM payrun_lock WHERE war = ? AND pid = ? AND by_pid = ?").bind(war, pid, who.id).run();
-    return payrunState(env, war, who);
-  }
-  if (d === "verify") {
-    const res = (b.res && typeof b.res === "object") ? b.res : {}, stm = [];
-    for (const [k, v] of Object.entries(res).slice(0, 250)) {
-      const id = Math.floor(Number(k) || 0), st = v && v.st === "ok" ? "verified" : v && v.st === "diff" ? "diff" : "";
-      if (!(id > 0) || !st) continue;
-      // a row nobody sent through the run (paid by hand) is created as verified/diff with no "by"
-      stm.push(DB.prepare("INSERT INTO payrun_row (war, pid, st, amount, got, by_pid, by_name, at) VALUES (?, ?, ?, ?, ?, NULL, '', ?) " +
-        "ON CONFLICT (war, pid) DO UPDATE SET st = excluded.st, got = excluded.got, amount = CASE WHEN payrun_row.amount > 0 THEN payrun_row.amount ELSE excluded.amount END")
-        .bind(war, id, st, Math.max(0, Math.floor(Number(v.amount) || 0)), Math.max(0, Math.floor(Number(v.got) || 0)), now));
-    }
-    if (stm.length) await DB.batch(stm);
-    return payrunState(env, war, who);
-  }
-  return {ok: false, why: "bad"};
-}
 async function sxRoute(env, ctx, req) {
   if (req.method === "OPTIONS") return new Response(null, {status: 204, headers: SX_CORS});
   if (req.method !== "POST") return sxJson({ok: false, error: "POST only"}, 405);
@@ -1181,8 +1087,6 @@ async function sxRoute(env, ctx, req) {
   }
   // 💰 VAULT (Dec 10 2026, Suite 0.3.51) - members ask for money from their faction balance; leaders send it on Torn
   if (op === "vault") return sxJson(await vaultOp(env, who, b || {}));
-  // 💰 PAYOUT RUN (Dec 13 2026, Suite 0.3.59) - leaders only; shared progress of a war's payouts (see payrunOp)
-  if (op === "payrun") { if (!who.leader) return leadersOnly(); return sxJson(await payrunOp(env, who, b || {})); }
   // 📣 NOTIFY CONTACT LOG from the Hub script (Nov 14 2026) - leaders; same shared log as OC Management's Notify tab
   if (op === "oc_contacted") {
     if (!who.leader) return leadersOnly();
