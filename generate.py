@@ -1443,6 +1443,18 @@ def _in_chain(m: dict, c: dict, now: int):
     return 0 if joined <= (c.get("start") or c["end"]) else None
 
 
+CHAIN_REPORT_MIN = 50   # (Dec 13 2026, user: "Chain reports should only trigger on chains of 50 or more.")
+
+
+def chain_report_min(ccfg: dict) -> int:
+    """Shortest chain that gets a Chain Report (Discord post, saved report, chain hub, chains.html): config
+    chain_report.min_length, but never below CHAIN_REPORT_MIN (50) - the private config still says 10."""
+    try:
+        return max(CHAIN_REPORT_MIN, int(ccfg.get("min_length", CHAIN_REPORT_MIN)))
+    except (TypeError, ValueError):
+        return CHAIN_REPORT_MIN
+
+
 def chain_report(cid: str, chist: dict, members: list, ccfg: dict) -> dict:
     """Everything the Chain Report shows for one finished chain.
     Large chains (>= large_min, 1,000) also get repeat offenders + low hits.
@@ -7939,7 +7951,7 @@ def chain_history_page(out: Path, chist: dict, ccfg: dict):
     when one is saved."""
     import html as _html
     mout = member_out(out)
-    min_len = int(ccfg.get("min_length", 50))
+    min_len = chain_report_min(ccfg)
     chains = sorted(((k, c) for k, c in chist.get("chains", {}).items() if c.get("length", 0) >= min_len),
                     key=lambda kc: -kc[1]["end"])
     best = max((c["length"] for _k, c in chains), default=0)
@@ -8129,7 +8141,7 @@ def discord_chain_hub(chist: dict, members: list, cfg: dict, new_chain: bool) ->
     url = os.environ.get("DISCORD_WEBHOOK_CHAINS", "").strip()
     if not url:
         return
-    min_len = int(ccfg.get("min_length", 50))
+    min_len = chain_report_min(ccfg)
     chains = sorted(((k, c) for k, c in chist.get("chains", {}).items() if c.get("length", 0) >= min_len),
                     key=lambda kc: -kc[1]["end"])
     if not chains:
@@ -8251,13 +8263,13 @@ def discord_post_chains(raw: dict, cfg: dict, members: list):
     if not ccfg.get("enabled", False) or not url or not chist:
         return
     chains = chist.get("chains", {})
-    min_len = int(ccfg.get("min_length", 50))
+    min_len = chain_report_min(ccfg)
     try:
         state = json.loads(DISCORD_CHAIN_STATE_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         # first run: everything already saved counts as posted, except the
         # newest qualifying chain (one previous report gets posted)
-        ok = [k for k, c in chains.items() if c["length"] >= int(ccfg.get("min_length", 50))]
+        ok = [k for k, c in chains.items() if c["length"] >= chain_report_min(ccfg)]
         newest = max(ok, key=lambda k: chains[k]["end"]) if ok else None
         state = {"posted": sorted(k for k in chains if k != newest)}
     posted = set(state.get("posted", []))
