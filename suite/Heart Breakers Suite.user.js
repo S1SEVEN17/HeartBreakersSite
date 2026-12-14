@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.60
+// @version      0.3.61
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -39,7 +39,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.60';
+    const VERSION = '0.3.61';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -851,6 +851,14 @@
             #hbs-panel .hbs-stmsg{padding:0 11px 8px;margin:0;}
             #hbs-panel .hbs-stnote{display:flex;align-items:flex-start;gap:6px;padding:7px 11px 9px;font-size:10.5px;color:var(--mut);line-height:1.35;}
             #hbs-panel .hbs-stnote a{color:var(--link);}
+            #hbs-panel .hbs-tos{padding:4px 11px 10px;font-size:10.5px;line-height:1.35;color:var(--mut);}
+            #hbs-panel .hbs-tos h4{margin:8px 0 3px;color:var(--acc);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;}
+            #hbs-panel .hbs-tos table{width:100%;border-collapse:collapse;}
+            #hbs-panel .hbs-tos td{border-top:1px solid var(--line);padding:4px 3px;vertical-align:top;}
+            #hbs-panel .hbs-tos td:first-child{color:var(--acc);width:34%;padding-right:6px;}
+            #hbs-panel .hbs-tos td b{color:var(--txt,#eee);font-weight:600;}
+            #hbs-panel .hbs-tos ul{margin:3px 0 0;padding-left:15px;}#hbs-panel .hbs-tos li{margin:2px 0;}
+            #hbs-panel .hbs-tos a{color:var(--link);}
             #hbs-panel .hbs-stdot{flex:none;display:inline-block;width:8px;height:8px;margin-top:3px;border-radius:50%;background:var(--ok);}
             #hbs-panel .hbs-stfoot .hbs-stdot{margin-top:0;}
             #hbs-panel .hbs-stdot.w{background:#e3a948;}
@@ -1333,6 +1341,14 @@
             .hbs-arm-retr{outline:2px solid #e4382e !important;outline-offset:-2px;border-radius:4px;}
             .hbs-arm-pulse{animation:hbsArmPulse .6s ease-in-out 4;}
             @keyframes hbsArmPulse{50%{box-shadow:0 0 0 4px rgba(232,190,90,.75);}}
+            /* 0.3.61 - armoury step bar (one tap = one step) */
+            #hbs-armstep{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:2147483000;width:min(420px,calc(100vw - 20px));box-sizing:border-box;
+                background:#170d0e;border:1px solid #6b4a18;border-radius:12px;box-shadow:0 8px 24px #000c;color:#ddd;font:13px system-ui,sans-serif;padding:9px 10px 10px;touch-action:manipulation;}
+            #hbs-armstep .t{display:flex;align-items:center;gap:8px;}#hbs-armstep .t b{flex:1;min-width:0;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+            #hbs-armstep .n{flex:none;color:#e8be5a;font-weight:700;font-size:12px;}#hbs-armstep .x{flex:none;background:none;border:0;color:#9a9a9c;font-size:16px;padding:2px 6px;cursor:pointer;}
+            #hbs-armstep .dots{display:flex;gap:4px;margin:7px 0;}#hbs-armstep .dots i{flex:1;height:4px;border-radius:2px;background:#3a2a1c;}#hbs-armstep .dots i.d{background:#e8be5a;}#hbs-armstep .dots i.c{background:#e4382e;}
+            #hbs-armstep .go{display:block;width:100%;background:#e4382e;color:#fff;border:0;border-radius:9px;padding:11px;font:700 14px system-ui,sans-serif;cursor:pointer;}
+            #hbs-armstep .go.ok{background:#2f5d3c;}#hbs-armstep .h{color:#9a9a9c;font-size:11px;margin-top:5px;}
             /* 0.2.3 - schedule day chip (date on a second line), OC pay hero, alert settings, alert flash */
             #hbs-panel .hbs-day{display:inline-flex;flex-direction:column;align-items:center;line-height:1.15;}
             #hbs-panel .hbs-day small{display:block;font-size:10px;opacity:.75;font-weight:normal;}
@@ -6139,9 +6155,6 @@
         else { voice(ctx, 783.99, 0, 0.14, pk, 'triangle'); voice(ctx, 1046.5, 0.12, 0.14, pk, 'triangle'); voice(ctx, 1318.5, 0.24, 0.22, pk, 'triangle'); if (urgent) voice(ctx, 1568, 0.46, 0.22, pk, 'triangle'); }
     }
     const buzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {   } };
-    const origTitle = document.title; let titleT = null;
-    function flashTitle(text, ms) { clearInterval(titleT); let on = false; titleT = setInterval(() => { document.title = on ? origTitle : text; on = !on; }, 900);
-        setTimeout(() => { clearInterval(titleT); titleT = null; document.title = origTitle; }, ms || 10000); }
     function flashPanel() { [panel, launcher].forEach(n => { if (!n) return; n.classList.add('hbs-alerting'); setTimeout(() => n.classList.remove('hbs-alerting'), 2600); }); }
 
     const TAB_ID = Math.random().toString(36).slice(2);
@@ -7122,7 +7135,7 @@
         try { if (cvGet().on) { cvSig = ''; cvDraw(); } } catch (e) {   }
         if (A.repeat > 0 && level) { alLoop = setInterval(ring, A.repeat * 1000); alStop = setTimeout(alStopAll, 120000); }
         else alLevel = 0;
-        if (A.flash) { flashPanel(); flashTitle(level >= 4 ? '🚨 PANIC!' : kind === 'up' ? "⚔ YOU'RE UP!" : level ? '🚨 CHAIN LOW!' : '🔔 ' + alText(kind, info).slice(0, 30), 10000); }
+        if (A.flash) flashPanel();
         toast(alText(kind, info), level >= 2 || kind === 'up');
         notifyOut(kind, info, urgent);
     }
@@ -7298,7 +7311,7 @@
         const vr = bodyEl.querySelector('[data-alg="vol"]'); if (vr) vr.addEventListener('change', () => alSound(alCfg().k.a1.tone, false));
         const pt = bodyEl.querySelector('[data-alpanictest]'); if (pt) pt.addEventListener('click', () => {
             const A = alCfg().k.panic; alSound(A.tone, true); if (A.vibrate) buzz([200, 100, 200, 100, 200]);
-            if (A.flash) { flashPanel(); flashTitle('🚨 PANIC TEST', 5000); }
+            if (A.flash) flashPanel();
             toast('🚨 Panic test - opening a target…', true); notifyOut('test', { text: '🚨 Panic Mode test' }, true);
             pt.disabled = true; openPanicTarget().finally(() => { pt.disabled = false; });
         });
@@ -7942,79 +7955,106 @@
     }
     const ARM_UTIL = '#/tab=armoury&sub=utilities&start=0';
     const armHash = sub => '#/tab=armoury&sub=' + sub + '&start=0';
-    function armGoRetrieve(iid, pid, mode) {
-        mode = mode === 'loan' ? 'loan' : 'retrieve';
-        const sub = armTabOf(iid);
-        toast(`Opening Armoury → ${ARM_TAB_LABEL[sub]} - tap ${mode === 'loan' ? 'Loan' : 'Retrieve'} again once the item is highlighted.`, true);
-        if (/factions\.php/.test(location.pathname) && /step=your/.test(location.search)) location.hash = armHash(sub);
-        else { try { sessionStorage.setItem('hbs_arm_go', JSON.stringify({ iid, pid, mode, at: Date.now() })); } catch (e) {   }
-            location.href = 'https://www.torn.com/factions.php?step=your&type=1' + armHash(sub); return; }
-        armFindLoaned(iid, pid, 0, mode);
+    const ARM_JOB_KEY = 'hbs_arm_job', ARM_JOB_MS = 10 * 60e3;
+    let armJob = null, armDoneT = 0, armShown = null;
+    const armJobSave = () => { try { if (armJob) sessionStorage.setItem(ARM_JOB_KEY, JSON.stringify(armJob)); else sessionStorage.removeItem(ARM_JOB_KEY); } catch (e) {   } };
+    const armOnYour = () => /factions\.php/.test(location.pathname) && /step=your/.test(location.search);
+    const armTabA = sub => document.querySelector(`#faction-armoury-tabs a[href="#tab=armoury&sub=${sub}"], ul.armory-main-tab a[href="#tab=armoury&sub=${sub}"]`);
+    function armStepLabel(st, J) {
+        const tabL = ARM_TAB_LABEL[armTabOf(J.iid)];
+        return { page: 'Open Faction → Armoury', tab: `Open the ${tabL} tab`, opts: 'Show the item\'s buttons', form: 'Open Torn\'s Loan form',
+            name: `Fill in ${J.label}`, submit: 'Press LOAN', act: 'Press Retrieve', confirm: 'Confirm (Yes)' }[st] || st;
     }
-    let armTabTried = false;
-    function armOpenTab(sub) {
-        const a = document.querySelector(`#faction-armoury-tabs a[href="#tab=armoury&sub=${sub}"], ul.armory-main-tab a[href="#tab=armoury&sub=${sub}"]`);
-        const li = a && a.closest('li');
-        if (!li) return false;
-        if (li.classList.contains('ui-tabs-active') && armActiveSub() === sub) return true;
-        if (!armTabTried) { armTabTried = true; a.click(); }
-        return false;
+    function armPlan(mode, iid) {
+        const st = [];
+        if (!armOnYour() || !onArmoury()) st.push('page');
+        if (st.length || armActiveSub() !== armTabOf(iid)) st.push('tab');
+        return st.concat(mode === 'loan' ? ['form', 'name', 'submit'] : ['act', 'confirm']);
     }
-    const armOpenUtilTab = () => armOpenTab('utilities');
-    function armFindLoaned(iid, pid, n, mode) {
-        const loan = mode === 'loan';
-        if (!n) armTabTried = false;
-        const sub = armTabOf(iid);
-        if (pageScrapeAllowed() && /factions\.php/.test(location.pathname)) { try { armOpenTab(sub); } catch (e) {   } }
-        if (n > 60) { toast(loan ? `Couldn't find a free copy of that item on Armoury → ${ARM_TAB_LABEL[sub]} - every copy may be out on loan.` : `Couldn't find that loaned copy on Armoury → ${ARM_TAB_LABEL[sub]} - it may already be back.`, true); return; }
-        setTimeout(() => {
-            const row = onArmoury() && pageScrapeAllowed() && armActiveSub() === sub ? armRows().filter(r => r.iid === iid).find(r => loan ? !rowPid(r) : rowPid(r) === pid) : null;
-            if (!row) return armFindLoaned(iid, pid, n + 1, mode);
-            try { armFilterApply(); } catch (e) {   }
-            row.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.el.classList.add('hbs-arm-pulse'); setTimeout(() => row.el.classList.remove('hbs-arm-pulse'), 2400);
-            loanHighlight(); toast(loan ? 'Item highlighted - tap Loan again to fill in the member.' : 'Item highlighted - tap Retrieve again to open Torn\'s confirm.');
-        }, 300);
+    function armJobRow(J) {
+        if (!onArmoury() || armActiveSub() !== armTabOf(J.iid)) return null;
+        const rows = armRows().filter(r => r.iid === J.iid);
+        return J.mode === 'loan' ? (rows.find(rowAvail) || rows.find(r => rowPid(r) == null) || null) : (rows.find(r => rowPid(r) === J.pid) || null);
     }
-    try { const g = JSON.parse(sessionStorage.getItem('hbs_arm_go') || 'null'); sessionStorage.removeItem('hbs_arm_go');
-        if (g && Date.now() - g.at < 30000) setTimeout(() => armFindLoaned(Number(g.iid), Number(g.pid), 0, g.mode), 1200); } catch (e) {   }
-    function armRowAction(rowEl, role, cb, n = 0) {
-        const b = rowEl.querySelector(`.item-action [data-role="${role}"]`);
-        if (b && b.offsetParent !== null) { cb(b); return; }
-        if (n === 0) { const o = rowEl.querySelector('.options-wrap .show-option-icon, .options-wrap .options');
-            if (o && o.offsetParent !== null) o.click(); else { cb(null); return; } }
-        if (n < 10) { setTimeout(() => armRowAction(rowEl, role, cb, n + 1), 150); return; }
-        cb(null);
+    function armShowRow(J) {
+        const row = armJobRow(J); if (!row || armShown === row.el) return row;
+        armShown = row.el;
+        try { armFilterApply(); } catch (e) {   }
+        row.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.el.classList.add('hbs-arm-pulse'); setTimeout(() => row.el.classList.remove('hbs-arm-pulse'), 2400);
+        loanHighlight();
+        return row;
     }
     function armouryAct(mode, iid, pid, name) {
-        if (mode === 'retrieve') {
-            if (store.get(K.armHide, false)) { store.set(K.armHide, false); try { armFilterApply(); } catch (e) {   } }
-            if (!onArmoury() || !armRows().some(r => r.iid === iid && rowPid(r) === pid)) {
-                if (!(onArmoury() && armActiveSub() === armTabOf(iid))) { armGoRetrieve(iid, pid); return; }
-            }
-        }
-        if (mode === 'loan' && (!onArmoury() || !armRows().some(r => r.iid === iid)) && !(onArmoury() && armActiveSub() === armTabOf(iid))) { armGoRetrieve(iid, pid, 'loan'); return; }
-        if (!onArmoury()) { toast(`Open your faction Armoury → ${ARM_TAB_LABEL[armTabOf(iid)]} first, then tap this again.`, true); return; }
-        const rows = armRows().filter(r => r.iid === iid);
-        if (!rows.length) { toast(`That item isn't on this Armoury tab - open ${ARM_TAB_LABEL[armTabOf(iid)]} and try again.`, true); return; }
-        const label = String(name || '').replace(/\s*\[\d+\]$/, '') + ' [' + pid + ']';
-        if (mode === 'retrieve') {
-            const row = rows.find(r => rowPid(r) === pid); if (!row) { toast('That loaned copy isn\'t on this tab.', true); return; }
-            row.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.el.classList.add('hbs-arm-pulse'); setTimeout(() => row.el.classList.remove('hbs-arm-pulse'), 2400);
-            armRowAction(row.el, 'retrieve', b => {
-                if (b) { b.click(); toast('Confirm in Torn\'s pop-up (Yes).'); } else toast('Row found - tap Torn\'s Retrieve, then Yes.', true); });
-            loanWatch('retrieve', iid, pid, 0); return;
-        }
-        const row = rows.find(rowAvail) || rows.find(r => rowPid(r) == null) || rows[0];
-        row.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.el.classList.add('hbs-arm-pulse'); setTimeout(() => row.el.classList.remove('hbs-arm-pulse'), 2400);
-        armRowAction(row.el, 'loan', b => {
-            if (!b) { toast('Row found - tap Torn\'s Loan; member: ' + label, true); return; }
-            b.click();
-            let n = 0; const fill = () => { const f = row.el.querySelector('.loan-cont input[name="user"], .loan-cont input.ac-search');
-                if (!f || f.offsetParent === null) { if (++n < 10) setTimeout(fill, 180); else toast('Type the member yourself: ' + label, true); return; }
-                f.focus(); setNative(f, label); toast('Member filled (' + label + ') - pick them if a list shows, then press LOAN.'); };
-            fill(); loanWatch('loan', iid, pid, 0);
-        });
+        mode = mode === 'loan' ? 'loan' : 'retrieve';
+        if (mode === 'retrieve' && store.get(K.armHide, false)) { store.set(K.armHide, false); try { armFilterApply(); } catch (e) {   } }
+        armJob = { mode, iid, pid, label: String(name || '').replace(/\s*\[\d+\]$/, '') + ' [' + pid + ']', item: '', steps: armPlan(mode, iid), i: 0, at: Date.now() };
+        armStepRun();
     }
+    function armStepRun() {
+        const J = armJob; if (!J) return;
+        const step = J.steps[J.i], sub = armTabOf(J.iid);
+        const next = () => { J.i++; armShown = null; if (J.i >= J.steps.length) armJobDone(); else { armJobSave(); armStepBar(); } };
+        if (step === 'page') {
+            J.i++; armShown = null; armJobSave();
+            if (armOnYour()) { location.hash = armHash(sub); setTimeout(armStepBar, 400); }
+            else location.href = 'https://www.torn.com/factions.php?step=your&type=1' + armHash(sub);
+            return;
+        }
+        if (!onArmoury()) { toast('Open Faction → Armoury first - the next tap continues from there.', true); armStepBar(); return; }
+        if (!pageScrapeAllowed()) return;
+        if (step === 'tab') {
+            if (armActiveSub() === sub) { next(); return; }
+            const a = armTabA(sub); if (!a) { toast('The armoury is still loading - tap again in a moment.', true); return; }
+            a.click(); J.i++; armJobSave(); setTimeout(armStepBar, 700); return;
+        }
+        const row = armShowRow(J);
+        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]} - every copy may be out on loan.` : 'That loaned copy isn\'t on this tab - it may already be back.', true); armStepBar(); return; }
+        if (step === 'form' || step === 'act' || step === 'opts') {
+            const b = row.el.querySelector(`.item-action [data-role="${J.mode === 'loan' ? 'loan' : 'retrieve'}"]`);
+            if (step !== 'opts' && b && b.offsetParent !== null) { b.click(); next(); return; }
+            const o = row.el.querySelector('.options-wrap .show-option-icon, .options-wrap .options');
+            if (o && o.offsetParent !== null) { if (step !== 'opts') J.steps.splice(J.i, 0, 'opts'); o.click(); next(); return; }
+            if (step === 'opts') { next(); return; }
+            toast(`Tap Torn's ${J.mode === 'loan' ? 'Loan' : 'Retrieve'} on the highlighted row yourself.`, true); armStepBar(); return;
+        }
+        if (step === 'name') {
+            const f = row.el.querySelector('.loan-cont input[name="user"], .loan-cont input.ac-search');
+            if (!f || f.offsetParent === null) { toast('Torn\'s Loan form isn\'t open - tap Loan on the highlighted row.', true); return; }
+            f.focus(); setNative(f, J.label); toast('Member filled in (' + J.label + ') - pick them if Torn shows a list.'); next(); return;
+        }
+        const want = step === 'submit' ? /^\s*loan\s*$/i : /^\s*yes\s*$/i, box = step === 'submit' ? (row.el.querySelector('.loan-cont') || row.el) : row.el;
+        const btn = [...box.querySelectorAll('button, a, input[type="submit"], input[type="button"]')]
+            .find(x => !x.closest('.item-action') && x.offsetParent !== null && want.test(x.value || x.textContent || ''));
+        if (!btn) { toast(step === 'submit' ? 'Press Torn\'s LOAN yourself.' : 'Press Torn\'s Yes yourself.', true); armJobDone(true); }
+        else { btn.click(); armJobDone(); }
+        loanWatch(J.mode, J.iid, J.pid, 0);
+    }
+    function armJobDone(manual) {
+        armJob = null; armJobSave();
+        const bar = document.getElementById('hbs-armstep'); if (!bar) return;
+        bar.querySelector('.go').className = 'go ok'; bar.querySelector('.go').textContent = manual ? '✓ Finish it on Torn\'s row' : '✓ Done';
+        bar.querySelector('.go').onclick = null; bar.querySelectorAll('.dots i').forEach(i => { i.className = 'd'; });
+        clearTimeout(armDoneT); armDoneT = setTimeout(() => { if (!armJob) bar.remove(); }, 3500);
+    }
+    function armStepBar() {
+        const J = armJob; let bar = document.getElementById('hbs-armstep');
+        if (!J) { if (bar) bar.remove(); return; }
+        if (onArmoury() && pageScrapeAllowed()) armShowRow(J);
+        if (!bar) { bar = document.createElement('div'); bar.id = 'hbs-armstep'; document.body.appendChild(bar); }
+        clearTimeout(armDoneT);
+        const n = J.steps.length, left = n - J.i;
+        bar.innerHTML = `<div class="t"><b>${J.mode === 'loan' ? '📦 Loan' : '↩ Retrieve'} · ${esc(J.label)}</b><span class="n">Step ${J.i + 1} of ${n}</span><button type="button" class="x" title="Cancel">✕</button></div>
+            <div class="dots">${J.steps.map((x, i) => `<i class="${i < J.i ? 'd' : i === J.i ? 'c' : ''}"></i>`).join('')}</div>
+            <button type="button" class="go">▶ ${esc(armStepLabel(J.steps[J.i], J))}</button>
+            <div class="h">${left} tap${left === 1 ? '' : 's'} left · each tap does one step on Torn's page</div>`;
+        bar.querySelector('.x').onclick = () => { armJob = null; armJobSave(); bar.remove(); };
+        bar.querySelector('.go').onclick = () => armStepRun();
+    }
+    try { const g = JSON.parse(sessionStorage.getItem(ARM_JOB_KEY) || 'null');
+        if (g && Date.now() - num(g.at) < ARM_JOB_MS && Array.isArray(g.steps) && g.i < g.steps.length) { armJob = g; setTimeout(armStepBar, 1200); }
+        else sessionStorage.removeItem(ARM_JOB_KEY); } catch (e) {   }
+    try { sessionStorage.removeItem('hbs_arm_go'); } catch (e) {   }
+    window.addEventListener('hashchange', () => { if (armJob) setTimeout(armStepBar, 500); });
     function loanWatch(mode, iid, pid, t) {
         if (t > 25) return;
         setTimeout(() => {
@@ -9204,6 +9244,38 @@
         armory: { html: armoryHtml, bind: () => { bindChips('as', v => { armSec = v; }); bindChips('ap', v => { armPeriod = v; }); bindChips('ao', v => { armSort = v; }); armBind(); } },
     };
 
+    function keyTermsHtml() {
+        const row = (h, v, d) => `<tr><td>${h}</td><td><b>${v}</b>${d ? `<br>${d}` : ''}</td></tr>`;
+        return `<div class="hbs-tos">
+            <h4>📜 Torn API terms · your Torn key</h4><table>
+            ${row('Data Storage', 'Persistent - until account deletion', 'Settings and recent readings on this device. On the Hub: only what\'s shared (below), until you turn it off or leave Heart Breakers.')}
+            ${row('Data Sharing', 'Faction', 'Heart Breakers leaders and members only - see below.')}
+            ${row('Purpose of Use', 'Other - Heart Breakers faction tools', 'Chain Watch, organized crimes, war calls and targets, armory loans, vault requests, recruiting (leaders).')}
+            ${row('Key Storage &amp; Sharing', 'Not stored / Not shared', 'Kept on this device only (TornPDA: PDA\'s own key). Never sent to the Hub or anyone else.')}
+            ${row('Key Access Level', 'Limited', '')}</table>
+            <h4>What the Suite reads and shares</h4>
+            <b>With your key</b> (only while Torn is open), sent to the Hub as results - never the key:<ul>
+              <li>Who you are (name, ID, faction, position) - to sign you in</li>
+              <li>Energy, cooldowns, refills and status - Chain Watch queue</li>
+              <li>OC pass rates, and battle / work stats once a day - only what you turn on in Sharing</li>
+              <li>Faction chain, crimes, armory and war lists - kept current for everyone</li></ul>
+            <b>From the page</b> (only while the Torn tab is open and focused - nothing is clicked for it):<ul>
+              <li>The chain timer · faction crimes and their open roles</li>
+              <li>War lists (ours and other factions'): member statuses and release / landing times, and CAT's calls when CAT shows them</li>
+              <li>The attack page: whether your fight against a called target was won</li>
+              <li>Players' statuses seen on any page (travelling, hospital, jail)</li>
+              <li>The armoury page: which items are loaned (loan staff) · recruiting lists (leaders)</li></ul>
+            <h4>📜 Torn API terms · your FFScouter key (optional)</h4><table>
+            ${row('Data Storage', 'Persistent - until account deletion', 'Your fair-fight readings stay on this device. FFScouter\'s public stat estimates of players on war lists are kept on the Hub for 7 days.')}
+            ${row('Data Sharing', 'Faction', 'Only FFScouter\'s public estimates (its battle-stat score) are shared with other Suite users - your own fair fight never leaves this device.')}
+            ${row('Purpose of Use', 'Competitive advantage', 'Fair fight and stat estimates for war targets, retals and recruiting.')}
+            ${row('Key Storage &amp; Sharing', 'Not stored / Not shared', 'On this device only; only ever sent to ffscouter.com, where you registered it.')}
+            ${row('Key Access Level', 'Custom - FFScouter\'s selections', 'The key you registered on FFScouter (it recommends its Custom key). The Suite sends it to FFScouter only, never to Torn.')}</table>
+            <div style="margin-top:4px">FFScouter's own terms apply to its data: <a href="https://ffscouter.com/" target="_blank" rel="noopener">Terms and Conditions &amp; Data Policy</a> ·
+              <a href="https://ffscouter.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> · <a href="https://www.torn.com/api.html#tos" target="_blank" rel="noopener">Torn's API terms</a></div>
+        </div>`;
+    }
+
     function renderSettings() {
         const pda = isPDA(), key = pda ? '' : String(store.get(K.key, '') || ''), ff = ffKey(), signed = !!getKey();
         const TABS = [['account', 'Account'], ['display', 'Display']];
@@ -9234,6 +9306,7 @@
                     : keyRow('Torn API key <b class="hbs-stacc">· Limited Access</b>', "A Public key can't read your energy, cooldowns or OC pass rates", !!key, 'key', keyFld('data-key', 'Limited Access API key (16 characters)', key, 16))}
                 ${keyRow('FFScouter key <small class="hbs-stopt">optional</small>', 'Fair-fight on retals, battle stats for recruiting', !!ff, 'ff', keyFld('data-ffkey', 'FFScouter key', ff))}
                 <div class="hbs-stnote">The script asks Torn who you are and sends the Hub only your name, ID and faction. Neither key is ever sent to the Hub.</div>
+                ${keyTermsHtml()}
                 <div class="hbs-stfoot"><button type="button" class="hbs-btn" data-x="save">${pda ? 'Sign in' : 'Save & sign in'}</button>
                     ${key ? '<button type="button" class="hbs-btn hbs-ghost hbs-stred" data-x="forget">Remove key</button>' : ''}</div>
                 <div class="hbs-msg hbs-stmsg" data-xmsg></div>`);
@@ -9734,6 +9807,7 @@
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const visible = () => document.visibilityState === 'visible';
+    const focused = () => visible() && pageScrapeAllowed();
     const hhmmss = t => new Date(t).toTimeString().slice(0, 8);
 
     function post(path, body) {
@@ -10341,7 +10415,7 @@
     function catMirAdd(tid) { catMir[tid] = Date.now(); catMirSave(); }
     const catMirAt = {};
     function catMirSync() {
-        if (!set.catMirror || !CAT.on || !visible()) return;
+        if (!set.catMirror || !CAT.on || !focused()) return;
         let ch = false;
         Object.keys(catMir).forEach(k => {
             const tid = num(k);
@@ -10650,22 +10724,22 @@
         const cLocal = {}; let cFound = 0;
         rows.forEach(li => { const cb = catBtn(li); if (!cb) return; cFound++; const r = rowInfo(li); const c = r && catRead(cb);
             if (c && !c.free) cLocal[r.tid] = { name: c.name, mine: c.mine, tname: r.name }; });
-        if (cFound && visible()) { if (!CAT.on) { CAT.on = true; CAT.since = Date.now();
+        if (cFound && focused()) { if (!CAT.on) { CAT.on = true; CAT.since = Date.now();
                 setTimeout(() => { try { warListTick(); } catch (e) {   } }, 3200); }
             CAT.at = Date.now(); CAT.local = cLocal;
             if (!CAT.everSeen) { CAT.everSeen = true; store.set('catSeen', true); } }
         else if (!cFound) CAT.on = false;
         const cm = catMap(), cnt = { online: 0, idle: 0, offline: 0 }, LAM = SU.laMap ? SU.laMap() : {}, FMX = SU.ffMap ? SU.ffMap() : {};
-        if (visible()) tornWarMembers();
+        if (focused()) tornWarMembers();
         rows.forEach(li => {
             const r = rowInfo(li); if (!r) return;
-            if (visible() && r.st) { const prevU = DOMEN[r.tid] && DOMEN[r.tid].st === r.st ? DOMEN[r.tid].until : 0;
+            if (focused() && r.st) { const prevU = DOMEN[r.tid] && DOMEN[r.tid].st === r.st ? DOMEN[r.tid].until : 0;
                 DOMEN[r.tid] = { st: r.st, until: r.left ? srvNow() + r.left : (r.st === 'Hospital' ? prevU : 0), on: r.on, name: r.name, est: r.est, at: Date.now(),
                     ff: wfFF(li, r.tid, FMX),
                     estTxt: (FMX[r.tid] || {}).est || '' }; }
             if (r.on) { cnt[r.on]++; }
             ['online', 'idle', 'offline'].forEach(k => li.classList.toggle('hbc-la-' + k, r.on === k));
-            if (r.st && visible() && enReal(r.tid) && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
+            if (r.st && focused() && enReal(r.tid) && seen[r.tid] !== r.st) { const was = seen[r.tid]; seen[r.tid] = r.st;
                 const e = S.en[r.tid]; if (was !== undefined || (e && e[0] !== r.st)) repQ[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || ''].concat(twmExtra(r.tid, r.st)); }
             let col = li.querySelector(':scope > .hbc-col'), b = col && col.querySelector('.hbc-cb');
             if (!col) { col = document.createElement('div'); col.className = 'hbc-col';
@@ -10754,7 +10828,7 @@
             const listO = Object.entries(repO).map(([t, v]) => [num(t), v[0], v[1] || 0, v[2] || '', v[3] || '', v[4] || 0, v[5] || '']); repO = {};
             // [HB Suite] Hub API (calling) — CallRoom "st": statuses this war list just showed (only changes)
             send({ t: 'st', list: list2, ours: listO }); }, 300); }
-        try { if (CAT.on && live && Date.now() - ttAt > 60e3) { ttAt = Date.now(); const L = [], nw = Date.now() / 1000;
+        try { if (CAT.on && live && focused() && Date.now() - ttAt > 60e3) { ttAt = Date.now(); const L = [], nw = Date.now() / 1000;
             document.querySelectorAll('ul[class*="members-list"]').forEach(ul => { const side = ulSide(ul); if (side !== 'en' && side !== 'ours') return;
                 [...ul.children].forEach(li => { const c = li.querySelector('.cat-travel-text'); if (!c) return;
                     const t = String(((c.closest('[class*="status"]') || c.parentElement || c).textContent) || '').replace(/\s+/g, ' ');
@@ -10764,7 +10838,7 @@
             // [HB Suite] Hub API (calling) — CallRoom "tt": CAT's predicted landings on this war page (accuracy test)
             if (L.length) send({ t: 'tt', list: L.slice(0, 150) }); } } catch (e) {   }
         try { catMirSync(); } catch (e) {   }
-        if (CAT.on && visible() && live && Date.now() - CAT.since > 3000) {
+        if (CAT.on && focused() && live && Date.now() - CAT.since > 3000) {
             const list3 = Object.entries(cLocal).map(([t, c]) => [num(t), c.mine ? '' : c.name, c.mine ? 1 : 0, c.tname]).sort((a, b) => a[0] - b[0]);
             const key = JSON.stringify(list3);
             if (key !== CAT.sent || (list3.length && Date.now() - CAT.sentAt > 30000)) { CAT.sent = key; CAT.sentAt = Date.now();
@@ -10952,7 +11026,7 @@
                 if (!li.classList.contains('hbc-ou')) li.classList.add('hbc-ou');
                 ['online', 'idle', 'offline'].forEach(k => { if (li.classList.contains('hbc-la-' + k) !== (r.on === k)) li.classList.toggle('hbc-la-' + k, r.on === k); });
                 statusCell(li, r, OST[r.tid]);
-                if (r.st && visible() && S.ours && S.ours[r.tid] && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
+                if (r.st && focused() && S.ours && S.ours[r.tid] && seenO[r.tid] !== r.st) { const was = seenO[r.tid]; seenO[r.tid] = r.st; const o = OST[r.tid];
                     if (was !== undefined || (o && o.state && o.state !== r.st)) repO[r.tid] = [r.st, r.left ? srvNow() + r.left : 0, was || ''].concat(twmExtra(r.tid, r.st)); }
                 stWatch(u);
                 const st = r.st || 'Okay', ok = !(r.on && !WF.act[r.on]) && WF.st[st] !== 0;
@@ -11792,7 +11866,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
         const tid = num(m[1]);
         let lookT = 0;
         const look = () => {
-            if (fightDone || !visible()) return;
+            if (fightDone || !focused()) return;
             const parts = [...document.querySelectorAll('[class*="dialog"], [class*="result"], [class*="title"]')].map(n => n.textContent);
             let txt = parts.join(' ').slice(0, 6000);
             if (!/\bYou\b/.test(txt)) { const root = document.getElementById('react-root') || document.querySelector('.content-wrapper'); txt = root ? (root.innerText || '').slice(0, 20000) : ''; }
@@ -12049,7 +12123,7 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
             list: open ? `<span class="jl">🤝 ${L.map(x => esc(x)).join(', ')}</span>` : '' }; };
     function asTempHtml(K) {
         if (!K.need) return `<span class="tmp" style="--c:${K.c};--bg:${K.bg}">${K.ic} Help requested</span>`;
-        if (visible()) { const el = document.getElementById('attacker_Temporary'), slot = el && el.closest('[class*="weaponSlot"]'), img = slot && slot.querySelector('img');
+        if (focused()) { const el = document.getElementById('attacker_Temporary'), slot = el && el.closest('[class*="weaponSlot"]'), img = slot && slot.querySelector('img');
             asx._have = el ? String((img && img.alt) || '').trim() : null; }
         const have = asx ? asx._have : null;
         if (have == null) return `<span class="tmp" style="--c:${K.c};--bg:${K.bg}">${K.ic} Bring ${esc(K.item)} (Temporary)</span>`;
