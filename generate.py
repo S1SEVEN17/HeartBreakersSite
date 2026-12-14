@@ -5913,6 +5913,9 @@ def armory_main_owner(main_key: str, log: dict) -> str:
     return str(pid or c.get("id") or "")
 
 
+OPTIN_TOS_V = "2026-12-14"     # = gate/worker.js TOS_V (the Torn API terms version a stored key was agreed under)
+
+
 def armory_keys(main_key: str) -> list:
     """(Dec 12 2026, user: "Use any opted in keys, if they have the data. I believe all members can see armory use, so
     any Opt-In API keys should be able to pull the same data.") the keys the armory BACKFILL may use: the faction key
@@ -5927,6 +5930,10 @@ def armory_keys(main_key: str) -> list:
         opt = {}
     for mid, e in sorted(opt.items(), key=lambda x: str(x[0])):
         if not isinstance(e, dict) or not e.get("k"):
+            continue
+        # 📜 (Dec 14 2026, Torn API terms) only keys whose owner agreed to the CURRENT terms table - it lists the armory
+        # history as a purpose (gate/worker.js TOS_V / TOS_ROWS); keys stored under the older table aren't used for it
+        if e.get("tos") != OPTIN_TOS_V:
             continue
         try:
             out.append((str(mid), _optin_open(e["k"])))
@@ -6383,17 +6390,20 @@ def optin_update(raw: dict):
         if current and i not in current:
             gone.add(i)
             continue
-        if e.get("bs", "off") == "off" and e.get("ws", "off") == "off":
-            continue                              # readiness only - nothing to record
+        stats_on = not (e.get("bs", "off") == "off" and e.get("ws", "off") == "off")
         if only is not None and i not in only:
             continue                              # not due this time (slot already read)
+        # (Dec 14 2026, Torn API terms: "remove invalid keys") keys are stored at sign-in now, so many entries share
+        # nothing - they still get ONE cheap check a day (user basic) so a deleted / changed key is removed like the rest
+        sel = "basic,battlestats,workstats" if stats_on else "basic"
         try:
             key = _optin_open(e["k"])
         except Exception:
             print("Opt-in: a stored key couldn't be read - skipped")
             continue
         try:
-            url = (f"https://api.torn.com/user/?selections=basic,battlestats,workstats&key={urllib.parse.quote(key)}"
+            # API: Heart Breakers Hub - opt-in: a member's stats with THEIR stored key, once a day (basic only = key check)
+            url = (f"https://api.torn.com/user/?selections={sel}&key={urllib.parse.quote(key)}"
                    f"&comment={urllib.parse.quote(API_COMMENT)}")
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "HB Hub"}), timeout=30) as r:
                 d = json.loads(r.read().decode())
@@ -6406,6 +6416,9 @@ def optin_update(raw: dict):
             continue
         if err:
             continue                              # paused, inactive, temporary - try again next time
+        if not stats_on:
+            time.sleep(0.3)
+            continue                              # key checked - nothing to record
         rec = st.setdefault(i, {})
         rec["r"] = int(time.time())               # when this member was last read (new / changed members: see pending)
         if e.get("bs") != "off":
@@ -10553,7 +10566,10 @@ def write_payout_calculator(cfg: dict, out: Path):
         print("Payout calculator: LEADER_DIR secret not set - not published")
         return
     pcfg = cfg.get("payouts", {})
+    # (Dec 14 2026) "torn": Torn reads through the gatekeeper with the leader's own stored Hub key (no key on the page)
+    g_ = gate_cfg()
     conf = {"repo": REPO, "branch": "main", "ghproxy": gh_proxy_url(), "faction_id": 51384,
+            "torn": (g_["url"].rstrip("/") + "/l/torn/") if g_ else "",
             "receipts_url": f"{member_base()}/wars.html#paid",
             "member_base": member_base(),
             # newest saved receipt per war -> Create Newsletter links its image
@@ -10573,7 +10589,7 @@ def write_payout_calculator(cfg: dict, out: Path):
     d_.mkdir(parents=True, exist_ok=True)
     # the calculator's settings for the "Heart Breakers Hub" userscript's Payout tab (leaders - op "read"
     # l db/payout_cfg.json; its saved wars are l payout_data/*.json) - no repo / token details
-    _jdump(d_ / "db" / "payout_cfg.json", {k: v for k, v in conf.items() if k not in ("repo", "ghproxy")})
+    _jdump(d_ / "db" / "payout_cfg.json", {k: v for k, v in conf.items() if k not in ("repo", "ghproxy", "torn")})
     (d_ / "payout.html").write_text(html_.replace("__CONFIG__", json.dumps(conf)).replace("__MENU__", leader_menu("")),
                                    encoding="utf-8")
     # Torn-side userscript that fills the faction newsletter from "Create Newsletter" (leaders install it)

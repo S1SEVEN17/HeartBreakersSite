@@ -8,8 +8,8 @@
   Build a message panel in the faction frame - the same header art, title bar, red grid panel and
   Rajdhani fonts as the announcement images - then export it:
     Download PNG / Copy image  -> Discord DMs, anywhere an image can be pasted
-    Publish to site            -> commits data/panels/<name>.png with a GitHub token (same token the
-                                  payout calculator saves, same browser) - online at once (the Hub serves it from the data repo until the next full run copies it) at
+    Publish to site            -> commits data/panels/<name>.png through the gatekeeper (Dec 14 2026: no token on this
+                                  device any more) - online at once (the Hub serves it from the data repo until the next full run copies it) at
                                   <member_base>/panels/<name>.png, so it can go in Torn newsletters / mail
     Torn HTML / Open in Torn newsletter (HB Newsletter Filler userscript fills it in)
   Everything is drawn on a <canvas> at the frame's 2x size (W = 1298 px), exactly like generate.py:
@@ -53,13 +53,8 @@ __MENU__
 <h1>Newsletter Builder</h1>
 <div class="wrap">
 <div class="ed">
-<div class="card" id="tokcard" style="display:none"><h2>GitHub token</h2>
-  <div class="small">Saving needs a GitHub token, kept only in this browser on this device (each device / browser - e.g. Torn PDA
-    and Chrome - needs it once). Create a fine-grained token at
-    <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:#e8be5a">GitHub → Settings → Developer settings → Fine-grained tokens</a>:
-    Repository access <b>Only select repositories → HeartBreakersLogo</b>, Permissions → Repository → <b>Contents: Read and write</b>.</div>
-  <div style="display:flex;gap:6px;margin-top:8px"><input id="tokIn" type="password" placeholder="github_pat_…" autocomplete="off" style="flex:1">
-    <button class="g" id="tokSave">Save token</button></div><div class="small" id="tokMsg"></div></div>
+<!-- (Dec 14 2026, user: "Remove the API keys from Payout calculator and Message Builder") the GitHub token box is gone:
+     publishing goes through the gatekeeper (CFG.ghproxy - the faction's token stays on Cloudflare) -->
   <div class="card"><h2>Start</h2>
     <div class="row"><select id="tpl"></select><button class="s" id="useTpl">Use template</button></div>
     <div class="row" style="margin-top:6px"><select id="drafts"><option value="">Saved drafts…</option></select>
@@ -99,7 +94,7 @@ __MENU__
       Include the buttons in the downloaded / copied image (not clickable there)</label>
     <button class="g" id="dl">Download PNG</button><button id="copyImg">Copy image</button>
     <div class="small">Copy image → paste straight into a Discord DM or chat.</div>
-    <label>Publish to the site (needs the GitHub token saved in the payout calculator on this device)</label>
+    <label>Publish to the site</label>
     <div class="row"><select id="pubType" title="What you're publishing - it's named after this and the date"></select>
       <button class="g" id="publish">Publish</button></div>
     <div class="small" id="pubAs"></div>
@@ -164,7 +159,7 @@ const TEMPLATES = {
   "New Recruit Letter": {head: {style: "big", title: "Welcome"}, blocks: [
     {t: "heading", text: "WELCOME TO HEART BREAKERS", color: "RED", size: 40},
     {t: "text", text: "Glad to have you with us! Here's everything you need to get started.", color: "TEXT", size: 26, align: "center"},
-    {t: "card", title: "GETTING STARTED", text: "- Join our Discord and link your Torn account\n- Sign in to the faction site with a Public API key\n- Install CAT (link below)\n- Read the faction forums", color: "GOLD"},
+    {t: "card", title: "GETTING STARTED", text: "- Join our Discord and link your Torn account\n- Sign in to the faction site with a Limited API key\n- Install CAT (link below)\n- Read the faction forums", color: "GOLD"},
     {t: "card", title: "WHAT WE EXPECT", text: "- Hit in every ranked war\n- Join chains when you can\n- Stay in an organized crime\n- Log in daily and keep active", color: "RED"},
     {t: "card", title: "WHAT YOU GET", text: "- War payouts for your war hits\n- Faction perks and armory support\n- A team that has your back", color: "GREEN"},
     {t: "text", text: "Questions? Message any leader - welcome aboard!", color: "SUB", size: 22, align: "center"}]},
@@ -677,21 +672,8 @@ $("delDraft").onclick = () => { const n = $("drafts").value; if (!n || !confirm(
   const all = drafts(); delete all[n]; save("hb_builder_drafts", all); renderDrafts(); };
 
 
-// token box: check the token can write to the repo, then keep it in this browser (same key the calculator uses)
-async function saveToken() {
-  const t = document.getElementById("tokIn").value.trim(); if (!t) return;
-  const m = document.getElementById("tokMsg"); m.textContent = "Checking…";
-  try {
-    const r = await fetch(`https://api.github.com/repos/${CFG.repo}`, {headers: {Authorization: "Bearer " + t, Accept: "application/vnd.github+json"}});
-    if (!r.ok) throw new Error("GitHub said " + r.status + " - check the token and its repository access");
-    const j = await r.json();
-    if (j.permissions && !j.permissions.push) throw new Error("this token can read but not write - set Contents: Read and write");
-    localStorage.setItem("hb_gh_token", JSON.stringify(t));
-    m.textContent = "Saved ✓ - reloading…"; setTimeout(() => location.reload(), 600);
-  } catch (e) { m.textContent = "Not saved: " + e.message; }
-}
-document.getElementById("tokSave").onclick = saveToken;
-if (!CFG.ghproxy && !load("hb_gh_token")) document.getElementById("tokcard").style.display = "block";
+// (Dec 14 2026) no token box / no keys on this page: forget a GitHub token an older version kept in this browser
+try { localStorage.removeItem("hb_gh_token"); } catch (e) { /* */ }
 
 // ---------------- export ----------------
 const slugify = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "message";
@@ -703,7 +685,7 @@ $("copyImg").onclick = async () => {
   try { await navigator.clipboard.write([new ClipboardItem({"image/png": pngBlob()})]); $("copyImg").textContent = "Copied!"; }
   catch (e) { alert("This browser can't copy images - use Download PNG instead."); }
 };
-// publish: commit data/panels/<name>.png via the GitHub API (token saved by the payout calculator)
+// publish: commit data/panels/<name>.png via the GitHub API (through the gatekeeper)
 let published = load("hb_builder_published") || "";
 let publishedBtns = load("hb_builder_published_btns") || [];     // [image url, ...] matching D.buttons when published
 // GitHub contents API: through the gatekeeper when it's on (CFG.ghproxy - it adds the faction's token for signed-in
@@ -730,9 +712,8 @@ $("tpl").addEventListener("change", () => { const t = $("tpl").value.replace("Wa
   if (PUB_TYPES.includes(t)) { $("pubType").value = t; $("pubType").onchange(); } });
 $("publish").onclick = async () => {
   if (!$("pubType").value) { $("pubType").focus(); return alert("Choose what you're publishing first (Newsletter, War Report, ...)."); }
-  const tok = CFG.ghproxy ? "gate" : load("hb_gh_token");     // gatekeeper: no token needed
-  if (!tok) { $("tokcard").style.display = "block"; $("tokcard").scrollIntoView({behavior: "smooth"});
-    return alert("No GitHub token on this device yet - paste one in the GitHub token box at the top. (Download PNG / Copy image work without one.)"); }
+  const tok = CFG.ghproxy ? "gate" : "";     // gatekeeper: no token needed (Dec 14 2026: no token on this device at all)
+  if (!tok) return alert("Publishing works through the Hub site - open the builder from the Hub. (Download PNG / Copy image work here.)");
   // free name for today: <type>-YYYY-MM-DD, then -2, -3 ... (a GET that 404s = free)
   const base = slugify($("pubType").value) + "-" + pubDate().file;
   let name = base, label = pubLabel();

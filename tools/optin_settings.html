@@ -23,6 +23,12 @@
   are cleared by gate/worker.js cwOptinRetire.
   KEY: ONE key for everything on this page, stored on the Hub encrypted ("Your key" panel says so plainly); the
   "How your key and data are used" disclosure is part of the sharing panel.
+  📜 TORN API TERMS (Dec 14 2026, user: "Add the terms table for Torns API usage anywhere a key is asked for." + "Hub
+  Sharing tab should use the HUB Sign-in API key you used. Switch this to asking for a limited API key."): NO KEY FIELD
+  HERE ANY MORE - the key is the Limited key the member signed in with (gate/worker.js doLogin stores it encrypted). The
+  "Your key" card shows whether one is stored and Torn's terms table (GET /m/optin.json tos_html - the SAME table as the
+  sign-in page, one source: gate/worker.js TOS_ROWS). No key stored (signed in before Dec 14 2026 with a Public key) ->
+  "Sign in again". The FFScouter card has its own table + FFScouter's terms link (Torn: opt-in integrations link their ToS).
   VIEW MY SHARED DATA: GET /m/shared.json (gate/worker.js mySharedData) - everything the member shares, who sees it,
   and live war readiness as leaders see it. Their own data only; keys are never returned.
 -->
@@ -58,11 +64,12 @@ ul{margin:6px 0 0;padding-left:18px;color:#cfc6c6;font-size:13px}li{margin:3px 0
 #viewer{display:none}#viewer .sec{border-top:1px solid #2a1416;padding:10px 0}#viewer .sec:first-of-type{border-top:0}
 #viewer h4{margin:0 0 4px;color:#fff;font-size:15px}.srcb{display:inline-block;padding:1px 7px;margin:1px 2px 1px 0;border-radius:9px;background:#2a1416;border:1px solid #5c1c1a;color:#e8be5a;font-size:11px}.who{font-size:12px;color:var(--sub);margin-bottom:6px}.who b{color:var(--gold)}
 .vt{width:100%;font-size:12px;border-collapse:collapse}.vt th{color:var(--sub);text-align:left;font-weight:600;padding:3px 4px;border-bottom:1px solid var(--edge)}
+.tt{margin-top:8px;font-size:12px}.tt td b{color:#eee}.tt td span{color:var(--sub)}
 .vt td{padding:3px 4px;border-top:1px solid #241214;color:#ddd}.vt td:first-child{color:#ddd;padding-right:4px}.vscroll{max-height:240px;overflow:auto}.err{color:#ff8a80}
 </style></head><body>
 __MENU__
 <h1>My Data &amp; Sharing</h1>
-<div class="sub">Optional extras with your own API key - nothing here is on unless you turn it on</div>
+<div class="sub">Optional extras with the API key you signed in with - nothing here is on unless you turn it on</div>
 
 <div class="card st"><span class="dot" id="dot"></span><div><b id="stt">Loading…</b><div class="muted" id="std"></div></div></div>
 <button id="viewbtn">👁️ View my shared data</button>
@@ -88,23 +95,30 @@ __MENU__
     <a href="https://ffscouter.com" target="_blank" rel="noopener">ffscouter.com</a> (Generate Custom API Key → Sign Up).
     It stays in this browser, is only ever sent to FFScouter, and is never sent to the Hub - add it on each device you use.</div>
   <input id="ffk" type="password" autocomplete="off" maxlength="16" placeholder="16-character key registered on FFScouter">
+  <!-- 📜 (Dec 14 2026) Torn's terms table for this key + FFScouter's own terms (FFScouter keeps them on its homepage:
+       Terms and Conditions / Data Policy, + its Privacy Policy) -->
+  <table class="tt"><tr><td>Data Storage</td><td><b>No / Only locally</b><br><span>FFScouter's answers are kept in this browser only</span></td></tr>
+    <tr><td>Data Sharing</td><td><b>Nobody</b><br><span>Your list is built on this device and isn't sent to the Hub</span></td></tr>
+    <tr><td>Purpose of Use</td><td><b>Competitive advantage</b><br><span>Fair fight and stat estimates for picking war targets (War targets page)</span></td></tr>
+    <tr><td>Key Storage &amp; Sharing</td><td><b>Not stored / Not shared</b><br><span>Kept in this browser only; only ever sent to ffscouter.com, where you registered it</span></td></tr>
+    <tr><td>Key Access Level</td><td><b>The key you registered on FFScouter</b><br><span>FFScouter recommends its Custom key; the Hub only sends it to FFScouter, never to Torn</span></td></tr></table>
+  <div class="muted" style="font-size:12px;margin-top:4px">FFScouter's own terms apply to its data: <a href="https://ffscouter.com/" target="_blank" rel="noopener">Terms and Conditions &amp; Data Policy</a> ·
+    <a href="https://ffscouter.com/privacy" target="_blank" rel="noopener">Privacy Policy</a></div>
   <div class="btns"><button class="go" id="ffsave">Save on this device</button><button class="del" id="ffdel">Remove</button></div>
   <div id="ffmsg" class="muted" style="margin-top:8px"></div>
 </div>
 
 <h2>🔑 Your key</h2>
 <div class="card">
-  <div class="keyrow"><div class="t"><b>One Limited API key</b> <span class="muted">· used for everything below</span><br>
+  <div class="keyrow"><div class="t"><b>The Limited API key you signed in with</b> <span class="muted">· used for everything below</span><br>
     <span class="badge hub">🔒 Stored on the Hub (encrypted)</span></div><div class="s" id="k1s">-</div></div>
+  <div id="nokey" class="muted" style="display:none;margin:4px 0 6px">No key is stored for you yet (you signed in before keys were stored at sign-in).
+    <a href="/login?next=/m/my-data.html">Sign in again</a> with a <b>Limited Access</b> key to store one.</div>
+  <div id="tosbox"></div>
 </div>
 
 <h2>📤 What to share</h2>
 <div class="card" id="opts">
-  <label class="k" for="key" id="keyl">Torn API key with <b>Limited Access</b></label>
-  <input id="key" type="password" autocomplete="off" maxlength="16" placeholder="16-character Limited key">
-  <div class="muted" style="margin:6px 0 4px">Make one in Torn → <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noopener">Settings → API Keys</a>
-    → Create key → <b>Limited Access</b>, named e.g. "Heart Breakers Hub". It's checked with Torn (it must be yours), then
-    <b>stored on the Hub, encrypted</b> so your data can be read while you're away - nobody, leaders included, can ever see it.</div>
   <div class="opt"><div class="t"><b>💪 Battle stats</b><span>Strength, defense, speed, dexterity - saved daily so your gains are tracked</span></div>
     <div class="seg" data-k="bs"><button data-v="off">Off</button><button data-v="leaders">Leaders</button><button data-v="faction">Faction</button></div></div>
   <div class="opt"><div class="t"><b>🧰 Work stats</b><span>Manual labor, intelligence, endurance - saved daily</span></div>
@@ -116,16 +130,9 @@ __MENU__
     <div class="seg" data-k="hub"><button data-v="false">Off</button><button data-v="true">On</button></div></div>
   <div class="btns"><button class="go" id="save">Save</button><button class="del" id="del">Delete my key and all my data</button></div>
   <div id="msg"></div>
-  <div class="how"><h3>📜 How your key and data are used</h3>
-  <table>
-    <tr><td>Key storage</td><td><span class="badge hub">🔒 Stored on the Hub (encrypted)</span><br>Used only for automation (battle / work stats once a day at 00:00 TCT, OC pass rates whenever the Hub finds a new crime, war readiness once a minute only while a leader has the War readiness page open, and - only with 🛰 Keep the Hub up to date on - the Hub's own reads of shared data such as other factions' wars, at a small capped rate) · never shared or shown</td></tr>
-    <tr><td>Key access level</td><td>Limited Access</td></tr>
-    <tr><td>Data storage</td><td>Persistent - until you delete it here, turn everything off, leave Heart Breakers, or your key stops existing</td></tr>
-    <tr><td>Data sharing</td><td>Your choice per item: <b>faction leaders</b> only, or <b>faction members</b>. OC pass rates: <b>faction leaders</b> (OC Management) and <b>faction members using the Heart Breakers Suite</b> (its role suggestions show your name and rate). Never outside the faction</td></tr>
-    <tr><td>Purpose of use</td><td>Tracking your battle and work stat gains, building organized crime teams with the best pass rate in every role, and keeping the faction's shared chain timer accurate (chain timer: faction chain only - nothing about you is read or saved)</td></tr>
-  </table>
+  <div class="how"><h3>📜 Good to know</h3>
   <ul>
-    <li><b>Delete any time:</b> "Delete my key and all my data" removes your key at once and your saved stats with the next update.</li>
+    <li><b>Delete any time:</b> "Delete my key and all my data" removes your key at once and your saved stats with the next update. Signing in again stores a new key.</li>
     <li><b>Leaving the faction:</b> your key and all your saved stats are deleted automatically.</li>
     <li><b>Deleting your key or Torn account:</b> when Torn reports the key no longer exists, everything is deleted automatically.</li>
     <li>Turning one item off deletes that item's saved history. Every request is made with the comment "Heart Breakers Hub", so you can see it in Torn's API key log.</li>
@@ -141,13 +148,17 @@ function seg() { document.querySelectorAll(".seg").forEach(g => g.querySelectorA
 document.querySelectorAll(".seg").forEach(g => g.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S[g.dataset.k] = b.dataset.v; seg(); }));
 function status(o) {
   opted = !!o.opted;
-  $("dot").classList.toggle("on", opted);
-  $("stt").textContent = opted ? "Opted in" : "Not opted in";
-  $("std").textContent = opted ? `Since ${day(o.since)} · last changed ${day(o.updated)} · your key is stored (encrypted) - add a new one only to replace it`
-                               : "Add a Limited key and choose what to share.";
-  $("keyl").innerHTML = opted ? "Replace your key (optional)" : "Torn API key with <b>Limited Access</b>";
-  $("del").style.display = opted ? "" : "none";
-  $("k1s").textContent = opted ? "Stored ✓" : "None";
+  $("dot").classList.toggle("on", opted && (o.bs !== "off" || o.ws !== "off" || !!o.oc || !!o.hub));
+  const any = opted && (o.bs !== "off" || o.ws !== "off" || o.oc || o.hub);
+  $("stt").textContent = any ? "Sharing on" : o.key ? "Key stored · nothing shared" : "No key stored";
+  const hasKey = !!o.key;
+  $("std").textContent = hasKey ? `Key stored since ${day(o.since)} · last changed ${day(o.updated)} · a new sign-in replaces it`
+                                : "No key stored - sign in again with a Limited key to share anything.";
+  $("del").style.display = hasKey ? "" : "none";
+  $("k1s").textContent = hasKey ? "Stored ✓" : "None";
+  $("nokey").style.display = hasKey ? "none" : "";
+  $("save").disabled = !hasKey;
+  if (o.tos_html && !$("tosbox").innerHTML) $("tosbox").innerHTML = `<style>${o.tos_css || ""}</style>` + o.tos_html;   // 📜 one source: gate/worker.js TOS_ROWS
   if (opted) S = {bs: o.bs || "off", ws: o.ws || "off", ready: String(!!o.ready), oc: String(!!o.oc), hub: String(!!o.hub)};
   seg();
 }
@@ -160,21 +171,19 @@ async function call(method, body) {
   return JSON.parse(t);
 }
 $("save").onclick = async () => {
-  const key = $("key").value.trim();
-  if (!opted && !key && (S.bs !== "off" || S.ws !== "off" || S.oc === "true" || S.hub === "true")) return say("Add your Limited API key first.");
-  if (key && !/^[A-Za-z0-9]{16}$/.test(key)) return say("That doesn't look like a Torn API key (16 letters/numbers).");
-  say("Checking with Torn and saving…", true);
-  try { const o = await call("PUT", {key: key || undefined, bs: S.bs, ws: S.ws, ready: false, oc: S.oc === "true", hub: S.hub === "true"}); $("key").value = "";
+  say("Saving…", true);
+  try { const o = await call("PUT", {bs: S.bs, ws: S.ws, ready: false, oc: S.oc === "true", hub: S.hub === "true"});
     status(o);
     // (Nov 2026) read straight away on opting in, then on the schedule: stats 00:00 TCT, OC rates on each new crime
     const ocTxt = !o.oc ? "" : o.oc_now && o.oc_now.roles ? ` OC pass rates shared (${o.oc_now.roles} role${o.oc_now.roles === 1 ? "" : "s"}) - updated whenever the Hub finds a new crime.`
       : " OC pass rates: no crimes are recruiting right now - they're read the next time the Hub finds a new crime.";
-    say(o.opted ? "Saved ✓ - your stats are read now (they show up within a few minutes), then every day at 00:00 TCT." + ocTxt : "Turned off - your key and data were deleted.", true); }
+    say((o.bs !== "off" || o.ws !== "off") ? "Saved ✓ - your stats are read now (they show up within a few minutes), then every day at 00:00 TCT." + ocTxt
+      : "Saved ✓" + (o.oc || o.hub ? "." + ocTxt : " - nothing is shared; your key stays stored until you delete it."), true); }
   catch (e) { say(e.message); }
 };
 $("del").onclick = async () => {
   if (!confirm("Delete your key and all your saved stats? This can't be undone.")) return;
-  try { status(await call("DELETE")); S = {bs: "off", ws: "off", ready: "false", oc: "false", hub: "false"}; seg(); say("Deleted ✓ - your key is gone now; saved stats go with the next update.", true); }
+  try { status(Object.assign(await call("DELETE"), {key: false})); S = {bs: "off", ws: "off", ready: "false", oc: "false", hub: "false"}; seg(); say("Deleted ✓ - your key is gone now; saved stats go with the next update. Signing in again stores a new key.", true); }
   catch (e) { say(e.message); }
 };
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : day(t / 1000); };
