@@ -4,8 +4,10 @@
 // Serves the whole site. The site's files are uploaded WITH this worker (Workers static assets, "ASSETS"
 // binding, run_worker_first = true), so there is no other address they can be read from - every request
 // comes through here first:
-//   /login            sign in with a Torn API key (Public access is enough). The key is used ONCE to ask
-//                     Torn who the person is and which faction they're in, then thrown away - never stored.
+//   /login            sign in with a Torn API key - LIMITED access (Dec 14 2026; was Public, used once and thrown away).
+//                     Torn is asked who the person is and which faction they're in; the key is then STORED encrypted as
+//                     their Hub key (data/optin.json - the one My data & sharing uses), under the 📜 TORN API TERMS table.
+//   /tos              (POST) Agree / Deny the key terms - members whose stored key predates the current terms (tosGate)
 //                     A Heart Breakers member gets a signed pass (cookie "hb_s", 30 days, HttpOnly).
 //   /logout           removes the pass
 //   /m/mine.json      the signed-in member's OWN reliability / armory figures (from the leaders' db/private.json)
@@ -42,7 +44,7 @@
 //   LEADER_POSITIONS   comma list, e.g. "Leader,Co-leader"   (case-insensitive)
 //   MEMBER_DIR, LEADER_DIR   (secrets - same values as the GitHub secrets)
 //   SESSION_SECRET     (secret) signs the passes; changing it signs everyone out
-//   (no Torn key here: members' Public keys at sign-in are the only Torn access the site uses)
+//   (members' keys: the Limited key from sign-in, stored encrypted - see OPT-IN STATS and 📜 TORN API TERMS)
 // =====================================================================================================
 
 import {ocPlan} from "./oc_planner.js";   // shared OC team planner (also inlined into the OC Management page)
@@ -170,9 +172,9 @@ async function whoIs(env, ctx, req) {
   if (members) {
     const m = members.get(p.i);
     if (!m) return null;                     // left the faction -> no access
-    return {id: p.i, name: m.name, position: m.position || "", leader: isLeader(env, m.position), since: p.t, until: p.e};
+    return {id: p.i, name: m.name, position: m.position || "", leader: isLeader(env, m.position), since: p.t, until: p.e, tos: p.a || ""};
   }
-  return {id: p.i, name: p.n, position: p.p || "", leader: isLeader(env, p.p), since: p.t, until: p.e};   // list unavailable: trust the pass
+  return {id: p.i, name: p.n, position: p.p || "", leader: isLeader(env, p.p), since: p.t, until: p.e, tos: p.a || ""};   // list unavailable: trust the pass
 }
 
 // ---------- pages ----------
@@ -190,31 +192,80 @@ button{width:100%;margin-top:12px;background:#e4382e;color:#fff;border:0;border-
 .tos td:first-child{color:#e8be5a;white-space:nowrap}a{color:#e8be5a}</style></head><body><div class="box">${body}</div></body></html>`,
     {status, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"}});
 }
+// =====================================================================================================
+// 📜 TORN API TERMS (Dec 14 2026). User: "Add the terms table for Torns API usage anywhere a key is asked for." +
+// "Hub Sharing tab should use the HUB Sign-in API key you used. Switch this to asking for a limited API key." +
+// "Show the new table to previously opted-in members and make them click "Agree." Deny will clear their key and all data."
+// Torn's API ToS (torn.com/api.html#tos) wants this table "clearly and visibly" wherever a key is entered, with its five
+// columns and its own wording. ONE key now: the Limited key a member signs in with is stored (encrypted, data/optin.json -
+// see OPT-IN STATS) and is the key My data & sharing uses. TOS_V is the terms version: a stored entry without it (opted in
+// before Dec 14 2026) gets the Agree / Deny page (tosGate) before any Hub page opens; Deny deletes the key + all its data.
+// Same table on the sign-in page, the consent page and My data & sharing (generate.py puts TOS_HTML into that page).
+// CHANGE THE TABLE (a new purpose) -> raise TOS_V, so everyone with a stored key agrees again.
+// =====================================================================================================
+const TOS_V = "2026-12-14";
+const TOS_ROWS = [
+  ["Data Storage", "Persistent - until account deletion",
+   "What you share (below, on My data &amp; sharing) and what the Hub reads with your key is kept until you delete it there, leave Heart Breakers, or your key stops working."],
+  ["Data Sharing", "Faction",
+   "Heart Breakers only - per item you choose: leaders, or the whole faction. Never outside the faction."],
+  ["Purpose of Use", "Other - Heart Breakers faction tools",
+   "Signing you in (your ID, name and faction) · only what you turn on: battle / work stats once a day, OC pass rates when a new crime appears, " +
+   "&quot;Keep the Hub up to date&quot; reads · leaders' War payout calculator (the war report and attack log, when a leader opens it) · " +
+   "the faction's armory history (a small, capped share of your key's daily limit, paused during wars and chains)."],
+  ["Key Storage &amp; Sharing", "Stored / Used only for automation",
+   "Encrypted on the Hub. Nobody can see it - leaders included - and it's never shared or logged."],
+  ["Key Access Level", "Limited", "A Limited Access key (Full works but isn't needed)."],
+];
+const TOS_HTML = `<table class="tos-t"><tr><th>Torn API terms</th><th></th></tr>${TOS_ROWS.map(([h, v, d]) =>
+  `<tr><td>${h}</td><td><b>${v}</b><br><span>${d}</span></td></tr>`).join("")}</table>
+<div class="tos-n">Every request carries the comment "Heart Breakers Hub" (Torn → Settings → API Keys shows its log).
+Delete your key and data any time on My data &amp; sharing. <a href="https://www.torn.com/api.html#tos" target="_blank" rel="noopener">Torn's API terms</a></div>`;
+const TOS_CSS = `.tos-t{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tos-t th{text-align:left;color:#e8be5a;font-size:12px;letter-spacing:1px;text-transform:uppercase;padding:0 0 4px}
+.tos-t td{border-top:1px solid #2a1416;padding:6px 4px;vertical-align:top}.tos-t td:first-child{color:#e8be5a;white-space:nowrap;padding-right:8px;width:1%}
+.tos-t td b{color:#eee}.tos-t td span{color:#9a9a9c}.tos-n{font-size:11px;color:#9a9a9c;margin-top:6px}`;
 function loginPage(next, err) {
-  return page("Heart Breakers - Sign in", `<h1>Heart Breakers</h1><p class="sub">Members only - sign in with your Torn API key</p>
+  return page("Heart Breakers - Sign in", `<style>${TOS_CSS}</style><h1>Heart Breakers</h1><p class="sub">Members only - sign in with your Torn API key</p>
 ${err ? `<div class="err">${esc(err)}</div>` : ""}
 <form method="post" action="/login"><input type="hidden" name="next" value="${esc(next)}">
-<label>Torn API key (a <b>Public</b> key is enough)</label><input name="key" id="k" type="password" autocomplete="off" required minlength="16" maxlength="16" placeholder="16 characters">
-<button type="submit">Sign in</button></form>
+<label>Torn API key with <b>Limited Access</b></label><input name="key" id="k" type="password" autocomplete="off" required minlength="16" maxlength="16" placeholder="16-character Limited key">
+<div class="tos">Need a key? Torn → <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noopener">Settings → API Keys</a> → create one with <b>Limited Access</b>
+(name it e.g. "Heart Breakers Hub"). Signing in stores it on the Hub, encrypted - it's the key My data &amp; sharing uses.</div>
+${TOS_HTML}
+<button type="submit">Agree &amp; sign in</button></form>
 <script>
 // "keep my key in this browser" was removed Nov 12 2026 (the homepage's live war + chain come from the Hub now):
 // forget any key an older version kept
 try{localStorage.removeItem("hb_pub_key")}catch(e){}
-</script>
-<div class="tos">Need a key? Torn → <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noopener">Settings → API Keys</a> → create one with <b>Public</b> access.
-<table><tr><td>Used for</td><td>Checking once that you're in Heart Breakers (your Torn ID, name and faction)</td></tr>
-<tr><td>Key stored</td><td>No - it's used for that one check and thrown away</td></tr>
-<tr><td>Data kept</td><td>A signed pass in your browser (30 days) with your Torn ID and name</td></tr>
-<tr><td>Shared with</td><td>Nobody</td></tr><tr><td>Access level</td><td>Public</td></tr></table></div>`);
+</script>`);
+}
+// the Agree / Deny page for members whose stored key predates TOS_V (tosGate) - POST /tos {do: agree | deny, next}
+function tosPage(who, next, err) {
+  return page("Heart Breakers - Key terms", `<style>${TOS_CSS}.two{display:flex;gap:8px}.two button{flex:1}.two .no{background:#2a1416;color:#ffb4ae;border:1px solid #6b2420}</style>
+<h1>Key terms</h1><p class="sub">${esc(who.name)}, your API key is stored on the Hub. These are the terms it's used under now -
+please read them and choose.</p>${err ? `<div class="err">${esc(err)}</div>` : ""}
+${TOS_HTML}
+<form method="post" action="/tos"><input type="hidden" name="next" value="${esc(next)}">
+<div class="two"><button type="submit" name="do" value="deny" class="no">Deny</button><button type="submit" name="do" value="agree">Agree</button></div></form>
+<div class="tos">Deny deletes your stored key and all the data it shared (battle / work stats, OC pass rates) and signs you out.
+You can sign in again any time - signing in stores a key under these terms.</div>`);
 }
 
 // ---------- sign in ----------
+// (Dec 14 2026, 📜 TORN API TERMS above) a LIMITED key now - checked with Torn's key info, then stored encrypted as the
+// member's Hub key (data/optin.json: replaces any key stored before, keeps their sharing choices; a new entry starts with
+// everything off). The pass carries "a" = the terms version agreed, so tosGate doesn't ask again.
 async function doLogin(env, req) {
   const f = await req.formData();
   const key = String(f.get("key") || "").trim(), next = safeNext(f.get("next"));
   if (!/^[A-Za-z0-9]{16}$/.test(key)) return loginPage(next, "That doesn't look like a Torn API key (16 letters/numbers).");
-  let d;
+  let d, ki;
   try {
+    // API: Heart Breakers Hub - sign-in: the key's access level (must be Limited or higher)
+    ki = await (await fetch(`https://api.torn.com/key/?selections=info&key=${encodeURIComponent(key)}&comment=${encodeURIComponent(API_COMMENT)}`)).json();
+    if (ki.error) return loginPage(next, `Torn said: ${ki.error.error || "error " + ki.error.code}`);
+    if (!(Number(ki.access_level) >= 3)) return loginPage(next, `That's a${/^[aeiou]/i.test(ki.access_type || "") ? "n" : ""} ${ki.access_type || "low-access"} key - create a Limited Access key (Torn → Settings → API Keys).`);
+    // API: Heart Breakers Hub - sign-in: who the key belongs to and their faction
     const r = await fetch(`https://api.torn.com/user/?selections=profile&key=${encodeURIComponent(key)}&comment=${encodeURIComponent(API_COMMENT)}`);
     d = await r.json();
   } catch (e) { return loginPage(next, "Couldn't reach Torn just now - try again in a minute."); }
@@ -222,8 +273,53 @@ async function doLogin(env, req) {
   const fid = String((d.faction || {}).faction_id || "");
   if (fid !== String(env.FACTION_ID)) return page("Not a member", `<h1>Members only</h1><p class="sub">${esc(d.name)} [${esc(d.player_id)}] isn't in Heart Breakers,
 so these pages aren't available. If you've just joined, try again after the next site update (up to 3 hours).</p>`, 403);
-  const pass = await makePass(env, {i: d.player_id, n: d.name, p: (d.faction || {}).position || ""});
+  const id = String(Number(d.player_id));
+  if (env.GH_DISPATCH || env.GH_SAVE) {
+    try {
+      const sealed = await sealKey(env, key), now = Math.floor(Date.now() / 1000);
+      await writeOptin(env, id, cur => Object.assign({bs: "off", ws: "off", ready: false, oc: false, since: now}, cur || {},
+        {k: sealed, updated: now, tos: TOS_V, tos_at: now}), `Hub key stored at sign-in (by ${d.name} [${id}])`);
+    } catch (e) { return loginPage(next, "Couldn't save your key on the Hub just now - try again in a minute."); }
+  }
+  const pass = await makePass(env, {i: d.player_id, n: d.name, p: (d.faction || {}).position || "", a: TOS_V});
   return new Response(null, {status: 302, headers: {Location: next, "Set-Cookie": cookie(pass, PASS_DAYS * 86400), "Cache-Control": "no-store"}});
+}
+// 📜 the terms check for signed-in members (pages only): pass already says TOS_V -> nothing. Else their stored entry:
+// none, or agreed -> fine (the pass is re-signed with "a" so this is one read per pass) · stored before TOS_V -> the
+// Agree / Deny page. A GitHub hiccup never locks anyone out (no page, no re-sign).
+async function tosGate(env, req, who, next) {
+  if (who.tos === TOS_V || (!env.GH_DISPATCH && !env.GH_SAVE)) return null;
+  let e;
+  try { const {data} = await readOptin(env, false); e = data.members[String(Number(who.id))]; } catch (x) { return null; }
+  if (e && e.k && e.tos !== TOS_V) return {page: tosPage(who, next)};
+  return {cookie: await repass(env, req, {a: TOS_V})};
+}
+// the current pass again with extra fields (same start / expiry) -> Set-Cookie value, or null
+async function repass(env, req, extra) {
+  const p = await readPass(env, req); if (!p) return null;
+  const body = b64u(enc.encode(JSON.stringify(Object.assign({}, p, extra))));
+  const sig = b64u(await crypto.subtle.sign("HMAC", await hmacKey(env), enc.encode(body)));
+  return cookie(`${body}.${sig}`, Math.max(60, Math.floor((p.e - Date.now()) / 1000)));
+}
+async function doTos(env, ctx, req) {
+  const who = await whoIs(env, ctx, req);
+  if (!who) return Response.redirect(new URL("/login", req.url).toString(), 302);
+  const f = await req.formData().catch(() => null), next = safeNext(f && f.get("next")), act = String((f && f.get("do")) || "");
+  const id = String(Number(who.id)), tag = `(by ${who.name} [${who.id}])`, now = Math.floor(Date.now() / 1000);
+  try {
+    if (act === "agree") {
+      await writeOptin(env, id, cur => cur ? Object.assign({}, cur, {tos: TOS_V, tos_at: now}) : null, `Key terms agreed ${tag}`);
+      return new Response(null, {status: 302, headers: {Location: next, "Set-Cookie": await repass(env, req, {a: TOS_V}), "Cache-Control": "no-store"}});
+    }
+    if (act === "deny") {
+      await writeOptin(env, id, () => null, `Key terms denied - key and data deleted ${tag}`);
+      await ocCprDrop(env, id);
+      return new Response(page("Signed out", `<h1>Deleted</h1><p class="sub">Your key and the data it shared were deleted (saved stats go with the next
+site update), and you're signed out.<br><br><a href="/login">Sign in again</a> - signing in stores a key under the current terms.</p>`).body,
+        {status: 200, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": cookie("", 0)}});
+    }
+  } catch (e) { return tosPage(who, next, e.message || "Something went wrong - try again."); }
+  return tosPage(who, next);
 }
 // no / unknown "next" -> "/" (the dashboard: leaders land on the Leaders Hub, everyone else on the Members Hub)
 const safeNext = n => { n = String(n || "/"); return /^\/[ml]\//.test(n) || n === "/" ? n : "/"; };
@@ -348,6 +444,7 @@ export default {
       return Response.redirect(url.origin + "/m/", 302);
     }
     if (p === "/login") return req.method === "POST" ? doLogin(env, req) : loginPage(safeNext(url.searchParams.get("next")));
+    if (p === "/tos" && req.method === "POST") return doTos(env, ctx, req);   // (Dec 14 2026) 📜 key terms Agree / Deny
     // signing out also tells the login page to forget a key kept in this browser (?out=1)
     if (p === "/logout") return new Response(null, {status: 302, headers: {Location: "/login?out=1", "Set-Cookie": cookie("", 0)}});
     if (p === "/robots.txt") return new Response("User-agent: *\nDisallow: /\n");
@@ -384,6 +481,12 @@ export default {
     if (area === "l" && !who.leader)
       return page("Leaders only", `<h1>Leaders only</h1><p class="sub">${esc(who.name)}, this part of the site is for faction leaders.
 <br><br><a href="/m/">Go to the Members Hub</a></p>`, 403);
+    // 📜 (Dec 14 2026) key terms: a stored key from before TOS_V -> Agree / Deny first (pages only, once per pass)
+    if (req.method === "GET" && who.tos !== TOS_V && (rest === "" || rest.endsWith(".html") || rest.endsWith("/") || rest === "me")) {
+      const g = await tosGate(env, req, who, p + url.search);
+      if (g && g.page) return g.page;
+      if (g && g.cookie) return new Response(null, {status: 302, headers: {Location: p + url.search, "Set-Cookie": g.cookie, "Cache-Control": "no-store"}});
+    }
     if (rest === "me") return Response.redirect(`${url.origin}/m/member.html?id=${who.id}`, 302);
     if (rest === "whoami.json") return Response.json(who, {headers: {"Cache-Control": "no-store"}});
     // a member's OWN private figures (reliability, Xanax) - picked out of the leaders' db/private.json
@@ -406,6 +509,8 @@ export default {
     if (area === "m" && rest === "war/enemy.json") return warEnemy(env);
     // Scripts directory (scripts.html): every member reads the listings; leaders add / edit / remove them
     if (area === "m" && (rest === "scripts.json" || rest === "scripts")) return scriptsRoute(env, req, url, who);
+    // leaders: 🧮 the War payout calculator's Torn reads with the leader's own stored Hub key (Dec 14 2026)
+    if (area === "l" && rest.startsWith("torn/")) return tornProxy(env, req, url, who, rest.slice(5));
     // leaders: OC Management page (oc.html) - settings / deployed plan / shared rates (D1)
     if (area === "l" && rest.startsWith("oc/")) return ocLeaderRoute(env, req, url, who, rest.slice(3));
     // leaders: Chain Watch settings (chainwatch.html) - D1 oc_config 'chainwatch', pushed to every connected script
@@ -1427,9 +1532,9 @@ async function dispatch(env, wf, inputs) {
 // =====================================================================================================
 // OPT-IN STATS (members' own Limited key) - battle stats, work stats, war readiness. Everything is opt-in.
 //   GET    /m/optin.json      the signed-in member's own settings (never the key)
-//   PUT    /m/optin           {key?, bs, ws, ready} - bs / ws: "off" | "leaders" | "faction"; ready: true / false.
-//                             A new key is checked with Torn first: it must be a Limited (or higher) key and
-//                             belong to the signed-in member. Everything off = the same as DELETE.
+//   PUT    /m/optin           {bs, ws, ready, oc, hub} - bs / ws: "off" | "leaders" | "faction"; the rest true / false.
+//                             (Dec 14 2026) no key here: the key is the Limited one stored at sign-in (doLogin). Every
+//                             entry also has tos = the terms version agreed (📜 TORN API TERMS). Everything off keeps the key.
 //   DELETE /m/optin           delete my key and settings (their stats are removed by the next update)
 //   GET    /l/readiness.json  leaders: live war readiness (energy, happy, cooldowns, refill, status) for every
 //                             member who turned "war readiness" on - read from Torn with THEIR key, ~1 min cache
@@ -1499,7 +1604,7 @@ async function tornUser(key, selections) {
   const r = await fetch(`https://api.torn.com/user/?selections=${selections}&key=${encodeURIComponent(key)}&comment=${encodeURIComponent(API_COMMENT)}`);
   return r.json();
 }
-const publicEntry = e => e ? {opted: true, bs: e.bs, ws: e.ws, ready: !!e.ready, oc: !!e.oc, hub: !!e.hub, since: e.since, updated: e.updated} : {opted: false};   // (Dec 10 2026) no cw · (Dec 11) + hub
+const publicEntry = e => e ? {opted: true, key: !!e.k, tos: e.tos === TOS_V, bs: e.bs, ws: e.ws, ready: !!e.ready, oc: !!e.oc, hub: !!e.hub, since: e.since, updated: e.updated} : {opted: false, key: false};   // (Dec 10 2026) no cw · (Dec 11) + hub · (Dec 14) + key / tos
 // =====================================================================================================
 // 🛰 KEEP THE HUB UP TO DATE (Dec 11 2026). User: "B, with C. Opt in keys should be on the sharing page and should inform
 // users that it's used for keeping the HUB up to date with data." -> then: "Do not add sending a key through the Suite. The
@@ -2172,7 +2277,7 @@ async function optinRoute(env, req, who) {
     const lbOf = data => (data.lb_hidden || []).map(String).includes(id);
     if (req.method === "GET") {
       const {data} = await readOptin(env, true);
-      return Response.json(Object.assign(publicEntry(data.members[id]), {lb_hidden: lbOf(data)}), H);
+      return Response.json(Object.assign(publicEntry(data.members[id]), {lb_hidden: lbOf(data), tos_html: TOS_HTML, tos_css: TOS_CSS}), H);   // (Dec 14 2026) 📜 the page shows the same terms table
     }
     if (req.headers.get("X-HB-Save") !== "1") return new Response("Missing header", {status: 400});
     const tag = `(by ${who.name} [${who.id}])`;
@@ -2199,42 +2304,62 @@ async function optinRoute(env, req, who) {
     if (!j) return new Response("Bad request", {status: 400});
     // (Dec 10 2026) the chain timer option is gone - `cw` is no longer read or saved (cwOptinRetire)
     // (Dec 11 2026) + hub: 🛰 Keep the Hub up to date - the key lent to the Hub's background reads (owroom.js)
+    // (Dec 14 2026, 📜 TORN API TERMS) NO KEY HERE ANY MORE: the key is the Limited key stored at sign-in (doLogin) - a key
+    // sent to this route is ignored. All off = the settings are off; the key stays (Delete removes it).
     const bs = SHARE.includes(j.bs) ? j.bs : "off", ws = SHARE.includes(j.ws) ? j.ws : "off", ready = !!j.ready, oc = !!j.oc, hub = !!j.hub;
-    if (bs === "off" && ws === "off" && !ready && !oc && !hub) {
-      await writeOptin(env, id, () => null, `Opt-in turned off ${tag}`);
-      await ocCprDrop(env, id);
-      return Response.json({opted: false}, H);
-    }
-    let sealed = null;
-    if (j.key) {
-      const key = String(j.key).trim();
-      if (!/^[A-Za-z0-9]{16}$/.test(key)) return new Response("That doesn't look like a Torn API key (16 letters/numbers).", {status: 400});
-      // API: Heart Breakers Hub - key check only (who owns it); stats are read at 00:00 TCT, OC rates when a new crime
-      // appears, war readiness while a leader has the page open (Nov 2026)
-      const d = await tornUser(key, "basic");
-      if (d.error) return new Response(d.error.code === 16 ? "That key's access is too low - create a Limited Access key."
-                                        : `Torn said: ${d.error.error || "error " + d.error.code}`, {status: 400});
-      if (String(d.player_id) !== id) return new Response("That key belongs to someone else - use your own key.", {status: 400});
-      sealed = await sealKey(env, key);
-    }
     const now = Math.floor(Date.now() / 1000);
-    let missing = false, sealedNow = null;
+    { const {data} = await readOptin(env, true); const c0 = data.members[id];
+      if (!c0 || !c0.k) return new Response("No key stored yet - sign in again with a Limited API key (it's stored when you sign in).", {status: 400}); }
+    let missing = false, sealedNow = null, base = null;
     await writeOptin(env, id, cur => {
-      if (!cur && !sealed) { missing = true; return null; }
-      sealedNow = sealed || cur.k;
-      return Object.assign({k: sealedNow, bs, ws, ready, oc, since: cur ? cur.since : now, updated: now},
-        hub ? {hub: true, hub_since: (cur && cur.hub_since) || now} : {});   // (Dec 11 2026) 🛰 Keep the Hub up to date
+      if (!cur || !cur.k) { missing = true; return cur; }
+      sealedNow = cur.k; base = cur;
+      const nv = Object.assign({}, cur, {bs, ws, ready, oc, updated: now});
+      if (hub) nv.hub_since = cur.hub_since || now; else delete nv.hub_since;
+      if (hub) nv.hub = true; else delete nv.hub;
+      return nv;
     }, `Opt-in settings saved ${tag}`);
-    if (missing) return new Response("Add your Limited API key first.", {status: 400});
+    if (missing) return new Response("No key stored yet - sign in again with a Limited API key (it's stored when you sign in).", {status: 400});
     // OC pass rates: read straight away when turned on (Nov 2026: on opting in), then whenever the Hub finds a NEW
     // crime (ocOptinPull); removed when off
     let ocNote = null;
     if (oc) ocNote = await ocPullMember(env, id, who.name, await openKey(env, sealedNow)).catch(() => null);
     else await ocCprDrop(env, id);
-    return Response.json(Object.assign(publicEntry({bs, ws, ready, oc, hub, since: now, updated: now}), {oc_now: ocNote}), H);
+    return Response.json(Object.assign(publicEntry(Object.assign({}, base, {bs, ws, ready, oc, hub, updated: now})), {oc_now: ocNote}), H);
   } catch (e) {
     return new Response(e.message || "Something went wrong", {status: 502});
   }
+}
+// =====================================================================================================
+// 🧮 LEADERS' TORN READS WITH THEIR HUB KEY (Dec 14 2026, user: "Remove the API keys from Payout calculator and Message
+// Builder, those should only use the APIs provided on the HUB site in your sharing tab"). The War payout calculator no
+// longer takes a key: it asks GET /l/torn/<path>?<query> and the gatekeeper reads Torn with the signed-in leader's OWN
+// stored key (the Limited key from sign-in - opened in memory only, never sent to the browser or logged). Only the
+// selections the calculator needs (TORN_PROXY_OK) and their paging parameters; Torn's answer is passed back as is, and
+// problems come back in Torn's own error shape so the page shows them the same way. The page keeps its own pace
+// (700 ms between attack-log pages = under Torn's 100 calls / minute).
+// =====================================================================================================
+const TORN_PROXY_OK = /^faction\/(basic|rankedwars|attacks|\d{1,10}\/rankedwarreport)$/;
+const TORN_PROXY_Q = new Set(["limit", "from", "to", "sort", "offset"]);
+async function tornProxy(env, req, url, who, path) {
+  const J = (o, st) => Response.json(o, {status: st || 200, headers: {"Cache-Control": "no-store"}});
+  if (req.method !== "GET") return J({error: {code: 0, error: "GET only"}}, 405);
+  if (!TORN_PROXY_OK.test(path)) return J({error: {code: 0, error: "Not available through the Hub"}}, 404);
+  let e;
+  try { const {data} = await readOptin(env, false); e = data.members[String(Number(who.id))]; }
+  catch (x) { return J({error: {code: 0, error: "The Hub couldn't read your key just now - try again in a minute."}}); }
+  if (!e || !e.k) return J({error: {code: 0, error: "No key stored on the Hub - sign in again with a Limited API key (it's stored when you sign in)."}});
+  if (e.tos !== TOS_V) return J({error: {code: 0, error: "Agree to the key terms first - reload the Hub page."}});
+  const q = new URLSearchParams();
+  for (const [k, v] of url.searchParams) if (TORN_PROXY_Q.has(k)) q.set(k, String(v).slice(0, 20));
+  q.set("comment", API_COMMENT);
+  let key;
+  try { key = await openKey(env, e.k); } catch (x) { return J({error: {code: 0, error: "Your stored key couldn't be opened - sign in again."}}); }
+  try {
+    // API: Heart Breakers Hub - War payout calculator: faction/<path> with the signed-in leader's own stored key
+    const r = await fetch(`https://api.torn.com/v2/${path}?${q}`, {headers: {Authorization: "ApiKey " + key, Accept: "application/json"}});
+    return new Response(await r.text(), {status: 200, headers: {"Content-Type": "application/json", "Cache-Control": "no-store"}});
+  } catch (x) { return J({error: {code: 0, error: "Couldn't reach Torn just now - try again in a minute."}}); }
 }
 // live war readiness for leaders: every opted-in member with "ready" on, read with their own key
 // (Nov 2026) members' keys are read AT MOST ONCE A MINUTE, and only because a leader has the War Readiness page open

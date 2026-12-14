@@ -5,11 +5,14 @@
   Published by generate.py into the LEADERSHIP secret folder (LEADER_DIR) as
   payout.html, with __CONFIG__ replaced by a JSON object:
     {repo, branch, receipts_url, faction_id, defaults:{...}}
-  Everything runs in the browser: the API key is kept in localStorage on this
-  device only and requests go straight to api.torn.com.
+  Calculations run in the browser. NO API KEY ON THIS PAGE (Dec 14 2026, user: "Remove the API keys from Payout
+  calculator and Message Builder, those should only use the APIs provided on the HUB site in your sharing tab"): Torn is
+  read through the gatekeeper (CFG.torn = <gate>/l/torn/) with the signed-in leader's OWN key - the Limited key they
+  signed in with, stored encrypted on the Hub (gate/worker.js tornProxy). Keys an older version kept in this browser
+  (hb_payout_key) and the GitHub token box (saving goes through the gatekeeper, CFG.ghproxy) were removed.
 
   Flow
-    1. API key (Faction API access) -> list recent ranked wars
+    1. Load wars (your Hub key, Faction API access) -> list recent ranked wars
     2. Generate: war report (/faction/{id}/rankedwarreport) + the faction attack
        log for the war window (/faction/attacks?from&to, paged via
        _metadata.links, throttled) -> per-member stats
@@ -73,13 +76,10 @@ __MENU__
 <h1>WAR PAYOUT CALCULATOR</h1>
 <div class="sub">Heart Breakers leadership tool · calculations run in your browser</div>
 
-<!-- 1. API key + war -->
+<!-- 1. war (Torn reads use your Hub key - the Limited key you signed in with; nothing to enter here) -->
 <div class="card">
   <h2>War</h2>
-  <label>Torn API key (Faction API access) - only needed for wars not saved yet; stays on this device</label>
-  <div class="row"><input id="key" type="password" placeholder="16-character API key" autocomplete="off">
-    <div style="flex:0 0 auto"><label style="margin:0"><input type="checkbox" id="remember" checked> Remember on this device</label></div></div>
-  <div class="row" style="margin-top:6px">
+  <div class="row">
     <div><label>Ranked war</label><select id="warSel"><option value="">Load wars first</option></select></div>
     <div style="flex:0 0 auto;align-self:end"><button id="loadWars" class="alt">Load wars</button></div>
   </div>
@@ -168,14 +168,6 @@ __MENU__
   <h2>Receipt</h2>
   <label>Paid by (shown on the receipt)</label><input id="paidBy" placeholder="Your name">
   <label>Note (optional, shown on the receipt)</label><input id="note" placeholder="e.g. 10% faction tax, caches sold">
-  <details id="ghBox" style="margin:8px 0"><summary class="small">GitHub token for one-click saving - <span id="ghState"></span></summary>
-    <div class="small">With a token saved, <b>Save receipt</b> commits the receipt straight to the archive - nothing to paste.
-      Create a fine-grained token at <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Settings → Developer settings → Fine-grained tokens</a>:
-      Repository access <b>Only select repositories → HeartBreakersLogo</b>, Permissions → Repository → <b>Contents: Read and write</b>.
-      It's stored only in this browser (like your API key).</div>
-    <div class="row"><input id="ghToken" type="password" placeholder="github_pat_…" autocomplete="off">
-      <div style="flex:0 0 auto"><button class="alt" id="ghSave">Save token</button><button class="alt" id="ghClear">Remove</button></div></div>
-  </details>
   <!-- Termed (Nov 2026): required before saving. Yes = the war was agreed before it began - it's marked termed
        (config termed_wars, same as the toggle on its war report page) and left out of reliability / participation. -->
   <div id="termQ" style="background:#1f1608;border:1px solid #6b4a18;border-radius:10px;padding:10px 12px;margin:10px 0">
@@ -329,7 +321,7 @@ function readSettings(ev) {
   if (t.id == "mode" || t.tagName == "SELECT" || t.type == "checkbox") renderSettings(); else compute();
 }
 document.addEventListener("change", readSettings);
-document.addEventListener("input", e => { if (e.target.tagName == "INPUT" && e.target.type != "checkbox" && e.target.id != "key" && e.target.id != "warId") readSettings(e); });
+document.addEventListener("input", e => { if (e.target.tagName == "INPUT" && e.target.type != "checkbox" && e.target.id != "warId") readSettings(e); });
 document.addEventListener("click", e => {
   const d = e.target.dataset;
   if (d.delE) { S.expenses.splice(d.delE, 1); }
@@ -360,18 +352,21 @@ $("delPreset").onclick = () => { const n = $("presetSel").value, p = presets(); 
 
 // ---------------- Torn API ----------------
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function apiKey() { return $("key").value.trim(); }
+// (Dec 14 2026) through the Hub with your stored key: "/faction/x?..." or a full Torn paging link -> <gate>/l/torn/faction/x?...
 async function tget(url) {
   const full = url.startsWith("http") ? url : API + url;
-  const u = new URL(full); u.searchParams.delete("key"); u.searchParams.set("comment", "Heart Breakers Hub");
-  const r = await fetch(u, {headers: {Authorization: "ApiKey " + apiKey()}});
+  const u = new URL(full); u.searchParams.delete("key"); u.searchParams.delete("comment");
+  if (!CFG.torn) throw new Error("Torn reads go through the Hub - open this page from the Hub site.");
+  // API: Heart Breakers Hub - War payout calculator (gatekeeper /l/torn: the signed-in leader's own stored key)
+  const r = await fetch(CFG.torn + u.pathname.replace(/^\/v2\//, "") + u.search, {cache: "no-store", credentials: "same-origin"});
+  if (r.status === 401) throw new Error("Sign in to the Hub again, then retry.");
   const j = await r.json();
   if (j.error) throw new Error(`Torn API error ${j.error.code}: ${j.error.error}`);
   return j;
 }
 function status(t, cls) { $("status").innerHTML = cls ? `<span class="${cls}">${t}</span>` : t; }
 
-// ---------------- saved war data (no API key needed) ----------------
+// ---------------- saved war data (no Torn calls needed) ----------------
 // The bot publishes payout_data/index.json + payout_data/<war>.json next to
 // this page for every war whose attack log it has already read.
 let hosted = {};
@@ -383,8 +378,8 @@ async function loadHosted() {
     idx.forEach(w => hosted[w.id] = w);
     const now = Date.now() / 1000;
     $("warSel").innerHTML = idx.filter(w => w.end < now).map(w =>
-      `<option value="${w.id}">${w.won === true ? "W" : w.won === false ? "L" : "?"} vs ${esc(w.opp)} - ${new Date(w.end * 1000).toISOString().slice(0, 10)}${w.ready ? " ✓ saved" : " (needs API key)"}</option>`).join("");
-    status(`${idx.filter(w => w.ready).length} wars ready from saved data - no API key needed for those (✓)`, "good");
+      `<option value="${w.id}">${w.won === true ? "W" : w.won === false ? "L" : "?"} vs ${esc(w.opp)} - ${new Date(w.end * 1000).toISOString().slice(0, 10)}${w.ready ? " ✓ saved" : " (read from Torn)"}</option>`).join("");
+    status(`${idx.filter(w => w.ready).length} wars ready from saved data - no Torn calls needed for those (✓)`, "good");
   } catch (e) {}
 }
 async function loadSavedWar(id) {
@@ -403,8 +398,6 @@ async function loadSavedWar(id) {
 }
 
 $("loadWars").onclick = async () => {
-  if (!apiKey()) return status("Enter your API key first", "warn");
-  if ($("remember").checked) localStorage.setItem("hb_payout_key", apiKey());
   try {
     status("Loading ranked wars…");
     const [b, w] = await Promise.all([tget("/faction/basic"), tget("/faction/rankedwars?limit=20")]);
@@ -431,8 +424,7 @@ $("generate").onclick = async () => {
     } catch (e) { status("Couldn't load the saved war: " + e.message, "warn"); }
     return;
   }
-  if (!apiKey() || !id) return status("This war isn't saved yet - enter your API key to read it from Torn", "warn");
-  if ($("remember").checked) localStorage.setItem("hb_payout_key", apiKey());
+  if (!id) return status("Pick a war (Load wars) or enter its War ID", "warn");
   $("generate").disabled = true; $("barWrap").style.display = "block"; $("bar").style.width = "0";
   try {
     status("Reading the war report…");
@@ -669,25 +661,11 @@ function receipt() {
       a: x.s.assists, h: x.s.hosps, b: Math.round(x.bonus), p: Math.round(x.penalty), pay: x.pay}))};
 }
 // ---- one-click save: commit the receipt through the GitHub API ----
-// GitHub contents API: through the gatekeeper when it's on (CFG.ghproxy - it adds the faction's token for signed-in
-// leaders, so no token on this device), else straight to GitHub with the leader's own saved token.
+// GitHub contents API through the gatekeeper (CFG.ghproxy - it adds the faction's token for signed-in leaders, so no
+// token on this device). (Dec 14 2026) the leader's-own-token fallback and its box were removed (no keys on this page);
+// without the gatekeeper ghToken() is "" and Save receipt falls back to the manual save.
 const GHC = CFG.ghproxy || `https://api.github.com/repos/${CFG.repo}/contents/`;
-const ghToken = () => CFG.ghproxy ? "gate" : (load("hb_gh_token") || "");
-function ghRender() {
-  if (CFG.ghproxy) { $("ghBox").style.display = "none"; return; }        // gatekeeper saves - no token needed
-  $("ghState").textContent = ghToken() ? "saved ✓" : "not set (manual save)"; $("ghToken").value = ""; }
-$("ghSave").onclick = async () => {
-  const t = $("ghToken").value.trim(); if (!t) return;
-  try {   // check it can see the repo before keeping it
-    const r = await fetch(`https://api.github.com/repos/${CFG.repo}`, {headers: {Authorization: "Bearer " + t, Accept: "application/vnd.github+json"}});
-    if (!r.ok) throw new Error("GitHub said " + r.status);
-    const j = await r.json();
-    if (j.permissions && !j.permissions.push) throw new Error("token can read but not write - set Contents: Read and write");
-    save("hb_gh_token", t); ghRender(); alert("Token saved - Save receipt now commits directly.");
-  } catch (e) { alert("Token not saved: " + e.message); }
-};
-$("ghClear").onclick = () => { localStorage.removeItem("hb_gh_token"); ghRender(); };
-ghRender();
+const ghToken = () => CFG.ghproxy ? "gate" : "";
 async function ghCommit(path, text, message) {
   const bytes = new TextEncoder().encode(text); let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b));
   const r = await fetch(`${GHC}${path}`, {method: "PUT",
@@ -948,8 +926,8 @@ $("dlJson").onclick = () => { if (!lastResult) return; const a = document.create
 
 // ---------------- start ----------------
 // (Dec 13 2026) the receipt help text with the Payouts archive link was removed at the user's request
-const k = localStorage.getItem("hb_payout_key"); if (k) $("key").value = k;
-$("remember").onchange = e => { if (!e.target.checked) localStorage.removeItem("hb_payout_key"); };
+// (Dec 14 2026) no keys on this device any more: forget the API key / GitHub token older versions kept here
+try { localStorage.removeItem("hb_payout_key"); localStorage.removeItem("hb_gh_token"); } catch (e) { /* */ }
 S = Object.assign(defaults(), S);
 renderSettings();
 loadHosted();
