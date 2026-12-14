@@ -6561,6 +6561,8 @@ def optin_publish(out: Path, opt: dict, st: dict) -> dict:
 #     Key: FFSCOUTER_KEY secret (a Torn key registered on ffscouter.com). Missing -> the page says it's not set up.
 # Estimates are cached in data/ffs_cache.json (last good per player) for when FFScouter can't be reached.
 # Output: members' db/war_targets.json - no raw stats of OUR members (only the FF each target gives them).
+#   (Dec 14 2026) + the leaders' db/war_targets.json = the same with EVERY member's list; the members' copy leaves out lists
+#   built from battle stats shared with leaders only ("f": false) - see the 🔒 note in write_war_targets.
 # Live enemy status (hospital / travelling / okay) is read by the page from the gatekeeper (/m/war/enemy.json).
 # ==========================================================================
 FFS_CACHE_PATH = ROOT / "data" / "ffs_cache.json"
@@ -6629,6 +6631,8 @@ def write_war_targets(out: Path, raw: dict):
     we = _war_enemy(raw)
     if not we:
         _jdump(path, dict(base, war=None, enemy={}, members={}))
+        if leader_dir():
+            _jdump(out / leader_dir() / "db" / "war_targets.json", dict(base, war=None, enemy={}, members={}))
         return
     kind, w, them = we
     key = os.environ.get("TORN_API_KEY", "").strip()
@@ -6683,6 +6687,11 @@ def write_war_targets(out: Path, raw: dict):
             t.append([int(eid), round(ff, 2), round((1 + e["l"] / 200) * min(ff, 3), 2)])   # [enemy id, FF, est. respect]
         t.sort(key=lambda r: (-r[2], r[1]))
         members[pid] = {"n": m.get("name") or "?", "s": src, "t": t}
+        # 🔒 (Dec 14 2026, user: "5. Yes." - Torn terms / sharing compliance) a list built from a member's OWN shared battle
+        # stats gives their stat score away (FF = 1 + 8/3 x enemy / theirs, next to the enemy estimates), so it's only on
+        # the members' file when they share battle stats with the FACTION ("f"). Leaders-only sharers' lists are in the
+        # leaders' copy only; the gatekeeper hands each member their own (/m/war/targets.json, op war_ff).
+        members[pid]["f"] = src != "shared" or (((oi.get(pid) or {}).get("bs") or {}).get("share") == "faction")
     # 🔎 ROSTER STRENGTH (HB Suite 0.3.16 Enemy Scout, Dec 2 2026): how many of them / of us sit in each estimated
     # total-battle-stats band - counts only (no one's stats are published). Ours: shared stats, else FFScouter.
     def _band_counts(vals):
@@ -6703,9 +6712,11 @@ def write_war_targets(out: Path, raw: dict):
                 "them": _band_counts([float(e.get("b") or 0) for e in enemy.values()]), "us": _band_counts(our_tot)}
     for e in enemy.values():
         e.pop("_bss", None)
-    _jdump(path, dict(base, strength=strength, war={"kind": kind, "start": int(w.get("start") or 0), "end": int(w.get("end") or 0),
-                                 "enemy_id": int(them["id"]), "enemy": them.get("name") or "?"},
-                      enemy=enemy, members=members))
+    full = dict(base, strength=strength, war={"kind": kind, "start": int(w.get("start") or 0), "end": int(w.get("end") or 0),
+                                               "enemy_id": int(them["id"]), "enemy": them.get("name") or "?"}, enemy=enemy, members=members)
+    _jdump(path, dict(full, members={k: v for k, v in members.items() if v.get("f")}))     # members' copy: faction-visible lists only
+    if leader_dir():
+        _jdump(out / leader_dir() / "db" / "war_targets.json", full)                      # leaders' copy: every list
     print(f"War targets: {len(enemy)} enemies ({sum(1 for e in enemy.values() if e['bs'])} with estimates), "
           f"{len(members)} members ({sum(1 for v in members.values() if v['s'] == 'shared')} sharing stats, "
           f"{sum(1 for v in members.values() if v['s'] == 'ffs')} estimated)")

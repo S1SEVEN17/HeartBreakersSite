@@ -507,6 +507,8 @@ export default {
     if (area === "m" && rest === "scout.json") return Response.json(await scoutView(env), {headers: {"Cache-Control": "no-store"}});
     // War targets page (Nov 12 2026): the ranked-war enemy's members right now (status, last action) - Hub key
     if (area === "m" && rest === "war/enemy.json") return warEnemy(env);
+    // (Dec 14 2026) the war targets lists this member may see (🔒 leaders-only stat sharers' lists stay private)
+    if (area === "m" && rest === "war/targets.json") return warTargetsFor(env, who);
     // Scripts directory (scripts.html): every member reads the listings; leaders add / edit / remove them
     if (area === "m" && (rest === "scripts.json" || rest === "scripts")) return scriptsRoute(env, req, url, who);
     // leaders: 🧮 the War payout calculator's Torn reads with the leader's own stored Hub key (Dec 14 2026)
@@ -6182,14 +6184,31 @@ async function hubNowData(env) {
 // sent. {ok, none} with no war; {ok, gen (s), enemy_id, src: "shared" | "ffs" | "none", est: {id: [human, number]},
 // ff: {id: FF (uncapped)}}. The file is read at most once a minute per worker.
 let WAR_FF_CACHE = null;
-async function warFfView(env, who) {
+// (Dec 14 2026, 🔒 war targets privacy - user: "5. Yes.") the LEADERS' copy has every member's list (the members' copy
+// leaves out lists built from battle stats shared with leaders only); read here so each member still gets their own.
+// Falls back to the members' copy until the site has built the leaders' one.
+async function warTargetsFull(env) {
   const now = Date.now();
   if (!WAR_FF_CACHE || now - WAR_FF_CACHE.at > 60e3) {
-    const r = await env.ASSETS.fetch(new Request(`https://assets.local/${await physDir(env.MEMBER_DIR)}/db/war_targets.json`));
-    if (!r.ok) return {ok: false, error: "The war targets aren't built yet."};
+    let r = await env.ASSETS.fetch(new Request(`https://assets.local/${await physDir(env.LEADER_DIR)}/db/war_targets.json`));
+    if (!r.ok) r = await env.ASSETS.fetch(new Request(`https://assets.local/${await physDir(env.MEMBER_DIR)}/db/war_targets.json`));
+    if (!r.ok) return null;
     WAR_FF_CACHE = {at: now, d: await r.json()};
   }
-  const d = WAR_FF_CACHE.d || {};
+  return WAR_FF_CACHE.d || {};
+}
+// GET /m/war/targets.json (war-targets.html): the war targets data with only the lists this member may see - their own,
+// every list built from FFScouter's public estimates or from stats shared with the faction ("f"), and (leaders) all
+async function warTargetsFor(env, who) {
+  const d = await warTargetsFull(env);
+  if (!d) return Response.json({error: "not built"}, {status: 404, headers: {"Cache-Control": "no-store"}});
+  const me = String(Number(who.id)), members = {};
+  for (const [id, m] of Object.entries(d.members || {})) if (who.leader || id === me || !m || m.f !== false) members[id] = m;
+  return Response.json(Object.assign({}, d, {members}), {headers: {"Cache-Control": "no-store"}});
+}
+async function warFfView(env, who) {
+  const d = await warTargetsFull(env);
+  if (!d) return {ok: false, error: "The war targets aren't built yet."};
   if (!d.war || !d.war.enemy_id) return {ok: true, none: true};
   const est = {};
   for (const [id, e] of Object.entries(d.enemy || {})) if (e && (e.bs || e.b)) est[id] = [String(e.bs || "").slice(0, 12), Number(e.b) || 0];

@@ -7,7 +7,8 @@
   WAR TARGETS (Nov 12 2026, the user: "compare war targets estimated stats and estimated FF rating against our own
   members. This list would show which targets our members should attack for maximum score during wars").
   Members' folder (war-targets.html), published by generate.py write_profiles. Data:
-    db/war_targets.json  (generate.py write_war_targets - every full / war run while a ranked war is ongoing or upcoming)
+    war/targets.json     (Dec 14 2026: the gatekeeper's copy with only the lists this member may see - gate/worker.js
+                         warTargetsFor; was db/war_targets.json) (generate.py write_war_targets - every full / war run while a ranked war is ongoing or upcoming)
       {generated, band: [2.5, 3], ffs: FFScouter set up?, war: {kind, start, end, enemy_id, enemy} | null,
        enemy: {id: {n name, l level, bs FFScouter's estimate ("1.2b"), u estimate updated (s)}},
        members: {pid: {n name, s "shared" | "ffs" | "none", t: [[enemy id, FF, est. respect], ...] best first}}}
@@ -185,7 +186,7 @@ async function live() {
 
 (async () => {
   try {
-    [D, ME] = await Promise.all([fetch("db/war_targets.json", {cache: "no-store"}).then(r => r.json()),
+    [D, ME] = await Promise.all([fetch("war/targets.json", {cache: "no-store"}).then(r => r.json()),
                                  fetch("whoami.json", {cache: "no-store"}).then(r => r.ok ? r.json() : null).catch(() => null)]);
   } catch (e) { $("meta").textContent = "Couldn't load the war targets - try again later."; return; }
   if (!D.war) { $("meta").textContent = "No ranked war is ongoing or scheduled."; $("foot").textContent = `Checked ${ago(D.generated)}.`; return; }
