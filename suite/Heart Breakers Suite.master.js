@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.60
+// @version      0.3.61
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,7 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.61 (test) - 📜 TORN TERMS COMPLIANCE (Dec 14 2026, user: "Ensure our script abides by Torns TOS, along with their
+ *  v0.3.61 (Dec 14 2026) - PUBLISHED (user: "Push to main build.") - test build 0.3.60.156.
+ *  v0.3.61 - 📜 TORN TERMS COMPLIANCE (Dec 14 2026, user: "Ensure our script abides by Torns TOS, along with their
  *          API usage TOS" -> "Add the terms table for Torns API usage anywhere a key is asked for." / "Change War-Page
  *          reads to Focused only." / "3. Each click can be an independent action. One click opens the page, one click opens
  *          the tab. One click adds the name, one click clicks "Loan". Show a counter for how many clicks are needed for the
@@ -909,7 +910,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.60';
+    const VERSION = '0.3.61';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
