@@ -511,6 +511,8 @@ export default {
     if (area === "m" && rest === "war/targets.json") return warTargetsFor(env, who);
     // Scripts directory (scripts.html): every member reads the listings; leaders add / edit / remove them
     if (area === "m" && (rest === "scripts.json" || rest === "scripts")) return scriptsRoute(env, req, url, who);
+    // leaders: 📈 the Hub key's API usage (Dec 15 2026)
+    if (area === "l" && rest === "apiusage.json") return apiUsage(env, url);
     // leaders: 🧮 the War payout calculator's Torn reads with the leader's own stored Hub key (Dec 14 2026)
     if (area === "l" && rest.startsWith("torn/")) return tornProxy(env, req, url, who, rest.slice(5));
     // leaders: OC Management page (oc.html) - settings / deployed plan / shared rates (D1)
@@ -2333,6 +2335,69 @@ async function optinRoute(env, req, who) {
   }
 }
 // =====================================================================================================
+// 📈 API USAGE CHECK (Dec 15 2026, user picked "4" of the Torn API changes ideas: "The new is_cached and parameters fields
+// in the key log would let the Hub show calls per minute against Torn's limit of 100 per minute, how often reads come back
+// from Torn's cache, and which tool made each call"). GET /l/apiusage.json?pages=1-10 (leaders; Site settings → 📈 API
+// usage). Reads the HUB key's own request log (v2 key/log, 100 entries a page, newest first - each page is one call that
+// shows up in the log too) and answers with totals only: per-minute counts, the busiest minute, the cached share, and
+// counts by comment (which tool) and by request (section/selections, with one example of its parameters - no IPs, no
+// keys). Torn's 100 / minute is per PLAYER across all their keys, so the Hub key's log is the Hub's part of it (the
+// GitHub Actions key and the owner's own scripts show in their own key's log). Kept 60 s per page count.
+// Torn doesn't document the log's field names here; the code reads the likely ones and sends back the first entry's field
+// NAMES ("fields") so a mismatch shows on the page instead of silently counting nothing.
+// =====================================================================================================
+let APIU_CACHE = {};
+async function apiUsage(env, url) {
+  const J = (o, st) => Response.json(o, {status: st || 200, headers: {"Cache-Control": "no-store"}});
+  if (!env.HUB_TORN_KEY) return J({error: "The Hub has no Torn key set (HUB_TORN_KEY)."});
+  const pages = Math.max(1, Math.min(10, Number(url.searchParams.get("pages")) || 3)), now = Date.now();
+  const c0 = APIU_CACHE[pages]; if (c0 && now - c0.at < 60e3) return J(c0.d);
+  const rows = [];
+  for (let i = 0; i < pages; i++) {
+    let d;
+    try {
+      // API: Heart Breakers Hub - API usage check: the Hub key's own request log (v2 key/log, 100 entries)
+      const r = await fetch(`https://api.torn.com/v2/key/log?limit=100&offset=${i * 100}&comment=${encodeURIComponent(API_COMMENT)}`,
+        {headers: {Authorization: "ApiKey " + String(env.HUB_TORN_KEY).trim(), Accept: "application/json"}});
+      d = await r.json();
+    } catch (e) { if (!rows.length) return J({error: "Couldn't reach Torn just now - try again in a minute."}); break; }
+    if (d && d.error) { if (!rows.length) return J({error: `Torn said: ${d.error.error || "error " + d.error.code}`}); break; }
+    const lg = d && (d.log || d.logs || d.key_log);
+    const list = Array.isArray(lg) ? lg : (lg && typeof lg === "object" ? Object.values(lg) : []);
+    rows.push(...list);
+    if (list.length < 100) break;
+  }
+  const ts = e => Number(e.timestamp || e.time || e.date) || 0;
+  const cachedOf = e => e.is_cached === true || e.is_cached === 1 || e.cached === true;
+  const sel = e => { const x = e.selections != null ? e.selections : e.selection; return Array.isArray(x) ? x.join(",") : String(x == null ? "" : x); };
+  const req = e => `${String(e.type || e.section || "?")}${sel(e) ? " → " + sel(e) : ""}`;
+  const params = e => { let p = e.parameters != null ? e.parameters : e.params;
+    if (p && typeof p === "object") p = Object.entries(p).filter(([k]) => !/key/i.test(k)).map(([k, v]) => `${k}=${v}`).join("&");
+    return String(p || "").replace(/(^|&)key=[^&]*/gi, "").slice(0, 120); };
+  const live = rows.filter(e => e && ts(e));
+  const perMin = {}, byC = {}, byR = {};
+  let cached = 0;
+  for (const e of live) {
+    const m = Math.floor(ts(e) / 60); perMin[m] = (perMin[m] || 0) + 1;
+    const ch = cachedOf(e); if (ch) cached++;
+    const c = String(e.comment || "(no comment)").slice(0, 60), q = req(e).slice(0, 80);
+    const bc = byC[c] || (byC[c] = {n: 0, cached: 0}); bc.n++; if (ch) bc.cached++;
+    const br = byR[q] || (byR[q] = {n: 0, cached: 0, p: params(e)}); br.n++; if (ch) br.cached++;
+  }
+  const mins = Object.keys(perMin).map(Number).sort((a, b) => a - b);
+  const from = live.length ? Math.min(...live.map(ts)) : 0, to = live.length ? Math.max(...live.map(ts)) : 0;
+  let peak = {min: 0, n: 0}; for (const m of mins) if (perMin[m] > peak.n) peak = {min: m * 60, n: perMin[m]};
+  const span = Math.max(1, Math.round((to - from) / 60) + 1);
+  // the last 60 minutes the log covers, oldest first (0 = no request that minute)
+  const last = []; if (to) { const t0 = Math.floor(to / 60); for (let m = t0 - 59; m <= t0; m++) last.push(perMin[m] || 0); }
+  const top = (o, k) => Object.entries(o).map(([name, v]) => Object.assign({name}, v)).sort((a, b) => b.n - a.n).slice(0, k);
+  const d = {at: Math.floor(now / 1000), pages, n: live.length, from, to, span_min: span, avg: Math.round(live.length / span * 10) / 10,
+             peak, cached, last60: last, last60_end: to ? Math.floor(to / 60) * 60 : 0,
+             by_comment: top(byC, 15), by_request: top(byR, 25), fields: rows[0] ? Object.keys(rows[0]).slice(0, 20) : []};
+  APIU_CACHE[pages] = {at: now, d};
+  return J(d);
+}
+// =====================================================================================================
 // 🧮 LEADERS' TORN READS WITH THEIR HUB KEY (Dec 14 2026, user: "Remove the API keys from Payout calculator and Message
 // Builder, those should only use the APIs provided on the HUB site in your sharing tab"). The War payout calculator no
 // longer takes a key: it asks GET /l/torn/<path>?<query> and the gatekeeper reads Torn with the signed-in leader's OWN
@@ -3543,11 +3608,15 @@ async function hubMemberStatus(env) {
   return {at: r ? Number(r.as_of) || 0 : 0, m};
 }
 // a completed-crimes list -> the compact rows of oc_snap hub 'recent' (the Hub's pull and the feeder's upload)
+// (Dec 15 2026, Torn API changes) items: 0-quantity reward items aren't counted · paid: Torn's new payout 'amount' (money-only
+// crimes) also marks it paid, and rides along as amt (what Torn says it paid out)
 const ocRecentRows = list => (Array.isArray(list) ? list : []).filter(c => c && c.id && c.executed_at).map(c => {
   const rw = (c.rewards && typeof c.rewards === "object") ? c.rewards : {}, po = (rw.payout && typeof rw.payout === "object") ? rw.payout : null;
+  const amt = po && typeof po.amount === "number" && po.amount >= 0 ? po.amount : null;
   return {id: Number(c.id), name: String(c.name || "").slice(0, 60), ok: /^success/i.test(String(c.status || "")), at: Number(c.executed_at) || 0, money: Number(rw.money) || 0,
-          items: Array.isArray(rw.items) ? rw.items.length : 0, paid: !!(po && (po.paid_at || po.percentage != null || po.type)), paid_at: po ? Number(po.paid_at) || null : null,
-          pct: po && po.percentage != null ? Number(po.percentage) : null}; }).sort((a, b) => b.at - a.at).slice(0, 100);
+          items: Array.isArray(rw.items) ? rw.items.filter(it => !(it && it.quantity === 0)).length : 0,
+          paid: !!(po && (po.paid_at || po.percentage != null || po.type || amt != null)), paid_at: po ? Number(po.paid_at) || null : null,
+          pct: po && po.percentage != null ? Number(po.percentage) : null, amt}; }).sort((a, b) => b.at - a.at).slice(0, 100);
 // =====================================================================================================
 // 🧰 ARMORY TRACKER (Nov 17 2026, user: "Armory Tab. I want to create a current armory tracker, with alerts when certain
 // items are understocked ... With an estimated 'Restock' cost for each pulled from the item market." Answers:
