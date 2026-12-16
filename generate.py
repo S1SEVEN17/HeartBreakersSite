@@ -4235,7 +4235,8 @@ HISTORY_TABS = [("⚔️ Wars", "wars.html"), ("⛓️ Chains", "chains.html"), 
 MEMBER_DATA_TABS = [("💪 Stats", "stats.html")]   # (Nov 15 2026, user: "Remove War Readiness tab and sharing settings. Not needed." / "Yes remove them." - the readiness.html page is gone)
 PANEL_TABS = [("📢 Announcements", "announcements.html"), ("🖼️ Faction description", "description.html")]   # Torn panels
 SETTINGS_TABS = [("🏠 Homepage", "homepage.html"), ("🧭 Header", "header-editor.html"), ("🧩 Profile layout", "profile-default.html"),
-                 ("💬 Discord messages", "discord.html")]   # Nov 14 2026: the Discord message editor
+                 ("💬 Discord messages", "discord.html"),   # Nov 14 2026: the Discord message editor
+                 ("📈 API usage", "api.html")]              # Dec 15 2026: the Hub key's request log (tools/api_usage.html)
 TAB_CSS = ("<style>.hbtabs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:-4px 0 12px;font:14px system-ui,sans-serif}"
            ".hbtabs a{color:#ddd;text-decoration:none;background:#1a1012;border:1px solid #5c1c1a;border-radius:8px;padding:6px 14px}"
            ".hbtabs a.on{background:#e4382e;border-color:#e4382e;color:#fff;font-weight:600}</style>")
@@ -5089,6 +5090,9 @@ def write_homepages(out: Path, cfg: dict = None):
     (lout / "discord.html").write_text(inline_panelkit((ROOT / "tools" / "discord_editor.html").read_text(encoding="utf-8"))
                                        .replace("__CONFIG__", json.dumps(dconf).replace("</", "<\\/"))
                                        .replace("__MENU__", leader_menu("") + tab_bar(SETTINGS_TABS, "discord.html")), encoding="utf-8")
+    # 📈 API usage (leaders, Dec 15 2026) - the Hub key's request log, read through the gatekeeper (gate/worker.js apiUsage)
+    (lout / "api.html").write_text((ROOT / "tools" / "api_usage.html").read_text(encoding="utf-8")
+                                   .replace("__MENU__", leader_menu("") + tab_bar(SETTINGS_TABS, "api.html")), encoding="utf-8")
     # the Header editor (leaders, Nov 2026) - config.json "site_header": the members' header + the leaders' extra items
     hconf = {"repo": REPO, "branch": "main", "ghproxy": gh_proxy_url(), "pages": SITE_PAGES, "default": header_default(),
              "css": MENU_CSS}
@@ -5281,7 +5285,7 @@ def build_databases(raw: dict, cfg: dict) -> dict:
     crimes = sorted(({"id": int(cid) if str(cid).isdigit() else cid, "prev": c.get("prev"),
                       "t": c.get("executed_at"), "name": c.get("name"), "diff": c.get("difficulty"),
                       "status": c.get("status"), "money": c.get("money", 0), "items": c.get("items", 0),
-                      "respect": c.get("respect", 0), "m": c.get("members", [])}
+                      "pa": c.get("pa"), "respect": c.get("respect", 0), "m": c.get("members", [])}
                      for cid, c in (crimes_raw.items() if isinstance(crimes_raw, dict) else enumerate(crimes_raw))),
                     key=lambda c: c["t"] or 0)
     crime_shares(crimes)
@@ -6918,7 +6922,9 @@ def position_rank(pos) -> int:
 
 
 def crime_shares(crimes: list):
-    """Organized crime payouts: CRIME_TAX (20%) goes to the faction, the other 80% is split EVENLY between every
+    """(Dec 15 2026) when Torn says what it actually paid the members ("pa" - rewards.payout.amount, oc_paid_amount), that
+    amount is split instead of the assumed 80%.
+    Organized crime payouts: CRIME_TAX (20%) goes to the faction, the other 80% is split EVENLY between every
     participating member - including the members of its prerequisite crime(s) (previous_crime_id, e.g. No Reserve
     before Bidding War; chains of several are followed back). Sets on each crime:
       split = how many member slots share the payout (this crime + its prerequisites)
@@ -6936,7 +6942,9 @@ def crime_shares(crimes: list):
             x = by_id[x["prev"]]
             chain.append(x)
         split = sum(len(y.get("m") or []) for y in chain)
-        share = int(c["money"] * (1 - CRIME_TAX) / split) if split else 0
+        # (Dec 15 2026) what Torn actually paid ("pa", oc_paid_amount) when known; else the usual 80% of the payout
+        pool = c["pa"] if isinstance(c.get("pa"), (int, float)) and c["pa"] > 0 else c["money"] * (1 - CRIME_TAX)
+        share = int(pool / split) if split else 0
         c["split"], c["share"] = split, share
         for y in chain[1:]:
             if not y.get("money"):             # a prerequisite that paid nothing itself
@@ -9130,7 +9138,7 @@ def recap_detail(start: int, end: int, whist: dict, chist: dict, members: list,
     call = (crimes or {}).get("crimes", {})
     # member income: the faction keeps CRIME_TAX (20%), the rest is split evenly between everyone in the crime
     # AND its prerequisite crime(s) (crime_shares - e.g. No Reserve's members share Bidding War's payout)
-    sh_ = [{"id": int(k) if str(k).isdigit() else k, "prev": v.get("prev"), "money": v.get("money", 0),
+    sh_ = [{"id": int(k) if str(k).isdigit() else k, "prev": v.get("prev"), "money": v.get("money", 0), "pa": v.get("pa"),
             "status": v.get("status"), "name": v.get("name"), "m": v.get("members", [])} for k, v in call.items()]
     crime_shares(sh_)
     share_of = {str(x["id"]): x["share"] for x in sh_}
@@ -9924,8 +9932,31 @@ def oc_reward_items(rw) -> list:
         if isinstance(it, dict):
             iid = it.get("id") or it.get("item_id") or it.get("ID")
             if iid:
-                out.append([int(iid), int(it.get("quantity") or it.get("amount") or 1)])
+                # (Dec 15 2026) a listed quantity of 0 is 0 (Torn used to list such items; they're skipped) - was "or 1"
+                q_ = it.get("quantity", it.get("amount"))
+                q_ = 1 if q_ is None else int(q_ or 0)
+                if q_ > 0:
+                    out.append([int(iid), q_])
     return out
+
+
+def oc_paid_amount(rw, n_slots: int = 0):
+    """(Dec 15 2026, Torn API change: "Added 'amount' to 'rewards' -> 'payout' ... when rewards were money only") the money
+    Torn actually paid this crime's members IN TOTAL - None when the API doesn't give it (item rewards, not paid yet, older
+    crimes). Torn doesn't document whether 'amount' is the total or each member's share, so it's checked against the
+    payout percentage when there is one: amount ~ money x % -> the total; amount x members ~ money x % -> per member."""
+    if not isinstance(rw, dict):
+        return None
+    po = rw.get("payout")
+    a = po.get("amount") if isinstance(po, dict) else None
+    if not isinstance(a, (int, float)) or isinstance(a, bool) or a < 0:
+        return None
+    pct, money = po.get("percentage"), rw.get("money")
+    if isinstance(pct, (int, float)) and isinstance(money, (int, float)) and money > 0 and n_slots > 1:
+        want = money * pct / 100.0
+        if abs(a - want) > max(2, want * 0.02) and abs(a * n_slots - want) <= max(2, want * 0.02):
+            return int(a * n_slots)                 # it was each member's share
+    return int(a)
 
 
 def oc_payout_pct(rw):
@@ -10075,7 +10106,15 @@ def update_crime_history(key: str) -> dict:
     for c in crimes:
         cid = str(c.get("id"))
         rw = c.get("rewards") or {}
-        n_items = sum(int(x.get("quantity") or 1) for x in _as_list(rw.get("items"))) if isinstance(rw, dict) else 0
+        # (Dec 15 2026) quantity 0 counts as 0 (was "or 1": Torn listed 0-quantity reward items until its Dec 2026 fix)
+        n_items = sum((1 if x.get("quantity") is None else int(x.get("quantity") or 0)) for x in _as_list(rw.get("items"))
+                      if isinstance(x, dict)) if isinstance(rw, dict) else 0
+        pa_ = oc_paid_amount(rw, len([u for u in (_slot_user(sl) for sl in _as_list(c.get("slots"))) if u]))
+        # (Dec 15 2026) the exact paid amount ("pa") arrives when the crime is paid out - fill it in then (+ its %)
+        if cid in saved and pa_ is not None and saved[cid].get("pa") != pa_:
+            saved[cid]["pa"] = pa_
+            saved[cid]["pp"] = oc_payout_pct(rw) if oc_payout_pct(rw) is not None else saved[cid].get("pp")
+            added += 1
         if cid in saved and ("items" not in saved[cid] or "prev" not in saved[cid] or "slots" not in saved[cid]
                              or "ritems" not in saved[cid]):
             saved[cid]["items"] = n_items
@@ -10099,7 +10138,7 @@ def update_crime_history(key: str) -> dict:
                       # [member id, role, checkpoint pass rate %] per slot - the Team Builder's history rates
                       "slots": oc_slots(c),
                       # [[item id, quantity]] rewarded + % of the reward paid out to members (Team Builder $/day)
-                      "ritems": oc_reward_items(rw), "pp": oc_payout_pct(rw)}
+                      "ritems": oc_reward_items(rw), "pp": oc_payout_pct(rw), "pa": pa_}
         added += 1
     if True:                                # always save (records the fetch time)
         CRIME_HIST_PATH.parent.mkdir(exist_ok=True)

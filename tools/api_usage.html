@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Heart Breakers - API usage</title>
+<!--
+  📈 API USAGE (leaders' folder: api.html, published by generate.py write_homepages, Site settings tab). Dec 15 2026.
+  User picked "4" of the ideas from Torn's API changes: "The new is_cached and parameters fields in the key log would let
+  the Hub show calls per minute against Torn's limit of 100 per minute, how often reads come back from Torn's cache, and
+  which tool made each call."
+  Reads GET apiusage.json?pages=N (gate/worker.js apiUsage - the HUB key's own request log, v2 key/log, 100 entries a
+  page; each page is one Torn call; the gatekeeper keeps an answer 60 s). Only totals come back - no IPs, no keys.
+  Shows: requests read and the time they cover, the busiest minute vs Torn's 100 / minute, the average per minute, the
+  share answered from Torn's cache, the last 60 minutes as bars, and tables by tool (comment) and by request
+  (section → selections, with one example of its parameters).
+  Torn's limit is per PLAYER across all their keys: this is the Hub key's part (the GitHub Actions key and the owner's own
+  scripts show in their own keys' logs). If the log comes back but nothing is counted, "fields" lists the field names
+  Torn used, so apiUsage can be pointed at the right ones.
+  __MENU__ filled in by generate.py.
+-->
+<style>
+:root{--bg:#100a0b;--card:#1a1012;--edge:#5c1c1a;--red:#e4382e;--gold:#e8be5a;--txt:#ddd;--mut:#9a9a9c}
+body{background:var(--bg);color:var(--txt);font:14px system-ui,sans-serif;margin:0 auto;padding:12px;max-width:980px}
+h1{color:var(--red);font-size:20px;text-align:center;margin:6px 0 4px}.sub{color:var(--mut);font-size:13px;text-align:center;margin:0 0 12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin-bottom:12px}
+select,button{background:#2a1416;color:#eee;border:1px solid #6b2420;border-radius:8px;padding:8px 12px;font:inherit}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.tile{background:var(--card);border:1px solid var(--edge);border-radius:10px;padding:10px;text-align:center}
+.tile b{display:block;font-size:22px;color:#fff;font-variant-numeric:tabular-nums}.tile span{color:var(--mut);font-size:12px}
+.tile.warn b{color:var(--gold)}.tile.bad b{color:#ff6b5e}
+.card{background:var(--card);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.card h2{color:var(--gold);font-size:13px;letter-spacing:1px;text-transform:uppercase;margin:0 0 8px}
+.bars{display:flex;align-items:flex-end;gap:2px;height:110px;margin-top:16px;border-bottom:1px solid #3a2a2c;position:relative}
+.bars i{flex:1;background:#6b4a18;border-radius:2px 2px 0 0;min-height:1px}.bars i.hi{background:var(--gold)}.bars i.over{background:var(--red)}
+.bars .lim{position:absolute;left:0;right:0;border-top:1px dashed #ff6b5e;font-size:10px;color:#ff6b5e}
+.ax{display:flex;justify-content:space-between;color:var(--mut);font-size:11px;margin-top:3px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;border-top:1px solid #2a1416;text-align:left;vertical-align:top}
+th{color:var(--gold);font-weight:600;border-top:0}td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td small{color:var(--mut);word-break:break-all}.note{color:var(--mut);font-size:12px;text-align:center;margin:8px 0 20px}
+.err{background:#3a1416;border:1px solid #6b2420;color:#ffb4ae;border-radius:8px;padding:10px;text-align:center;margin-bottom:12px}
+.wrap{overflow-x:auto}
+</style></head>
+<body>
+__MENU__
+<h1>📈 API usage</h1>
+<p class="sub">The Hub key's own request log, from Torn - calls per minute, cache hits and which tool made them</p>
+<div class="bar">
+  <label>Read the last <select id="pages"><option value="1">100</option><option value="3" selected>300</option><option value="5">500</option><option value="10">1,000</option></select> requests</label>
+  <button class="go" id="go">Refresh</button>
+</div>
+<div id="err" class="err" style="display:none"></div>
+<div class="tiles" id="tiles"></div>
+<div class="card"><h2>Last 60 minutes the log covers</h2><div class="bars" id="bars"></div><div class="ax" id="ax"></div></div>
+<div class="card"><h2>By tool (comment)</h2><div class="wrap"><table id="tc"></table></div></div>
+<div class="card"><h2>By request</h2><div class="wrap"><table id="tr"></table></div></div>
+<p class="note">Torn allows 100 requests a minute per player across ALL their keys - this page shows the Hub key's part.
+Each 100 requests read here is one call, and it shows in the log too. The answer is kept for a minute.</p>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const num = n => Number(n || 0).toLocaleString("en-US");
+const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "-";
+const tm = t => t ? new Date(t * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}) : "-";
+const hm = t => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+async function load() {
+  $("go").disabled = true; $("go").textContent = "Reading…"; $("err").style.display = "none";
+  try {
+    const r = await fetch("apiusage.json?pages=" + $("pages").value, {cache: "no-store", credentials: "same-origin"});
+    if (r.status === 401) throw new Error("Sign in to the Hub again.");
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    draw(d);
+  } catch (e) { $("err").textContent = e.message || "Couldn't load the usage."; $("err").style.display = ""; }
+  $("go").disabled = false; $("go").textContent = "Refresh";
+}
+function draw(d) {
+  const pk = d.peak || {n: 0}, cls = pk.n >= 90 ? "bad" : pk.n >= 60 ? "warn" : "";
+  $("tiles").innerHTML = [
+    [num(d.n), `requests · ${tm(d.from)} → ${tm(d.to)} (${num(d.span_min)} min)`, ""],
+    [`${pk.n} / 100`, pk.n ? `busiest minute · ${tm(pk.min)}` : "busiest minute", cls],
+    [d.avg, "average per minute", ""],
+    [pct(d.cached, d.n), `answered from Torn's cache (${num(d.cached)})`, ""]
+  ].map(([b, s, c]) => `<div class="tile ${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+  // bars scale to the busiest minute (at least 10); from 60 / min up the scale reaches 100 and Torn's limit line shows
+  const L = d.last60 || [], top = Math.max(10, ...L), cap = top >= 60 ? Math.max(top, 100) : top, scale = v => Math.round(v / cap * 100);
+  const lim = cap >= 100 ? `<div class="lim" style="bottom:${scale(100)}%">100 / min</div>` : "";
+  $("bars").innerHTML = lim + L.map(v => `<i class="${v >= 90 ? "over" : v >= 60 ? "hi" : ""}" style="height:${scale(v)}%" title="${v} requests"></i>`).join("");
+  $("ax").innerHTML = d.last60_end ? `<span>${hm(d.last60_end - 59 * 60)}</span><span>max ${Math.max(0, ...L)} / min</span><span>${hm(d.last60_end)}</span>` : "";
+  $("tc").innerHTML = "<tr><th>Tool</th><th class='n'>Requests</th><th class='n'>Cached</th></tr>" + (d.by_comment || []).map(x =>
+    `<tr><td>${esc(x.name)}</td><td class="n">${num(x.n)}</td><td class="n">${pct(x.cached, x.n)}</td></tr>`).join("");
+  $("tr").innerHTML = "<tr><th>Request</th><th class='n'>Requests</th><th class='n'>Cached</th></tr>" + (d.by_request || []).map(x =>
+    `<tr><td>${esc(x.name)}${x.p ? `<br><small>${esc(x.p)}</small>` : ""}</td><td class="n">${num(x.n)}</td><td class="n">${pct(x.cached, x.n)}</td></tr>`).join("");
+  if (!d.n && (d.fields || []).length) { $("err").textContent = "Torn answered, but nothing could be counted - log fields: " + d.fields.join(", "); $("err").style.display = ""; }
+}
+$("go").onclick = load;
+load();
+</script>
+</body></html>
