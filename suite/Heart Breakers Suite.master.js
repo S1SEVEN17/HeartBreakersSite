@@ -25,6 +25,8 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.62 (test) - 🧲 Top Mount: one badge on the heart (user: "Notifications are overlapping eachother.") - the leaders'
+ *          red alert badge (Alerts + Vault queue) no longer sits on top of the Top Mount badge; its count is added to it.
  *  v0.3.61 (Dec 14 2026) - PUBLISHED (user: "Push to main build.") - test build 0.3.60.156.
  *  v0.3.61 - 📜 TORN TERMS COMPLIANCE (Dec 14 2026, user: "Ensure our script abides by Torns TOS, along with their
  *          API usage TOS" -> "Add the terms table for Torns API usage anywhere a key is asked for." / "Change War-Page
@@ -1845,6 +1847,10 @@
             #torn-dock .hbs-tmb.g{background:#3ecf6e;color:#0b2a14;}
             #torn-dock .torn-dock-pill .hbs-tmb{top:-4px;right:-12px;min-width:18px;height:18px;font-size:11px;line-height:14px;}
             #torn-dock.torn-dock--top .hbs-loc{display:none;}   /* 0.3.27 - no alert wording on the Top Mount */
+            /* (test, user: "Notifications are overlapping eachother.") on the Top Mount the leaders' red alert badge
+               (.hbs-badge.hbs-lb - Alerts + Vault queue) sat on the same corner as the Top Mount badge: it's hidden there and
+               its count is folded into the one Top Mount badge (topMountBadge) */
+            #torn-dock.torn-dock--top #hbs-launcher .hbs-badge.hbs-lb{display:none !important;}
             /* 0.3.28 - 🧲 TOP MOUNT (user: "This Heart icon should be the main icon for the Top Mount. Alerts should just be
                badges on the icon." / "Top Mounted should always be visible, no need for a minimize arrow."):
                always open (no ⌃ / round button), the heart first and still there while the Suite is open (amber edge = open),
@@ -8433,6 +8439,10 @@
         else if (t && t.classList.contains('amber')) amber++;
         const k = ocAlKeys(), ack = store.get(K.ntfAlAck, []);
         if (!TT) {
+            // (test, user: "Notifications are overlapping eachother.") + the leaders' alert badge (Alerts + Vault queue,
+            // drawBadges) - one badge on the Top Mount instead of two stacked on the heart; red, like that badge
+            const lb = launcher.querySelector('.hbs-badge.hbs-lb');
+            if (lb) red += parseInt(lb.textContent, 10) || 0;
             if (k.join) red++;
             else if (k.oc && k.oc !== store.get(K.ocAlAck, '')) green++;
             green += k.ntf.filter(x => !ack.includes(x)).length;
