@@ -2391,7 +2391,11 @@ async function apiUsage(env, url) {
   // the last 60 minutes the log covers, oldest first (0 = no request that minute)
   const last = []; if (to) { const t0 = Math.floor(to / 60); for (let m = t0 - 59; m <= t0; m++) last.push(perMin[m] || 0); }
   const top = (o, k) => Object.entries(o).map(([name, v]) => Object.assign({name}, v)).sort((a, b) => b.n - a.n).slice(0, k);
-  const d = {at: Math.floor(now / 1000), pages, n: live.length, from, to, span_min: span, avg: Math.round(live.length / span * 10) / 10,
+  // (Dec 17 2026) + what went wrong in the Hub's last 3-minute run (oc_snap hub 'pull:errors' - step names + Torn's error
+  // codes only), so a stalled reading (e.g. the loaned utilities) shows its cause here
+  let errs = null;
+  try { const e = await ocSnapGet(env, "hub", "pull:errors"); errs = e ? {at: Number(e.as_of) || 0, list: Array.isArray(e.data) ? e.data.slice(0, 20) : []} : null; } catch (x) { /* */ }
+  const d = {at: Math.floor(now / 1000), pages, n: live.length, from, to, span_min: span, avg: Math.round(live.length / span * 10) / 10, errs,
              peak, cached, last60: last, last60_end: to ? Math.floor(to / 60) * 60 : 0,
              by_comment: top(byC, 15), by_request: top(byR, 25), fields: rows[0] ? Object.keys(rows[0]).slice(0, 20) : []};
   APIU_CACHE[pages] = {at: now, d};
@@ -3722,7 +3726,10 @@ function loanRowsOf(d, members) {
   const out = [];
   for (const it of arr) { if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === "0" || it.loaned_to === "") continue;
     const iid = Number(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id) || 0; if (!iid) continue;
-    for (const tok of String(it.loaned_to).split(",")) { const pid = parseInt(String(tok).trim(), 10);
+    // (Dec 17 2026, user: "The hub is failing to pick up the loaned items? Latest read was 2 days ago") loaned_to can come
+    // as "1,2", a number, or a LIST - of ids or of {id, ...} (generate.py's armory_loans has read all three since Nov 19)
+    const lt = it.loaned_to, toks = Array.isArray(lt) ? lt.map(x => x && typeof x === "object" ? (x.id != null ? x.id : x.user_id) : x) : String(lt).split(",");
+    for (const tok of toks) { const pid = parseInt(String(tok == null ? "" : tok).trim(), 10);
       if (!pid || (members && !members.has(pid))) continue;                 // ex-members ignored
       out.push({pid, iid, item: String(it.name || "#" + iid).slice(0, 60)}); } }
   return out;
@@ -3750,7 +3757,21 @@ async function armoryPull(env, now, ops, crimes, minAge) {
   // every run) Torn's v2 faction endpoint has no medical / drugs / boosters / utilities lists, so the v2 try failed every
   // time and the v1 read followed it; the "v2 doesn't work" memory (ARMORY_V2_BAD) lived in the Worker instance and was
   // lost on every restart. Now straight to v1: ONE call per read.
-  const d = await tornV1(env, "faction/?selections=" + SEL);
+  // (Dec 17 2026, user: "The hub is failing to pick up the loaned items? Latest read was 2 days ago") when the combined
+  // read fails, the loans are still read on their own - utilities alone, the same read the site update makes every run
+  // (generate.py armory_loans) - so a problem with the stock lists can't freeze the loans; the stock error is still
+  // recorded (pull:errors, shown on 📈 API usage)
+  let d;
+  try { d = await tornV1(env, "faction/?selections=" + SEL); }
+  catch (e) {
+    try {
+      const u = await tornV1(env, "faction/?selections=utilities");   // API: Heart Breakers Hub - loaned utilities (fallback, ONE call)
+      const mem = await currentMembers(env).catch(() => null), rows = loanRowsOf(u, mem && mem.size >= 5 ? mem : null);
+      if (rows) { putLoans({rows, at: now, seats, kick: false}); delete LIVE_MEMO["loans:util"];
+        await busNote(env, null, "loans", ocHash(JSON.stringify(rows.map(x => [x.pid, x.iid]).sort()))); }
+    } catch (e2) { throw new Error(String(e.message || e) + " · utilities: " + String(e2.message || e2)); }
+    throw new Error(String(e.message || e) + " (stock) · loans read on their own");
+  }
   { const mem = await currentMembers(env).catch(() => null), rows = loanRowsOf(d, mem && mem.size >= 5 ? mem : null);
     if (rows) { putLoans({rows, at: now, seats, kick: false}); delete LIVE_MEMO["loans:util"];
       await busNote(env, null, "loans", ocHash(JSON.stringify(rows.map(x => [x.pid, x.iid]).sort()))); }   // 📡 HUB PUSH (only when the list changed)
