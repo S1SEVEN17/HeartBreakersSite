@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.61.160
+// @version      0.3.61.161
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.61.160';
+    const VERSION = '0.3.61.161';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -7678,7 +7678,8 @@
         if (S && S.arm_tabs && typeof S.arm_tabs === 'object') store.set(K.armTabs, S.arm_tabs);
         const C = loanRead(), at = num(S.loaned_at), v = num(S.loaned_v);
         if (!at || !Array.isArray(S.loaned)) return false;
-        if (!force && C.usrc === 'hub' && v <= num(C.uv)) return false;
+        const uvOk = num(C.uv) && num(C.uv) <= Date.now() + 60000;
+        if (!force && C.usrc === 'hub' && uvOk && (v === num(C.uv) || at < num(C.uts))) return false;
         if (!force && C.usrc === 'me' && num(C.uts) > at) return false;
         loanWrite({ unused: S.loaned.filter(e => e && (N.byId[e.pid] || {}).current !== false).map(e => ({ pid: num(e.pid), name: nameOf(N, e.pid), iid: num(e.iid), item: e.item || '#' + e.iid })),
             uts: at, usrc: 'hub', uv: v });

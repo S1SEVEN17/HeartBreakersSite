@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.62 (test) - 🧰 Loans stuck on an old Hub reading (user: "This is still showing the same loans and read time"):
+ *          a remembered Hub version dated in the future blocked every newer list - only the same version (or an older
+ *          reading) is skipped now.
  *  v0.3.62 (test) - 🧰 Loans ↻ Refresh (Torn's Dec 2026 API changes recheck): reads utilities sent as a list or an object
  *          and borrowers sent as text or a list (same as the Hub); a Torn answer without utilities is an error - nothing is
  *          saved or sent to the Hub, so an empty list can't replace the faction's loans.
@@ -10090,7 +10093,13 @@
         if (S && S.arm_tabs && typeof S.arm_tabs === 'object') store.set(K.armTabs, S.arm_tabs);   // (0.2.91) item -> tab
         const C = loanRead(), at = num(S.loaned_at), v = num(S.loaned_v);
         if (!at || !Array.isArray(S.loaned)) return false;
-        if (!force && C.usrc === 'hub' && v <= num(C.uv)) return false;             // nothing new (or an older, remembered answer)
+        // (0.3.62 test, user: "This is still showing the same loans and read time ... Nothing has changed after the update.")
+        // was "v <= uv": the Hub's version is the time its loans row was written - a row once dated AHEAD of now (repaired
+        // on the Hub Dec 17 2026) left a future uv on this device, so every later (smaller) version was refused for good.
+        // Now only the SAME version is skipped, or an older reading (its loans time, at, behind the one shown); a stored
+        // version in the future is ignored.
+        const uvOk = num(C.uv) && num(C.uv) <= Date.now() + 60000;
+        if (!force && C.usrc === 'hub' && uvOk && (v === num(C.uv) || at < num(C.uts))) return false;   // nothing new
         if (!force && C.usrc === 'me' && num(C.uts) > at) return false;             // your own Refresh is newer
         loanWrite({ unused: S.loaned.filter(e => e && (N.byId[e.pid] || {}).current !== false).map(e => ({ pid: num(e.pid), name: nameOf(N, e.pid), iid: num(e.iid), item: e.item || '#' + e.iid })),
             uts: at, usrc: 'hub', uv: v });

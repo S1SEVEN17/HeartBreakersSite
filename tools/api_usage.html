@@ -94,7 +94,9 @@ function draw(d) {
     `<tr><td>${esc(x.name)}${x.p ? `<br><small>${esc(x.p)}</small>` : ""}</td><td class="n">${num(x.n)}</td><td class="n">${pct(x.cached, x.n)}</td></tr>`).join("");
   // (Dec 17 2026) the Hub's last 3-minute run: what failed (step: Torn's error)
   const E = d.errs; $("errc").style.display = E ? "" : "none";
-  if (E) $("errl").innerHTML = (E.list.length ? E.list.map(x => `<div>⚠ ${esc(x)}</div>`).join("") : "<div>✅ No problems</div>") + `<div class="note" style="text-align:left;margin:6px 0 0">Run at ${tm(Math.floor(E.at / 1000))}</div>`;
+  if (E) $("errl").innerHTML = (E.list.length ? E.list.map(x => `<div>⚠ ${esc(x)}</div>`).join("") : "<div>✅ No problems</div>") + `<div class="note" style="text-align:left;margin:6px 0 0">Run at ${tm(Math.floor(E.at / 1000))}</div>`
+    // (Dec 17 2026) the stored loans reading: read at / row written at (the version the Suite compares) / how many
+    + (d.loans ? `<div class="note" style="text-align:left;margin:4px 0 0">🧰 Loans: ${d.loans.n == null ? "?" : num(d.loans.n)} out on loan · read ${tm(Math.floor(d.loans.at / 1000))} · saved ${tm(Math.floor(d.loans.as_of / 1000))}${d.loans.as_of > Date.now() + 60000 ? " ⚠ dated ahead" : ""}</div>` : "");
   if (!d.n && (d.fields || []).length) { $("err").textContent = "Torn answered, but nothing could be counted - log fields: " + d.fields.join(", "); $("err").style.display = ""; }
 }
 $("go").onclick = load;
