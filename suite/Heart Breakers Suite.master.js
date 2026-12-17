@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.61
+// @version      0.3.62
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,28 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.62 (Dec 17 2026) - PUBLISHED (user: "This worked. Publish to main build.") - test builds 0.3.61.158 - 0.3.61.165.
+ *  v0.3.62 - 🧰 Loans from your own key (user: "Pull a fresh API log for loans. Do not rely on the HUB. Cache this
+ *          result for up to 15 minutes locally, unless a change in crimes happens." -> "Cache for 5 minutes, not 15."): loan staff with a key read the loaned
+ *          utilities themselves when the OC tab opens - kept 5 minutes on the device, read again sooner when the item seats
+ *          in crimes change; ↻ Refresh always reads now. The Hub's list is only used without a key.
+ *  v0.3.62 - 📱 TornPDA storage full (user: "It works fine on desktop, but not on PDA."): a save that fails frees the
+ *          Suite's throw-away caches and tries again; if it still fails the value is kept for the page (shown current) and
+ *          the Loans card warns that the device's storage is full. Before, failed saves were ignored and old copies stayed.
+ *  v0.3.62 - 🧰 Loans stuck on an old Hub reading (user: "This is still showing the same loans and read time"):
+ *          a remembered Hub version dated in the future blocked every newer list - only the same version (or an older
+ *          reading) is skipped now.
+ *  v0.3.62 - 🧰 Loans ↻ Refresh (Torn's Dec 2026 API changes recheck): reads utilities sent as a list or an object
+ *          and borrowers sent as text or a list (same as the Hub); a Torn answer without utilities is an error - nothing is
+ *          saved or sent to the Hub, so an empty list can't replace the faction's loans.
+ *  v0.3.62 - 🔔 Leader alerts stay cleared once seen (user: "Alerts aren't clearing when you view them. Once you
+ *          see an alert, they shouldn't reappear as a notification unless something with that same alert changes."): each alert
+ *          is remembered by what it's about, not its text (drifting numbers - idle days, pay / day, pass rates - made "new" ones).
+ *  v0.3.62 - 📦 Armoury Retrieve on PDA (user: "Loan retrievals aren't working correctly on PDA. They aren't being
+ *          detected even though the loan is highlighted."): the loaned copy is also matched by the member's name, on the open
+ *          tab; "not found" now says who each copy on the tab is loaned to.
+ *  v0.3.62 - 🧲 Top Mount: one badge on the heart (user: "Notifications are overlapping eachother.") - the leaders'
+ *          red alert badge (Alerts + Vault queue) no longer sits on top of the Top Mount badge; its count is added to it.
  *  v0.3.61 (Dec 14 2026) - PUBLISHED (user: "Push to main build.") - test build 0.3.60.156.
  *  v0.3.61 - 📜 TORN TERMS COMPLIANCE (Dec 14 2026, user: "Ensure our script abides by Torns TOS, along with their
  *          API usage TOS" -> "Add the terms table for Torns API usage anywhere a key is asked for." / "Change War-Page
@@ -910,7 +932,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.61';
+    const VERSION = '0.3.62';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -1027,14 +1049,35 @@
     // ---------------------------------------------------------------------
     // STORAGE (GM_* with localStorage fallback)
     // ---------------------------------------------------------------------
+    // (0.3.62 test, user: "It works fine on desktop, but not on PDA." - the Loans list stayed on a 3-day-old copy on TornPDA
+    // while the Hub's was fresh) TornPDA keeps script data in the PAGE's storage (localStorage, ~5 MB shared with Torn and
+    // every other script). Once it's full every save fails - and failures were ignored, so the device kept showing the last
+    // copy that did save. Now a failed save:
+    //   1. frees the Suite's own throw-away caches (STORE_EVICT - all re-read from FFScouter / the Hub when needed) once,
+    //      and tries again;
+    //   2. if it still can't be saved, keeps the value in memory for this page (storeMem), so what you see is current, and
+    //      flags storeFull (a warning on the Loans card). A later save that works drops the memory copy.
+    const storeMem = {};
+    let storeFull = 0;                                          // ms of the last save that couldn't be kept
+    const STORE_EVICT = ['hbs_ff_cache', 'hbs_ow_ff', 'hbs_our_ff', 'hbs_war_ff', 'hbs_ann_cache'];
+    let storeEvicted = false;
+    const storeRaw = (k, v) => {
+        try { if (typeof GM_setValue === 'function') { GM_setValue(k, v); return true; } } catch (e) { /* fall through */ }
+        try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
+    };
     const store = {
         get(k, d) {
+            if (Object.prototype.hasOwnProperty.call(storeMem, k)) return storeMem[k];
             try { if (typeof GM_getValue === 'function') { const v = GM_getValue(k, undefined); return v === undefined ? d : v; } } catch (e) { /* fall through */ }
             try { const raw = localStorage.getItem(k); return raw === null ? d : JSON.parse(raw); } catch (e) { return d; }
         },
         set(k, v) {
-            try { if (typeof GM_setValue === 'function') { GM_setValue(k, v); return; } } catch (e) { /* fall through */ }
-            try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ }
+            if (storeRaw(k, v)) { delete storeMem[k]; return; }
+            if (!storeEvicted) { storeEvicted = true;
+                STORE_EVICT.forEach(x => { if (x === k) return; try { if (typeof GM_setValue === 'function') GM_setValue(x, null); } catch (e) { /* */ }   // null = an empty cache (read back as "nothing saved")
+                    try { localStorage.removeItem(x); } catch (e) { /* */ } });
+                if (storeRaw(k, v)) { delete storeMem[k]; return; } }
+            storeMem[k] = v; storeFull = Date.now();
         },
     };
 
@@ -1845,6 +1888,10 @@
             #torn-dock .hbs-tmb.g{background:#3ecf6e;color:#0b2a14;}
             #torn-dock .torn-dock-pill .hbs-tmb{top:-4px;right:-12px;min-width:18px;height:18px;font-size:11px;line-height:14px;}
             #torn-dock.torn-dock--top .hbs-loc{display:none;}   /* 0.3.27 - no alert wording on the Top Mount */
+            /* (test, user: "Notifications are overlapping eachother.") on the Top Mount the leaders' red alert badge
+               (.hbs-badge.hbs-lb - Alerts + Vault queue) sat on the same corner as the Top Mount badge: it's hidden there and
+               its count is folded into the one Top Mount badge (topMountBadge) */
+            #torn-dock.torn-dock--top #hbs-launcher .hbs-badge.hbs-lb{display:none !important;}
             /* 0.3.28 - 🧲 TOP MOUNT (user: "This Heart icon should be the main icon for the Top Mount. Alerts should just be
                badges on the icon." / "Top Mounted should always be visible, no need for a minimize arrow."):
                always open (no ⌃ / round button), the heart first and still there while the Suite is open (amber edge = open),
@@ -3048,17 +3095,24 @@
             const [At, P] = await Promise.all([readOpt('l', 'db/attention.json'), readOpt('l', 'db/private.json')]);
             // [HB Suite] Hub API — op "live" what "spawn" (leaders): spawn alerts, OC alerts, Notify list
             const S = await live('spawn').catch(() => null);
-            const lines = [];
+            const lines = [], lkeys = [];
+            // (0.3.62 test, user: "Alerts aren't clearing when you view them. Once you see an alert, they shouldn't reappear as
+            // a notification unless something with that same alert changes.") each alert gets a STABLE key (what it's about),
+            // not its text: the text carries numbers that drift (idle days, pay / day, pass rates, success %) and every drift
+            // made a "new" alert. Keys: rs:<when> · pay:<war end> · rc:<recruit> · ocs:<crime id>:<target> ·
+            // ocr:<member>:<crime>:<role> · sp:<crime>:<difficulty>:<members>. A changed key (a new crime, a new member
+            // waiting for a spawn, a changed target) still alerts again.
+            const add = (k, html) => { lkeys.push(k); lines.push(html); };
             // (0.2.17) another leader changed the shared recruit settings in the last 48 h
             await rsSyncSettings();
             { const SN = store.get(K.rsSetNote, null);
-              if (SN && Date.now() - SN.at < 48 * 3600e3) lines.push(`⚙ Recruit settings changed by <b>${esc(SN.by)}</b> (${fmtDT(Math.floor(SN.at / 1000))} ${tzTagH()})${(SN.diff || []).length ? ': ' + esc(SN.diff.slice(0, 4).join(', ')) + (SN.diff.length > 4 ? '…' : '') : ''}`); }
-            (At ? At.unpaid || [] : []).forEach(w => lines.push(`💰 No payout yet: vs ${esc(w.opponent || '?')} (${fmtD(w.end)})`));
-            (At ? At.recruits || [] : []).forEach(r => lines.push(`🧑 Recruit ${esc(r.name)} idle ${r.idle} days`));
+              if (SN && Date.now() - SN.at < 48 * 3600e3) add('rs:' + SN.at, `⚙ Recruit settings changed by <b>${esc(SN.by)}</b> (${fmtDT(Math.floor(SN.at / 1000))} ${tzTagH()})${(SN.diff || []).length ? ': ' + esc(SN.diff.slice(0, 4).join(', ')) + (SN.diff.length > 4 ? '…' : '') : ''}`); }
+            (At ? At.unpaid || [] : []).forEach(w => add('pay:' + (w.id || w.end) + ':' + (w.opponent || ''), `💰 No payout yet: vs ${esc(w.opponent || '?')} (${fmtD(w.end)})`));
+            (At ? At.recruits || [] : []).forEach(r => add('rc:' + (r.id || r.name), `🧑 Recruit ${esc(r.name)} idle ${r.idle} days`));
             const OA = (S && S.oc_alerts) || {};
-            (OA.crimes || []).forEach(x => lines.push(`📉 <b>${esc(x.crime)}</b> #${esc(x.crime_id)} - team success ${esc(x.success)}%, below the ${esc(x.target)}% target`));
-            (OA.roles || []).slice(0, 8).forEach(x => lines.push(`🎯 <b>${esc(x.name)}</b> joined ${esc(x.position)} in ${esc(x.crime)} at ${esc(x.rate)}% - ${esc(x.why)}`));
-            ((S && S.alerts) || []).slice(0, 6).forEach(a => lines.push(`🧪 Spawn <b>${esc(a.crime)}</b>${a.difficulty != null ? ` D${esc(a.difficulty)}` : ''}${a.pay_day ? ` · $${big(a.pay_day)}/day each` : ''} - pass rates too high for every open crime${(a.names || []).length ? `: ${esc(a.names.filter(Boolean).join(', '))}` : ''}`));
+            (OA.crimes || []).forEach(x => add('ocs:' + x.crime_id + ':' + x.target, `📉 <b>${esc(x.crime)}</b> #${esc(x.crime_id)} - team success ${esc(x.success)}%, below the ${esc(x.target)}% target`));
+            (OA.roles || []).slice(0, 8).forEach(x => add('ocr:' + x.name + ':' + (x.crime_id || x.crime) + ':' + x.position, `🎯 <b>${esc(x.name)}</b> joined ${esc(x.position)} in ${esc(x.crime)} at ${esc(x.rate)}% - ${esc(x.why)}`));
+            ((S && S.alerts) || []).slice(0, 6).forEach(a => add('sp:' + a.crime + ':' + a.difficulty + ':' + (a.names || []).filter(Boolean).slice().sort().join(','), `🧪 Spawn <b>${esc(a.crime)}</b>${a.difficulty != null ? ` D${esc(a.difficulty)}` : ''}${a.pay_day ? ` · $${big(a.pay_day)}/day each` : ''} - pass rates too high for every open crime${(a.names || []).length ? `: ${esc(a.names.filter(Boolean).join(', '))}` : ''}`));
             // members with a bad reliability rating (grade D or lower, current members), worst first
             const bad = P && P.members ? Object.entries(P.members).filter(([id, v]) => v && v.reliability && v.reliability.score != null && v.reliability.score < 55
                 && (N.byId[id] || {}).current).sort((a, b) => a[1].reliability.score - b[1].reliability.score) : [];
@@ -3083,7 +3137,7 @@
             // below, but no longer counts as an alert (badge / red card)
             const n = lines.length + bad.length; alertN = n;   // total on the page (0.2.1) (0.2.33: + each low-reliability member)
             // what each alert is (0.2.2: the badge counts only the ones not seen yet)
-            alertKeys = lines.map(t => String(t).replace(/<[^>]+>/g, ''));
+            alertKeys = lkeys.slice();                       // (0.3.62 test) stable keys, see add() above
             out += `<div class="hbs-card ${n ? 'hbs-red' : 'hbs-green'}"><div class="hbs-r1"><span class="hbs-name">🔔 Leader alerts</span><span class="hbs-chip">${n}</span></div>`
                 + (n ? '' : '<div class="hbs-hint">✅ Nothing needs you right now.</div>')
                 + lines.map(t => `<div class="hbs-li"><span>${t}</span></div>`).join('')
@@ -8433,6 +8487,10 @@
         else if (t && t.classList.contains('amber')) amber++;
         const k = ocAlKeys(), ack = store.get(K.ntfAlAck, []);
         if (!TT) {
+            // (test, user: "Notifications are overlapping eachother.") + the leaders' alert badge (Alerts + Vault queue,
+            // drawBadges) - one badge on the Top Mount instead of two stacked on the heart; red, like that badge
+            const lb = launcher.querySelector('.hbs-badge.hbs-lb');
+            if (lb) red += parseInt(lb.textContent, 10) || 0;
             if (k.join) red++;
             else if (k.oc && k.oc !== store.get(K.ocAlAck, '')) green++;
             green += k.ntf.filter(x => !ack.includes(x)).length;
@@ -10029,6 +10087,7 @@
 
     // ---------- 🕵 OC tab → Leaders ----------
     let ocLead = null;                               // the last op live "spawn" reply (leaders)
+    let ocLeadErr = '';                                         // (0.3.62 test) why the leaders' Hub read failed
     const loanIgnored = () => new Set(store.get(K.loanIgn, []) || []);
     // 🚫 FACTION LOAN IGNORE LIST (0.3.29, user: "Is there a way leaders can add certain items to a universal "ignore"
     // list for loaning/retrieving OC items? Large Suitcases aren't OC items ... These items would forever be ignored by
@@ -10056,15 +10115,27 @@
         } catch (e) { toast('Ignored items not saved: ' + e.message, true); }
         facIgnBusy = false; loanHighlight(); render(true);
     }
-    const loanRead = () => store.get(K.loanCache, null) || {};
-    function loanWrite(p) { const c = Object.assign(loanRead(), p); store.set(K.loanCache, c); return c; }
+    // (0.3.62 test, user on TornPDA: "Still not working. No warning.") the loans are kept IN MEMORY for the page (loanMem) and
+    // only saved as a copy for the next page - what the card shows no longer depends on the device's storage reading back
+    // what was just written. loanSaveOk = that copy read back the same (false = this device's storage didn't keep it).
+    let loanMem = null, loanSaveOk = null;
+    const loanRead = () => loanMem || store.get(K.loanCache, null) || {};
+    function loanWrite(p) { const c = Object.assign({}, loanRead(), p); loanMem = c; store.set(K.loanCache, c);
+        try { const b = store.get(K.loanCache, null); loanSaveOk = !!(b && typeof b === 'object' && num(b.uts) === num(c.uts) && num(b.uv) === num(c.uv)); } catch (e) { loanSaveOk = false; }
+        return c; }
     let loanView = 'toloan', loanBusy = false, loanErr = '';
     // (0.2.79) lay the Hub's loaned-utilities list over the local one. force = the answer to our own page report.
     function loanFromHub(S, N, force) {
         if (S && S.arm_tabs && typeof S.arm_tabs === 'object') store.set(K.armTabs, S.arm_tabs);   // (0.2.91) item -> tab
         const C = loanRead(), at = num(S.loaned_at), v = num(S.loaned_v);
         if (!at || !Array.isArray(S.loaned)) return false;
-        if (!force && C.usrc === 'hub' && v <= num(C.uv)) return false;             // nothing new (or an older, remembered answer)
+        // (0.3.62 test, user: "This is still showing the same loans and read time ... Nothing has changed after the update.")
+        // was "v <= uv": the Hub's version is the time its loans row was written - a row once dated AHEAD of now (repaired
+        // on the Hub Dec 17 2026) left a future uv on this device, so every later (smaller) version was refused for good.
+        // Now only the SAME version is skipped, or an older reading (its loans time, at, behind the one shown); a stored
+        // version in the future is ignored.
+        const uvOk = num(C.uv) && num(C.uv) <= Date.now() + 60000;
+        if (!force && C.usrc === 'hub' && uvOk && (v === num(C.uv) || at < num(C.uts))) return false;   // nothing new
         if (!force && C.usrc === 'me' && num(C.uts) > at) return false;             // your own Refresh is newer
         loanWrite({ unused: S.loaned.filter(e => e && (N.byId[e.pid] || {}).current !== false).map(e => ({ pid: num(e.pid), name: nameOf(N, e.pid), iid: num(e.iid), item: e.item || '#' + e.iid })),
             uts: at, usrc: 'hub', uv: v });
@@ -10074,7 +10145,11 @@
         // [HB Suite] Hub API — op "live" what "spawn" (leaders): Notify list, delayed / paused crimes, missing items
         // (0.2.62, user: "Open Loans tab to Heart Stoppers+HR+Leadership roles.") non-leader loan staff read what "loans":
         // just the two loan lists (missing / needs) - [HB Suite] Hub API — op "live" what "loans"
-        ocLead = await live(me.leader ? 'spawn' : 'loans').catch(() => null);
+        // (0.3.62 test) the read's problem is kept for the Loans card (ocLeadErr) - a failed read used to leave the loans
+        // silently on the last good list (user: "still showing the same loans and read time")
+        ocLeadErr = '';
+        ocLead = await live(me.leader ? 'spawn' : 'loans').catch(e => { ocLeadErr = String((e && e.message) || e || 'no answer').slice(0, 120); return null; });
+        if (ocLead && ocLead.error && !Array.isArray(ocLead.loaned)) ocLeadErr = String(ocLead.error).slice(0, 120);
         const S = ocLead || {}, N = await names().catch(() => ({ byId: {} }));
         const pl = (pid, name) => `<a href="#" data-prof="${pid}">${esc(name || nameOf(N, pid))}</a>`;
         let out = sec('Leaders');
@@ -10112,7 +10187,10 @@
         // failed (or came back without the lists) the saved "needs" were overwritten with an EMPTY list, so tools in use
         // briefly counted as unused. Now the lists are only replaced by a good answer.
         if (ocLead && Array.isArray(S.needs)) loanWrite({ missing: missing0, needs: S.needs, mts: Date.now() });
-        if (ocLead && Array.isArray(S.loaned)) loanFromHub(S, N);    // (0.2.79) the Hub's own 15-minute utilities reading
+        let hubTook = null;                                            // (0.3.62 test) did the Hub's list replace this device's?
+        // (0.3.62 test) your own read (5 min / crimes changed) - the Hub's loaned list only without a key
+        if (keyOk()) loanAuto(ocLead ? loanCrimeSig(S) : '');
+        else if (ocLead && Array.isArray(S.loaned)) hubTook = loanFromHub(S, N);    // (0.2.79) the Hub's utilities reading
         // (0.3.12, user: "These items were loaned but have not disappeared yet" + "Make the refresh button work for both
         // loans and retrieved items lists") To loan leaves out a member who already has that item loaned to them in the
         // newest loaned-utilities reading (the Hub's, or your own ↻ Refresh) - the crimes data can lag a few minutes.
@@ -10131,7 +10209,12 @@
         out += `<div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-loanref${loanBusy ? ' disabled' : ''}>${loanBusy ? 'Reading…' : '↻ Refresh'}</button>
                 ${loanView !== 'toloan' && ig.size ? `<button type="button" class="hbs-btn hbs-ghost" data-loanreset>Reset ignored (${ig.size})</button>` : ''}</div>
                 ${C.uts ? `<div class="hbs-hint">Loans checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub' : C.usrc === 'me' ? ' with your key' : ''} · utilities only (temporary items ignored)</div>` : ''}
-                ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}`;
+                ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}
+                ${/* (0.3.62 test) why the Hub's list isn't shown: the read failed, it had no loans, or it was refused */ ''}
+                ${storeFull ? '<div class="hbs-msg">⚠ This device\'s storage is full - the newest loans are shown, but some Suite data isn\'t kept between pages.</div>' : ''}
+                ${ocLeadErr ? `<div class="hbs-msg">Hub loans list not read: ${esc(ocLeadErr)}</div>`
+                  : !Array.isArray(S.loaned) ? `<div class="hbs-hint">The Hub's answer had no loans list${S.loaned_at ? '' : ' (no loans reading yet)'}.</div>`
+                  : hubTook === false && num(S.loaned_at) > num(C.uts) ? `<div class="hbs-hint">The Hub read the loans ${ago(Math.floor(num(S.loaned_at) / 1000))} (v ${num(S.loaned_v)} / this device ${num(C.uv)}) but this device kept its list.</div>` : ''}`;
         if (loanView === 'toloan') out += missing.length ? missing.map(m => `<div class="hbs-li"><span><b>${esc(m.item || '#' + m.item_id)}</b> → ${pl(m.pid, m.name)}
                 <br><span style="opacity:.75">${esc(m.crime)} #${esc(m.crime_id)} · ${esc(m.position)} · ${esc(m.status)}</span></span>
                 <button type="button" class="hbs-btn" data-loan="loan" data-iid="${m.item_id}" data-pid="${m.pid}" data-name="${esc(m.name)}">Loan</button></div>`).join('')
@@ -10303,31 +10386,68 @@
         bodyEl.querySelectorAll('[data-cprnote]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); cprNotify(b.dataset.cprnote, b.dataset.name); }));   // (0.2.56) ✉ Notify a no-script member
         const sh = bodyEl.querySelector('[data-ocshare]'); if (sh) sh.addEventListener('click', () => { const o = !ocShareOpen(); store.set(K.ocShareOpen, o); if (o && !ocDep.d) ocDep.at = 0; render(true); });
     }
-    // Unused loans: ONE v1 call with your key - every utility's loaned_to (comma list of member ids)
+    // =====================================================================
+    // 🧰 LOANS FROM YOUR OWN KEY (0.3.62 test, user: "Pull a fresh API log for loans. Do not rely on the HUB. Cache this
+    // result for up to 15 minutes locally, unless a change in crimes happens.") Loan staff with a key read the loaned
+    // utilities THEMSELVES (ONE v1 call, faction/?selections=utilities) whenever the OC tab is drawn and the copy on this
+    // device is over 5 minutes old (LOAN_OWN_MS - user: "Cache for 5 minutes, not 15.") - or sooner when the crimes changed: csig = the item seats in crimes
+    // (needs + to-loan pairs from the leaders' crime read), so a member joining / leaving an item seat or a crime ending
+    // reads again. The Hub's loaned list is only used by keyless members (loanFromHub); ↻ Refresh always reads now. The
+    // rows still go to the Hub afterwards (op loans_put) so OC Management's lists stay current - nothing here waits on it.
+    // =====================================================================
+    const LOAN_OWN_MS = 5 * 60e3;                              // (user, Dec 17 2026: "Cache for 5 minutes, not 15.")
+    // loanAutoAt: the last own read (ok or not) - never more than one a minute, and a failed one waits 2 minutes (each
+    // read ends in a redraw, which calls loanAuto again)
+    let loanAutoBusy = false, loanAutoAt = 0, loanAutoBad = false;
+    const loanCrimeSig = S => { const a = [].concat((S && S.needs) || [], ((S && S.missing) || []).map(m => m.pid + ':' + m.item_id + ':m')).map(String).sort().join('|');
+        let h = 5381; for (let i = 0; i < a.length; i++) h = ((h << 5) + h + a.charCodeAt(i)) | 0; return a ? String(h >>> 0) : ''; };
+    // ONE Torn read -> [{pid, name, iid, item}] (throws when Torn's answer has no utilities - nothing is saved then)
+    async function loanOwnRead(N) {
+        // [HB Suite] Torn API — Loans: faction utilities with loaned_to (loan staff: OC tab every 5 min / crimes changed / ↻ Refresh)
+        const d = await tornGet('https://api.torn.com/faction/?selections=utilities');
+        const out = [];
+        // (0.3.62 test - Torn's Dec 2026 API changes recheck) the same reading as the Hub's (gate/worker.js loanRowsOf):
+        // utilities may come as a list OR an object keyed by id, and loaned_to as "1,2", a number, or a list of ids /
+        // {id, ...}. No utilities in Torn's answer = an error - nothing is saved or sent to the Hub (an empty list must
+        // never replace the faction's loans).
+        const U = d && d.utilities, arr = Array.isArray(U) ? U : U && typeof U === 'object' ? Object.values(U) : null;
+        if (!arr) throw new Error('Torn sent no utilities list');
+        arr.forEach(it => {
+            if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
+            const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
+            const lt = it.loaned_to, toks = Array.isArray(lt) ? lt.map(x => x && typeof x === 'object' ? (x.id != null ? x.id : x.user_id) : x) : String(lt).split(',');
+            toks.forEach(tok => { const pid = parseInt(String(tok == null ? '' : tok).trim(), 10);
+                if (!pid || !(N.byId[pid] || {}).current) return;           // ex-members ignored
+                out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid }); }); });
+        return out;
+    }
+    // the OC tab's own read: only when this device's copy is from someone else, over 5 min old, or the crimes changed
+    async function loanAuto(sig) {
+        if (!me || !(me.leader || me.loans) || !keyOk() || loanBusy || loanAutoBusy) return;
+        if (Date.now() - loanAutoAt < (loanAutoBad ? 120e3 : 60e3)) return;
+        const C = loanRead();
+        if (C.usrc === 'me' && Date.now() - num(C.uts) < LOAN_OWN_MS && (!sig || !C.csig || C.csig === sig)) {
+            if (sig && !C.csig) loanWrite({ csig: sig });                 // first signature for this copy
+            return; }
+        loanAutoBusy = true; loanAutoAt = Date.now(); loanAutoBad = true;
+        try { const N = await names(); const out = await loanOwnRead(N);
+            loanWrite({ unused: out, uts: Date.now(), usrc: 'me', csig: sig || '' }); loanErr = ''; loanAutoBad = false;
+            // [HB Suite] Hub API — op "loans_put": the loaned utilities [{pid, iid, item}] (ids + item names only) - for OC Management
+            hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item })) }).catch(() => {});
+        } catch (e) { loanErr = 'Couldn\'t read the armoury: ' + e.message; }
+        loanAutoBusy = false; loanHighlight();
+        if (tab === 'oc' && !collapsed) render(true);
+    }
+    // ↻ Refresh: always a fresh read with your key (no Hub shortcut)
     async function loanRefresh() {
         if (loanBusy) return; loanBusy = true; loanErr = ''; render(true);
         try {
-            // (0.2.89) 4. the Hub's list first: under 3 minutes old = used as is, no Torn call
-            liveClear();
-            // [HB Suite] Hub API — op live "spawn" / "loans": the Hub's loaned-utilities list (+ its age)
-            const S = await live(me.leader ? 'spawn' : 'loans').catch(() => null), N0 = await names().catch(() => ({ byId: {} }));
-            facIgnFromHub(S);                                        // (0.3.29) 🚫 the faction's ignored loan items
-            // (0.3.12) a press means "check now": the Hub's copy is only reused when it's under 30 s old (was 3 min)
-            if (S && num(S.loaned_at) && Date.now() - num(S.loaned_at) < 30000) { loanFromHub(S, N0, true); loanBusy = false; liveClear(); loanHighlight(); render(true); return; }
-            const [d, N] = await Promise.all([
-                // [HB Suite] Torn API — Loans: faction utilities with loaned_to (leaders, on Refresh only)
-                tornGet('https://api.torn.com/faction/?selections=utilities'), names()]);
-            const out = [];
-            Object.keys(d || {}).forEach(k => { const arr = d[k]; if (!Array.isArray(arr)) return;
-                arr.forEach(it => {
-                    if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
-                    const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
-                    String(it.loaned_to).split(',').forEach(tok => { const pid = parseInt(String(tok).trim(), 10);
-                        if (!pid || !(N.byId[pid] || {}).current) return;           // ex-members ignored
-                        out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid }); });
-                }); });
-            loanWrite({ unused: out, uts: Date.now(), usrc: 'me' });   // (0.2.79) usrc: kept until the Hub has a newer reading
-            // (0.2.89) 4. the Hub's copy was outdated: hand it these rows for every loan staff member
+            // (0.3.62 test) no Hub shortcut any more - "Do not rely on the HUB": always your own read (keyless: the Hub's list)
+            if (!keyOk()) { liveClear(); const S = await live(me.leader ? 'spawn' : 'loans').catch(() => null), N0 = await names().catch(() => ({ byId: {} }));
+                facIgnFromHub(S); if (S) loanFromHub(S, N0, true); loanBusy = false; liveClear(); loanHighlight(); render(true); return; }
+            const N = await names();
+            const out = await loanOwnRead(N);
+            loanWrite({ unused: out, uts: Date.now(), usrc: 'me', csig: loanCrimeSig(ocLead) });
             // [HB Suite] Hub API — op "loans_put": the loaned utilities [{pid, iid, item}] (ids + item names only)
             // (0.3.12) waited for, then the Hub's lists are read again so To loan drops what's now loaned (for every leader)
             await hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item })) }).catch(() => {});
@@ -10389,7 +10509,7 @@
         seen.forEach(k => loanSeenSent.delete('g' + k));
         const pair = k => ({ pid: +k.split(':')[0], iid: +k.split(':')[1] });
         hub('loans_seen', { seen: seen.slice(0, 200).map(pair), gone: gone.slice(0, 200).map(pair) })
-            .then(async d => { if (d && Array.isArray(d.loaned)) { const N = await names().catch(() => ({ byId: {} }));
+            .then(async d => { if (d && Array.isArray(d.loaned) && !keyOk()) { const N = await names().catch(() => ({ byId: {} }));   // (0.3.62 test) keyless only
                 if (loanFromHub(d, N, true) && !collapsed && tab === 'oc') render(true); } })
             .catch(() => { /* the Hub's own read catches up */ })
             .then(() => { loanSeenBusy = false; });
@@ -10443,10 +10563,31 @@
         return st.concat(mode === 'loan' ? ['form', 'name', 'submit'] : ['act', 'confirm']);
     }
     // the row this job is about: Loan = a free copy of the item, Retrieve = the copy loaned to that member
+    // (0.3.62 test, user on PDA: "Loan retrievals aren't working correctly on PDA. They aren't being detected even though
+    // the loan is highlighted.") the loaned copy is matched by the member's ID OR, failing that, their NAME (Torn's phone
+    // layout can show the borrower without the [ID] / profile link the desktop row has), on whichever armoury tab is
+    // open - the tab the Suite remembered for the item is only a guess. armRowWho reads who a row is loaned to.
+    function armRowWho(r) {
+        const out = { pid: rowPid(r), name: '' };
+        const h = r.el.querySelector('.retrieve-cont input[name="user"]');
+        if (h && h.value) out.name = h.value.replace(/\s*\[\d+\]\s*$/, '').trim();
+        if (!out.name) { const a = r.el.querySelector('.loaned a'); if (a) out.name = a.textContent.trim(); }
+        if (!out.name) { const l = r.el.querySelector('.loaned'); const m = l && /loaned to\s+(.+)$/i.exec(l.textContent.trim()); if (m) out.name = m[1].trim(); }
+        return out;
+    }
     function armJobRow(J) {
-        if (!onArmoury() || armActiveSub() !== armTabOf(J.iid)) return null;
+        if (!onArmoury()) return null;
+        if (J.mode === 'loan' && armActiveSub() !== armTabOf(J.iid)) return null;
         const rows = armRows().filter(r => r.iid === J.iid);
-        return J.mode === 'loan' ? (rows.find(rowAvail) || rows.find(r => rowPid(r) == null) || null) : (rows.find(r => rowPid(r) === J.pid) || null);
+        if (J.mode === 'loan') return rows.find(rowAvail) || rows.find(r => rowPid(r) == null) || null;
+        const nm = String(J.nm || '').toLowerCase();
+        return rows.find(r => rowPid(r) === J.pid) || (nm && rows.find(r => { const w = armRowWho(r); return w.pid == null && w.name.toLowerCase() === nm; })) || null;
+    }
+    // what this tab shows for the job's item - for the "not found" message (who each copy is loaned to)
+    function armJobSeen(J) {
+        const rows = onArmoury() ? armRows().filter(r => r.iid === J.iid) : [];
+        const who = rows.map(armRowWho).filter(w => w.pid || w.name).map(w => w.name ? w.name + (w.pid ? ' [' + w.pid + ']' : '') : '[' + w.pid + ']');
+        return rows.length ? `${rows.length} cop${rows.length === 1 ? 'y' : 'ies'} here${who.length ? ' - loaned to ' + who.slice(0, 4).join(', ') + (who.length > 4 ? '…' : '') : ''}` : 'none of that item on this tab';
     }
     function armShowRow(J) {                                       // scroll + pulse only - no click on Torn
         const row = armJobRow(J); if (!row || armShown === row.el) return row;
@@ -10460,7 +10601,8 @@
     function armouryAct(mode, iid, pid, name) {
         mode = mode === 'loan' ? 'loan' : 'retrieve';
         if (mode === 'retrieve' && store.get(K.armHide, false)) { store.set(K.armHide, false); try { armFilterApply(); } catch (e) { /* */ } }   // the Suite's own filter (not Torn's) - loaned rows must show
-        armJob = { mode, iid, pid, label: String(name || '').replace(/\s*\[\d+\]$/, '') + ' [' + pid + ']', item: '', steps: armPlan(mode, iid), i: 0, at: Date.now() };
+        const nm = String(name || '').replace(/\s*\[\d+\]$/, '').trim();
+        armJob = { mode, iid, pid, nm, label: nm + ' [' + pid + ']', item: '', steps: armPlan(mode, iid), i: 0, at: Date.now() };
         armStepRun();
     }
     // ONE tap = ONE step
@@ -10482,7 +10624,7 @@
             a.click(); J.i++; armJobSave(); setTimeout(armStepBar, 700); return;
         }
         const row = armShowRow(J);
-        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]} - every copy may be out on loan.` : 'That loaned copy isn\'t on this tab - it may already be back.', true); armStepBar(); return; }
+        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]} - every copy may be out on loan.` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).`, true); armStepBar(); return; }
         if (step === 'form' || step === 'act' || step === 'opts') {
             const b = row.el.querySelector(`.item-action [data-role="${J.mode === 'loan' ? 'loan' : 'retrieve'}"]`);
             if (step !== 'opts' && b && b.offsetParent !== null) { b.click(); next(); return; }
