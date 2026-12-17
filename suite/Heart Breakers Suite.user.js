@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.61.165
+// @version      0.3.62.166
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.61.165';
+    const VERSION = '0.3.62.166';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -7755,8 +7755,6 @@
                 ${C.uts ? `<div class="hbs-hint">Loans checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub' : C.usrc === 'me' ? ' with your key' : ''} · utilities only (temporary items ignored)</div>` : ''}
                 ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}
                 ${  ''}
-                ${  ''}
-                <div class="hbs-hint" style="opacity:.7;font-size:10px">${keyOk() ? `own read ${loanAutoBusy || loanBusy ? 'running' : 'ok'} · next in ${C.usrc === 'me' ? Math.max(0, Math.ceil((LOAN_OWN_MS - (Date.now() - num(C.uts))) / 60000)) + 'm' : 'now'} · ` : ''}Hub ${num(S.loaned_at) ? ago(Math.floor(num(S.loaned_at) / 1000)) : '-'} (${Array.isArray(S.loaned) ? S.loaned.length : 'no list'}, v${num(S.loaned_v) % 100000}) · device ${C.uts ? ago(Math.floor(num(C.uts) / 1000)) : '-'} (v${num(C.uv) % 100000}, ${esc(String(C.usrc || '-'))}) · took ${hubTook == null ? '-' : hubTook ? 'yes' : 'no'} · saved ${loanSaveOk == null ? '-' : loanSaveOk ? 'yes' : 'NO'} · ${ocLead ? (me.leader ? 'spawn' : 'loans') : 'no answer'}${typeof GM_setValue === 'function' ? ' · GM' : ' · LS'}</div>
                 ${storeFull ? '<div class="hbs-msg">⚠ This device\'s storage is full - the newest loans are shown, but some Suite data isn\'t kept between pages.</div>' : ''}
                 ${ocLeadErr ? `<div class="hbs-msg">Hub loans list not read: ${esc(ocLeadErr)}</div>`
                   : !Array.isArray(S.loaned) ? `<div class="hbs-hint">The Hub's answer had no loans list${S.loaned_at ? '' : ' (no loans reading yet)'}.</div>`
