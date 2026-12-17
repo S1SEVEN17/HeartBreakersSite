@@ -2396,9 +2396,13 @@ async function apiUsage(env, url) {
   const top = (o, k) => Object.entries(o).map(([name, v]) => Object.assign({name}, v)).sort((a, b) => b.n - a.n).slice(0, k);
   // (Dec 17 2026) + what went wrong in the Hub's last 3-minute run (oc_snap hub 'pull:errors' - step names + Torn's error
   // codes only), so a stalled reading (e.g. the loaned utilities) shows its cause here
-  let errs = null;
+  let errs = null, loans = null;
+  // (Dec 17 2026) + the stored loaned-utilities reading: when its loans were read (at), when the row was last written
+  // (as_of - the version the Suite compares) and how many loans - to tell a stale Hub reading from a Suite that ignores it
+  try { const l = await ocSnapGet(env, "hub", "loans:util");
+    if (l) loans = {at: Number((l.data || {}).at) || 0, as_of: Number(l.as_of) || 0, n: Array.isArray((l.data || {}).rows) ? l.data.rows.length : null}; } catch (x) { /* */ }
   try { const e = await ocSnapGet(env, "hub", "pull:errors"); errs = e ? {at: Number(e.as_of) || 0, list: Array.isArray(e.data) ? e.data.slice(0, 20) : []} : null; } catch (x) { /* */ }
-  const d = {at: Math.floor(now / 1000), pages, n: live.length, from, to, span_min: span, avg: Math.round(live.length / span * 10) / 10, errs,
+  const d = {at: Math.floor(now / 1000), pages, n: live.length, from, to, span_min: span, avg: Math.round(live.length / span * 10) / 10, errs, loans,
              peak, cached, last60: last, last60_end: to ? Math.floor(to / 60) * 60 : 0,
              by_comment: top(byC, 15), by_request: top(byR, 25), fields: rows[0] ? Object.keys(rows[0]).slice(0, 20) : []};
   APIU_CACHE[pages] = {at: now, d};
