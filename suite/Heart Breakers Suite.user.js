@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.61.161
+// @version      0.3.61.162
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.61.161';
+    const VERSION = '0.3.61.162';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -7651,6 +7651,7 @@
     }
 
     let ocLead = null;
+    let ocLeadErr = '';
     const loanIgnored = () => new Set(store.get(K.loanIgn, []) || []);
     // Leaders change it with [HB Suite] Hub API — op "loan_ignore" {add: {iid, name}} | {remove: name}.
     const facIgnKey = n => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -7688,7 +7689,9 @@
     async function ocLeadersHtml() {
         // [HB Suite] Hub API — op "live" what "spawn" (leaders): Notify list, delayed / paused crimes, missing items
         // just the two loan lists (missing / needs) - [HB Suite] Hub API — op "live" what "loans"
-        ocLead = await live(me.leader ? 'spawn' : 'loans').catch(() => null);
+        ocLeadErr = '';
+        ocLead = await live(me.leader ? 'spawn' : 'loans').catch(e => { ocLeadErr = String((e && e.message) || e || 'no answer').slice(0, 120); return null; });
+        if (ocLead && ocLead.error && !Array.isArray(ocLead.loaned)) ocLeadErr = String(ocLead.error).slice(0, 120);
         const S = ocLead || {}, N = await names().catch(() => ({ byId: {} }));
         const pl = (pid, name) => `<a href="#" data-prof="${pid}">${esc(name || nameOf(N, pid))}</a>`;
         let out = sec('Leaders');
@@ -7718,7 +7721,8 @@
         facIgnFromHub(S);
         const missing0 = (Array.isArray(S.missing) ? S.missing : (loanRead().missing || [])).filter(m => !facIgnHit(m.item_id, m.item));
         if (ocLead && Array.isArray(S.needs)) loanWrite({ missing: missing0, needs: S.needs, mts: Date.now() });
-        if (ocLead && Array.isArray(S.loaned)) loanFromHub(S, N);
+        let hubTook = null;
+        if (ocLead && Array.isArray(S.loaned)) hubTook = loanFromHub(S, N);
         const heldNow = new Set((loanRead().unused || []).map(e => e.pid + ':' + e.iid));
         const missing = missing0.filter(m => !heldNow.has(m.pid + ':' + m.item_id));
         loanHighlight();
@@ -7732,7 +7736,11 @@
         out += `<div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-loanref${loanBusy ? ' disabled' : ''}>${loanBusy ? 'Reading…' : '↻ Refresh'}</button>
                 ${loanView !== 'toloan' && ig.size ? `<button type="button" class="hbs-btn hbs-ghost" data-loanreset>Reset ignored (${ig.size})</button>` : ''}</div>
                 ${C.uts ? `<div class="hbs-hint">Loans checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub' : C.usrc === 'me' ? ' with your key' : ''} · utilities only (temporary items ignored)</div>` : ''}
-                ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}`;
+                ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}
+                ${  ''}
+                ${ocLeadErr ? `<div class="hbs-msg">Hub loans list not read: ${esc(ocLeadErr)}</div>`
+                  : !Array.isArray(S.loaned) ? `<div class="hbs-hint">The Hub's answer had no loans list${S.loaned_at ? '' : ' (no loans reading yet)'}.</div>`
+                  : hubTook === false && num(S.loaned_at) > num(C.uts) ? `<div class="hbs-hint">The Hub read the loans ${ago(Math.floor(num(S.loaned_at) / 1000))} (v ${num(S.loaned_v)} / this device ${num(C.uv)}) but this device kept its list.</div>` : ''}`;
         if (loanView === 'toloan') out += missing.length ? missing.map(m => `<div class="hbs-li"><span><b>${esc(m.item || '#' + m.item_id)}</b> → ${pl(m.pid, m.name)}
                 <br><span style="opacity:.75">${esc(m.crime)} #${esc(m.crime_id)} · ${esc(m.position)} · ${esc(m.status)}</span></span>
                 <button type="button" class="hbs-btn" data-loan="loan" data-iid="${m.item_id}" data-pid="${m.pid}" data-name="${esc(m.name)}">Loan</button></div>`).join('')

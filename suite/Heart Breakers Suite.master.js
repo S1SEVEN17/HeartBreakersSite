@@ -10058,6 +10058,7 @@
 
     // ---------- 🕵 OC tab → Leaders ----------
     let ocLead = null;                               // the last op live "spawn" reply (leaders)
+    let ocLeadErr = '';                                         // (0.3.62 test) why the leaders' Hub read failed
     const loanIgnored = () => new Set(store.get(K.loanIgn, []) || []);
     // 🚫 FACTION LOAN IGNORE LIST (0.3.29, user: "Is there a way leaders can add certain items to a universal "ignore"
     // list for loaning/retrieving OC items? Large Suitcases aren't OC items ... These items would forever be ignored by
@@ -10109,7 +10110,11 @@
         // [HB Suite] Hub API — op "live" what "spawn" (leaders): Notify list, delayed / paused crimes, missing items
         // (0.2.62, user: "Open Loans tab to Heart Stoppers+HR+Leadership roles.") non-leader loan staff read what "loans":
         // just the two loan lists (missing / needs) - [HB Suite] Hub API — op "live" what "loans"
-        ocLead = await live(me.leader ? 'spawn' : 'loans').catch(() => null);
+        // (0.3.62 test) the read's problem is kept for the Loans card (ocLeadErr) - a failed read used to leave the loans
+        // silently on the last good list (user: "still showing the same loans and read time")
+        ocLeadErr = '';
+        ocLead = await live(me.leader ? 'spawn' : 'loans').catch(e => { ocLeadErr = String((e && e.message) || e || 'no answer').slice(0, 120); return null; });
+        if (ocLead && ocLead.error && !Array.isArray(ocLead.loaned)) ocLeadErr = String(ocLead.error).slice(0, 120);
         const S = ocLead || {}, N = await names().catch(() => ({ byId: {} }));
         const pl = (pid, name) => `<a href="#" data-prof="${pid}">${esc(name || nameOf(N, pid))}</a>`;
         let out = sec('Leaders');
@@ -10147,7 +10152,8 @@
         // failed (or came back without the lists) the saved "needs" were overwritten with an EMPTY list, so tools in use
         // briefly counted as unused. Now the lists are only replaced by a good answer.
         if (ocLead && Array.isArray(S.needs)) loanWrite({ missing: missing0, needs: S.needs, mts: Date.now() });
-        if (ocLead && Array.isArray(S.loaned)) loanFromHub(S, N);    // (0.2.79) the Hub's own 15-minute utilities reading
+        let hubTook = null;                                            // (0.3.62 test) did the Hub's list replace this device's?
+        if (ocLead && Array.isArray(S.loaned)) hubTook = loanFromHub(S, N);    // (0.2.79) the Hub's own 15-minute utilities reading
         // (0.3.12, user: "These items were loaned but have not disappeared yet" + "Make the refresh button work for both
         // loans and retrieved items lists") To loan leaves out a member who already has that item loaned to them in the
         // newest loaned-utilities reading (the Hub's, or your own ↻ Refresh) - the crimes data can lag a few minutes.
@@ -10166,7 +10172,11 @@
         out += `<div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-loanref${loanBusy ? ' disabled' : ''}>${loanBusy ? 'Reading…' : '↻ Refresh'}</button>
                 ${loanView !== 'toloan' && ig.size ? `<button type="button" class="hbs-btn hbs-ghost" data-loanreset>Reset ignored (${ig.size})</button>` : ''}</div>
                 ${C.uts ? `<div class="hbs-hint">Loans checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub' : C.usrc === 'me' ? ' with your key' : ''} · utilities only (temporary items ignored)</div>` : ''}
-                ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}`;
+                ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}
+                ${/* (0.3.62 test) why the Hub's list isn't shown: the read failed, it had no loans, or it was refused */ ''}
+                ${ocLeadErr ? `<div class="hbs-msg">Hub loans list not read: ${esc(ocLeadErr)}</div>`
+                  : !Array.isArray(S.loaned) ? `<div class="hbs-hint">The Hub's answer had no loans list${S.loaned_at ? '' : ' (no loans reading yet)'}.</div>`
+                  : hubTook === false && num(S.loaned_at) > num(C.uts) ? `<div class="hbs-hint">The Hub read the loans ${ago(Math.floor(num(S.loaned_at) / 1000))} (v ${num(S.loaned_v)} / this device ${num(C.uv)}) but this device kept its list.</div>` : ''}`;
         if (loanView === 'toloan') out += missing.length ? missing.map(m => `<div class="hbs-li"><span><b>${esc(m.item || '#' + m.item_id)}</b> → ${pl(m.pid, m.name)}
                 <br><span style="opacity:.75">${esc(m.crime)} #${esc(m.crime_id)} · ${esc(m.position)} · ${esc(m.status)}</span></span>
                 <button type="button" class="hbs-btn" data-loan="loan" data-iid="${m.item_id}" data-pid="${m.pid}" data-name="${esc(m.name)}">Loan</button></div>`).join('')
