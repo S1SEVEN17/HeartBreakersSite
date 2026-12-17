@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.61.164
+// @version      0.3.61.165
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.61.164';
+    const VERSION = '0.3.61.165';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -7738,7 +7738,8 @@
         const missing0 = (Array.isArray(S.missing) ? S.missing : (loanRead().missing || [])).filter(m => !facIgnHit(m.item_id, m.item));
         if (ocLead && Array.isArray(S.needs)) loanWrite({ missing: missing0, needs: S.needs, mts: Date.now() });
         let hubTook = null;
-        if (ocLead && Array.isArray(S.loaned)) hubTook = loanFromHub(S, N);
+        if (keyOk()) loanAuto(ocLead ? loanCrimeSig(S) : '');
+        else if (ocLead && Array.isArray(S.loaned)) hubTook = loanFromHub(S, N);
         const heldNow = new Set((loanRead().unused || []).map(e => e.pid + ':' + e.iid));
         const missing = missing0.filter(m => !heldNow.has(m.pid + ':' + m.item_id));
         loanHighlight();
@@ -7755,7 +7756,7 @@
                 ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}
                 ${  ''}
                 ${  ''}
-                <div class="hbs-hint" style="opacity:.7;font-size:10px">Hub ${num(S.loaned_at) ? ago(Math.floor(num(S.loaned_at) / 1000)) : '-'} (${Array.isArray(S.loaned) ? S.loaned.length : 'no list'}, v${num(S.loaned_v) % 100000}) · device ${C.uts ? ago(Math.floor(num(C.uts) / 1000)) : '-'} (v${num(C.uv) % 100000}, ${esc(String(C.usrc || '-'))}) · took ${hubTook == null ? '-' : hubTook ? 'yes' : 'no'} · saved ${loanSaveOk == null ? '-' : loanSaveOk ? 'yes' : 'NO'} · ${ocLead ? (me.leader ? 'spawn' : 'loans') : 'no answer'}${typeof GM_setValue === 'function' ? ' · GM' : ' · LS'}</div>
+                <div class="hbs-hint" style="opacity:.7;font-size:10px">${keyOk() ? `own read ${loanAutoBusy || loanBusy ? 'running' : 'ok'} · next in ${C.usrc === 'me' ? Math.max(0, Math.ceil((LOAN_OWN_MS - (Date.now() - num(C.uts))) / 60000)) + 'm' : 'now'} · ` : ''}Hub ${num(S.loaned_at) ? ago(Math.floor(num(S.loaned_at) / 1000)) : '-'} (${Array.isArray(S.loaned) ? S.loaned.length : 'no list'}, v${num(S.loaned_v) % 100000}) · device ${C.uts ? ago(Math.floor(num(C.uts) / 1000)) : '-'} (v${num(C.uv) % 100000}, ${esc(String(C.usrc || '-'))}) · took ${hubTook == null ? '-' : hubTook ? 'yes' : 'no'} · saved ${loanSaveOk == null ? '-' : loanSaveOk ? 'yes' : 'NO'} · ${ocLead ? (me.leader ? 'spawn' : 'loans') : 'no answer'}${typeof GM_setValue === 'function' ? ' · GM' : ' · LS'}</div>
                 ${storeFull ? '<div class="hbs-msg">⚠ This device\'s storage is full - the newest loans are shown, but some Suite data isn\'t kept between pages.</div>' : ''}
                 ${ocLeadErr ? `<div class="hbs-msg">Hub loans list not read: ${esc(ocLeadErr)}</div>`
                   : !Array.isArray(S.loaned) ? `<div class="hbs-hint">The Hub's answer had no loans list${S.loaned_at ? '' : ' (no loans reading yet)'}.</div>`
@@ -7906,28 +7907,49 @@
         bodyEl.querySelectorAll('[data-cprnote]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); cprNotify(b.dataset.cprnote, b.dataset.name); }));
         const sh = bodyEl.querySelector('[data-ocshare]'); if (sh) sh.addEventListener('click', () => { const o = !ocShareOpen(); store.set(K.ocShareOpen, o); if (o && !ocDep.d) ocDep.at = 0; render(true); });
     }
+    const LOAN_OWN_MS = 5 * 60e3;
+    let loanAutoBusy = false, loanAutoAt = 0, loanAutoBad = false;
+    const loanCrimeSig = S => { const a = [].concat((S && S.needs) || [], ((S && S.missing) || []).map(m => m.pid + ':' + m.item_id + ':m')).map(String).sort().join('|');
+        let h = 5381; for (let i = 0; i < a.length; i++) h = ((h << 5) + h + a.charCodeAt(i)) | 0; return a ? String(h >>> 0) : ''; };
+    async function loanOwnRead(N) {
+        // [HB Suite] Torn API — Loans: faction utilities with loaned_to (loan staff: OC tab every 5 min / crimes changed / ↻ Refresh)
+        const d = await tornGet('https://api.torn.com/faction/?selections=utilities');
+        const out = [];
+        const U = d && d.utilities, arr = Array.isArray(U) ? U : U && typeof U === 'object' ? Object.values(U) : null;
+        if (!arr) throw new Error('Torn sent no utilities list');
+        arr.forEach(it => {
+            if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
+            const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
+            const lt = it.loaned_to, toks = Array.isArray(lt) ? lt.map(x => x && typeof x === 'object' ? (x.id != null ? x.id : x.user_id) : x) : String(lt).split(',');
+            toks.forEach(tok => { const pid = parseInt(String(tok == null ? '' : tok).trim(), 10);
+                if (!pid || !(N.byId[pid] || {}).current) return;
+                out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid }); }); });
+        return out;
+    }
+    async function loanAuto(sig) {
+        if (!me || !(me.leader || me.loans) || !keyOk() || loanBusy || loanAutoBusy) return;
+        if (Date.now() - loanAutoAt < (loanAutoBad ? 120e3 : 60e3)) return;
+        const C = loanRead();
+        if (C.usrc === 'me' && Date.now() - num(C.uts) < LOAN_OWN_MS && (!sig || !C.csig || C.csig === sig)) {
+            if (sig && !C.csig) loanWrite({ csig: sig });
+            return; }
+        loanAutoBusy = true; loanAutoAt = Date.now(); loanAutoBad = true;
+        try { const N = await names(); const out = await loanOwnRead(N);
+            loanWrite({ unused: out, uts: Date.now(), usrc: 'me', csig: sig || '' }); loanErr = ''; loanAutoBad = false;
+            // [HB Suite] Hub API — op "loans_put": the loaned utilities [{pid, iid, item}] (ids + item names only) - for OC Management
+            hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item })) }).catch(() => {});
+        } catch (e) { loanErr = 'Couldn\'t read the armoury: ' + e.message; }
+        loanAutoBusy = false; loanHighlight();
+        if (tab === 'oc' && !collapsed) render(true);
+    }
     async function loanRefresh() {
         if (loanBusy) return; loanBusy = true; loanErr = ''; render(true);
         try {
-            liveClear();
-            // [HB Suite] Hub API — op live "spawn" / "loans": the Hub's loaned-utilities list (+ its age)
-            const S = await live(me.leader ? 'spawn' : 'loans').catch(() => null), N0 = await names().catch(() => ({ byId: {} }));
-            facIgnFromHub(S);
-            if (S && num(S.loaned_at) && Date.now() - num(S.loaned_at) < 30000) { loanFromHub(S, N0, true); loanBusy = false; liveClear(); loanHighlight(); render(true); return; }
-            const [d, N] = await Promise.all([
-                // [HB Suite] Torn API — Loans: faction utilities with loaned_to (leaders, on Refresh only)
-                tornGet('https://api.torn.com/faction/?selections=utilities'), names()]);
-            const out = [];
-            const U = d && d.utilities, arr = Array.isArray(U) ? U : U && typeof U === 'object' ? Object.values(U) : null;
-            if (!arr) throw new Error('Torn sent no utilities list');
-            arr.forEach(it => {
-                if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
-                const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
-                const lt = it.loaned_to, toks = Array.isArray(lt) ? lt.map(x => x && typeof x === 'object' ? (x.id != null ? x.id : x.user_id) : x) : String(lt).split(',');
-                toks.forEach(tok => { const pid = parseInt(String(tok == null ? '' : tok).trim(), 10);
-                    if (!pid || !(N.byId[pid] || {}).current) return;
-                    out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid }); }); });
-            loanWrite({ unused: out, uts: Date.now(), usrc: 'me' });
+            if (!keyOk()) { liveClear(); const S = await live(me.leader ? 'spawn' : 'loans').catch(() => null), N0 = await names().catch(() => ({ byId: {} }));
+                facIgnFromHub(S); if (S) loanFromHub(S, N0, true); loanBusy = false; liveClear(); loanHighlight(); render(true); return; }
+            const N = await names();
+            const out = await loanOwnRead(N);
+            loanWrite({ unused: out, uts: Date.now(), usrc: 'me', csig: loanCrimeSig(ocLead) });
             // [HB Suite] Hub API — op "loans_put": the loaned utilities [{pid, iid, item}] (ids + item names only)
             await hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item })) }).catch(() => {});
         } catch (e) { loanErr = 'Couldn\'t read the armoury: ' + e.message; }
@@ -7981,7 +8003,7 @@
         seen.forEach(k => loanSeenSent.delete('g' + k));
         const pair = k => ({ pid: +k.split(':')[0], iid: +k.split(':')[1] });
         hub('loans_seen', { seen: seen.slice(0, 200).map(pair), gone: gone.slice(0, 200).map(pair) })
-            .then(async d => { if (d && Array.isArray(d.loaned)) { const N = await names().catch(() => ({ byId: {} }));
+            .then(async d => { if (d && Array.isArray(d.loaned) && !keyOk()) { const N = await names().catch(() => ({ byId: {} }));
                 if (loanFromHub(d, N, true) && !collapsed && tab === 'oc') render(true); } })
             .catch(() => {   })
             .then(() => { loanSeenBusy = false; });

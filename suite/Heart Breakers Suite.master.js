@@ -25,6 +25,10 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.62 (test) - 🧰 Loans from your own key (user: "Pull a fresh API log for loans. Do not rely on the HUB. Cache this
+ *          result for up to 15 minutes locally, unless a change in crimes happens." -> "Cache for 5 minutes, not 15."): loan staff with a key read the loaned
+ *          utilities themselves when the OC tab opens - kept 5 minutes on the device, read again sooner when the item seats
+ *          in crimes change; ↻ Refresh always reads now. The Hub's list is only used without a key.
  *  v0.3.62 (test) - 📱 TornPDA storage full (user: "It works fine on desktop, but not on PDA."): a save that fails frees the
  *          Suite's throw-away caches and tries again; if it still fails the value is kept for the page (shown current) and
  *          the Loans card warns that the device's storage is full. Before, failed saves were ignored and old copies stayed.
@@ -10183,7 +10187,9 @@
         // briefly counted as unused. Now the lists are only replaced by a good answer.
         if (ocLead && Array.isArray(S.needs)) loanWrite({ missing: missing0, needs: S.needs, mts: Date.now() });
         let hubTook = null;                                            // (0.3.62 test) did the Hub's list replace this device's?
-        if (ocLead && Array.isArray(S.loaned)) hubTook = loanFromHub(S, N);    // (0.2.79) the Hub's own 15-minute utilities reading
+        // (0.3.62 test) your own read (5 min / crimes changed) - the Hub's loaned list only without a key
+        if (keyOk()) loanAuto(ocLead ? loanCrimeSig(S) : '');
+        else if (ocLead && Array.isArray(S.loaned)) hubTook = loanFromHub(S, N);    // (0.2.79) the Hub's utilities reading
         // (0.3.12, user: "These items were loaned but have not disappeared yet" + "Make the refresh button work for both
         // loans and retrieved items lists") To loan leaves out a member who already has that item loaned to them in the
         // newest loaned-utilities reading (the Hub's, or your own ↻ Refresh) - the crimes data can lag a few minutes.
@@ -10205,7 +10211,7 @@
                 ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}
                 ${/* (0.3.62 test) why the Hub's list isn't shown: the read failed, it had no loans, or it was refused */ ''}
                 ${/* (0.3.62 test) what the Hub sent vs what this device holds - for the PDA loans problem; remove once solved */ ''}
-                <div class="hbs-hint" style="opacity:.7;font-size:10px">Hub ${num(S.loaned_at) ? ago(Math.floor(num(S.loaned_at) / 1000)) : '-'} (${Array.isArray(S.loaned) ? S.loaned.length : 'no list'}, v${num(S.loaned_v) % 100000}) · device ${C.uts ? ago(Math.floor(num(C.uts) / 1000)) : '-'} (v${num(C.uv) % 100000}, ${esc(String(C.usrc || '-'))}) · took ${hubTook == null ? '-' : hubTook ? 'yes' : 'no'} · saved ${loanSaveOk == null ? '-' : loanSaveOk ? 'yes' : 'NO'} · ${ocLead ? (me.leader ? 'spawn' : 'loans') : 'no answer'}${typeof GM_setValue === 'function' ? ' · GM' : ' · LS'}</div>
+                <div class="hbs-hint" style="opacity:.7;font-size:10px">${keyOk() ? `own read ${loanAutoBusy || loanBusy ? 'running' : 'ok'} · next in ${C.usrc === 'me' ? Math.max(0, Math.ceil((LOAN_OWN_MS - (Date.now() - num(C.uts))) / 60000)) + 'm' : 'now'} · ` : ''}Hub ${num(S.loaned_at) ? ago(Math.floor(num(S.loaned_at) / 1000)) : '-'} (${Array.isArray(S.loaned) ? S.loaned.length : 'no list'}, v${num(S.loaned_v) % 100000}) · device ${C.uts ? ago(Math.floor(num(C.uts) / 1000)) : '-'} (v${num(C.uv) % 100000}, ${esc(String(C.usrc || '-'))}) · took ${hubTook == null ? '-' : hubTook ? 'yes' : 'no'} · saved ${loanSaveOk == null ? '-' : loanSaveOk ? 'yes' : 'NO'} · ${ocLead ? (me.leader ? 'spawn' : 'loans') : 'no answer'}${typeof GM_setValue === 'function' ? ' · GM' : ' · LS'}</div>
                 ${storeFull ? '<div class="hbs-msg">⚠ This device\'s storage is full - the newest loans are shown, but some Suite data isn\'t kept between pages.</div>' : ''}
                 ${ocLeadErr ? `<div class="hbs-msg">Hub loans list not read: ${esc(ocLeadErr)}</div>`
                   : !Array.isArray(S.loaned) ? `<div class="hbs-hint">The Hub's answer had no loans list${S.loaned_at ? '' : ' (no loans reading yet)'}.</div>`
@@ -10381,36 +10387,68 @@
         bodyEl.querySelectorAll('[data-cprnote]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); cprNotify(b.dataset.cprnote, b.dataset.name); }));   // (0.2.56) ✉ Notify a no-script member
         const sh = bodyEl.querySelector('[data-ocshare]'); if (sh) sh.addEventListener('click', () => { const o = !ocShareOpen(); store.set(K.ocShareOpen, o); if (o && !ocDep.d) ocDep.at = 0; render(true); });
     }
-    // Unused loans: ONE v1 call with your key - every utility's loaned_to (comma list of member ids)
+    // =====================================================================
+    // 🧰 LOANS FROM YOUR OWN KEY (0.3.62 test, user: "Pull a fresh API log for loans. Do not rely on the HUB. Cache this
+    // result for up to 15 minutes locally, unless a change in crimes happens.") Loan staff with a key read the loaned
+    // utilities THEMSELVES (ONE v1 call, faction/?selections=utilities) whenever the OC tab is drawn and the copy on this
+    // device is over 5 minutes old (LOAN_OWN_MS - user: "Cache for 5 minutes, not 15.") - or sooner when the crimes changed: csig = the item seats in crimes
+    // (needs + to-loan pairs from the leaders' crime read), so a member joining / leaving an item seat or a crime ending
+    // reads again. The Hub's loaned list is only used by keyless members (loanFromHub); ↻ Refresh always reads now. The
+    // rows still go to the Hub afterwards (op loans_put) so OC Management's lists stay current - nothing here waits on it.
+    // =====================================================================
+    const LOAN_OWN_MS = 5 * 60e3;                              // (user, Dec 17 2026: "Cache for 5 minutes, not 15.")
+    // loanAutoAt: the last own read (ok or not) - never more than one a minute, and a failed one waits 2 minutes (each
+    // read ends in a redraw, which calls loanAuto again)
+    let loanAutoBusy = false, loanAutoAt = 0, loanAutoBad = false;
+    const loanCrimeSig = S => { const a = [].concat((S && S.needs) || [], ((S && S.missing) || []).map(m => m.pid + ':' + m.item_id + ':m')).map(String).sort().join('|');
+        let h = 5381; for (let i = 0; i < a.length; i++) h = ((h << 5) + h + a.charCodeAt(i)) | 0; return a ? String(h >>> 0) : ''; };
+    // ONE Torn read -> [{pid, name, iid, item}] (throws when Torn's answer has no utilities - nothing is saved then)
+    async function loanOwnRead(N) {
+        // [HB Suite] Torn API — Loans: faction utilities with loaned_to (loan staff: OC tab every 5 min / crimes changed / ↻ Refresh)
+        const d = await tornGet('https://api.torn.com/faction/?selections=utilities');
+        const out = [];
+        // (0.3.62 test - Torn's Dec 2026 API changes recheck) the same reading as the Hub's (gate/worker.js loanRowsOf):
+        // utilities may come as a list OR an object keyed by id, and loaned_to as "1,2", a number, or a list of ids /
+        // {id, ...}. No utilities in Torn's answer = an error - nothing is saved or sent to the Hub (an empty list must
+        // never replace the faction's loans).
+        const U = d && d.utilities, arr = Array.isArray(U) ? U : U && typeof U === 'object' ? Object.values(U) : null;
+        if (!arr) throw new Error('Torn sent no utilities list');
+        arr.forEach(it => {
+            if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
+            const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
+            const lt = it.loaned_to, toks = Array.isArray(lt) ? lt.map(x => x && typeof x === 'object' ? (x.id != null ? x.id : x.user_id) : x) : String(lt).split(',');
+            toks.forEach(tok => { const pid = parseInt(String(tok == null ? '' : tok).trim(), 10);
+                if (!pid || !(N.byId[pid] || {}).current) return;           // ex-members ignored
+                out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid }); }); });
+        return out;
+    }
+    // the OC tab's own read: only when this device's copy is from someone else, over 5 min old, or the crimes changed
+    async function loanAuto(sig) {
+        if (!me || !(me.leader || me.loans) || !keyOk() || loanBusy || loanAutoBusy) return;
+        if (Date.now() - loanAutoAt < (loanAutoBad ? 120e3 : 60e3)) return;
+        const C = loanRead();
+        if (C.usrc === 'me' && Date.now() - num(C.uts) < LOAN_OWN_MS && (!sig || !C.csig || C.csig === sig)) {
+            if (sig && !C.csig) loanWrite({ csig: sig });                 // first signature for this copy
+            return; }
+        loanAutoBusy = true; loanAutoAt = Date.now(); loanAutoBad = true;
+        try { const N = await names(); const out = await loanOwnRead(N);
+            loanWrite({ unused: out, uts: Date.now(), usrc: 'me', csig: sig || '' }); loanErr = ''; loanAutoBad = false;
+            // [HB Suite] Hub API — op "loans_put": the loaned utilities [{pid, iid, item}] (ids + item names only) - for OC Management
+            hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item })) }).catch(() => {});
+        } catch (e) { loanErr = 'Couldn\'t read the armoury: ' + e.message; }
+        loanAutoBusy = false; loanHighlight();
+        if (tab === 'oc' && !collapsed) render(true);
+    }
+    // ↻ Refresh: always a fresh read with your key (no Hub shortcut)
     async function loanRefresh() {
         if (loanBusy) return; loanBusy = true; loanErr = ''; render(true);
         try {
-            // (0.2.89) 4. the Hub's list first: under 3 minutes old = used as is, no Torn call
-            liveClear();
-            // [HB Suite] Hub API — op live "spawn" / "loans": the Hub's loaned-utilities list (+ its age)
-            const S = await live(me.leader ? 'spawn' : 'loans').catch(() => null), N0 = await names().catch(() => ({ byId: {} }));
-            facIgnFromHub(S);                                        // (0.3.29) 🚫 the faction's ignored loan items
-            // (0.3.12) a press means "check now": the Hub's copy is only reused when it's under 30 s old (was 3 min)
-            if (S && num(S.loaned_at) && Date.now() - num(S.loaned_at) < 30000) { loanFromHub(S, N0, true); loanBusy = false; liveClear(); loanHighlight(); render(true); return; }
-            const [d, N] = await Promise.all([
-                // [HB Suite] Torn API — Loans: faction utilities with loaned_to (leaders, on Refresh only)
-                tornGet('https://api.torn.com/faction/?selections=utilities'), names()]);
-            const out = [];
-            // (0.3.62 test - Torn's Dec 2026 API changes recheck) the same reading as the Hub's (gate/worker.js loanRowsOf):
-            // utilities may come as a list OR an object keyed by id, and loaned_to as "1,2", a number, or a list of ids /
-            // {id, ...}. No utilities in Torn's answer = an error - nothing is saved or sent to the Hub (an empty list must
-            // never replace the faction's loans).
-            const U = d && d.utilities, arr = Array.isArray(U) ? U : U && typeof U === 'object' ? Object.values(U) : null;
-            if (!arr) throw new Error('Torn sent no utilities list');
-            arr.forEach(it => {
-                if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
-                const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
-                const lt = it.loaned_to, toks = Array.isArray(lt) ? lt.map(x => x && typeof x === 'object' ? (x.id != null ? x.id : x.user_id) : x) : String(lt).split(',');
-                toks.forEach(tok => { const pid = parseInt(String(tok == null ? '' : tok).trim(), 10);
-                    if (!pid || !(N.byId[pid] || {}).current) return;           // ex-members ignored
-                    out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid }); }); });
-            loanWrite({ unused: out, uts: Date.now(), usrc: 'me' });   // (0.2.79) usrc: kept until the Hub has a newer reading
-            // (0.2.89) 4. the Hub's copy was outdated: hand it these rows for every loan staff member
+            // (0.3.62 test) no Hub shortcut any more - "Do not rely on the HUB": always your own read (keyless: the Hub's list)
+            if (!keyOk()) { liveClear(); const S = await live(me.leader ? 'spawn' : 'loans').catch(() => null), N0 = await names().catch(() => ({ byId: {} }));
+                facIgnFromHub(S); if (S) loanFromHub(S, N0, true); loanBusy = false; liveClear(); loanHighlight(); render(true); return; }
+            const N = await names();
+            const out = await loanOwnRead(N);
+            loanWrite({ unused: out, uts: Date.now(), usrc: 'me', csig: loanCrimeSig(ocLead) });
             // [HB Suite] Hub API — op "loans_put": the loaned utilities [{pid, iid, item}] (ids + item names only)
             // (0.3.12) waited for, then the Hub's lists are read again so To loan drops what's now loaned (for every leader)
             await hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item })) }).catch(() => {});
@@ -10472,7 +10510,7 @@
         seen.forEach(k => loanSeenSent.delete('g' + k));
         const pair = k => ({ pid: +k.split(':')[0], iid: +k.split(':')[1] });
         hub('loans_seen', { seen: seen.slice(0, 200).map(pair), gone: gone.slice(0, 200).map(pair) })
-            .then(async d => { if (d && Array.isArray(d.loaned)) { const N = await names().catch(() => ({ byId: {} }));
+            .then(async d => { if (d && Array.isArray(d.loaned) && !keyOk()) { const N = await names().catch(() => ({ byId: {} }));   // (0.3.62 test) keyless only
                 if (loanFromHub(d, N, true) && !collapsed && tab === 'oc') render(true); } })
             .catch(() => { /* the Hub's own read catches up */ })
             .then(() => { loanSeenBusy = false; });
