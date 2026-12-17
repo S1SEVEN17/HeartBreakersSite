@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.61.162
+// @version      0.3.61.163
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.61.162';
+    const VERSION = '0.3.61.163';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -153,14 +153,27 @@
         psRel: 'hbs_ps_rel',
     };
 
+    const storeMem = {};
+    let storeFull = 0;
+    const STORE_EVICT = ['hbs_ff_cache', 'hbs_ow_ff', 'hbs_our_ff', 'hbs_war_ff', 'hbs_ann_cache'];
+    let storeEvicted = false;
+    const storeRaw = (k, v) => {
+        try { if (typeof GM_setValue === 'function') { GM_setValue(k, v); return true; } } catch (e) {   }
+        try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
+    };
     const store = {
         get(k, d) {
+            if (Object.prototype.hasOwnProperty.call(storeMem, k)) return storeMem[k];
             try { if (typeof GM_getValue === 'function') { const v = GM_getValue(k, undefined); return v === undefined ? d : v; } } catch (e) {   }
             try { const raw = localStorage.getItem(k); return raw === null ? d : JSON.parse(raw); } catch (e) { return d; }
         },
         set(k, v) {
-            try { if (typeof GM_setValue === 'function') { GM_setValue(k, v); return; } } catch (e) {   }
-            try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {   }
+            if (storeRaw(k, v)) { delete storeMem[k]; return; }
+            if (!storeEvicted) { storeEvicted = true;
+                STORE_EVICT.forEach(x => { if (x === k) return; try { if (typeof GM_setValue === 'function') GM_setValue(x, null); } catch (e) {   }
+                    try { localStorage.removeItem(x); } catch (e) {   } });
+                if (storeRaw(k, v)) { delete storeMem[k]; return; } }
+            storeMem[k] = v; storeFull = Date.now();
         },
     };
 
@@ -7738,6 +7751,7 @@
                 ${C.uts ? `<div class="hbs-hint">Loans checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub' : C.usrc === 'me' ? ' with your key' : ''} · utilities only (temporary items ignored)</div>` : ''}
                 ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}
                 ${  ''}
+                ${storeFull ? '<div class="hbs-msg">⚠ This device\'s storage is full - the newest loans are shown, but some Suite data isn\'t kept between pages.</div>' : ''}
                 ${ocLeadErr ? `<div class="hbs-msg">Hub loans list not read: ${esc(ocLeadErr)}</div>`
                   : !Array.isArray(S.loaned) ? `<div class="hbs-hint">The Hub's answer had no loans list${S.loaned_at ? '' : ' (no loans reading yet)'}.</div>`
                   : hubTook === false && num(S.loaned_at) > num(C.uts) ? `<div class="hbs-hint">The Hub read the loans ${ago(Math.floor(num(S.loaned_at) / 1000))} (v ${num(S.loaned_v)} / this device ${num(C.uv)}) but this device kept its list.</div>` : ''}`;
