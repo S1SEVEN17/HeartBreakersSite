@@ -3761,7 +3761,7 @@ async function armoryPull(env, now, ops, crimes, minAge) {
   // read fails, the loans are still read on their own - utilities alone, the same read the site update makes every run
   // (generate.py armory_loans) - so a problem with the stock lists can't freeze the loans; the stock error is still
   // recorded (pull:errors, shown on 📈 API usage)
-  let d;
+  let d, loanMiss = "";
   try { d = await tornV1(env, "faction/?selections=" + SEL); }
   catch (e) {
     try {
@@ -3773,9 +3773,20 @@ async function armoryPull(env, now, ops, crimes, minAge) {
     throw new Error(String(e.message || e) + " (stock) · loans read on their own");
   }
   { const mem = await currentMembers(env).catch(() => null), rows = loanRowsOf(d, mem && mem.size >= 5 ? mem : null);
-    if (rows) { putLoans({rows, at: now, seats, kick: false}); delete LIVE_MEMO["loans:util"];
-      await busNote(env, null, "loans", ocHash(JSON.stringify(rows.map(x => [x.pid, x.iid]).sort()))); }   // 📡 HUB PUSH (only when the list changed)
-    else putLoans({rows: L.rows || [], at: L.at || null, seats, kick}); }    // no utilities in the answer: keep the list, try again
+    let got = rows;
+    // (Dec 17 2026, user's 📈 API usage screenshot: last run "No problems", yet "Loans checked 2d 19h ago") the combined
+    // read came back WITHOUT a utilities list - silently, so the loans kept their old time. Now the utilities are read on
+    // their own when that happens (the call the site update makes every run, which does return them), and a miss there
+    // too is reported as a problem (loanMiss, thrown after the stock is saved).
+    if (!got) {
+      // API: Heart Breakers Hub - loaned utilities on their own (the combined answer had none; ONE call)
+      const u = await tornV1(env, "faction/?selections=utilities").catch(() => null);
+      got = u ? loanRowsOf(u, mem && mem.size >= 5 ? mem : null) : null;
+      if (!got) loanMiss = u ? "no utilities in Torn's answer (keys: " + Object.keys(u).slice(0, 6).join(",") + ")" : "utilities read failed";
+    }
+    if (got) { putLoans({rows: got, at: now, seats, kick: false}); delete LIVE_MEMO["loans:util"];
+      await busNote(env, null, "loans", ocHash(JSON.stringify(got.map(x => [x.pid, x.iid]).sort()))); }   // 📡 HUB PUSH (only when the list changed)
+    else putLoans({rows: L.rows || [], at: L.at || null, seats, kick}); }    // no utilities at all: keep the list, try again
   // (Nov 20 2026, checked once) Torn's faction medical / drugs / boosters lists carry only ID, name, type, quantity - NO
   // loaned / loaned_to - so loans can only be read from utilities here; medical items loaned for OCs aren't visible in the API
   const rows = [].concat(...["medical", "drugs", "boosters", "utilities"].concat(extra).map(k => { const v = d[k] || (k === "armor" ? d.armour : null);
@@ -3800,6 +3811,7 @@ async function armoryPull(env, now, ops, crimes, minAge) {
   } catch (e) { /* stock is still stored; prices next run */ }
   ops.push(ocSnapPut(env, "hub", "armory", now, JSON.stringify({stock, ids, prices, prices_at: pat}), "hub"));
   await busNote(env, null, "armory", ocHash(JSON.stringify(stock)), "leaders");   // 📡 HUB PUSH (only when the stock changed)
+  if (loanMiss) throw new Error("loans: " + loanMiss);                            // (Dec 17 2026) shown on 📈 API usage
 }
 // 🚫 FACTION LOAN IGNORE LIST (Dec 7 2026, user: "Is there a way leaders can add certain items to a universal \"ignore\" list for loaning/retrieving OC items? Large Suitcases aren't OC items ... These items would forever be ignored by all members who use the script in our faction." -> "1. Only Leaders. 2. Yes, on both suite and hub.")
 // oc_config (env "prod", k "loan_ignore") = [{iid|null, name, by, at}] - leaders only (the Suite's op "loan_ignore" and
