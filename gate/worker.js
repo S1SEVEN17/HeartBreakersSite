@@ -2371,8 +2371,11 @@ async function apiUsage(env, url) {
   const cachedOf = e => e.is_cached === true || e.is_cached === 1 || e.cached === true;
   const sel = e => { const x = e.selections != null ? e.selections : e.selection; return Array.isArray(x) ? x.join(",") : String(x == null ? "" : x); };
   const req = e => `${String(e.type || e.section || "?")}${sel(e) ? " → " + sel(e) : ""}`;
+  // (Dec 17 2026, user's screenshot: "0=[object Object]") Torn sends the parameters as a LIST of {name, value}-style pairs
   const params = e => { let p = e.parameters != null ? e.parameters : e.params;
-    if (p && typeof p === "object") p = Object.entries(p).filter(([k]) => !/key/i.test(k)).map(([k, v]) => `${k}=${v}`).join("&");
+    const kv = x => x && typeof x === "object" ? [x.name != null ? x.name : x.key != null ? x.key : x.parameter, x.value != null ? x.value : x.val] : [null, x];
+    if (Array.isArray(p)) p = p.map(kv).filter(([k]) => k == null || !/key/i.test(String(k))).map(([k, v]) => k == null ? String(v) : `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join("&");
+    else if (p && typeof p === "object") p = Object.entries(p).filter(([k]) => !/key/i.test(k)).map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join("&");
     return String(p || "").replace(/(^|&)key=[^&]*/gi, "").slice(0, 120); };
   const live = rows.filter(e => e && ts(e));
   const perMin = {}, byC = {}, byR = {};
@@ -3740,7 +3743,13 @@ async function armoryPull(env, now, ops, crimes, minAge) {
   const seats = Array.isArray(crimes) ? loanSeats(crimes) : (L.seats || []), have = new Set(seats);
   const dropped = Array.isArray(crimes) && Array.isArray(L.seats) && L.seats.some(x => !have.has(x));
   const kick = !!(L.kick || dropped), age = cur ? now - cur.as_of : Infinity;
-  const putLoans = o => ops.push(ocSnapPut(env, "hub", "loans:util", now, JSON.stringify(o), "hub"));
+  // (Dec 17 2026) a stored row dated AHEAD of now would make every write here a silent no-op (ocSnapPut keeps the newest
+  // as_of) - the loans would freeze with "no problems" on 📈 API usage. Such a row is overwritten outright, once, and
+  // reported.
+  const lrAhead = !!(lr && Number(lr.as_of) > now + 60000);
+  const putLoans = o => ops.push(lrAhead
+    ? env.OC_DB.prepare("INSERT INTO oc_snap (env, ds, as_of, data, by) VALUES ('hub', 'loans:util', ?, ?, 'hub') ON CONFLICT (env, ds) DO UPDATE SET as_of = excluded.as_of, data = excluded.data, by = excluded.by").bind(now, JSON.stringify(o))
+    : ocSnapPut(env, "hub", "loans:util", now, JSON.stringify(o), "hub"));
   if (age < (minAge != null ? minAge : ARMORY_EVERY_MS - 60000) && !(kick && age >= LOANS_KICK_GAP_MS)) {
     if (kick !== !!L.kick || JSON.stringify(seats) !== JSON.stringify(L.seats || [])) putLoans({rows: L.rows || [], at: L.at || null, seats, kick});
     return;
@@ -3811,6 +3820,7 @@ async function armoryPull(env, now, ops, crimes, minAge) {
   } catch (e) { /* stock is still stored; prices next run */ }
   ops.push(ocSnapPut(env, "hub", "armory", now, JSON.stringify({stock, ids, prices, prices_at: pat}), "hub"));
   await busNote(env, null, "armory", ocHash(JSON.stringify(stock)), "leaders");   // 📡 HUB PUSH (only when the stock changed)
+  if (lrAhead) loanMiss = (loanMiss ? loanMiss + " · " : "") + "stored list was dated " + Math.round((Number(lr.as_of) - now) / 60000) + " min ahead - replaced";
   if (loanMiss) throw new Error("loans: " + loanMiss);                            // (Dec 17 2026) shown on 📈 API usage
 }
 // 🚫 FACTION LOAN IGNORE LIST (Dec 7 2026, user: "Is there a way leaders can add certain items to a universal \"ignore\" list for loaning/retrieving OC items? Large Suitcases aren't OC items ... These items would forever be ignored by all members who use the script in our faction." -> "1. Only Leaders. 2. Yes, on both suite and hub.")
