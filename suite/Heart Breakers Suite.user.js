@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.61.158
+// @version      0.3.61.159
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.61.158';
+    const VERSION = '0.3.61.159';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -2050,16 +2050,17 @@
             const [At, P] = await Promise.all([readOpt('l', 'db/attention.json'), readOpt('l', 'db/private.json')]);
             // [HB Suite] Hub API — op "live" what "spawn" (leaders): spawn alerts, OC alerts, Notify list
             const S = await live('spawn').catch(() => null);
-            const lines = [];
+            const lines = [], lkeys = [];
+            const add = (k, html) => { lkeys.push(k); lines.push(html); };
             await rsSyncSettings();
             { const SN = store.get(K.rsSetNote, null);
-              if (SN && Date.now() - SN.at < 48 * 3600e3) lines.push(`⚙ Recruit settings changed by <b>${esc(SN.by)}</b> (${fmtDT(Math.floor(SN.at / 1000))} ${tzTagH()})${(SN.diff || []).length ? ': ' + esc(SN.diff.slice(0, 4).join(', ')) + (SN.diff.length > 4 ? '…' : '') : ''}`); }
-            (At ? At.unpaid || [] : []).forEach(w => lines.push(`💰 No payout yet: vs ${esc(w.opponent || '?')} (${fmtD(w.end)})`));
-            (At ? At.recruits || [] : []).forEach(r => lines.push(`🧑 Recruit ${esc(r.name)} idle ${r.idle} days`));
+              if (SN && Date.now() - SN.at < 48 * 3600e3) add('rs:' + SN.at, `⚙ Recruit settings changed by <b>${esc(SN.by)}</b> (${fmtDT(Math.floor(SN.at / 1000))} ${tzTagH()})${(SN.diff || []).length ? ': ' + esc(SN.diff.slice(0, 4).join(', ')) + (SN.diff.length > 4 ? '…' : '') : ''}`); }
+            (At ? At.unpaid || [] : []).forEach(w => add('pay:' + (w.id || w.end) + ':' + (w.opponent || ''), `💰 No payout yet: vs ${esc(w.opponent || '?')} (${fmtD(w.end)})`));
+            (At ? At.recruits || [] : []).forEach(r => add('rc:' + (r.id || r.name), `🧑 Recruit ${esc(r.name)} idle ${r.idle} days`));
             const OA = (S && S.oc_alerts) || {};
-            (OA.crimes || []).forEach(x => lines.push(`📉 <b>${esc(x.crime)}</b> #${esc(x.crime_id)} - team success ${esc(x.success)}%, below the ${esc(x.target)}% target`));
-            (OA.roles || []).slice(0, 8).forEach(x => lines.push(`🎯 <b>${esc(x.name)}</b> joined ${esc(x.position)} in ${esc(x.crime)} at ${esc(x.rate)}% - ${esc(x.why)}`));
-            ((S && S.alerts) || []).slice(0, 6).forEach(a => lines.push(`🧪 Spawn <b>${esc(a.crime)}</b>${a.difficulty != null ? ` D${esc(a.difficulty)}` : ''}${a.pay_day ? ` · $${big(a.pay_day)}/day each` : ''} - pass rates too high for every open crime${(a.names || []).length ? `: ${esc(a.names.filter(Boolean).join(', '))}` : ''}`));
+            (OA.crimes || []).forEach(x => add('ocs:' + x.crime_id + ':' + x.target, `📉 <b>${esc(x.crime)}</b> #${esc(x.crime_id)} - team success ${esc(x.success)}%, below the ${esc(x.target)}% target`));
+            (OA.roles || []).slice(0, 8).forEach(x => add('ocr:' + x.name + ':' + (x.crime_id || x.crime) + ':' + x.position, `🎯 <b>${esc(x.name)}</b> joined ${esc(x.position)} in ${esc(x.crime)} at ${esc(x.rate)}% - ${esc(x.why)}`));
+            ((S && S.alerts) || []).slice(0, 6).forEach(a => add('sp:' + a.crime + ':' + a.difficulty + ':' + (a.names || []).filter(Boolean).slice().sort().join(','), `🧪 Spawn <b>${esc(a.crime)}</b>${a.difficulty != null ? ` D${esc(a.difficulty)}` : ''}${a.pay_day ? ` · $${big(a.pay_day)}/day each` : ''} - pass rates too high for every open crime${(a.names || []).length ? `: ${esc(a.names.filter(Boolean).join(', '))}` : ''}`));
             const bad = P && P.members ? Object.entries(P.members).filter(([id, v]) => v && v.reliability && v.reliability.score != null && v.reliability.score < 55
                 && (N.byId[id] || {}).current).sort((a, b) => a[1].reliability.score - b[1].reliability.score) : [];
             const REL_MAX = 12;
@@ -2080,7 +2081,7 @@
             notifyList = NT; notifyTplS = (S && S.notify_tpl) || null;
             const todo = ntfTodo(NT).length;
             const n = lines.length + bad.length; alertN = n;
-            alertKeys = lines.map(t => String(t).replace(/<[^>]+>/g, ''));
+            alertKeys = lkeys.slice();
             out += `<div class="hbs-card ${n ? 'hbs-red' : 'hbs-green'}"><div class="hbs-r1"><span class="hbs-name">🔔 Leader alerts</span><span class="hbs-chip">${n}</span></div>`
                 + (n ? '' : '<div class="hbs-hint">✅ Nothing needs you right now.</div>')
                 + lines.map(t => `<div class="hbs-li"><span>${t}</span></div>`).join('')
@@ -7978,10 +7979,26 @@
         if (st.length || armActiveSub() !== armTabOf(iid)) st.push('tab');
         return st.concat(mode === 'loan' ? ['form', 'name', 'submit'] : ['act', 'confirm']);
     }
+    function armRowWho(r) {
+        const out = { pid: rowPid(r), name: '' };
+        const h = r.el.querySelector('.retrieve-cont input[name="user"]');
+        if (h && h.value) out.name = h.value.replace(/\s*\[\d+\]\s*$/, '').trim();
+        if (!out.name) { const a = r.el.querySelector('.loaned a'); if (a) out.name = a.textContent.trim(); }
+        if (!out.name) { const l = r.el.querySelector('.loaned'); const m = l && /loaned to\s+(.+)$/i.exec(l.textContent.trim()); if (m) out.name = m[1].trim(); }
+        return out;
+    }
     function armJobRow(J) {
-        if (!onArmoury() || armActiveSub() !== armTabOf(J.iid)) return null;
+        if (!onArmoury()) return null;
+        if (J.mode === 'loan' && armActiveSub() !== armTabOf(J.iid)) return null;
         const rows = armRows().filter(r => r.iid === J.iid);
-        return J.mode === 'loan' ? (rows.find(rowAvail) || rows.find(r => rowPid(r) == null) || null) : (rows.find(r => rowPid(r) === J.pid) || null);
+        if (J.mode === 'loan') return rows.find(rowAvail) || rows.find(r => rowPid(r) == null) || null;
+        const nm = String(J.nm || '').toLowerCase();
+        return rows.find(r => rowPid(r) === J.pid) || (nm && rows.find(r => { const w = armRowWho(r); return w.pid == null && w.name.toLowerCase() === nm; })) || null;
+    }
+    function armJobSeen(J) {
+        const rows = onArmoury() ? armRows().filter(r => r.iid === J.iid) : [];
+        const who = rows.map(armRowWho).filter(w => w.pid || w.name).map(w => w.name ? w.name + (w.pid ? ' [' + w.pid + ']' : '') : '[' + w.pid + ']');
+        return rows.length ? `${rows.length} cop${rows.length === 1 ? 'y' : 'ies'} here${who.length ? ' - loaned to ' + who.slice(0, 4).join(', ') + (who.length > 4 ? '…' : '') : ''}` : 'none of that item on this tab';
     }
     function armShowRow(J) {
         const row = armJobRow(J); if (!row || armShown === row.el) return row;
@@ -7994,7 +8011,8 @@
     function armouryAct(mode, iid, pid, name) {
         mode = mode === 'loan' ? 'loan' : 'retrieve';
         if (mode === 'retrieve' && store.get(K.armHide, false)) { store.set(K.armHide, false); try { armFilterApply(); } catch (e) {   } }
-        armJob = { mode, iid, pid, label: String(name || '').replace(/\s*\[\d+\]$/, '') + ' [' + pid + ']', item: '', steps: armPlan(mode, iid), i: 0, at: Date.now() };
+        const nm = String(name || '').replace(/\s*\[\d+\]$/, '').trim();
+        armJob = { mode, iid, pid, nm, label: nm + ' [' + pid + ']', item: '', steps: armPlan(mode, iid), i: 0, at: Date.now() };
         armStepRun();
     }
     function armStepRun() {
@@ -8015,7 +8033,7 @@
             a.click(); J.i++; armJobSave(); setTimeout(armStepBar, 700); return;
         }
         const row = armShowRow(J);
-        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]} - every copy may be out on loan.` : 'That loaned copy isn\'t on this tab - it may already be back.', true); armStepBar(); return; }
+        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]} - every copy may be out on loan.` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).`, true); armStepBar(); return; }
         if (step === 'form' || step === 'act' || step === 'opts') {
             const b = row.el.querySelector(`.item-action [data-role="${J.mode === 'loan' ? 'loan' : 'retrieve'}"]`);
             if (step !== 'opts' && b && b.offsetParent !== null) { b.click(); next(); return; }

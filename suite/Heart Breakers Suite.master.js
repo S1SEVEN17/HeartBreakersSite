@@ -25,6 +25,12 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.62 (test) - 🔔 Leader alerts stay cleared once seen (user: "Alerts aren't clearing when you view them. Once you
+ *          see an alert, they shouldn't reappear as a notification unless something with that same alert changes."): each alert
+ *          is remembered by what it's about, not its text (drifting numbers - idle days, pay / day, pass rates - made "new" ones).
+ *  v0.3.62 (test) - 📦 Armoury Retrieve on PDA (user: "Loan retrievals aren't working correctly on PDA. They aren't being
+ *          detected even though the loan is highlighted."): the loaned copy is also matched by the member's name, on the open
+ *          tab; "not found" now says who each copy on the tab is loaned to.
  *  v0.3.62 (test) - 🧲 Top Mount: one badge on the heart (user: "Notifications are overlapping eachother.") - the leaders'
  *          red alert badge (Alerts + Vault queue) no longer sits on top of the Top Mount badge; its count is added to it.
  *  v0.3.61 (Dec 14 2026) - PUBLISHED (user: "Push to main build.") - test build 0.3.60.156.
@@ -3054,17 +3060,24 @@
             const [At, P] = await Promise.all([readOpt('l', 'db/attention.json'), readOpt('l', 'db/private.json')]);
             // [HB Suite] Hub API — op "live" what "spawn" (leaders): spawn alerts, OC alerts, Notify list
             const S = await live('spawn').catch(() => null);
-            const lines = [];
+            const lines = [], lkeys = [];
+            // (0.3.62 test, user: "Alerts aren't clearing when you view them. Once you see an alert, they shouldn't reappear as
+            // a notification unless something with that same alert changes.") each alert gets a STABLE key (what it's about),
+            // not its text: the text carries numbers that drift (idle days, pay / day, pass rates, success %) and every drift
+            // made a "new" alert. Keys: rs:<when> · pay:<war end> · rc:<recruit> · ocs:<crime id>:<target> ·
+            // ocr:<member>:<crime>:<role> · sp:<crime>:<difficulty>:<members>. A changed key (a new crime, a new member
+            // waiting for a spawn, a changed target) still alerts again.
+            const add = (k, html) => { lkeys.push(k); lines.push(html); };
             // (0.2.17) another leader changed the shared recruit settings in the last 48 h
             await rsSyncSettings();
             { const SN = store.get(K.rsSetNote, null);
-              if (SN && Date.now() - SN.at < 48 * 3600e3) lines.push(`⚙ Recruit settings changed by <b>${esc(SN.by)}</b> (${fmtDT(Math.floor(SN.at / 1000))} ${tzTagH()})${(SN.diff || []).length ? ': ' + esc(SN.diff.slice(0, 4).join(', ')) + (SN.diff.length > 4 ? '…' : '') : ''}`); }
-            (At ? At.unpaid || [] : []).forEach(w => lines.push(`💰 No payout yet: vs ${esc(w.opponent || '?')} (${fmtD(w.end)})`));
-            (At ? At.recruits || [] : []).forEach(r => lines.push(`🧑 Recruit ${esc(r.name)} idle ${r.idle} days`));
+              if (SN && Date.now() - SN.at < 48 * 3600e3) add('rs:' + SN.at, `⚙ Recruit settings changed by <b>${esc(SN.by)}</b> (${fmtDT(Math.floor(SN.at / 1000))} ${tzTagH()})${(SN.diff || []).length ? ': ' + esc(SN.diff.slice(0, 4).join(', ')) + (SN.diff.length > 4 ? '…' : '') : ''}`); }
+            (At ? At.unpaid || [] : []).forEach(w => add('pay:' + (w.id || w.end) + ':' + (w.opponent || ''), `💰 No payout yet: vs ${esc(w.opponent || '?')} (${fmtD(w.end)})`));
+            (At ? At.recruits || [] : []).forEach(r => add('rc:' + (r.id || r.name), `🧑 Recruit ${esc(r.name)} idle ${r.idle} days`));
             const OA = (S && S.oc_alerts) || {};
-            (OA.crimes || []).forEach(x => lines.push(`📉 <b>${esc(x.crime)}</b> #${esc(x.crime_id)} - team success ${esc(x.success)}%, below the ${esc(x.target)}% target`));
-            (OA.roles || []).slice(0, 8).forEach(x => lines.push(`🎯 <b>${esc(x.name)}</b> joined ${esc(x.position)} in ${esc(x.crime)} at ${esc(x.rate)}% - ${esc(x.why)}`));
-            ((S && S.alerts) || []).slice(0, 6).forEach(a => lines.push(`🧪 Spawn <b>${esc(a.crime)}</b>${a.difficulty != null ? ` D${esc(a.difficulty)}` : ''}${a.pay_day ? ` · $${big(a.pay_day)}/day each` : ''} - pass rates too high for every open crime${(a.names || []).length ? `: ${esc(a.names.filter(Boolean).join(', '))}` : ''}`));
+            (OA.crimes || []).forEach(x => add('ocs:' + x.crime_id + ':' + x.target, `📉 <b>${esc(x.crime)}</b> #${esc(x.crime_id)} - team success ${esc(x.success)}%, below the ${esc(x.target)}% target`));
+            (OA.roles || []).slice(0, 8).forEach(x => add('ocr:' + x.name + ':' + (x.crime_id || x.crime) + ':' + x.position, `🎯 <b>${esc(x.name)}</b> joined ${esc(x.position)} in ${esc(x.crime)} at ${esc(x.rate)}% - ${esc(x.why)}`));
+            ((S && S.alerts) || []).slice(0, 6).forEach(a => add('sp:' + a.crime + ':' + a.difficulty + ':' + (a.names || []).filter(Boolean).slice().sort().join(','), `🧪 Spawn <b>${esc(a.crime)}</b>${a.difficulty != null ? ` D${esc(a.difficulty)}` : ''}${a.pay_day ? ` · $${big(a.pay_day)}/day each` : ''} - pass rates too high for every open crime${(a.names || []).length ? `: ${esc(a.names.filter(Boolean).join(', '))}` : ''}`));
             // members with a bad reliability rating (grade D or lower, current members), worst first
             const bad = P && P.members ? Object.entries(P.members).filter(([id, v]) => v && v.reliability && v.reliability.score != null && v.reliability.score < 55
                 && (N.byId[id] || {}).current).sort((a, b) => a[1].reliability.score - b[1].reliability.score) : [];
@@ -3089,7 +3102,7 @@
             // below, but no longer counts as an alert (badge / red card)
             const n = lines.length + bad.length; alertN = n;   // total on the page (0.2.1) (0.2.33: + each low-reliability member)
             // what each alert is (0.2.2: the badge counts only the ones not seen yet)
-            alertKeys = lines.map(t => String(t).replace(/<[^>]+>/g, ''));
+            alertKeys = lkeys.slice();                       // (0.3.62 test) stable keys, see add() above
             out += `<div class="hbs-card ${n ? 'hbs-red' : 'hbs-green'}"><div class="hbs-r1"><span class="hbs-name">🔔 Leader alerts</span><span class="hbs-chip">${n}</span></div>`
                 + (n ? '' : '<div class="hbs-hint">✅ Nothing needs you right now.</div>')
                 + lines.map(t => `<div class="hbs-li"><span>${t}</span></div>`).join('')
@@ -10453,10 +10466,31 @@
         return st.concat(mode === 'loan' ? ['form', 'name', 'submit'] : ['act', 'confirm']);
     }
     // the row this job is about: Loan = a free copy of the item, Retrieve = the copy loaned to that member
+    // (0.3.62 test, user on PDA: "Loan retrievals aren't working correctly on PDA. They aren't being detected even though
+    // the loan is highlighted.") the loaned copy is matched by the member's ID OR, failing that, their NAME (Torn's phone
+    // layout can show the borrower without the [ID] / profile link the desktop row has), on whichever armoury tab is
+    // open - the tab the Suite remembered for the item is only a guess. armRowWho reads who a row is loaned to.
+    function armRowWho(r) {
+        const out = { pid: rowPid(r), name: '' };
+        const h = r.el.querySelector('.retrieve-cont input[name="user"]');
+        if (h && h.value) out.name = h.value.replace(/\s*\[\d+\]\s*$/, '').trim();
+        if (!out.name) { const a = r.el.querySelector('.loaned a'); if (a) out.name = a.textContent.trim(); }
+        if (!out.name) { const l = r.el.querySelector('.loaned'); const m = l && /loaned to\s+(.+)$/i.exec(l.textContent.trim()); if (m) out.name = m[1].trim(); }
+        return out;
+    }
     function armJobRow(J) {
-        if (!onArmoury() || armActiveSub() !== armTabOf(J.iid)) return null;
+        if (!onArmoury()) return null;
+        if (J.mode === 'loan' && armActiveSub() !== armTabOf(J.iid)) return null;
         const rows = armRows().filter(r => r.iid === J.iid);
-        return J.mode === 'loan' ? (rows.find(rowAvail) || rows.find(r => rowPid(r) == null) || null) : (rows.find(r => rowPid(r) === J.pid) || null);
+        if (J.mode === 'loan') return rows.find(rowAvail) || rows.find(r => rowPid(r) == null) || null;
+        const nm = String(J.nm || '').toLowerCase();
+        return rows.find(r => rowPid(r) === J.pid) || (nm && rows.find(r => { const w = armRowWho(r); return w.pid == null && w.name.toLowerCase() === nm; })) || null;
+    }
+    // what this tab shows for the job's item - for the "not found" message (who each copy is loaned to)
+    function armJobSeen(J) {
+        const rows = onArmoury() ? armRows().filter(r => r.iid === J.iid) : [];
+        const who = rows.map(armRowWho).filter(w => w.pid || w.name).map(w => w.name ? w.name + (w.pid ? ' [' + w.pid + ']' : '') : '[' + w.pid + ']');
+        return rows.length ? `${rows.length} cop${rows.length === 1 ? 'y' : 'ies'} here${who.length ? ' - loaned to ' + who.slice(0, 4).join(', ') + (who.length > 4 ? '…' : '') : ''}` : 'none of that item on this tab';
     }
     function armShowRow(J) {                                       // scroll + pulse only - no click on Torn
         const row = armJobRow(J); if (!row || armShown === row.el) return row;
@@ -10470,7 +10504,8 @@
     function armouryAct(mode, iid, pid, name) {
         mode = mode === 'loan' ? 'loan' : 'retrieve';
         if (mode === 'retrieve' && store.get(K.armHide, false)) { store.set(K.armHide, false); try { armFilterApply(); } catch (e) { /* */ } }   // the Suite's own filter (not Torn's) - loaned rows must show
-        armJob = { mode, iid, pid, label: String(name || '').replace(/\s*\[\d+\]$/, '') + ' [' + pid + ']', item: '', steps: armPlan(mode, iid), i: 0, at: Date.now() };
+        const nm = String(name || '').replace(/\s*\[\d+\]$/, '').trim();
+        armJob = { mode, iid, pid, nm, label: nm + ' [' + pid + ']', item: '', steps: armPlan(mode, iid), i: 0, at: Date.now() };
         armStepRun();
     }
     // ONE tap = ONE step
@@ -10492,7 +10527,7 @@
             a.click(); J.i++; armJobSave(); setTimeout(armStepBar, 700); return;
         }
         const row = armShowRow(J);
-        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]} - every copy may be out on loan.` : 'That loaned copy isn\'t on this tab - it may already be back.', true); armStepBar(); return; }
+        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]} - every copy may be out on loan.` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).`, true); armStepBar(); return; }
         if (step === 'form' || step === 'act' || step === 'opts') {
             const b = row.el.querySelector(`.item-action [data-role="${J.mode === 'loan' ? 'loan' : 'retrieve'}"]`);
             if (step !== 'opts' && b && b.offsetParent !== null) { b.click(); next(); return; }
