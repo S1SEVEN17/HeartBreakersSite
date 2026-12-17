@@ -51,6 +51,7 @@ __MENU__
 </div>
 <div id="err" class="err" style="display:none"></div>
 <div class="tiles" id="tiles"></div>
+<div class="card" id="errc" style="display:none"><h2>Hub's last run - problems</h2><div id="errl"></div></div>
 <div class="card"><h2>Last 60 minutes the log covers</h2><div class="bars" id="bars"></div><div class="ax" id="ax"></div></div>
 <div class="card"><h2>By tool (comment)</h2><div class="wrap"><table id="tc"></table></div></div>
 <div class="card"><h2>By request</h2><div class="wrap"><table id="tr"></table></div></div>
@@ -91,6 +92,9 @@ function draw(d) {
     `<tr><td>${esc(x.name)}</td><td class="n">${num(x.n)}</td><td class="n">${pct(x.cached, x.n)}</td></tr>`).join("");
   $("tr").innerHTML = "<tr><th>Request</th><th class='n'>Requests</th><th class='n'>Cached</th></tr>" + (d.by_request || []).map(x =>
     `<tr><td>${esc(x.name)}${x.p ? `<br><small>${esc(x.p)}</small>` : ""}</td><td class="n">${num(x.n)}</td><td class="n">${pct(x.cached, x.n)}</td></tr>`).join("");
+  // (Dec 17 2026) the Hub's last 3-minute run: what failed (step: Torn's error)
+  const E = d.errs; $("errc").style.display = E ? "" : "none";
+  if (E) $("errl").innerHTML = (E.list.length ? E.list.map(x => `<div>⚠ ${esc(x)}</div>`).join("") : "<div>✅ No problems</div>") + `<div class="note" style="text-align:left;margin:6px 0 0">Run at ${tm(Math.floor(E.at / 1000))}</div>`;
   if (!d.n && (d.fields || []).length) { $("err").textContent = "Torn answered, but nothing could be counted - log fields: " + d.fields.join(", "); $("err").style.display = ""; }
 }
 $("go").onclick = load;
