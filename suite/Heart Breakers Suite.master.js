@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.61
+// @version      0.3.62
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,26 +25,27 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  v0.3.62 (test) - 🧰 Loans from your own key (user: "Pull a fresh API log for loans. Do not rely on the HUB. Cache this
+ *  v0.3.62 (Dec 17 2026) - PUBLISHED (user: "This worked. Publish to main build.") - test builds 0.3.61.158 - 0.3.61.165.
+ *  v0.3.62 - 🧰 Loans from your own key (user: "Pull a fresh API log for loans. Do not rely on the HUB. Cache this
  *          result for up to 15 minutes locally, unless a change in crimes happens." -> "Cache for 5 minutes, not 15."): loan staff with a key read the loaned
  *          utilities themselves when the OC tab opens - kept 5 minutes on the device, read again sooner when the item seats
  *          in crimes change; ↻ Refresh always reads now. The Hub's list is only used without a key.
- *  v0.3.62 (test) - 📱 TornPDA storage full (user: "It works fine on desktop, but not on PDA."): a save that fails frees the
+ *  v0.3.62 - 📱 TornPDA storage full (user: "It works fine on desktop, but not on PDA."): a save that fails frees the
  *          Suite's throw-away caches and tries again; if it still fails the value is kept for the page (shown current) and
  *          the Loans card warns that the device's storage is full. Before, failed saves were ignored and old copies stayed.
- *  v0.3.62 (test) - 🧰 Loans stuck on an old Hub reading (user: "This is still showing the same loans and read time"):
+ *  v0.3.62 - 🧰 Loans stuck on an old Hub reading (user: "This is still showing the same loans and read time"):
  *          a remembered Hub version dated in the future blocked every newer list - only the same version (or an older
  *          reading) is skipped now.
- *  v0.3.62 (test) - 🧰 Loans ↻ Refresh (Torn's Dec 2026 API changes recheck): reads utilities sent as a list or an object
+ *  v0.3.62 - 🧰 Loans ↻ Refresh (Torn's Dec 2026 API changes recheck): reads utilities sent as a list or an object
  *          and borrowers sent as text or a list (same as the Hub); a Torn answer without utilities is an error - nothing is
  *          saved or sent to the Hub, so an empty list can't replace the faction's loans.
- *  v0.3.62 (test) - 🔔 Leader alerts stay cleared once seen (user: "Alerts aren't clearing when you view them. Once you
+ *  v0.3.62 - 🔔 Leader alerts stay cleared once seen (user: "Alerts aren't clearing when you view them. Once you
  *          see an alert, they shouldn't reappear as a notification unless something with that same alert changes."): each alert
  *          is remembered by what it's about, not its text (drifting numbers - idle days, pay / day, pass rates - made "new" ones).
- *  v0.3.62 (test) - 📦 Armoury Retrieve on PDA (user: "Loan retrievals aren't working correctly on PDA. They aren't being
+ *  v0.3.62 - 📦 Armoury Retrieve on PDA (user: "Loan retrievals aren't working correctly on PDA. They aren't being
  *          detected even though the loan is highlighted."): the loaned copy is also matched by the member's name, on the open
  *          tab; "not found" now says who each copy on the tab is loaned to.
- *  v0.3.62 (test) - 🧲 Top Mount: one badge on the heart (user: "Notifications are overlapping eachother.") - the leaders'
+ *  v0.3.62 - 🧲 Top Mount: one badge on the heart (user: "Notifications are overlapping eachother.") - the leaders'
  *          red alert badge (Alerts + Vault queue) no longer sits on top of the Top Mount badge; its count is added to it.
  *  v0.3.61 (Dec 14 2026) - PUBLISHED (user: "Push to main build.") - test build 0.3.60.156.
  *  v0.3.61 - 📜 TORN TERMS COMPLIANCE (Dec 14 2026, user: "Ensure our script abides by Torns TOS, along with their
@@ -931,7 +932,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.61';
+    const VERSION = '0.3.62';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -10210,8 +10211,6 @@
                 ${C.uts ? `<div class="hbs-hint">Loans checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub' : C.usrc === 'me' ? ' with your key' : ''} · utilities only (temporary items ignored)</div>` : ''}
                 ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}
                 ${/* (0.3.62 test) why the Hub's list isn't shown: the read failed, it had no loans, or it was refused */ ''}
-                ${/* (0.3.62 test) what the Hub sent vs what this device holds - for the PDA loans problem; remove once solved */ ''}
-                <div class="hbs-hint" style="opacity:.7;font-size:10px">${keyOk() ? `own read ${loanAutoBusy || loanBusy ? 'running' : 'ok'} · next in ${C.usrc === 'me' ? Math.max(0, Math.ceil((LOAN_OWN_MS - (Date.now() - num(C.uts))) / 60000)) + 'm' : 'now'} · ` : ''}Hub ${num(S.loaned_at) ? ago(Math.floor(num(S.loaned_at) / 1000)) : '-'} (${Array.isArray(S.loaned) ? S.loaned.length : 'no list'}, v${num(S.loaned_v) % 100000}) · device ${C.uts ? ago(Math.floor(num(C.uts) / 1000)) : '-'} (v${num(C.uv) % 100000}, ${esc(String(C.usrc || '-'))}) · took ${hubTook == null ? '-' : hubTook ? 'yes' : 'no'} · saved ${loanSaveOk == null ? '-' : loanSaveOk ? 'yes' : 'NO'} · ${ocLead ? (me.leader ? 'spawn' : 'loans') : 'no answer'}${typeof GM_setValue === 'function' ? ' · GM' : ' · LS'}</div>
                 ${storeFull ? '<div class="hbs-msg">⚠ This device\'s storage is full - the newest loans are shown, but some Suite data isn\'t kept between pages.</div>' : ''}
                 ${ocLeadErr ? `<div class="hbs-msg">Hub loans list not read: ${esc(ocLeadErr)}</div>`
                   : !Array.isArray(S.loaned) ? `<div class="hbs-hint">The Hub's answer had no loans list${S.loaned_at ? '' : ' (no loans reading yet)'}.</div>`
