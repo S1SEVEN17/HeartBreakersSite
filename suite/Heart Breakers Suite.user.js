@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.61.159
+// @version      0.3.61.160
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.61.159';
+    const VERSION = '0.3.61.160';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -7890,14 +7890,15 @@
                 // [HB Suite] Torn API — Loans: faction utilities with loaned_to (leaders, on Refresh only)
                 tornGet('https://api.torn.com/faction/?selections=utilities'), names()]);
             const out = [];
-            Object.keys(d || {}).forEach(k => { const arr = d[k]; if (!Array.isArray(arr)) return;
-                arr.forEach(it => {
-                    if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
-                    const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
-                    String(it.loaned_to).split(',').forEach(tok => { const pid = parseInt(String(tok).trim(), 10);
-                        if (!pid || !(N.byId[pid] || {}).current) return;
-                        out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid }); });
-                }); });
+            const U = d && d.utilities, arr = Array.isArray(U) ? U : U && typeof U === 'object' ? Object.values(U) : null;
+            if (!arr) throw new Error('Torn sent no utilities list');
+            arr.forEach(it => {
+                if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
+                const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
+                const lt = it.loaned_to, toks = Array.isArray(lt) ? lt.map(x => x && typeof x === 'object' ? (x.id != null ? x.id : x.user_id) : x) : String(lt).split(',');
+                toks.forEach(tok => { const pid = parseInt(String(tok == null ? '' : tok).trim(), 10);
+                    if (!pid || !(N.byId[pid] || {}).current) return;
+                    out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid }); }); });
             loanWrite({ unused: out, uts: Date.now(), usrc: 'me' });
             // [HB Suite] Hub API — op "loans_put": the loaned utilities [{pid, iid, item}] (ids + item names only)
             await hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item })) }).catch(() => {});

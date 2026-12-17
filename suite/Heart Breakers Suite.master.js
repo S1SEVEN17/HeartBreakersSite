@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  v0.3.62 (test) - 🧰 Loans ↻ Refresh (Torn's Dec 2026 API changes recheck): reads utilities sent as a list or an object
+ *          and borrowers sent as text or a list (same as the Hub); a Torn answer without utilities is an error - nothing is
+ *          saved or sent to the Hub, so an empty list can't replace the faction's loans.
  *  v0.3.62 (test) - 🔔 Leader alerts stay cleared once seen (user: "Alerts aren't clearing when you view them. Once you
  *          see an alert, they shouldn't reappear as a notification unless something with that same alert changes."): each alert
  *          is remembered by what it's about, not its text (drifting numbers - idle days, pay / day, pass rates - made "new" ones).
@@ -10341,14 +10344,19 @@
                 // [HB Suite] Torn API — Loans: faction utilities with loaned_to (leaders, on Refresh only)
                 tornGet('https://api.torn.com/faction/?selections=utilities'), names()]);
             const out = [];
-            Object.keys(d || {}).forEach(k => { const arr = d[k]; if (!Array.isArray(arr)) return;
-                arr.forEach(it => {
-                    if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
-                    const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
-                    String(it.loaned_to).split(',').forEach(tok => { const pid = parseInt(String(tok).trim(), 10);
-                        if (!pid || !(N.byId[pid] || {}).current) return;           // ex-members ignored
-                        out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid }); });
-                }); });
+            // (0.3.62 test - Torn's Dec 2026 API changes recheck) the same reading as the Hub's (gate/worker.js loanRowsOf):
+            // utilities may come as a list OR an object keyed by id, and loaned_to as "1,2", a number, or a list of ids /
+            // {id, ...}. No utilities in Torn's answer = an error - nothing is saved or sent to the Hub (an empty list must
+            // never replace the faction's loans).
+            const U = d && d.utilities, arr = Array.isArray(U) ? U : U && typeof U === 'object' ? Object.values(U) : null;
+            if (!arr) throw new Error('Torn sent no utilities list');
+            arr.forEach(it => {
+                if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
+                const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
+                const lt = it.loaned_to, toks = Array.isArray(lt) ? lt.map(x => x && typeof x === 'object' ? (x.id != null ? x.id : x.user_id) : x) : String(lt).split(',');
+                toks.forEach(tok => { const pid = parseInt(String(tok == null ? '' : tok).trim(), 10);
+                    if (!pid || !(N.byId[pid] || {}).current) return;           // ex-members ignored
+                    out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid }); }); });
             loanWrite({ unused: out, uts: Date.now(), usrc: 'me' });   // (0.2.79) usrc: kept until the Hub has a newer reading
             // (0.2.89) 4. the Hub's copy was outdated: hand it these rows for every loan staff member
             // [HB Suite] Hub API — op "loans_put": the loaned utilities [{pid, iid, item}] (ids + item names only)
