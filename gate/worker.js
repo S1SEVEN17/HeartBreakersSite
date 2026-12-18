@@ -48,7 +48,8 @@
 // =====================================================================================================
 
 import {ocPlan} from "./oc_planner.js";   // shared OC team planner (also inlined into the OC Management page)
-import {SUITE_LATEST} from "./suite_version.js";   // the published Suite version (OC Management Sharing tab: who is behind)
+import {SUITE_LATEST} from "./suite_version.js";
+import {rawKeep, RAW_STATS} from "./rawkeep.js";   // 💾 (Dec 18 2026) every Torn answer read with the Hub key is kept - see rawkeep.js   // the published Suite version (OC Management Sharing tab: who is behind)
 import {cwRoute, cwStub, CW_DEFAULT_CONFIG, CW_ROLES, CW_MAX_HOURS, CW_MAX_SHIFTS, CW_AHEAD_S, cwShiftRows, cwStatsFor, cwShiftAdd, cwShiftDelete} from "./chainroom.js";   // Faction Chain Watch room (Durable Object)
 export {ChainRoom} from "./chainroom.js";   // the Durable Object class (wrangler.toml CHAINROOM binding)
 import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed, callsWake, feedRow, travelDep, liveRow} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
@@ -2362,6 +2363,7 @@ async function apiUsage(env, url) {
       d = await r.json();
     } catch (e) { if (!rows.length) return J({error: "Couldn't reach Torn just now - try again in a minute."}); break; }
     if (d && d.error) { if (!rows.length) return J({error: `Torn said: ${d.error.error || "error " + d.error.code}`}); break; }
+    await rawKeep(env, "v2/key/log?offset=" + i * 100, d, "hub");     // 💾 kept as read (rawkeep.js)
     const lg = d && (d.log || d.logs || d.key_log);
     const list = Array.isArray(lg) ? lg : (lg && typeof lg === "object" ? Object.values(lg) : []);
     rows.push(...list);
@@ -3536,6 +3538,7 @@ async function ocTorn(env, path) {
                         {headers: {Authorization: "ApiKey " + String(env.HUB_TORN_KEY).trim(), Accept: "application/json"}});
   const d = await r.json();
   if (d && d.error) throw new Error("torn " + d.error.code);
+  await rawKeep(env, "v2/" + path, d, "hub");                         // 💾 kept as read, used or not (rawkeep.js)
   return d;
 }
 // ⚔ WAR ENEMY FEED (Nov 16 2026, API usage review): every Suite with the War tab open used to read the enemy faction
@@ -3710,6 +3713,7 @@ async function tornV1(env, path) {
   const r = await fetch(`${base}/${path}${sep}comment=${encodeURIComponent(API_COMMENT)}`, {headers: {Authorization: "ApiKey " + String(env.HUB_TORN_KEY).trim(), Accept: "application/json"}});
   const d = await r.json();
   if (d && d.error) throw new Error("torn " + d.error.code);
+  await rawKeep(env, "v1/" + path, d, "hub");                         // 💾 kept as read, used or not (rawkeep.js)
   return d;
 }
 // 🧰 LOANED UTILITIES (Nov 17 2026, HB Suite 0.2.79 - user: "OC Loans arent refreshing as often as I'd like" ->
@@ -3727,19 +3731,52 @@ const loanSeats = crimes => { const out = [];
   for (const c of crimes || []) { if (!c || !["Recruiting", "Planning"].includes(c.status)) continue;
     for (const sl of c.slots || []) if (sl && sl.user && sl.item_requirement && sl.item_requirement.id != null) out.push(c.id + ":" + Number(sl.user.id)); }
   return out.sort(); };
-function loanRowsOf(d, members) {
-  const v = d && d.utilities, arr = Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v) : null;
+// (Dec 18 2026, user: "Blowguns and CattleProds are listed in the weapons section of the armory ... How can we include it
+// into the loaning system?" -> option 3) + the WEAPONS and ARMOUR lists from the same answer: their loans count only for
+// items an organized crime needs (ocIds = every required item in Torn's OC catalog, ocLoanIids) - war weapons / armour
+// out on loan are not OC loans. Every row now says which armoury tab it came from (tab: utilities / weapons / armour).
+// weapons / armour missing from the answer -> armWA = false, and the caller keeps the stored rows of those tabs.
+const armList = (d, k) => { const v = d && (d[k] || (k === "armor" ? d.armour : null)); return Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v) : null; };
+function loanRowsOf(d, members, ocIds) {
+  const arr = armList(d, "utilities");
   if (!arr) return null;
   const out = [];
-  for (const it of arr) { if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === "0" || it.loaned_to === "") continue;
+  const lists = [["utilities", arr]].concat(ocIds ? [["weapons", armList(d, "weapons")], ["armour", armList(d, "armor")]].filter(x => x[1]) : []);
+  for (const [tab, list] of lists) for (const it of list) { if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === "0" || it.loaned_to === "") continue;
     const iid = Number(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id) || 0; if (!iid) continue;
+    if (tab !== "utilities" && !ocIds.has(iid)) continue;                    // a war weapon / armour loan - not an OC loan
     // (Dec 17 2026, user: "The hub is failing to pick up the loaned items? Latest read was 2 days ago") loaned_to can come
     // as "1,2", a number, or a LIST - of ids or of {id, ...} (generate.py's armory_loans has read all three since Nov 19)
     const lt = it.loaned_to, toks = Array.isArray(lt) ? lt.map(x => x && typeof x === "object" ? (x.id != null ? x.id : x.user_id) : x) : String(lt).split(",");
     for (const tok of toks) { const pid = parseInt(String(tok == null ? "" : tok).trim(), 10);
       if (!pid || (members && !members.has(pid))) continue;                 // ex-members ignored
-      out.push({pid, iid, item: String(it.name || "#" + iid).slice(0, 60)}); } }
+      out.push({pid, iid, item: String(it.name || "#" + iid).slice(0, 60), tab}); } }
+  out.armWA = !!(ocIds && armList(d, "weapons") && armList(d, "armor"));
   return out;
+}
+// a read without the weapons / armour lists keeps the stored loans of those tabs (rows from before Dec 18 have no tab =
+// utilities)
+const loanKeepWA = (rows, prev) => rows && !rows.armWA ? rows.concat((prev || []).filter(x => x && (x.tab === "weapons" || x.tab === "armour"))) : rows;
+// every item id an organized crime can require (Torn's OC catalog, oc_snap prod 'catalog', read weekly) - 10 min memo
+let OC_IIDS = {at: 0, set: null};
+async function ocLoanIids(env) {
+  if (OC_IIDS.set && Date.now() - OC_IIDS.at < 600e3) return OC_IIDS.set;
+  const cat = await ocSnapGet(env, "prod", "catalog").catch(() => null), set = new Set();
+  for (const c of ((cat && cat.data && cat.data.organizedcrimes) || [])) for (const sl of c.slots || [])
+    if (sl && sl.required_item && Number(sl.required_item.id) > 0) set.add(Number(sl.required_item.id));
+  if (set.size) OC_IIDS = {at: Date.now(), set};
+  return set.size ? set : null;
+}
+// 📄 ARMOURY PAGES (Dec 18 2026, option 3 - checked live on the Weapons tab the same day): Torn lists a tab 50 rows a
+// page, ONE row per copy, items alphabetical ignoring capitals ("Bone Saw" before "BT MP9"), every copy of an item
+// together (loaned and free copies mixed inside it). So an item's rows - and pages - follow from the copy counts of the
+// items before it. Kept from every armory read: oc_snap hub 'arm:order' {weapons: [[iid, copies, name]], armour: [...],
+// at} in Torn's order; served to loan staff as arm_order (the Suite works out the page; its own read wins when newer).
+const armCmp = (a, b) => { const x = String(a).toLowerCase(), y = String(b).toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; };
+function armOrderOf(list) {
+  if (!list) return null;
+  return list.filter(it => it && it.name).map(it => [Number(it.ID != null ? it.ID : it.id) || 0, Math.max(0, Number(it.quantity != null ? it.quantity : 0) || 0,
+    Number(it.available || 0) + Number(it.loaned || 0)), String(it.name).slice(0, 60)]).filter(x => x[0] > 0 && x[1] > 0).sort((a, b) => armCmp(a[2], b[2]));
 }
 async function armoryPull(env, now, ops, crimes, minAge) {
   const [cur, lr] = await Promise.all([ocSnapGet(env, "hub", "armory").catch(() => null), ocSnapGet(env, "hub", "loans:util").catch(() => null)]);
@@ -3762,8 +3799,11 @@ async function armoryPull(env, now, ops, crimes, minAge) {
   const ITEMS = armoryItems(await armoryCfg(env));                   // (Nov 30 2026) built-ins not removed + added items
   // the armoury lists to read: always medical, drugs, boosters (+ utilities for the loans); temporary / weapons / armor only
   // when an item there is tracked - still ONE call
-  const extra = ["temporary", "weapons", "armor"].filter(k => ITEMS.some(it => it.cat === k));
+  // (Dec 18 2026) weapons + armor are ALWAYS in it now (OC items like Blowgun / Cattle Prod are weapons - their loans and
+  // the tabs' page order come from here); temporary only when an item there is tracked - still ONE call
+  const extra = ["temporary"].filter(k => ITEMS.some(it => it.cat === k)).concat(["weapons", "armor"]);
   const SEL = ["medical", "drugs", "boosters", "utilities"].concat(extra).join(",");
+  const ocIds = await ocLoanIids(env);
   // API: Heart Breakers Hub - armory stock + loaned utilities (faction medical + drugs + boosters + utilities [+ the
   // categories of added items], ONE call every Hub run (3 minutes) or on request; sooner when an item seat was vacated)
   // (Dec 9 2026, user: "Some of these calls are replicated." - Torn's API log showed this read twice in the same second
@@ -3779,13 +3819,13 @@ async function armoryPull(env, now, ops, crimes, minAge) {
   catch (e) {
     try {
       const u = await tornV1(env, "faction/?selections=utilities");   // API: Heart Breakers Hub - loaned utilities (fallback, ONE call)
-      const mem = await currentMembers(env).catch(() => null), rows = loanRowsOf(u, mem && mem.size >= 5 ? mem : null);
+      const mem = await currentMembers(env).catch(() => null), rows = loanKeepWA(loanRowsOf(u, mem && mem.size >= 5 ? mem : null), L.rows);
       if (rows) { putLoans({rows, at: now, seats, kick: false}); delete LIVE_MEMO["loans:util"];
         await busNote(env, null, "loans", ocHash(JSON.stringify(rows.map(x => [x.pid, x.iid]).sort()))); }
     } catch (e2) { throw new Error(String(e.message || e) + " · utilities: " + String(e2.message || e2)); }
     throw new Error(String(e.message || e) + " (stock) · loans read on their own");
   }
-  { const mem = await currentMembers(env).catch(() => null), rows = loanRowsOf(d, mem && mem.size >= 5 ? mem : null);
+  { const mem = await currentMembers(env).catch(() => null), rows = loanKeepWA(loanRowsOf(d, mem && mem.size >= 5 ? mem : null, ocIds), L.rows);
     let got = rows;
     // (Dec 17 2026, user's 📈 API usage screenshot: last run "No problems", yet "Loans checked 2d 19h ago") the combined
     // read came back WITHOUT a utilities list - silently, so the loans kept their old time. Now the utilities are read on
@@ -3794,7 +3834,7 @@ async function armoryPull(env, now, ops, crimes, minAge) {
     if (!got) {
       // API: Heart Breakers Hub - loaned utilities on their own (the combined answer had none; ONE call)
       const u = await tornV1(env, "faction/?selections=utilities").catch(() => null);
-      got = u ? loanRowsOf(u, mem && mem.size >= 5 ? mem : null) : null;
+      got = u ? loanKeepWA(loanRowsOf(u, mem && mem.size >= 5 ? mem : null), L.rows) : null;
       if (!got) loanMiss = u ? "no utilities in Torn's answer (keys: " + Object.keys(u).slice(0, 6).join(",") + ")" : "utilities read failed";
     }
     if (got) { putLoans({rows: got, at: now, seats, kick: false}); delete LIVE_MEMO["loans:util"];
@@ -3823,6 +3863,8 @@ async function armoryPull(env, now, ops, crimes, minAge) {
     if (now - pat > ARMORY_PRICE_MS) pat = now;
   } catch (e) { /* stock is still stored; prices next run */ }
   ops.push(ocSnapPut(env, "hub", "armory", now, JSON.stringify({stock, ids, prices, prices_at: pat}), "hub"));
+  { const ow = armOrderOf(armList(d, "weapons")), oa = armOrderOf(armList(d, "armor"));   // 📄 the tabs' page order (see armOrderOf)
+    if (ow || oa) ops.push(ocSnapPut(env, "hub", "arm:order", now, JSON.stringify({weapons: ow || [], armour: oa || [], at: now}), "hub")); }
   await busNote(env, null, "armory", ocHash(JSON.stringify(stock)), "leaders");   // 📡 HUB PUSH (only when the stock changed)
   if (lrAhead) loanMiss = (loanMiss ? loanMiss + " · " : "") + "stored list was dated " + Math.round((Number(lr.as_of) - now) / 60000) + " min ahead - replaced";
   if (loanMiss) throw new Error("loans: " + loanMiss);                            // (Dec 17 2026) shown on 📈 API usage
@@ -3870,11 +3912,13 @@ function missingNotLoaned(missing, U) {
   return (missing || []).filter(m => !held.has(Number(m.pid) + ":" + Number(m.item_id)));
 }
 async function loansUtil(env) {
-  const [r, t] = await Promise.all([ocSnapGet(env, "hub", "loans:util").catch(() => null), ocSnapGet(env, "hub", "arm:tabs").catch(() => null)]);
+  const [r, t, o, oc] = await Promise.all([ocSnapGet(env, "hub", "loans:util").catch(() => null), ocSnapGet(env, "hub", "arm:tabs").catch(() => null),
+    ocSnapGet(env, "hub", "arm:order").catch(() => null), ocLoanIids(env).catch(() => null)]);
   const L = (r && r.data) || {}, tabs = (t && t.data && t.data.map) || null;
   const ign = (await ocConfig(env, "prod")).loan_ignore || [], isIgn = loanIgnMatcher(ign);   // (Dec 7 2026) 🚫 faction ignore list
   return Object.assign(L.at ? {loaned: (L.rows || []).filter(x => !isIgn(x.iid, x.item)), loaned_at: Number(L.at), loaned_v: Number(r.as_of) || 0} : {},   // loaned_v: changes with every write
-                       tabs ? {arm_tabs: tabs} : {}, {loan_ignore: ign});                                           // (Nov 20 2026) see armTabsPull
+                       tabs ? {arm_tabs: tabs} : {}, {loan_ignore: ign},                                            // (Nov 20 2026) see armTabsPull
+                       o && o.data ? {arm_order: o.data} : {}, oc ? {loan_oc: [...oc]} : {});                      // (Dec 18 2026) 📄 pages + OC item ids
 }
 // 🧰 WHICH ARMOURY TAB HOLDS EACH ITEM (Nov 20 2026, user: "Sometimes loans are different categories of items, not only
 // utilities. For example, medical tab, irradiated blood bag is an item for an OC. So the script needs to determine the
@@ -3945,7 +3989,8 @@ async function loansPut(env, who, b) {
   const [r, mem] = await Promise.all([ocSnapGet(env, "hub", "loans:util").catch(() => null), currentMembers(env).catch(() => null)]);
   const L = (r && r.data) || {};
   const out = rows.filter(x => !(mem && mem.size >= 5) || mem.has(Number(x.pid)))
-    .map(x => ({pid: Number(x.pid), iid: Number(x.iid), item: String(x.item || "#" + Number(x.iid)).slice(0, 60)}));
+    .map(x => ({pid: Number(x.pid), iid: Number(x.iid), item: String(x.item || "#" + Number(x.iid)).slice(0, 60),
+                tab: ["weapons", "armour"].includes(x.tab) ? x.tab : "utilities"}));   // (Dec 18 2026) which armoury tab
   // (Suite 0.3.12, user: "Make the refresh button work for both loans and retrieved items lists") a leader's ↻ Refresh
   // is a fresh Torn read, so it's always kept - unless the Hub read the very same loans in the last minute (no write)
   const sig = a => JSON.stringify(a.map(x => [x.pid, x.iid]).sort());
@@ -3969,7 +4014,7 @@ async function loansSeen(env, who, b) {
   let n = 0;
   const drop = new Set(gone.map(key)), out = rows.filter(x => { if (drop.has(key(x))) { n++; return false; } return true; }), haveK = new Set(out.map(key));
   for (const x of seen) { const k = key(x); if (haveK.has(k) || drop.has(k) || (mem && mem.size >= 5 && !mem.has(Number(x.pid)))) continue;
-    haveK.add(k); out.push({pid: Number(x.pid), iid: Number(x.iid), item: names[Number(x.iid)] || "#" + Number(x.iid)}); n++; }
+    haveK.add(k); out.push({pid: Number(x.pid), iid: Number(x.iid), item: names[Number(x.iid)] || "#" + Number(x.iid), tab: "utilities"}); n++; }
   let v = Number(r.as_of) || 0;
   if (n) { v = Date.now(); await ocSnapPut(env, "hub", "loans:util", v, JSON.stringify(Object.assign({}, L, {rows: out})), `${String(who.name || "").slice(0, 40)} [${Number(who.id)}]`).run();
     await busNote(env, null, "loans", ocHash(JSON.stringify(out.map(x => [x.pid, x.iid]).sort())));   // 📡 HUB PUSH

@@ -39,6 +39,8 @@
  *     the governor reports both levels (70% degraded / 90% fall back).
  * ========================================================================== */
 import { SUITE_LATEST, SUITE_REQUIRED } from "./suite_version.js";   // the published Suite version -> scripts' update banner (Nov 15 2026)
+import { rawKeep } from "./rawkeep.js";   // 💾 (Dec 18 2026) Torn answers kept as read - see rawkeep.js
+const RAW_ROOM_GAP_MS = 60 * 1000;          // this room reads every 10-15 s: the newest answer is kept once a minute
 
 
 /* ----------------------------------------------------------------------------
@@ -1418,6 +1420,7 @@ export class ChainRoom {
         { headers: { Authorization: "ApiKey " + String(key).trim(), Accept: "application/json" } });
       const data = await res.json();
       if (data && data.error) { this.mem.lastErr = `${path.split("?")[0]} ${data.error.code}`; return null; }
+      await rawKeep(this.env, "v2/" + path, data, "chain", RAW_ROOM_GAP_MS);   // 💾 the newest answer, once a minute (rawkeep.js)
       return data;
     } catch (e) { this.mem.lastErr = `${path.split("?")[0]} fetch`; return null; }
   }
