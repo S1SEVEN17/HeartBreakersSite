@@ -42,6 +42,8 @@
 // Everything here is memory only (a faction nobody looked at for 30 minutes is dropped) except the estimates and the
 // flight windows (D1).
 // =====================================================================================================================
+import { rawKeep } from "./rawkeep.js";   // 💾 (Dec 18 2026) Torn answers kept as read - see rawkeep.js
+const RAW_ROOM_GAP_MS = 60 * 1000;          // the newest answer per faction is kept once a minute
 const OW_BASE_GAP_MS = 180e3;      // the Hub's own read of a viewed faction, with the Hub key only
 const OW_MIN_GAP_MS = 30e3;        // C: never faster than this, however many keys
 const OW_ANY_READ_MS = 60e3;       // a read of any kind (Suite or Hub) in the last minute = no Hub read
@@ -232,6 +234,7 @@ export class OwRoom {
         { headers: { Authorization: "ApiKey " + key, Accept: "application/json" } });
       const d = await r.json();
       if (d && d.error) { if ([2, 10, 13, 18].includes(Number(d.error.code)) && key !== String(this.env.HUB_TORN_KEY || "").trim()) this.keys = this.keys.filter(k => k !== key); return null; }
+      await rawKeep(this.env, "v2/" + path, d, "ow", RAW_ROOM_GAP_MS);       // 💾 the newest answer, once a minute (rawkeep.js)
       return d;
     } catch (e) { return null; }
   }

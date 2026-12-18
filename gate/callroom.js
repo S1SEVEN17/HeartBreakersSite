@@ -75,6 +75,8 @@
  * ========================================================================== */
 import { verifyToken, leaderPos, cwStub } from "./chainroom.js";
 import { CALLS_LATEST } from "./calls_version.js";   // (Dec 4 2026) the published HB Calls version -> its update prompt
+import { rawKeep } from "./rawkeep.js";   // 💾 (Dec 18 2026) Torn answers kept as read - see rawkeep.js
+const RAW_ROOM_GAP_MS = 60 * 1000;          // this room reads every 10-15 s: the newest answer is kept once a minute
 
 const TORN_COMMENT = "HB Calls";
 // (Dec 10 2026, user: "Hub cadence is fine how you suggested it" - "15 s pre-war, 10 s during the war, from war announcement
@@ -972,7 +974,9 @@ export class CallRoom {
     try {
       const r = await fetch(`${base}/v2/${path}${sep}timestamp=${Math.floor(Date.now() / 1000)}&comment=${encodeURIComponent(TORN_COMMENT)}`,
         { headers: { Authorization: "ApiKey " + String(key).trim(), Accept: "application/json" } });
-      const d = await r.json(); return d && !d.error ? d : null;
+      const d = await r.json(); if (!d || d.error) return null;
+      await rawKeep(this.env, "v2/" + path, d, "calls", RAW_ROOM_GAP_MS);   // 💾 the newest answer, once a minute (rawkeep.js)
+      return d;
     } catch (e) { return null; }
   }
   // (Dec 9 2026, user: "Some of these calls are replicated.") SHARED READINGS: what this room reads every 30 s is written

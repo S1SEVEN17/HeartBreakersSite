@@ -25,6 +25,12 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  (test) - 📄 Armoury Weapons / Armour pages (user: "Blowguns and CattleProds are listed in the weapons section of the
+ *          armory. This section has multiple pages of items." -> option 3): the loans read (ONE call) now brings Weapons +
+ *          Armour too - loans of OC items there count (war weapons / armour don't), and copies per item in Torn's A-Z order
+ *          give each item's page (50 rows a page). Loan / Retrieve open the item's page directly, then "Open page N" one
+ *          tap at a time while the item goes on; moved items are found by the names on the page. Loan takes only a copy that
+ *          reads Available and switches "Hide loaned items" on; Retrieve takes only that member's copy.
  *  v0.3.62 (Dec 17 2026) - PUBLISHED (user: "This worked. Publish to main build.") - test builds 0.3.61.158 - 0.3.61.165.
  *  v0.3.62 - 🧰 Loans from your own key (user: "Pull a fresh API log for loans. Do not rely on the HUB. Cache this
  *          result for up to 15 minutes locally, unless a change in crimes happens." -> "Cache for 5 minutes, not 15."): loan staff with a key read the loaned
@@ -1002,6 +1008,8 @@
         schHr: 'hbs_sch_hr',                   // schedule clock: 24 | 12
         view: 'hbs_view',                      // 💾 panel view {pid, back, open, set, scroll:{viewKey: px}} (0.2.4)
         armTabs: 'hbs_arm_tabs',               // (0.2.91) item id -> armoury tab (sub=...), from the Hub
+        armOrder: 'hbs_arm_order',             // 📄 (Dec 18 2026) Weapons / Armour tabs in Torn's order {weapons: [[iid, copies, name]], armour, at} - see armRange
+        loanOc: 'hbs_loan_oc',                 // (Dec 18 2026) item ids an organized crime can require (from the Hub) - weapons / armour loans count only for these
         loanCache: 'hbs_loan_cache',           // 🧰 Loans {missing, needs, unused, uts} (0.2.4, leaders)
         loanIgn: 'hbs_loan_ign',               // 🧰 "pid:itemId" unused loans you chose to ignore (0.2.4)
         loanFacIgn: 'hbs_loan_facign',         // 🚫 (0.3.29) the faction's ignored loan items from the Hub [{iid, name, by, at}]
@@ -10126,7 +10134,10 @@
     let loanView = 'toloan', loanBusy = false, loanErr = '';
     // (0.2.79) lay the Hub's loaned-utilities list over the local one. force = the answer to our own page report.
     function loanFromHub(S, N, force) {
-        if (S && S.arm_tabs && typeof S.arm_tabs === 'object') store.set(K.armTabs, S.arm_tabs);   // (0.2.91) item -> tab
+        if (S && S.arm_tabs && typeof S.arm_tabs === 'object') store.set(K.armTabs, Object.assign({}, store.get(K.armTabs, null) || {}, S.arm_tabs));   // (0.2.91) item -> tab
+        // (Dec 18 2026) 📄 the Hub's Weapons / Armour page order (only when newer than this device's own read) + OC item ids
+        if (S && S.arm_order && typeof S.arm_order === 'object' && num(S.arm_order.at) > num((store.get(K.armOrder, null) || {}).at)) store.set(K.armOrder, S.arm_order);
+        if (S && Array.isArray(S.loan_oc) && S.loan_oc.length) store.set(K.loanOc, S.loan_oc.map(num).filter(Boolean));
         const C = loanRead(), at = num(S.loaned_at), v = num(S.loaned_v);
         if (!at || !Array.isArray(S.loaned)) return false;
         // (0.3.62 test, user: "This is still showing the same loans and read time ... Nothing has changed after the update.")
@@ -10401,24 +10412,43 @@
     let loanAutoBusy = false, loanAutoAt = 0, loanAutoBad = false;
     const loanCrimeSig = S => { const a = [].concat((S && S.needs) || [], ((S && S.missing) || []).map(m => m.pid + ':' + m.item_id + ':m')).map(String).sort().join('|');
         let h = 5381; for (let i = 0; i < a.length; i++) h = ((h << 5) + h + a.charCodeAt(i)) | 0; return a ? String(h >>> 0) : ''; };
-    // ONE Torn read -> [{pid, name, iid, item}] (throws when Torn's answer has no utilities - nothing is saved then)
+    // ONE Torn read -> [{pid, name, iid, item, tab}] (throws when Torn's answer has no utilities - nothing is saved then)
+    // (Dec 18 2026, user: "Blowguns and CattleProds are listed in the weapons section of the armory. This section has
+    // multiple pages of items. How can we include it into the loaning system?" -> option 3 + "Ensure when loading pages,
+    // that only unloaned entries are selected to loan out for use. Same with retrieving items, ensure that the specific
+    // loaned item is retrieved.") the same ONE call now also brings the Weapons and Armour lists:
+    //   - their loans join the list for items an organized crime needs (K.loanOc, from the Hub) - war weapons / armour
+    //     out on loan are not OC loans and stay out
+    //   - their names + copy counts in Torn's order (K.armOrder) give each item's page (armRange)
+    const ARM_WA = [['weapons', 'weapons'], ['armor', 'armour']];        // Torn's list name -> the armoury tab (sub=...)
+    const armCmp = (a, b) => { const x = String(a).toLowerCase(), y = String(b).toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; };   // Torn's order: A-Z, capitals ignored
+    const armListOf = (d, k) => { const v = d && (d[k] || (k === 'armor' ? d.armour : null)); return Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : null; };
     async function loanOwnRead(N) {
-        // [HB Suite] Torn API — Loans: faction utilities with loaned_to (loan staff: OC tab every 5 min / crimes changed / ↻ Refresh)
-        const d = await tornGet('https://api.torn.com/faction/?selections=utilities');
-        const out = [];
+        // [HB Suite] Torn API — Loans: faction utilities + weapons + armor with loaned_to (ONE call; loan staff: OC tab every 5 min / crimes changed / ↻ Refresh)
+        const d = await tornGet('https://api.torn.com/faction/?selections=utilities,weapons,armor');
+        const out = [], ocIds = new Set((store.get(K.loanOc, null) || []).map(num));
+        // 📄 the Weapons / Armour tabs in Torn's order (copies per item; a list Torn didn't send keeps the stored one)
+        try { const O = Object.assign({}, store.get(K.armOrder, null) || {}), tabs = Object.assign({}, store.get(K.armTabs, null) || {}); let got = false;
+            ARM_WA.forEach(([k, sub]) => { const L = armListOf(d, k); if (!L) return; got = true;
+                O[sub] = L.filter(it => it && it.name).map(it => [num(it.ID != null ? it.ID : it.id), Math.max(num(it.quantity), num(it.available) + num(it.loaned)), String(it.name).slice(0, 60)])
+                    .filter(x => x[0] > 0 && x[1] > 0).sort((a, b) => armCmp(a[2], b[2]));
+                O[sub].forEach(x => { tabs[x[0]] = sub; }); });
+            if (got) { O.at = Date.now(); store.set(K.armOrder, O); store.set(K.armTabs, tabs); }
+        } catch (e) { /* the loans below still count */ }
         // (0.3.62 test - Torn's Dec 2026 API changes recheck) the same reading as the Hub's (gate/worker.js loanRowsOf):
         // utilities may come as a list OR an object keyed by id, and loaned_to as "1,2", a number, or a list of ids /
         // {id, ...}. No utilities in Torn's answer = an error - nothing is saved or sent to the Hub (an empty list must
         // never replace the faction's loans).
-        const U = d && d.utilities, arr = Array.isArray(U) ? U : U && typeof U === 'object' ? Object.values(U) : null;
+        const arr = armListOf(d, 'utilities');
         if (!arr) throw new Error('Torn sent no utilities list');
-        arr.forEach(it => {
+        [['utilities', arr]].concat(ocIds.size ? ARM_WA.map(([k, sub]) => [sub, armListOf(d, k) || []]) : []).forEach(([tab, list]) => list.forEach(it => {
             if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
             const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
+            if (tab !== 'utilities' && !ocIds.has(iid)) return;                // a war weapon / armour loan - not an OC loan
             const lt = it.loaned_to, toks = Array.isArray(lt) ? lt.map(x => x && typeof x === 'object' ? (x.id != null ? x.id : x.user_id) : x) : String(lt).split(',');
             toks.forEach(tok => { const pid = parseInt(String(tok == null ? '' : tok).trim(), 10);
                 if (!pid || !(N.byId[pid] || {}).current) return;           // ex-members ignored
-                out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid }); }); });
+                out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid, tab }); }); }));
         return out;
     }
     // the OC tab's own read: only when this device's copy is from someone else, over 5 min old, or the crimes changed
@@ -10432,8 +10462,8 @@
         loanAutoBusy = true; loanAutoAt = Date.now(); loanAutoBad = true;
         try { const N = await names(); const out = await loanOwnRead(N);
             loanWrite({ unused: out, uts: Date.now(), usrc: 'me', csig: sig || '' }); loanErr = ''; loanAutoBad = false;
-            // [HB Suite] Hub API — op "loans_put": the loaned utilities [{pid, iid, item}] (ids + item names only) - for OC Management
-            hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item })) }).catch(() => {});
+            // [HB Suite] Hub API — op "loans_put": the loaned OC items [{pid, iid, item, tab}] (ids + item names only) - for OC Management
+            hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item, tab: e.tab })) }).catch(() => {});
         } catch (e) { loanErr = 'Couldn\'t read the armoury: ' + e.message; }
         loanAutoBusy = false; loanHighlight();
         if (tab === 'oc' && !collapsed) render(true);
@@ -10448,9 +10478,9 @@
             const N = await names();
             const out = await loanOwnRead(N);
             loanWrite({ unused: out, uts: Date.now(), usrc: 'me', csig: loanCrimeSig(ocLead) });
-            // [HB Suite] Hub API — op "loans_put": the loaned utilities [{pid, iid, item}] (ids + item names only)
+            // [HB Suite] Hub API — op "loans_put": the loaned OC items [{pid, iid, item, tab}] (ids + item names only)
             // (0.3.12) waited for, then the Hub's lists are read again so To loan drops what's now loaned (for every leader)
-            await hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item })) }).catch(() => {});
+            await hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item, tab: e.tab })) }).catch(() => {});
         } catch (e) { loanErr = 'Couldn\'t read the armoury: ' + e.message; }
         liveClear(); loanBusy = false; loanHighlight(); render(true);
     }
@@ -10527,7 +10557,7 @@
     // row can't be seen or retrieved.
     // (0.2.52, user: "Needs to link: https://www.torn.com/factions.php?step=your&type=1#/tab=armoury&sub=utilities&start=0")
     const ARM_UTIL = '#/tab=armoury&sub=utilities&start=0';
-    const armHash = sub => '#/tab=armoury&sub=' + sub + '&start=0';   // (0.2.91) any tab
+    const armHash = (sub, start) => '#/tab=armoury&sub=' + sub + '&start=' + (num(start) || 0);   // (0.2.91) any tab; (Dec 18 2026) any page
     // (0.2.61, user: '"Loan" button for OCs should also take you to the same armory/utilities page as the Retrieve one.')
     // mode 'loan' does the same trip: opens Armoury -> Utilities, selects the tab, then highlights a copy of the item
     // that ISN'T out on loan. Torn's Loan button is not pressed on that tap - tap Loan again for that.
@@ -10551,15 +10581,65 @@
     const armJobSave = () => { try { if (armJob) sessionStorage.setItem(ARM_JOB_KEY, JSON.stringify(armJob)); else sessionStorage.removeItem(ARM_JOB_KEY); } catch (e) { /* */ } };
     const armOnYour = () => /factions\.php/.test(location.pathname) && /step=your/.test(location.search);
     const armTabA = sub => document.querySelector(`#faction-armoury-tabs a[href="#tab=armoury&sub=${sub}"], ul.armory-main-tab a[href="#tab=armoury&sub=${sub}"]`);
+    // =====================================================================
+    // 📄 ARMOURY PAGES (Dec 18 2026, user: "Blowguns and CattleProds are listed in the weapons section of the armory. This
+    // section has multiple pages of items. How can we include it into the loaning system?" -> "Option 3. Pages only show
+    // a certain amount of results for each. They are sorted alphabetically as well, so it should be relatively easy to
+    // figure out which page they're on just by their listing. ... This should also work with Armor.")
+    // Checked live on the Weapons tab (Dec 18 2026): 50 rows a page, ONE row per copy, items A-Z ignoring capitals, every
+    // copy of an item together - loaned and free copies MIXED inside it. So the copies of the items before it say which
+    // rows (and pages) an item covers - armRange, from K.armOrder (this device's own loans read, or the Hub's). The exact
+    // row inside the item isn't known (Torn's API doesn't say which copy is loaned where), so:
+    //   - the job opens the item's FIRST page (Faction → Armoury straight onto it: Torn honours start= on a page load;
+    //     already on the Armoury: Torn's own page link - one tap)
+    //   - no free copy (Loan) / not that member's copy (Retrieve) there and the item goes on -> the next step is the next
+    //     page of the item ("Open page 3"), one tap each, never past the item's last page
+    //   - the item isn't on the page at all (copies added / given out since the read): the names on the page say which
+    //     way it is (all before it -> next page, all after -> previous), at most 3 such tries
+    // The open page = Torn's highlighted page link (a.page-number.active), not the address (it can lag).
+    // Weapons / Armour only - the other tabs keep working as before (one page).
+    // =====================================================================
+    const ARM_PER_PAGE = 50, ARM_PAGED = new Set(['weapons', 'armour']);
+    function armRange(iid, sub) {
+        if (!ARM_PAGED.has(sub)) return null;
+        const L = (store.get(K.armOrder, null) || {})[sub]; if (!Array.isArray(L)) return null;
+        let n = 0;
+        for (const x of L) { if (num(x[0]) === num(iid)) return { first: Math.floor(n / ARM_PER_PAGE), last: Math.floor((n + num(x[1]) - 1) / ARM_PER_PAGE), name: String(x[2] || '') }; n += num(x[1]); }
+        return null;
+    }
+    const armCurPage = () => { const p = armPanel(); const a = p && p.querySelector('a.page-number.active'); const n = a ? parseInt(a.textContent, 10) : 1; return (n > 0 ? n : 1) - 1; };
+    const armPageCount = () => { const p = armPanel(); return Math.max(1, ...[...(p ? p.querySelectorAll('a.page-number') : [])].map(a => parseInt(a.textContent, 10) || 1)); };
+    // the link that takes Torn to page pg (0-based): its own number, else the arrow towards it
+    function armPageA(pg) {
+        const p = armPanel(); if (!p) return null;
+        const links = [...p.querySelectorAll('a.page-number')].filter(a => a.offsetParent !== null);
+        const exact = links.find(a => parseInt(a.textContent, 10) === pg + 1); if (exact) return { a: exact, exact: true };
+        const cur = armCurPage(), want = pg > cur ? (cur + 1) * ARM_PER_PAGE : (cur - 1) * ARM_PER_PAGE;
+        const arrow = [...p.querySelectorAll('.pagination a, .pagination-wrap a')].find(a => !a.classList.contains('page-number') && a.offsetParent !== null
+            && num(((a.getAttribute('href') || '').match(/start=(\d+)/) || [])[1]) === want && /start=\d/.test(a.getAttribute('href') || ''));
+        return arrow ? { a: arrow, exact: Math.abs(pg - cur) === 1 } : null;
+    }
+    // the page's item names vs the job's item: 'here' / 'after' (the item comes later - next page) / 'before' / null
+    function armPageSide(J) {
+        const rg = J.rg; if (!rg || !rg.name) return null;
+        const names = armRows().map(r => ((r.el.querySelector('.name') || {}).textContent || '').trim()).filter(Boolean);
+        if (!names.length) return null;
+        if (names.some(n => n.toLowerCase() === rg.name.toLowerCase())) return 'here';
+        if (armCmp(names[names.length - 1], rg.name) < 0) return 'after';
+        if (armCmp(names[0], rg.name) > 0) return 'before';
+        return null;
+    }
     function armStepLabel(st, J) {
         const tabL = ARM_TAB_LABEL[armTabOf(J.iid)];
-        return { page: 'Open Faction → Armoury', tab: `Open the ${tabL} tab`, opts: 'Show the item\'s buttons', form: 'Open Torn\'s Loan form',
+        return { page: 'Open Faction → Armoury', tab: `Open the ${tabL} tab`, pg: `Open page ${num(J.pg) + 1}`, opts: 'Show the item\'s buttons', form: 'Open Torn\'s Loan form',
             name: `Fill in ${J.label}`, submit: 'Press LOAN', act: 'Press Retrieve', confirm: 'Confirm (Yes)' }[st] || st;
     }
-    function armPlan(mode, iid) {
+    function armPlan(mode, iid, rg) {
         const st = [];
         if (!armOnYour() || !onArmoury()) st.push('page');
         if (st.length || armActiveSub() !== armTabOf(iid)) st.push('tab');
+        // (Dec 18 2026) 📄 a paged tab: its page, unless the job lands on it anyway (a page load opens it directly)
+        if (rg && !st.includes('page') && (st.includes('tab') ? rg.first > 0 : armCurPage() !== rg.first)) st.push('pg');
         return st.concat(mode === 'loan' ? ['form', 'name', 'submit'] : ['act', 'confirm']);
     }
     // the row this job is about: Loan = a free copy of the item, Retrieve = the copy loaned to that member
@@ -10579,7 +10659,9 @@
         if (!onArmoury()) return null;
         if (J.mode === 'loan' && armActiveSub() !== armTabOf(J.iid)) return null;
         const rows = armRows().filter(r => r.iid === J.iid);
-        if (J.mode === 'loan') return rows.find(rowAvail) || rows.find(r => rowPid(r) == null) || null;
+        // (Dec 18 2026, user: "Ensure when loading pages, that only unloaned entries are selected to loan out") Loan = a copy
+        // whose loaned cell reads Available - nothing else (a row whose borrower can't be read is NOT taken as free)
+        if (J.mode === 'loan') return rows.find(rowAvail) || null;
         const nm = String(J.nm || '').toLowerCase();
         return rows.find(r => rowPid(r) === J.pid) || (nm && rows.find(r => { const w = armRowWho(r); return w.pid == null && w.name.toLowerCase() === nm; })) || null;
     }
@@ -10601,8 +10683,11 @@
     function armouryAct(mode, iid, pid, name) {
         mode = mode === 'loan' ? 'loan' : 'retrieve';
         if (mode === 'retrieve' && store.get(K.armHide, false)) { store.set(K.armHide, false); try { armFilterApply(); } catch (e) { /* */ } }   // the Suite's own filter (not Torn's) - loaned rows must show
-        const nm = String(name || '').replace(/\s*\[\d+\]$/, '').trim();
-        armJob = { mode, iid, pid, nm, label: nm + ' [' + pid + ']', item: '', steps: armPlan(mode, iid), i: 0, at: Date.now() };
+        // (Dec 18 2026, user: "We can also make use of the "Hide Loaned Items" feature ... for ensuring that only unloaned
+        // items are selected for loaning") Loan switches the Suite's own filter ON - only free copies show on the page
+        if (mode === 'loan' && !store.get(K.armHide, false)) { store.set(K.armHide, true); try { armFilterApply(); } catch (e) { /* */ } }
+        const nm = String(name || '').replace(/\s*\[\d+\]$/, '').trim(), rg = armRange(iid, armTabOf(iid));
+        armJob = { mode, iid, pid, nm, label: nm + ' [' + pid + ']', item: '', rg, pg: rg ? rg.first : 0, tries: 0, steps: armPlan(mode, iid, rg), i: 0, at: Date.now() };
         armStepRun();
     }
     // ONE tap = ONE step
@@ -10612,8 +10697,8 @@
         const next = () => { J.i++; armShown = null; if (J.i >= J.steps.length) armJobDone(); else { armJobSave(); armStepBar(); } };
         if (step === 'page') {
             J.i++; armShown = null; armJobSave();
-            if (armOnYour()) { location.hash = armHash(sub); setTimeout(armStepBar, 400); }      // same page: Torn's own address switch
-            else location.href = 'https://www.torn.com/factions.php?step=your&type=1' + armHash(sub);
+            if (armOnYour()) { location.hash = armHash(sub, num(J.pg) * ARM_PER_PAGE); setTimeout(armStepBar, 400); }      // same page: Torn's own address switch
+            else location.href = 'https://www.torn.com/factions.php?step=your&type=1' + armHash(sub, num(J.pg) * ARM_PER_PAGE);   // (Dec 18 2026) straight onto the item's page
             return;
         }
         if (!onArmoury()) { toast('Open Faction → Armoury first - the next tap continues from there.', true); armStepBar(); return; }
@@ -10623,8 +10708,30 @@
             const a = armTabA(sub); if (!a) { toast('The armoury is still loading - tap again in a moment.', true); return; }
             a.click(); J.i++; armJobSave(); setTimeout(armStepBar, 700); return;
         }
+        // (Dec 18 2026) 📄 a paged tab (Weapons / Armour): be on the job's page before touching a row
+        if (J.rg && step !== 'pg' && armActiveSub() === sub && armCurPage() !== num(J.pg)) { J.steps.splice(J.i, 0, 'pg'); armJobSave(); armStepRun(); return; }
+        if (step === 'pg') {
+            if (armCurPage() === num(J.pg)) { next(); armStepRun(); return; }   // already there - nothing to click (this tap does the next step)
+            const L = armPageA(num(J.pg)); if (!L) { toast(`Torn's page links aren't showing - open page ${num(J.pg) + 1} of ${ARM_TAB_LABEL[sub]} yourself.`, true); armStepBar(); return; }
+            L.a.click(); armShown = null;
+            if (L.exact) J.i++;                                                 // an arrow towards it: the same step again
+            armJobSave(); setTimeout(armStepBar, 900); return;
+        }
         const row = armShowRow(J);
-        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]} - every copy may be out on loan.` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).`, true); armStepBar(); return; }
+        if (!row && J.rg) {                                                    // 📄 not on this page: the item's next page, or the way the names point
+            const side = armPageSide(J), cur = armCurPage(), maxPg = armPageCount() - 1;
+            let to = null;
+            if (side === 'here' && cur < J.rg.last && cur < maxPg) to = cur + 1;
+            else if (side === 'after' && cur < maxPg && J.tries < 3) { to = cur + 1; J.tries++; }
+            else if (side === 'before' && cur > 0 && J.tries < 3) { to = cur - 1; J.tries++; }
+            if (to != null) {
+                if (side === 'here' && cur + 1 > J.rg.last) J.rg.last = cur + 1;
+                J.pg = to; J.steps.splice(J.i, 0, 'pg'); armJobSave();
+                toast(side === 'here' ? `${J.mode === 'loan' ? 'No free copy' : J.label + '\'s copy isn\'t'} on page ${cur + 1} - the next tap opens page ${to + 1}.` : `The item has moved since the last read - the next tap opens page ${to + 1}.`);
+                armStepBar(); return;
+            }
+        }
+        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]}${J.rg ? ' (pages ' + (J.rg.first + 1) + '–' + (J.rg.last + 1) + ')' : ''} - every copy may be out on loan.` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).`, true); armStepBar(); return; }
         if (step === 'form' || step === 'act' || step === 'opts') {
             const b = row.el.querySelector(`.item-action [data-role="${J.mode === 'loan' ? 'loan' : 'retrieve'}"]`);
             if (step !== 'opts' && b && b.offsetParent !== null) { b.click(); next(); return; }
@@ -10665,7 +10772,7 @@
         bar.innerHTML = `<div class="t"><b>${J.mode === 'loan' ? '📦 Loan' : '↩ Retrieve'} · ${esc(J.label)}</b><span class="n">Step ${J.i + 1} of ${n}</span><button type="button" class="x" title="Cancel">✕</button></div>
             <div class="dots">${J.steps.map((x, i) => `<i class="${i < J.i ? 'd' : i === J.i ? 'c' : ''}"></i>`).join('')}</div>
             <button type="button" class="go">▶ ${esc(armStepLabel(J.steps[J.i], J))}</button>
-            <div class="h">${left} tap${left === 1 ? '' : 's'} left · each tap does one step on Torn's page</div>`;
+            <div class="h">${left} tap${left === 1 ? '' : 's'} left${J.rg && J.rg.last > J.rg.first ? ` (+1 a page if the copy is further on - ${esc(J.rg.name)} is on pages ${J.rg.first + 1}–${J.rg.last + 1})` : J.rg ? ` · ${esc(J.rg.name)} is on page ${J.rg.first + 1}` : ''} · each tap does one step on Torn's page</div>`;
         bar.querySelector('.x').onclick = () => { armJob = null; armJobSave(); bar.remove(); };
         bar.querySelector('.go').onclick = () => armStepRun();
     }
