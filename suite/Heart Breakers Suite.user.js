@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.62.167
+// @version      0.3.62.168
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.62.167';
+    const VERSION = '0.3.62.168';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -7939,11 +7939,11 @@
                 out.push({ pid, name: nameOf(N, pid), iid, item: it.name || '#' + iid, tab }); }); }));
         return out;
     }
-    async function loanAuto(sig) {
+    async function loanAuto(sig, force) {
         if (!me || !(me.leader || me.loans) || !keyOk() || loanBusy || loanAutoBusy) return;
         if (Date.now() - loanAutoAt < (loanAutoBad ? 120e3 : 60e3)) return;
         const C = loanRead();
-        if (C.usrc === 'me' && Date.now() - num(C.uts) < LOAN_OWN_MS && (!sig || !C.csig || C.csig === sig)) {
+        if (!force && C.usrc === 'me' && Date.now() - num(C.uts) < LOAN_OWN_MS && (!sig || !C.csig || C.csig === sig)) {
             if (sig && !C.csig) loanWrite({ csig: sig });
             return; }
         loanAutoBusy = true; loanAutoAt = Date.now(); loanAutoBad = true;
@@ -7953,6 +7953,7 @@
             hub('loans_put', { rows: out.map(e => ({ pid: e.pid, iid: e.iid, item: e.item, tab: e.tab })) }).catch(() => {});
         } catch (e) { loanErr = 'Couldn\'t read the armoury: ' + e.message; }
         loanAutoBusy = false; loanHighlight();
+        try { armOrderArrived(); } catch (e) {   }
         if (tab === 'oc' && !collapsed) render(true);
     }
     async function loanRefresh() {
@@ -8040,6 +8041,23 @@
         for (const x of L) { if (num(x[0]) === num(iid)) return { first: Math.floor(n / ARM_PER_PAGE), last: Math.floor((n + num(x[1]) - 1) / ARM_PER_PAGE), name: String(x[2] || '') }; n += num(x[1]); }
         return null;
     }
+    function armItemName(iid) {
+        const C = loanRead(), m = (C.missing || []).find(x => num(x.item_id) === num(iid)) || (C.unused || []).find(x => num(x.iid) === num(iid));
+        if (m && (m.item || m.name)) return String(m.item || m.name);
+        for (const sub of ARM_PAGED) { const x = ((store.get(K.armOrder, null) || {})[sub] || []).find(y => num(y[0]) === num(iid)); if (x) return String(x[2] || ''); }
+        return '';
+    }
+    function armOrderKick() { try { if (keyOk()) loanAuto('', true); } catch (e) {   } }
+    function armOrderArrived() {
+        const J = armJob; if (!J || !J.rg || !J.rg.walk) return;
+        const rg = armRange(J.iid, armTabOf(J.iid)); if (!rg) return;
+        J.rg = rg; J.tries = 0;
+        const step = J.steps[J.i];
+        const inR = p => p >= rg.first && p <= rg.last;
+        if (step === 'pg') { if (!inR(num(J.pg))) J.pg = rg.first; }
+        else if (armActiveSub() === armTabOf(J.iid) && !inR(armCurPage()) && !armJobRow(J)) { J.pg = rg.first; J.steps.splice(J.i, 0, 'pg'); }
+        armJobSave(); armStepBar();
+    }
     const armCurPage = () => { const p = armPanel(); const a = p && p.querySelector('a.page-number.active'); const n = a ? parseInt(a.textContent, 10) : 1; return (n > 0 ? n : 1) - 1; };
     const armPageCount = () => { const p = armPanel(); return Math.max(1, ...[...(p ? p.querySelectorAll('a.page-number') : [])].map(a => parseInt(a.textContent, 10) || 1)); };
     function armPageA(pg) {
@@ -8105,7 +8123,9 @@
         mode = mode === 'loan' ? 'loan' : 'retrieve';
         if (mode === 'retrieve' && store.get(K.armHide, false)) { store.set(K.armHide, false); try { armFilterApply(); } catch (e) {   } }
         if (mode === 'loan' && !store.get(K.armHide, false)) { store.set(K.armHide, true); try { armFilterApply(); } catch (e) {   } }
-        const nm = String(name || '').replace(/\s*\[\d+\]$/, '').trim(), rg = armRange(iid, armTabOf(iid));
+        const nm = String(name || '').replace(/\s*\[\d+\]$/, '').trim(), sub0 = armTabOf(iid);
+        let rg = armRange(iid, sub0);
+        if (!rg && ARM_PAGED.has(sub0)) { rg = { first: 0, last: 999, name: armItemName(iid), walk: true }; armOrderKick(); }
         armJob = { mode, iid, pid, nm, label: nm + ' [' + pid + ']', item: '', rg, pg: rg ? rg.first : 0, tries: 0, steps: armPlan(mode, iid, rg), i: 0, at: Date.now() };
         armStepRun();
     }
@@ -8138,17 +8158,18 @@
         if (!row && J.rg) {
             const side = armPageSide(J), cur = armCurPage(), maxPg = armPageCount() - 1;
             let to = null;
-            if (side === 'here' && cur < J.rg.last && cur < maxPg) to = cur + 1;
+            if (J.rg.walk) { if (side !== 'before' && cur < maxPg) to = cur + 1; }
+            else if (side === 'here' && cur < J.rg.last && cur < maxPg) to = cur + 1;
             else if (side === 'after' && cur < maxPg && J.tries < 3) { to = cur + 1; J.tries++; }
             else if (side === 'before' && cur > 0 && J.tries < 3) { to = cur - 1; J.tries++; }
             if (to != null) {
-                if (side === 'here' && cur + 1 > J.rg.last) J.rg.last = cur + 1;
+                if (!J.rg.walk && side === 'here' && cur + 1 > J.rg.last) J.rg.last = cur + 1;
                 J.pg = to; J.steps.splice(J.i, 0, 'pg'); armJobSave();
-                toast(side === 'here' ? `${J.mode === 'loan' ? 'No free copy' : J.label + '\'s copy isn\'t'} on page ${cur + 1} - the next tap opens page ${to + 1}.` : `The item has moved since the last read - the next tap opens page ${to + 1}.`);
+                toast(J.rg.walk ? `${J.mode === 'loan' ? 'No free copy' : J.label + '\'s copy isn\'t'} on page ${cur + 1} - the next tap opens page ${to + 1} (the page list is still loading).` : side === 'here' ? `${J.mode === 'loan' ? 'No free copy' : J.label + '\'s copy isn\'t'} on page ${cur + 1} - the next tap opens page ${to + 1}.` : `The item has moved since the last read - the next tap opens page ${to + 1}.`);
                 armStepBar(); return;
             }
         }
-        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]}${J.rg ? ' (pages ' + (J.rg.first + 1) + '–' + (J.rg.last + 1) + ')' : ''} - every copy may be out on loan.` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).`, true); armStepBar(); return; }
+        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]}${J.rg && !J.rg.walk ? ' (pages ' + (J.rg.first + 1) + '–' + (J.rg.last + 1) + ')' : ''} - every copy may be out on loan.` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).`, true); armStepBar(); return; }
         if (step === 'form' || step === 'act' || step === 'opts') {
             const b = row.el.querySelector(`.item-action [data-role="${J.mode === 'loan' ? 'loan' : 'retrieve'}"]`);
             if (step !== 'opts' && b && b.offsetParent !== null) { b.click(); next(); return; }
@@ -8186,7 +8207,7 @@
         bar.innerHTML = `<div class="t"><b>${J.mode === 'loan' ? '📦 Loan' : '↩ Retrieve'} · ${esc(J.label)}</b><span class="n">Step ${J.i + 1} of ${n}</span><button type="button" class="x" title="Cancel">✕</button></div>
             <div class="dots">${J.steps.map((x, i) => `<i class="${i < J.i ? 'd' : i === J.i ? 'c' : ''}"></i>`).join('')}</div>
             <button type="button" class="go">▶ ${esc(armStepLabel(J.steps[J.i], J))}</button>
-            <div class="h">${left} tap${left === 1 ? '' : 's'} left${J.rg && J.rg.last > J.rg.first ? ` (+1 a page if the copy is further on - ${esc(J.rg.name)} is on pages ${J.rg.first + 1}–${J.rg.last + 1})` : J.rg ? ` · ${esc(J.rg.name)} is on page ${J.rg.first + 1}` : ''} · each tap does one step on Torn's page</div>`;
+            <div class="h">${left} tap${left === 1 ? '' : 's'} left${J.rg && J.rg.walk ? ' (+1 a page until the copy is found)' : J.rg && J.rg.last > J.rg.first ? ` (+1 a page if the copy is further on - ${esc(J.rg.name)} is on pages ${J.rg.first + 1}–${J.rg.last + 1})` : J.rg ? ` · ${esc(J.rg.name)} is on page ${J.rg.first + 1}` : ''} · each tap does one step on Torn's page</div>`;
         bar.querySelector('.x').onclick = () => { armJob = null; armJobSave(); bar.remove(); };
         bar.querySelector('.go').onclick = () => armStepRun();
     }
