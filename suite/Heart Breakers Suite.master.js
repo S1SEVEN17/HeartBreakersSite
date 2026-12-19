@@ -40,6 +40,10 @@
  *  (test) - 📄 Armoury pages on Firefox (user: "Still the same issue on Firefox"): the page is matched to the item by
  *          Torn's item id and the page order, not the name text; the open page falls back to the address. A stuck
  *          job's toast shows short facts [page · rows · copies · free · direction] (test builds only).
+ *  (test) - ✅ Loan / Retrieve done (user: "Is there a better way to detect when loans are completed? They still seem to
+ *          stay on the suite panel for a minute ..."): pressing Torn's LOAN / Yes takes the entry off at once (30 s
+ *          pending); the row the job used then confirms it (ID, or name on phones) -> kept in this device's loaned list
+ *          and sent to the Hub at once (loans_seen, any tab), so every loan staff member's lists update in seconds.
  *  v0.3.62 (Dec 17 2026) - PUBLISHED (user: "This worked. Publish to main build.") - test builds 0.3.61.158 - 0.3.61.165.
  *  v0.3.62 - 🧰 Loans from your own key (user: "Pull a fresh API log for loans. Do not rely on the HUB. Cache this
  *          result for up to 15 minutes locally, unless a change in crimes happens." -> "Cache for 5 minutes, not 15."): loan staff with a key read the loaned
@@ -10215,9 +10219,9 @@
         // loans and retrieved items lists") To loan leaves out a member who already has that item loaned to them in the
         // newest loaned-utilities reading (the Hub's, or your own ↻ Refresh) - the crimes data can lag a few minutes.
         const heldNow = new Set((loanRead().unused || []).map(e => e.pid + ':' + e.iid));
-        const missing = missing0.filter(m => !heldNow.has(m.pid + ':' + m.item_id));
+        const missing = missing0.filter(m => !heldNow.has(m.pid + ':' + m.item_id) && !loanPendHas(m.pid + ':' + m.item_id, 'loan'));
         loanHighlight();
-        const C = loanRead(), ig = loanIgnored(), unused = (C.unused || []).filter(e => !ig.has(e.pid + ':' + e.iid) && !(C.needs || []).includes(e.pid + ':' + e.iid) && !facIgnHit(e.iid, e.item));
+        const C = loanRead(), ig = loanIgnored(), unused = (C.unused || []).filter(e => !ig.has(e.pid + ':' + e.iid) && !(C.needs || []).includes(e.pid + ':' + e.iid) && !facIgnHit(e.iid, e.item) && !loanPendHas(e.pid + ':' + e.iid, 'retrieve'));
         const onArm = onArmoury();
         // (0.2.9) the Loans card is handed back separately (ocLoansOut) - the OC tab shows it above Your OC summary
         const before = out; out = '';
@@ -10819,7 +10823,7 @@
             .find(x => !x.closest('.item-action') && x.offsetParent !== null && want.test(x.value || x.textContent || ''));
         if (!btn) { toast(step === 'submit' ? 'Press Torn\'s LOAN yourself.' : 'Press Torn\'s Yes yourself.', true); armJobDone(true); }
         else { btn.click(); armJobDone(); }
-        loanWatch(J.mode, J.iid, J.pid, 0);
+        loanWatch({ mode: J.mode, iid: num(J.iid), pid: num(J.pid), nm: J.nm, item: armItemName(J.iid), tab: armTabOf(J.iid) }, row.el, 0);   // (Dec 18 2026) ✅ pending -> confirmed
     }
     function armJobDone(manual) {
         armJob = null; armJobSave();
@@ -10848,21 +10852,64 @@
         else sessionStorage.removeItem(ARM_JOB_KEY); } catch (e) { /* */ }
     try { sessionStorage.removeItem('hbs_arm_go'); } catch (e) { /* (pre-0.3.61 hand-over) */ }
     window.addEventListener('hashchange', () => { if (armJob) setTimeout(armStepBar, 500); });
-    // the row's loaned state flipped -> drop it from the list (watches the page you're on for ~25 s)
-    function loanWatch(mode, iid, pid, t) {
-        if (t > 25) return;
+    // =====================================================================
+    // ✅ LOAN / RETRIEVE DONE (Dec 18 2026, user: "Is there a better way to detect when loans are completed? They still
+    // seem to stay on the suite panel for a minute before disappearing, which could lead to multiple loans being issued
+    // for the same item to the same player.")
+    // Before: the Suite watched the page for the member's ID on a row and then only edited its own copy of To loan - the
+    // next redraw took To loan from the Hub again, which still listed it until the Hub's next armory read (up to 3 min)
+    // or this device's next loans read (5 min); phones (no ID on the row) never saw it at all.
+    // Now, from the moment Torn's LOAN / Yes is pressed:
+    //   1. PENDING - that member + item leaves To loan / Unused loans on this device at once (loanPend, 30 s), so it
+    //      can't be loaned twice while Torn answers
+    //   2. CONFIRMED on Torn's page - THE row the job used now shows that member (Loan) / no longer does (Retrieve);
+    //      matched by ID or, on phones, by name; if Torn redrew the list, any row of the item on the page counts
+    //   3. KEPT - Loan: the pair joins this device's loaned list (To loan leaves out anyone already holding the item,
+    //      whatever the Hub still says); Retrieve: it leaves it. And the Hub is told at once ([HB Suite] Hub API — op
+    //      "loans_seen", any armoury tab), which updates every loan staff member's lists within seconds
+    //   4. not seen within 25 s -> the entry comes back and a message says to check Torn's row
+    // Reading the row needs Torn focused + visible (pageScrapeAllowed), like every armoury read.
+    // =====================================================================
+    const loanPend = new Map();                                   // "pid:iid" -> {mode, at}
+    const LOAN_PEND_MS = 30e3;
+    const loanPendHas = (k, mode) => { const p = loanPend.get(k); if (p && Date.now() - p.at > LOAN_PEND_MS) { loanPend.delete(k); return false; } return !!p && p.mode === mode; };
+    // J0 = {mode, iid, pid, nm, item, tab}; rowEl = the row the job pressed the button on (or null)
+    function loanWatch(J0, rowEl, t) {
+        const k = J0.pid + ':' + J0.iid;
+        if (t === 0) {
+            loanPend.set(k, { mode: J0.mode, at: Date.now() });
+            J0.before = onArmoury() ? armRows().filter(r => r.iid === J0.iid && loanWhoIs(J0, armRowWho(r))).length : 0;
+            if (!collapsed && tab === 'oc') render(true);
+        }
+        if (t > 25) {
+            loanPend.delete(k); toast(`Couldn't see the ${J0.mode === 'loan' ? 'loan' : 'retrieve'} on Torn's page - check the row for ${J0.nm || '#' + J0.pid} before trying again.`, true);
+            if (!collapsed && tab === 'oc') render(true); return;
+        }
         setTimeout(() => {
             if (onArmoury() && pageScrapeAllowed()) {
-                const has = armRows().filter(r => r.iid === iid).some(r => rowPid(r) === pid);
-                if ((mode === 'retrieve' && !has) || (mode === 'loan' && has)) {
-                    const C = loanRead();
-                    if (mode === 'loan') loanWrite({ missing: (C.missing || []).filter(m => !(m.item_id === iid && m.pid === pid)) });
-                    else loanWrite({ unused: (C.unused || []).filter(e => !(e.iid === iid && e.pid === pid)) });
-                    loanHighlight(); if (!collapsed && tab === 'oc') render(true); return;
-                }
+                const mine = armRows().filter(r => r.iid === J0.iid && loanWhoIs(J0, armRowWho(r))).length;
+                const rowNow = rowEl && rowEl.isConnected ? loanWhoIs(J0, armRowWho({ el: rowEl })) : null;
+                const done = J0.mode === 'loan' ? (rowNow === true || mine > J0.before) : (rowNow === false || (rowNow == null && mine < J0.before));
+                if (done) { loanConfirmed(J0); return; }
             }
-            loanWatch(mode, iid, pid, t + 1);
+            loanWatch(J0, rowEl, t + 1);
         }, 1000);
+    }
+    // is this row's borrower the job's member? (ID when the row shows one, else the name - phones)
+    const loanWhoIs = (J0, w) => !!w && (w.pid ? w.pid === num(J0.pid) : !!(J0.nm && w.name && w.name.toLowerCase() === String(J0.nm).toLowerCase()));
+    function loanConfirmed(J0) {
+        const k = J0.pid + ':' + J0.iid, C = loanRead();
+        loanPend.delete(k);
+        if (J0.mode === 'loan') {
+            const has = (C.unused || []).some(e => e.pid === J0.pid && e.iid === J0.iid);
+            loanWrite({ missing: (C.missing || []).filter(m => !(m.item_id === J0.iid && m.pid === J0.pid)),
+                        unused: has ? C.unused : (C.unused || []).concat([{ pid: J0.pid, name: J0.nm || '', iid: J0.iid, item: J0.item || '#' + J0.iid, tab: J0.tab }]) });
+        } else loanWrite({ unused: (C.unused || []).filter(e => !(e.iid === J0.iid && e.pid === J0.pid)) });
+        // [HB Suite] Hub API — op "loans_seen": the one pair just loaned / retrieved (ids only), from any armoury tab
+        const pair = [{ pid: J0.pid, iid: J0.iid }];
+        hub('loans_seen', J0.mode === 'loan' ? { seen: pair, gone: [] } : { seen: [], gone: pair }).catch(() => { /* the Hub's own read catches up */ });
+        toast(J0.mode === 'loan' ? `✅ Loaned - ${J0.item || 'the item'} to ${J0.nm || '#' + J0.pid}.` : `✅ Retrieved - ${J0.item || 'the item'} from ${J0.nm || '#' + J0.pid}.`);
+        loanHighlight(); if (!collapsed && tab === 'oc') render(true);
     }
     // outline again when you switch Armoury tabs / Torn redraws (leaders only, cheap: class toggles)
     let loanPageT = null;
