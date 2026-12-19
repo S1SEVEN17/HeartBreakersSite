@@ -37,6 +37,9 @@
  *          when it arrives the job carries on from the item's real pages.
  *  (test) - 📄 Armoury pages: a tap made while Torn was still loading the list (user's screenshot: "No free copy" on
  *          page 2 with free copies on page 3) is no longer taken as "no free copy" - it says the page is still loading.
+ *  (test) - 📄 Armoury pages on Firefox (user: "Still the same issue on Firefox"): the page is matched to the item by
+ *          Torn's item id and the page order, not the name text; the open page falls back to the address. A stuck
+ *          job's toast shows short facts [page · rows · copies · free · direction] (test builds only).
  *  v0.3.62 (Dec 17 2026) - PUBLISHED (user: "This worked. Publish to main build.") - test builds 0.3.61.158 - 0.3.61.165.
  *  v0.3.62 - 🧰 Loans from your own key (user: "Pull a fresh API log for loans. Do not rely on the HUB. Cache this
  *          result for up to 15 minutes locally, unless a change in crimes happens." -> "Cache for 5 minutes, not 15."): loan staff with a key read the loaned
@@ -10640,8 +10643,10 @@
         else if (armActiveSub() === armTabOf(J.iid) && !inR(armCurPage()) && !armJobRow(J)) { J.pg = rg.first; J.steps.splice(J.i, 0, 'pg'); }
         armJobSave(); armStepBar();
     }
-    const armCurPage = () => { const p = armPanel(); const a = p && p.querySelector('a.page-number.active'); const n = a ? parseInt(a.textContent, 10) : 1; return (n > 0 ? n : 1) - 1; };
-    const armPageCount = () => { const p = armPanel(); return Math.max(1, ...[...(p ? p.querySelectorAll('a.page-number') : [])].map(a => parseInt(a.textContent, 10) || 1)); };
+    const armCurPage = () => { const p = armPanel(); const a = p && p.querySelector('a.page-number.active');
+        if (!a) return Math.floor(num((location.hash.match(/start=(\d+)/) || [])[1]) / ARM_PER_PAGE);   // (Dec 18 2026) no highlighted link: the address
+        const n = parseInt(a.textContent, 10); return (n > 0 ? n : 1) - 1; };
+    const armPageCount = () => { const p = armPanel(); return Math.max(1, ...[...(p ? p.querySelectorAll('a.page-number, .pagination a[href*="start="]') : [])].map(a => parseInt(a.textContent, 10) || (num(((a.getAttribute('href') || '').match(/start=(\d+)/) || [])[1]) / ARM_PER_PAGE + 1) || 1)); };
     // the link that takes Torn to page pg (0-based): its own number, else the arrow towards it
     function armPageA(pg) {
         const p = armPanel(); if (!p) return null;
@@ -10652,10 +10657,20 @@
             && num(((a.getAttribute('href') || '').match(/start=(\d+)/) || [])[1]) === want && /start=\d/.test(a.getAttribute('href') || ''));
         return arrow ? { a: arrow, exact: Math.abs(pg - cur) === 1 } : null;
     }
-    // the page's item names vs the job's item: 'here' / 'after' (the item comes later - next page) / 'before' / null
+    // the page vs the job's item: 'here' / 'after' (the item comes later - next page) / 'before' / null
+    // (Dec 18 2026, user: "Still the same issue on Firefox ... gets stuck on the step") by Torn's ITEM ID first (the rows'
+    // data-itemid - the same on every browser and layout), then by the item's place in the page order (K.armOrder); the
+    // name text is only the last resort (a walk with no order yet) - the name cell isn't the same in every layout
     function armPageSide(J) {
+        const rows = armRows(); if (!rows.length) return null;
+        if (rows.some(r => r.iid === num(J.iid))) return 'here';
+        const L = (store.get(K.armOrder, null) || {})[armTabOf(J.iid)];
+        if (Array.isArray(L)) {
+            const ix = new Map(L.map((x, i) => [num(x[0]), i])), mine = ix.get(num(J.iid)), on = rows.map(r => ix.get(r.iid)).filter(v => v != null);
+            if (mine != null && on.length) { if (Math.max(...on) < mine) return 'after'; if (Math.min(...on) > mine) return 'before'; }
+        }
         const rg = J.rg; if (!rg || !rg.name) return null;
-        const names = armRows().map(r => ((r.el.querySelector('.name') || {}).textContent || '').trim()).filter(Boolean);
+        const names = rows.map(r => ((r.el.querySelector('.name') || {}).firstChild || {}).textContent || '').map(t => String(t).trim()).filter(Boolean);
         if (!names.length) return null;
         if (names.some(n => n.toLowerCase() === rg.name.toLowerCase())) return 'here';
         if (armCmp(names[names.length - 1], rg.name) < 0) return 'after';
@@ -10781,7 +10796,9 @@
                 armStepBar(); return;
             }
         }
-        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]}${J.rg && !J.rg.walk ? ' (pages ' + (J.rg.first + 1) + '–' + (J.rg.last + 1) + ')' : ''} - every copy may be out on loan.` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).`, true); armStepBar(); return; }
+        // (test) facts for a stuck job: page / pages · rows · the item's rows here · free rows · which way the page points
+        const armFacts = () => { const rs = armRows(), mine = rs.filter(r => r.iid === num(J.iid)); return ` [p${armCurPage() + 1}/${armPageCount()} · ${rs.length} rows · ${mine.length} of #${J.iid} · ${mine.filter(rowAvail).length} free · ${armPageSide(J) || '-'}]`; };
+        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]}${J.rg && !J.rg.walk ? ' (pages ' + (J.rg.first + 1) + '–' + (J.rg.last + 1) + ')' : ''} - every copy may be out on loan.${armFacts()}` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).${armFacts()}`, true); armStepBar(); return; }
         if (step === 'form' || step === 'act' || step === 'opts') {
             const b = row.el.querySelector(`.item-action [data-role="${J.mode === 'loan' ? 'loan' : 'retrieve'}"]`);
             if (step !== 'opts' && b && b.offsetParent !== null) { b.click(); next(); return; }

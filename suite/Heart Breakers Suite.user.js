@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.62.169
+// @version      0.3.62.170
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.62.169';
+    const VERSION = '0.3.62.170';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -8060,8 +8060,10 @@
         else if (armActiveSub() === armTabOf(J.iid) && !inR(armCurPage()) && !armJobRow(J)) { J.pg = rg.first; J.steps.splice(J.i, 0, 'pg'); }
         armJobSave(); armStepBar();
     }
-    const armCurPage = () => { const p = armPanel(); const a = p && p.querySelector('a.page-number.active'); const n = a ? parseInt(a.textContent, 10) : 1; return (n > 0 ? n : 1) - 1; };
-    const armPageCount = () => { const p = armPanel(); return Math.max(1, ...[...(p ? p.querySelectorAll('a.page-number') : [])].map(a => parseInt(a.textContent, 10) || 1)); };
+    const armCurPage = () => { const p = armPanel(); const a = p && p.querySelector('a.page-number.active');
+        if (!a) return Math.floor(num((location.hash.match(/start=(\d+)/) || [])[1]) / ARM_PER_PAGE);
+        const n = parseInt(a.textContent, 10); return (n > 0 ? n : 1) - 1; };
+    const armPageCount = () => { const p = armPanel(); return Math.max(1, ...[...(p ? p.querySelectorAll('a.page-number, .pagination a[href*="start="]') : [])].map(a => parseInt(a.textContent, 10) || (num(((a.getAttribute('href') || '').match(/start=(\d+)/) || [])[1]) / ARM_PER_PAGE + 1) || 1)); };
     function armPageA(pg) {
         const p = armPanel(); if (!p) return null;
         const links = [...p.querySelectorAll('a.page-number')].filter(a => a.offsetParent !== null);
@@ -8072,8 +8074,15 @@
         return arrow ? { a: arrow, exact: Math.abs(pg - cur) === 1 } : null;
     }
     function armPageSide(J) {
+        const rows = armRows(); if (!rows.length) return null;
+        if (rows.some(r => r.iid === num(J.iid))) return 'here';
+        const L = (store.get(K.armOrder, null) || {})[armTabOf(J.iid)];
+        if (Array.isArray(L)) {
+            const ix = new Map(L.map((x, i) => [num(x[0]), i])), mine = ix.get(num(J.iid)), on = rows.map(r => ix.get(r.iid)).filter(v => v != null);
+            if (mine != null && on.length) { if (Math.max(...on) < mine) return 'after'; if (Math.min(...on) > mine) return 'before'; }
+        }
         const rg = J.rg; if (!rg || !rg.name) return null;
-        const names = armRows().map(r => ((r.el.querySelector('.name') || {}).textContent || '').trim()).filter(Boolean);
+        const names = rows.map(r => ((r.el.querySelector('.name') || {}).firstChild || {}).textContent || '').map(t => String(t).trim()).filter(Boolean);
         if (!names.length) return null;
         if (names.some(n => n.toLowerCase() === rg.name.toLowerCase())) return 'here';
         if (armCmp(names[names.length - 1], rg.name) < 0) return 'after';
@@ -8175,7 +8184,8 @@
                 armStepBar(); return;
             }
         }
-        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]}${J.rg && !J.rg.walk ? ' (pages ' + (J.rg.first + 1) + '–' + (J.rg.last + 1) + ')' : ''} - every copy may be out on loan.` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).`, true); armStepBar(); return; }
+        const armFacts = () => { const rs = armRows(), mine = rs.filter(r => r.iid === num(J.iid)); return ` [p${armCurPage() + 1}/${armPageCount()} · ${rs.length} rows · ${mine.length} of #${J.iid} · ${mine.filter(rowAvail).length} free · ${armPageSide(J) || '-'}]`; };
+        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]}${J.rg && !J.rg.walk ? ' (pages ' + (J.rg.first + 1) + '–' + (J.rg.last + 1) + ')' : ''} - every copy may be out on loan.${armFacts()}` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).${armFacts()}`, true); armStepBar(); return; }
         if (step === 'form' || step === 'act' || step === 'opts') {
             const b = row.el.querySelector(`.item-action [data-role="${J.mode === 'loan' ? 'loan' : 'retrieve'}"]`);
             if (step !== 'opts' && b && b.offsetParent !== null) { b.click(); next(); return; }
