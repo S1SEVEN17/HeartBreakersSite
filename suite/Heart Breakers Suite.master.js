@@ -35,6 +35,8 @@
  *          item. On Firefox, it doesn't try to go to new pages."): a device without the page order yet (loans read from
  *          before this build, or no key) now walks the pages from page 1, one tap a page, and reads the order at once;
  *          when it arrives the job carries on from the item's real pages.
+ *  (test) - 📄 Armoury pages: a tap made while Torn was still loading the list (user's screenshot: "No free copy" on
+ *          page 2 with free copies on page 3) is no longer taken as "no free copy" - it says the page is still loading.
  *  v0.3.62 (Dec 17 2026) - PUBLISHED (user: "This worked. Publish to main build.") - test builds 0.3.61.158 - 0.3.61.165.
  *  v0.3.62 - 🧰 Loans from your own key (user: "Pull a fresh API log for loans. Do not rely on the HUB. Cache this
  *          result for up to 15 minutes locally, unless a change in crimes happens." -> "Cache for 5 minutes, not 15."): loan staff with a key read the loaned
@@ -10585,6 +10587,10 @@
     // =====================================================================
     const ARM_JOB_KEY = 'hbs_arm_job', ARM_JOB_MS = 10 * 60e3;
     let armJob = null, armDoneT = 0, armShown = null;          // armShown: the row already scrolled to (kept out of the saved job)
+    // (Dec 18 2026) armPend: the first row on the page when the Suite clicked a tab / page link - while that same row is
+    // still there, Torn hasn't drawn the new list yet (kept out of the saved job, like armShown)
+    let armPend = null;
+    const armPendMark = () => { const r = armRows(); armPend = { el: r.length ? r[0].el : null, at: Date.now() }; };
     const armJobSave = () => { try { if (armJob) sessionStorage.setItem(ARM_JOB_KEY, JSON.stringify(armJob)); else sessionStorage.removeItem(ARM_JOB_KEY); } catch (e) { /* */ } };
     const armOnYour = () => /factions\.php/.test(location.pathname) && /step=your/.test(location.search);
     const armTabA = sub => document.querySelector(`#faction-armoury-tabs a[href="#tab=armoury&sub=${sub}"], ul.armory-main-tab a[href="#tab=armoury&sub=${sub}"]`);
@@ -10741,17 +10747,25 @@
         if (step === 'tab') {
             if (armActiveSub() === sub) { next(); return; }                // already open - nothing to click
             const a = armTabA(sub); if (!a) { toast('The armoury is still loading - tap again in a moment.', true); return; }
-            a.click(); J.i++; armJobSave(); setTimeout(armStepBar, 700); return;
+            armPendMark(); a.click(); J.i++; armJobSave(); setTimeout(armStepBar, 700); return;
         }
         // (Dec 18 2026) 📄 a paged tab (Weapons / Armour): be on the job's page before touching a row
         if (J.rg && step !== 'pg' && armActiveSub() === sub && armCurPage() !== num(J.pg)) { J.steps.splice(J.i, 0, 'pg'); armJobSave(); armStepRun(); return; }
         if (step === 'pg') {
             if (armCurPage() === num(J.pg)) { next(); armStepRun(); return; }   // already there - nothing to click (this tap does the next step)
             const L = armPageA(num(J.pg)); if (!L) { toast(`Torn's page links aren't showing - open page ${num(J.pg) + 1} of ${ARM_TAB_LABEL[sub]} yourself.`, true); armStepBar(); return; }
-            L.a.click(); armShown = null;
+            armPendMark(); L.a.click(); armShown = null;
             if (L.exact) J.i++;                                                 // an arrow towards it: the same step again
             armJobSave(); setTimeout(armStepBar, 900); return;
         }
+        // (Dec 18 2026, user's screenshot: "No free copy ... (pages 2–4)" on page 2 with free copies on page 3) a tap that
+        // came while Torn was still loading the list (after a page load, a tab or a page link) found no rows - or the
+        // page before's rows - and was taken as "no free copy". Now: no rows yet, or the rows from before the click are
+        // still showing (up to 8 s) = "still loading", and the same tap can simply be made again.
+        { const rs = armRows();
+          if (!rs.length || (armPend && armPend.el && armPend.el.isConnected && rs[0].el === armPend.el && Date.now() - armPend.at < 8000)) {
+              toast(`${ARM_TAB_LABEL[sub]} page ${armCurPage() + 1} is still loading - tap again in a moment.`, true); armStepBar(); return; }
+          armPend = null; }
         const row = armShowRow(J);
         if (!row && J.rg) {                                                    // 📄 not on this page: the item's next page, or the way the names point
             const side = armPageSide(J), cur = armCurPage(), maxPg = armPageCount() - 1;

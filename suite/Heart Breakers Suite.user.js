@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.62.168
+// @version      0.3.62.169
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.62.168';
+    const VERSION = '0.3.62.169';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -8030,6 +8030,8 @@
     const armHash = (sub, start) => '#/tab=armoury&sub=' + sub + '&start=' + (num(start) || 0);
     const ARM_JOB_KEY = 'hbs_arm_job', ARM_JOB_MS = 10 * 60e3;
     let armJob = null, armDoneT = 0, armShown = null;
+    let armPend = null;
+    const armPendMark = () => { const r = armRows(); armPend = { el: r.length ? r[0].el : null, at: Date.now() }; };
     const armJobSave = () => { try { if (armJob) sessionStorage.setItem(ARM_JOB_KEY, JSON.stringify(armJob)); else sessionStorage.removeItem(ARM_JOB_KEY); } catch (e) {   } };
     const armOnYour = () => /factions\.php/.test(location.pathname) && /step=your/.test(location.search);
     const armTabA = sub => document.querySelector(`#faction-armoury-tabs a[href="#tab=armoury&sub=${sub}"], ul.armory-main-tab a[href="#tab=armoury&sub=${sub}"]`);
@@ -8144,16 +8146,20 @@
         if (step === 'tab') {
             if (armActiveSub() === sub) { next(); return; }
             const a = armTabA(sub); if (!a) { toast('The armoury is still loading - tap again in a moment.', true); return; }
-            a.click(); J.i++; armJobSave(); setTimeout(armStepBar, 700); return;
+            armPendMark(); a.click(); J.i++; armJobSave(); setTimeout(armStepBar, 700); return;
         }
         if (J.rg && step !== 'pg' && armActiveSub() === sub && armCurPage() !== num(J.pg)) { J.steps.splice(J.i, 0, 'pg'); armJobSave(); armStepRun(); return; }
         if (step === 'pg') {
             if (armCurPage() === num(J.pg)) { next(); armStepRun(); return; }
             const L = armPageA(num(J.pg)); if (!L) { toast(`Torn's page links aren't showing - open page ${num(J.pg) + 1} of ${ARM_TAB_LABEL[sub]} yourself.`, true); armStepBar(); return; }
-            L.a.click(); armShown = null;
+            armPendMark(); L.a.click(); armShown = null;
             if (L.exact) J.i++;
             armJobSave(); setTimeout(armStepBar, 900); return;
         }
+        { const rs = armRows();
+          if (!rs.length || (armPend && armPend.el && armPend.el.isConnected && rs[0].el === armPend.el && Date.now() - armPend.at < 8000)) {
+              toast(`${ARM_TAB_LABEL[sub]} page ${armCurPage() + 1} is still loading - tap again in a moment.`, true); armStepBar(); return; }
+          armPend = null; }
         const row = armShowRow(J);
         if (!row && J.rg) {
             const side = armPageSide(J), cur = armCurPage(), maxPg = armPageCount() - 1;
