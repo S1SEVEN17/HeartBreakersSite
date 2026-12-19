@@ -4004,7 +4004,12 @@ async function loansSeen(env, who, b) {
   const pair = x => x && Number.isInteger(Number(x.iid)) && Number(x.iid) > 0 && Number.isInteger(Number(x.pid)) && Number(x.pid) > 0;
   const seen = Array.isArray(b.seen) ? b.seen : [], gone = Array.isArray(b.gone) ? b.gone : [];
   if (seen.length > 200 || gone.length > 200 || !seen.every(pair) || !gone.every(pair)) return {ok: false, error: "bad rows"};
-  const [r, mem, cat] = await Promise.all([ocSnapGet(env, "hub", "loans:util").catch(() => null), currentMembers(env).catch(() => null), ocSnapGet(env, "prod", "catalog").catch(() => null)]);
+  const [r, mem, cat, tabsR, ocIds] = await Promise.all([ocSnapGet(env, "hub", "loans:util").catch(() => null), currentMembers(env).catch(() => null), ocSnapGet(env, "prod", "catalog").catch(() => null),
+    ocSnapGet(env, "hub", "arm:tabs").catch(() => null), ocLoanIids(env).catch(() => null)]);
+  // (Dec 18 2026, Suite: "LOAN / RETRIEVE DONE" - user: "Is there a better way to detect when loans are completed?") a
+  // Suite now reports the pair it just loaned / retrieved from ANY armoury tab: a Weapons / Armour item counts only when
+  // an organized crime needs it (as in loanRowsOf) and the row keeps its tab
+  const tabOf = iid => { const t = ((tabsR && tabsR.data && tabsR.data.map) || {})[iid]; return t === "weapons" || t === "armour" ? t : "utilities"; };
   const L = (r && r.data) || {};
   if (!L.at) return {ok: true};                              // the Hub hasn't read the armory yet - nothing to lay this over
   const rows = (L.rows || []).slice(), key = x => Number(x.pid) + ":" + Number(x.iid), names = {};
@@ -4014,7 +4019,8 @@ async function loansSeen(env, who, b) {
   let n = 0;
   const drop = new Set(gone.map(key)), out = rows.filter(x => { if (drop.has(key(x))) { n++; return false; } return true; }), haveK = new Set(out.map(key));
   for (const x of seen) { const k = key(x); if (haveK.has(k) || drop.has(k) || (mem && mem.size >= 5 && !mem.has(Number(x.pid)))) continue;
-    haveK.add(k); out.push({pid: Number(x.pid), iid: Number(x.iid), item: names[Number(x.iid)] || "#" + Number(x.iid), tab: "utilities"}); n++; }
+    const tab = tabOf(Number(x.iid)); if (tab !== "utilities" && !(ocIds && ocIds.has(Number(x.iid)))) continue;   // a war weapon / armour - not an OC loan
+    haveK.add(k); out.push({pid: Number(x.pid), iid: Number(x.iid), item: names[Number(x.iid)] || "#" + Number(x.iid), tab}); n++; }
   let v = Number(r.as_of) || 0;
   if (n) { v = Date.now(); await ocSnapPut(env, "hub", "loans:util", v, JSON.stringify(Object.assign({}, L, {rows: out})), `${String(who.name || "").slice(0, 40)} [${Number(who.id)}]`).run();
     await busNote(env, null, "loans", ocHash(JSON.stringify(out.map(x => [x.pid, x.iid]).sort())));   // 📡 HUB PUSH
