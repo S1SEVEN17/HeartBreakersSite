@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.62.172
+// @version      0.3.63.173
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.62.172';
+    const VERSION = '0.3.63.173';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -8184,8 +8184,7 @@
                 armStepBar(); return;
             }
         }
-        const armFacts = () => { const rs = armRows(), mine = rs.filter(r => r.iid === num(J.iid)); return ` [p${armCurPage() + 1}/${armPageCount()} · ${rs.length} rows · ${mine.length} of #${J.iid} · ${mine.filter(rowAvail).length} free · ${armPageSide(J) || '-'}]`; };
-        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]}${J.rg && !J.rg.walk ? ' (pages ' + (J.rg.first + 1) + '–' + (J.rg.last + 1) + ')' : ''} - every copy may be out on loan.${armFacts()}` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).${armFacts()}`, true); armStepBar(); return; }
+        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]}${J.rg && !J.rg.walk ? ' (pages ' + (J.rg.first + 1) + '–' + (J.rg.last + 1) + ')' : ''} - every copy may be out on loan.` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).`, true); armStepBar(); return; }
         if (step === 'form' || step === 'act' || step === 'opts') {
             const b = row.el.querySelector(`.item-action [data-role="${J.mode === 'loan' ? 'loan' : 'retrieve'}"]`);
             if (step !== 'opts' && b && b.offsetParent !== null) { b.click(); next(); return; }
