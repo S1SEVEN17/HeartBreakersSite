@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.62
+// @version      0.3.63
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,24 +25,25 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  (test) - 📄 Armoury Weapons / Armour pages (user: "Blowguns and CattleProds are listed in the weapons section of the
+ *  v0.3.63 (Dec 20 2026) - PUBLISHED (user: "build and publish for main") - test builds 0.3.62.167 - 0.3.62.172.
+ *  v0.3.63 - 📄 Armoury Weapons / Armour pages (user: "Blowguns and CattleProds are listed in the weapons section of the
  *          armory. This section has multiple pages of items." -> option 3): the loans read (ONE call) now brings Weapons +
  *          Armour too - loans of OC items there count (war weapons / armour don't), and copies per item in Torn's A-Z order
  *          give each item's page (50 rows a page). Loan / Retrieve open the item's page directly, then "Open page N" one
  *          tap at a time while the item goes on; moved items are found by the names on the page. Loan takes only a copy that
  *          reads Available and switches "Hide loaned items" on; Retrieve takes only that member's copy.
- *  (test) - 📄 Armoury pages on Firefox (user: "On Chrome, it opens the new pages until it finds an unloaned copy of that
+ *  v0.3.63 - 📄 Armoury pages on Firefox (user: "On Chrome, it opens the new pages until it finds an unloaned copy of that
  *          item. On Firefox, it doesn't try to go to new pages."): a device without the page order yet (loans read from
  *          before this build, or no key) now walks the pages from page 1, one tap a page, and reads the order at once;
  *          when it arrives the job carries on from the item's real pages.
- *  (test) - 📄 Armoury pages: a tap made while Torn was still loading the list (user's screenshot: "No free copy" on
+ *  v0.3.63 - 📄 Armoury pages: a tap made while Torn was still loading the list (user's screenshot: "No free copy" on
  *          page 2 with free copies on page 3) is no longer taken as "no free copy" - it says the page is still loading.
- *  (test) - 📄 Armoury pages on Firefox (user: "Still the same issue on Firefox"): the page is matched to the item by
- *          Torn's item id and the page order, not the name text; the open page falls back to the address. A stuck
- *          job's toast shows short facts [page · rows · copies · free · direction] (test builds only).
- *  (test) - 📞 Overseas hospital (user: "Overseas Hospital Timers need to be different colors than normal hospital timers" ->
+ *  v0.3.63 - 📄 Armoury pages on Firefox (user: "Still the same issue on Firefox"): the page is matched to the item by
+ *          Torn's item id and the page order, not the name text; the open page falls back to the address. (The test
+ *          builds' bracketed facts on the "No free copy" message were removed at publish.)
+ *  v0.3.63 - 📞 Overseas hospital (user: "Overseas Hospital Timers need to be different colors than normal hospital timers" ->
  *          "B."): a target in a hospital abroad shows a PINK timer and "Hosp · Switzerland" / "Hosp · SWI" on both war lists.
- *  (test) - ✅ Loan / Retrieve done (user: "Is there a better way to detect when loans are completed? They still seem to
+ *  v0.3.63 - ✅ Loan / Retrieve done (user: "Is there a better way to detect when loans are completed? They still seem to
  *          stay on the suite panel for a minute ..."): pressing Torn's LOAN / Yes takes the entry off at once (30 s
  *          pending); the row the job used then confirms it (ID, or name on phones) -> kept in this device's loaned list
  *          and sent to the Hub at once (loans_seen, any tab), so every loan staff member's lists update in seconds.
@@ -953,7 +954,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.62';
+    const VERSION = '0.3.63';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -10802,9 +10803,7 @@
                 armStepBar(); return;
             }
         }
-        // (test) facts for a stuck job: page / pages · rows · the item's rows here · free rows · which way the page points
-        const armFacts = () => { const rs = armRows(), mine = rs.filter(r => r.iid === num(J.iid)); return ` [p${armCurPage() + 1}/${armPageCount()} · ${rs.length} rows · ${mine.length} of #${J.iid} · ${mine.filter(rowAvail).length} free · ${armPageSide(J) || '-'}]`; };
-        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]}${J.rg && !J.rg.walk ? ' (pages ' + (J.rg.first + 1) + '–' + (J.rg.last + 1) + ')' : ''} - every copy may be out on loan.${armFacts()}` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).${armFacts()}`, true); armStepBar(); return; }
+        if (!row) { toast(J.mode === 'loan' ? `No free copy of that item on ${ARM_TAB_LABEL[sub]}${J.rg && !J.rg.walk ? ' (pages ' + (J.rg.first + 1) + '–' + (J.rg.last + 1) + ')' : ''} - every copy may be out on loan.` : `${J.label}'s copy isn't on this tab - it may already be back (${armJobSeen(J)}).`, true); armStepBar(); return; }
         if (step === 'form' || step === 'act' || step === 'opts') {
             const b = row.el.querySelector(`.item-action [data-role="${J.mode === 'loan' ? 'loan' : 'retrieve'}"]`);
             if (step !== 'opts' && b && b.offsetParent !== null) { b.click(); next(); return; }
