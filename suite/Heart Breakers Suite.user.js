@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.62.171
+// @version      0.3.62.172
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.62.171';
+    const VERSION = '0.3.62.172';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -10755,8 +10755,10 @@
         if (st === 'Okay') return { k: 'ok', l1: 'Okay', g: 0, v: 0, tip: 'Available now' };
         if (st === 'Hospital' || st === 'Jail') {
             const end = st === 'Hospital' && r && r.left > 0 ? now + r.left : same && X.until > now - 60 ? X.until : 0;
-            return { k: st === 'Hospital' ? 'hosp' : 'jail', l1: st, end, g: 1, v: end ? Math.max(0, end - now) : 9e6,
-                tip: end ? (st === 'Hospital' ? 'Out of hospital' : 'Out of jail') + ' when this reaches 0:00 (exact)' : st + ' - release time not known yet' };
+            const hd = st === 'Hospital' && same ? String(X.desc || '') : '', ov = /\bhospital\b/i.test(hd) && !/^\s*in hospital\b/i.test(hd);
+            const hp = ov ? stPlace(hd) : null;
+            return { k: st === 'Hospital' ? 'hosp' : 'jail', ov, l1: ov ? 'Hosp · ' + (hp ? hp[1] : 'abroad') : st, l1s: ov ? 'Hosp · ' + (hp ? hp[2] : 'Abr') : '', end, g: 1, v: end ? Math.max(0, end - now) : 9e6,
+                tip: end ? (st === 'Hospital' ? 'Out of hospital' : 'Out of jail') + (ov ? ' (' + (hp ? hp[1] : 'abroad') + ')' : '') + ' when this reaches 0:00 (exact)' : st + ' - release time not known yet' };
         }
         if (st === 'Traveling') {
             const w0 = !(same && X.dep) && SU.flWin ? SU.flWin(r.tid) : null;
@@ -10805,7 +10807,7 @@
         if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"><i class="pf"></i></span><span class="l2"><span class="t"></span><span class="est">est</span><span class="bz">biz</span></span>'; SC.appendChild(d); }
         if (!d.querySelector('.bz')) { const bz = document.createElement('span'); bz.className = 'bz'; bz.textContent = 'biz'; d.querySelector('.l2').appendChild(bz); }
         const bzv = s.biz && s.end ? '1' : ''; if (d.dataset.bz !== bzv) d.dataset.bz = bzv;
-        const cls = 'hbc-st ' + s.k; if (d.className !== cls) d.className = cls;
+        const cls = 'hbc-st ' + s.k + (s.ov ? ' ov' : ''); if (d.className !== cls) d.className = cls;
         const old = num(d.dataset.end), sameK = d.dataset.k === s.k, nowS = Date.now() / 1000;
         let endN = s.end ? Math.round(s.end) : 0;
         if (sameK && old && (endN ? Math.abs(endN - old) <= 2 : old > nowS - 5)) endN = old;
@@ -12661,6 +12663,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
         .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
         li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
         li.hbc-en .hbc-st.hosp:not(#hbcx0), li.hbc-ou .hbc-st.hosp:not(#hbcx0){color:#ff6b6b !important;}
+        /* (Dec 20 2026, user picked "B") a hospital ABROAD: pink, apart from Torn's red hospital, jail amber and abroad purple */
+        li.hbc-en .hbc-st.hosp.ov:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-st.hosp.ov:not(#hbcx0):not(#hbcx1){color:#ff5fb3 !important;}
         li.hbc-en .hbc-st.jail:not(#hbcx0), li.hbc-ou .hbc-st.jail:not(#hbcx0){color:#d9a35a !important;}
         li.hbc-en .hbc-st.trav:not(#hbcx0), li.hbc-ou .hbc-st.trav:not(#hbcx0){color:#6fb7ff !important;}
         li.hbc-en .hbc-st.abr:not(#hbcx0), li.hbc-ou .hbc-st.abr:not(#hbcx0){color:#b99cff !important;}

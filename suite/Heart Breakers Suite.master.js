@@ -40,6 +40,8 @@
  *  (test) - 📄 Armoury pages on Firefox (user: "Still the same issue on Firefox"): the page is matched to the item by
  *          Torn's item id and the page order, not the name text; the open page falls back to the address. A stuck
  *          job's toast shows short facts [page · rows · copies · free · direction] (test builds only).
+ *  (test) - 📞 Overseas hospital (user: "Overseas Hospital Timers need to be different colors than normal hospital timers" ->
+ *          "B."): a target in a hospital abroad shows a PINK timer and "Hosp · Switzerland" / "Hosp · SWI" on both war lists.
  *  (test) - ✅ Loan / Retrieve done (user: "Is there a better way to detect when loans are completed? They still seem to
  *          stay on the suite panel for a minute ..."): pressing Torn's LOAN / Yes takes the entry off at once (30 s
  *          pending); the row the job used then confirms it (ID, or name on phones) -> kept in this device's loaned list
@@ -13966,8 +13968,15 @@
         if (st === 'Okay') return { k: 'ok', l1: 'Okay', g: 0, v: 0, tip: 'Available now' };
         if (st === 'Hospital' || st === 'Jail') {
             const end = st === 'Hospital' && r && r.left > 0 ? now + r.left : same && X.until > now - 60 ? X.until : 0;
-            return { k: st === 'Hospital' ? 'hosp' : 'jail', l1: st, end, g: 1, v: end ? Math.max(0, end - now) : 9e6,
-                tip: end ? (st === 'Hospital' ? 'Out of hospital' : 'Out of jail') + ' when this reaches 0:00 (exact)' : st + ' - release time not known yet' };
+            // (Dec 20 2026, user: "War calling script. Overseas Hospital Timers need to be different colors than normal hospital
+            // timers. Show examples." -> "B." = pink) a hospital ABROAD: Torn's wording names the country ("In a Swiss
+            // hospital for 23 mins" - Torn's own is "In hospital for ..."), from the Hub's feed when it agrees with the page.
+            // ov = overseas -> pink timer (.hbc-st.hosp.ov) + "Hosp · Switzerland" / "Hosp · SWI" (short when narrow); the
+            // timer itself is the same. Until the feed's wording is in (a few seconds) the row shows the usual red.
+            const hd = st === 'Hospital' && same ? String(X.desc || '') : '', ov = /\bhospital\b/i.test(hd) && !/^\s*in hospital\b/i.test(hd);
+            const hp = ov ? stPlace(hd) : null;
+            return { k: st === 'Hospital' ? 'hosp' : 'jail', ov, l1: ov ? 'Hosp · ' + (hp ? hp[1] : 'abroad') : st, l1s: ov ? 'Hosp · ' + (hp ? hp[2] : 'Abr') : '', end, g: 1, v: end ? Math.max(0, end - now) : 9e6,
+                tip: end ? (st === 'Hospital' ? 'Out of hospital' : 'Out of jail') + (ov ? ' (' + (hp ? hp[1] : 'abroad') + ')' : '') + ' when this reaches 0:00 (exact)' : st + ' - release time not known yet' };
         }
         if (st === 'Traveling') {
             // (0.3.48, user: "The player is flying FROM Mexico TO Torn. The plane indicator should indicate Torn for return
@@ -14032,7 +14041,7 @@
         if (!d) { d = document.createElement('div'); d.innerHTML = '<span class="l1"><i class="pf"></i></span><span class="l2"><span class="t"></span><span class="est">est</span><span class="bz">biz</span></span>'; SC.appendChild(d); }
         if (!d.querySelector('.bz')) { const bz = document.createElement('span'); bz.className = 'bz'; bz.textContent = 'biz'; d.querySelector('.l2').appendChild(bz); }   // (0.3.48) cells from before
         const bzv = s.biz && s.end ? '1' : ''; if (d.dataset.bz !== bzv) d.dataset.bz = bzv;   // (0.3.48) business class (learnt)
-        const cls = 'hbc-st ' + s.k; if (d.className !== cls) d.className = cls;
+        const cls = 'hbc-st ' + s.k + (s.ov ? ' ov' : ''); if (d.className !== cls) d.className = cls;   // (Dec 20 2026) ov = hospital abroad (pink)
         // (0.3.47) a timer only moves when it's really off: a new reading within 2 s of the running one is the same time
         // (whole-second page timers / reading moments), and a reading that's missing for a moment keeps the running one
         const old = num(d.dataset.end), sameK = d.dataset.k === s.k, nowS = Date.now() / 1000;
@@ -16429,6 +16438,8 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
         .hbc-st .bz{display:none;font:bold 8px Arial,sans-serif;color:#ffd58a;margin-left:2px;letter-spacing:.2px;} .hbc-st[data-bz="1"] .bz{display:inline;}   /* (0.3.48) business class (learnt) */
         li.hbc-en .hbc-st.ok:not(#hbcx0), li.hbc-ou .hbc-st.ok:not(#hbcx0){color:#57d98a !important;}
         li.hbc-en .hbc-st.hosp:not(#hbcx0), li.hbc-ou .hbc-st.hosp:not(#hbcx0){color:#ff6b6b !important;}
+        /* (Dec 20 2026, user picked "B") a hospital ABROAD: pink, apart from Torn's red hospital, jail amber and abroad purple */
+        li.hbc-en .hbc-st.hosp.ov:not(#hbcx0):not(#hbcx1), li.hbc-ou .hbc-st.hosp.ov:not(#hbcx0):not(#hbcx1){color:#ff5fb3 !important;}
         li.hbc-en .hbc-st.jail:not(#hbcx0), li.hbc-ou .hbc-st.jail:not(#hbcx0){color:#d9a35a !important;}
         li.hbc-en .hbc-st.trav:not(#hbcx0), li.hbc-ou .hbc-st.trav:not(#hbcx0){color:#6fb7ff !important;}
         li.hbc-en .hbc-st.abr:not(#hbcx0), li.hbc-ou .hbc-st.abr:not(#hbcx0){color:#b99cff !important;}
