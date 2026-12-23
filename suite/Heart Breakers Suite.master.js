@@ -30,6 +30,9 @@
  *          call) now has every list (Utilities, Weapons, Armour, Temporary, Medical, Drugs, Boosters) - each item's tab
  *          comes from its list, OC items' loans on any tab count, and the page reporter works on every tab. The Hub's
  *          daily tab map also gives items the faction has none of their tab by Torn's item type.
+ *  (test) - ✅ Loans no longer come back (user: "Loans keep reappearing after they initially disappear once completed."):
+ *          a Loan / Retrieve the Suite saw on Torn's page is kept 15 min on the device, so a loans read or Hub list that
+ *          is a few minutes behind can't bring the entry back. The Loans card says which tabs are read.
  *  v0.3.63 (Dec 20 2026) - PUBLISHED (user: "build and publish for main") - test builds 0.3.62.167 - 0.3.62.172.
  *  v0.3.63 - 📄 Armoury Weapons / Armour pages (user: "Blowguns and CattleProds are listed in the weapons section of the
  *          armory. This section has multiple pages of items." -> option 3): the loans read (ONE call) now brings Weapons +
@@ -1030,6 +1033,7 @@
         view: 'hbs_view',                      // 💾 panel view {pid, back, open, set, scroll:{viewKey: px}} (0.2.4)
         armTabs: 'hbs_arm_tabs',               // (0.2.91) item id -> armoury tab (sub=...), from the Hub
         armOrder: 'hbs_arm_order',             // 📄 (Dec 18 2026) Weapons / Armour tabs in Torn's order {weapons: [[iid, copies, name]], armour, at} - see armRange
+        loanHeld: 'hbs_loan_held',             // ✅ (Dec 23 2026) Loans / Retrieves this device SAW on Torn's page {"pid:iid": {m, at}} - kept 15 min (see loanHeldHas)
         loanOc: 'hbs_loan_oc',                 // (Dec 18 2026) item ids an organized crime can require (from the Hub) - weapons / armour loans count only for these
         loanCache: 'hbs_loan_cache',           // 🧰 Loans {missing, needs, unused, uts} (0.2.4, leaders)
         loanIgn: 'hbs_loan_ign',               // 🧰 "pid:itemId" unused loans you chose to ignore (0.2.4)
@@ -10227,9 +10231,9 @@
         // loans and retrieved items lists") To loan leaves out a member who already has that item loaned to them in the
         // newest loaned-utilities reading (the Hub's, or your own ↻ Refresh) - the crimes data can lag a few minutes.
         const heldNow = new Set((loanRead().unused || []).map(e => e.pid + ':' + e.iid));
-        const missing = missing0.filter(m => !heldNow.has(m.pid + ':' + m.item_id) && !loanPendHas(m.pid + ':' + m.item_id, 'loan'));
+        const missing = missing0.filter(m => !heldNow.has(m.pid + ':' + m.item_id) && !loanPendHas(m.pid + ':' + m.item_id, 'loan') && !loanHeldHas(m.pid + ':' + m.item_id, 'loan'));
         loanHighlight();
-        const C = loanRead(), ig = loanIgnored(), unused = (C.unused || []).filter(e => !ig.has(e.pid + ':' + e.iid) && !(C.needs || []).includes(e.pid + ':' + e.iid) && !facIgnHit(e.iid, e.item) && !loanPendHas(e.pid + ':' + e.iid, 'retrieve'));
+        const C = loanRead(), ig = loanIgnored(), unused = (C.unused || []).filter(e => !ig.has(e.pid + ':' + e.iid) && !(C.needs || []).includes(e.pid + ':' + e.iid) && !facIgnHit(e.iid, e.item) && !loanPendHas(e.pid + ':' + e.iid, 'retrieve') && !loanHeldHas(e.pid + ':' + e.iid, 'retrieve'));
         const onArm = onArmoury();
         // (0.2.9) the Loans card is handed back separately (ocLoansOut) - the OC tab shows it above Your OC summary
         const before = out; out = '';
@@ -10240,7 +10244,7 @@
         // (0.3.12) ↻ Refresh (+ when it was last checked) on both lists - it re-reads loaned items AND the To loan list
         out += `<div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-loanref${loanBusy ? ' disabled' : ''}>${loanBusy ? 'Reading…' : '↻ Refresh'}</button>
                 ${loanView !== 'toloan' && ig.size ? `<button type="button" class="hbs-btn hbs-ghost" data-loanreset>Reset ignored (${ig.size})</button>` : ''}</div>
-                ${C.uts ? `<div class="hbs-hint">Loans checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub' : C.usrc === 'me' ? ' with your key' : ''} · utilities only (temporary items ignored)</div>` : ''}
+                ${C.uts ? `<div class="hbs-hint">Loans checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub' : C.usrc === 'me' ? ' with your key' : ''} · every armoury tab (outside Utilities: OC items only)</div>` : ''}
                 ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}
                 ${/* (0.3.62 test) why the Hub's list isn't shown: the read failed, it had no loans, or it was refused */ ''}
                 ${storeFull ? '<div class="hbs-msg">⚠ This device\'s storage is full - the newest loans are shown, but some Suite data isn\'t kept between pages.</div>' : ''}
@@ -10559,7 +10563,9 @@
         // (0.2.91) the visible tab; (Dec 23 2026) ANY armoury tab (the Hub keeps outside-Utilities rows only for OC items)
         if (!ARM_TAB_LABEL[armActiveSub()]) { loanSeenPrev = null; return; }
         const rows = armRows(); if (!rows.length) return;
-        const C = loanRead(); if (C.usrc !== 'hub' && !C.uv) return;                  // no Hub list on this device yet
+        // no loans list on this device yet (Hub's or - since 0.3.62 - this device's own read; that one has no uv, so a key
+        // holder's page never reported anything before Dec 23 2026)
+        const C = loanRead(); if (C.usrc !== 'hub' && !C.uv && !C.uts) return;
         const now = new Set(), ids = new Set();
         rows.forEach(r => { ids.add(r.iid); const pid = rowPid(r); if (pid) now.add(pid + ':' + r.iid); });
         const page = armActiveSub() + ':' + armCurPage();           // (Dec 23 2026) the tab + Torn's open page - "gone" only within the same one
@@ -10570,6 +10576,8 @@
         if ((!seen.length && !gone.length) || loanSeenBusy || Date.now() - loanSeenAt < 3000) { if (gone.length) gone.forEach(k => loanSeenPrev.add(k)); return; }   // gone rows wait for the next scan
         loanSeenBusy = true; loanSeenAt = Date.now();
         seen.forEach(k => loanSeenSent.add('s' + k)); gone.forEach(k => { loanSeenSent.add('g' + k); loanSeenSent.delete('s' + k); });
+        // (Dec 23 2026) a Loan / Retrieve made by hand on Torn's page is kept on this device too (15 min, like the step bar's)
+        seen.forEach(k => loanHeldSet(k, 'loan')); gone.forEach(k => loanHeldSet(k, 'retrieve'));
         seen.forEach(k => loanSeenSent.delete('g' + k));
         const pair = k => ({ pid: +k.split(':')[0], iid: +k.split(':')[1] });
         hub('loans_seen', { seen: seen.slice(0, 200).map(pair), gone: gone.slice(0, 200).map(pair) })
@@ -10888,6 +10896,14 @@
     // =====================================================================
     const loanPend = new Map();                                   // "pid:iid" -> {mode, at}
     const LOAN_PEND_MS = 30e3;
+    // (Dec 23 2026, user: "Loans keep reappearing after they initially disappear once completed.") a Loan / Retrieve this
+    // device SAW happen on Torn's page is KEPT for 15 min (K.loanHeld, survives a reload): To loan / Unused loans leave that
+    // member + item out even when a loans read or the Hub's crime data is a few minutes behind (the Hub re-reads crimes
+    // every 3 min; a read from before 0.3.63.174 had no Medical list). A later Loan / Retrieve of the same pair replaces it.
+    const LOAN_HELD_MS = 15 * 60e3;
+    const loanHeldHas = (k, mode) => { const H = store.get(K.loanHeld, null) || {}, x = H[k]; return !!x && x.m === mode && Date.now() - num(x.at) < LOAN_HELD_MS; };
+    function loanHeldSet(k, mode) { const H = Object.assign({}, store.get(K.loanHeld, null) || {}), now = Date.now();
+        Object.keys(H).forEach(j => { if (now - num(H[j].at) >= LOAN_HELD_MS) delete H[j]; }); H[k] = { m: mode, at: now }; store.set(K.loanHeld, H); }
     const loanPendHas = (k, mode) => { const p = loanPend.get(k); if (p && Date.now() - p.at > LOAN_PEND_MS) { loanPend.delete(k); return false; } return !!p && p.mode === mode; };
     // J0 = {mode, iid, pid, nm, item, tab}; rowEl = the row the job pressed the button on (or null)
     function loanWatch(J0, rowEl, t) {
@@ -10915,7 +10931,7 @@
     const loanWhoIs = (J0, w) => !!w && (w.pid ? w.pid === num(J0.pid) : !!(J0.nm && w.name && w.name.toLowerCase() === String(J0.nm).toLowerCase()));
     function loanConfirmed(J0) {
         const k = J0.pid + ':' + J0.iid, C = loanRead();
-        loanPend.delete(k);
+        loanPend.delete(k); loanHeldSet(k, J0.mode === 'loan' ? 'loan' : 'retrieve');   // (Dec 23 2026) kept 15 min
         if (J0.mode === 'loan') {
             const has = (C.unused || []).some(e => e.pid === J0.pid && e.iid === J0.iid);
             loanWrite({ missing: (C.missing || []).filter(m => !(m.item_id === J0.iid && m.pid === J0.pid)),

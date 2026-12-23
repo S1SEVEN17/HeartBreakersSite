@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.63.174
+// @version      0.3.63.175
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.63.174';
+    const VERSION = '0.3.63.175';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -110,6 +110,7 @@
         view: 'hbs_view',
         armTabs: 'hbs_arm_tabs',
         armOrder: 'hbs_arm_order',
+        loanHeld: 'hbs_loan_held',
         loanOc: 'hbs_loan_oc',
         loanCache: 'hbs_loan_cache',
         loanIgn: 'hbs_loan_ign',
@@ -7745,9 +7746,9 @@
         if (keyOk()) loanAuto(ocLead ? loanCrimeSig(S) : '');
         else if (ocLead && Array.isArray(S.loaned)) hubTook = loanFromHub(S, N);
         const heldNow = new Set((loanRead().unused || []).map(e => e.pid + ':' + e.iid));
-        const missing = missing0.filter(m => !heldNow.has(m.pid + ':' + m.item_id) && !loanPendHas(m.pid + ':' + m.item_id, 'loan'));
+        const missing = missing0.filter(m => !heldNow.has(m.pid + ':' + m.item_id) && !loanPendHas(m.pid + ':' + m.item_id, 'loan') && !loanHeldHas(m.pid + ':' + m.item_id, 'loan'));
         loanHighlight();
-        const C = loanRead(), ig = loanIgnored(), unused = (C.unused || []).filter(e => !ig.has(e.pid + ':' + e.iid) && !(C.needs || []).includes(e.pid + ':' + e.iid) && !facIgnHit(e.iid, e.item) && !loanPendHas(e.pid + ':' + e.iid, 'retrieve'));
+        const C = loanRead(), ig = loanIgnored(), unused = (C.unused || []).filter(e => !ig.has(e.pid + ':' + e.iid) && !(C.needs || []).includes(e.pid + ':' + e.iid) && !facIgnHit(e.iid, e.item) && !loanPendHas(e.pid + ':' + e.iid, 'retrieve') && !loanHeldHas(e.pid + ':' + e.iid, 'retrieve'));
         const onArm = onArmoury();
         const before = out; out = '';
         out += `<div class="hbs-card"><div class="hbs-r1"><span class="hbs-name">🧰 Loans</span></div>
@@ -7756,7 +7757,7 @@
                 : `Open your faction <a href="https://www.torn.com/factions.php?step=your&type=1#/tab=armoury&sub=utilities&start=0">Armoury → Utilities</a>, then press Loan / Retrieve here to jump to the row.`}</div>`;
         out += `<div class="hbs-actions"><button type="button" class="hbs-btn hbs-ghost" data-loanref${loanBusy ? ' disabled' : ''}>${loanBusy ? 'Reading…' : '↻ Refresh'}</button>
                 ${loanView !== 'toloan' && ig.size ? `<button type="button" class="hbs-btn hbs-ghost" data-loanreset>Reset ignored (${ig.size})</button>` : ''}</div>
-                ${C.uts ? `<div class="hbs-hint">Loans checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub' : C.usrc === 'me' ? ' with your key' : ''} · utilities only (temporary items ignored)</div>` : ''}
+                ${C.uts ? `<div class="hbs-hint">Loans checked ${ago(Math.floor(C.uts / 1000))}${C.usrc === 'hub' ? ' by the Hub' : C.usrc === 'me' ? ' with your key' : ''} · every armoury tab (outside Utilities: OC items only)</div>` : ''}
                 ${loanErr ? `<div class="hbs-msg">${esc(loanErr)}</div>` : ''}
                 ${  ''}
                 ${storeFull ? '<div class="hbs-msg">⚠ This device\'s storage is full - the newest loans are shown, but some Suite data isn\'t kept between pages.</div>' : ''}
@@ -8007,7 +8008,7 @@
         if (!me || !(me.leader || me.loans)) return;
         if (!ARM_TAB_LABEL[armActiveSub()]) { loanSeenPrev = null; return; }
         const rows = armRows(); if (!rows.length) return;
-        const C = loanRead(); if (C.usrc !== 'hub' && !C.uv) return;
+        const C = loanRead(); if (C.usrc !== 'hub' && !C.uv && !C.uts) return;
         const now = new Set(), ids = new Set();
         rows.forEach(r => { ids.add(r.iid); const pid = rowPid(r); if (pid) now.add(pid + ':' + r.iid); });
         const page = armActiveSub() + ':' + armCurPage();
@@ -8018,6 +8019,7 @@
         if ((!seen.length && !gone.length) || loanSeenBusy || Date.now() - loanSeenAt < 3000) { if (gone.length) gone.forEach(k => loanSeenPrev.add(k)); return; }
         loanSeenBusy = true; loanSeenAt = Date.now();
         seen.forEach(k => loanSeenSent.add('s' + k)); gone.forEach(k => { loanSeenSent.add('g' + k); loanSeenSent.delete('s' + k); });
+        seen.forEach(k => loanHeldSet(k, 'loan')); gone.forEach(k => loanHeldSet(k, 'retrieve'));
         seen.forEach(k => loanSeenSent.delete('g' + k));
         const pair = k => ({ pid: +k.split(':')[0], iid: +k.split(':')[1] });
         hub('loans_seen', { seen: seen.slice(0, 200).map(pair), gone: gone.slice(0, 200).map(pair) })
@@ -8238,6 +8240,10 @@
     //      whatever the Hub still says); Retrieve: it leaves it. And the Hub is told at once ([HB Suite] Hub API — op
     const loanPend = new Map();
     const LOAN_PEND_MS = 30e3;
+    const LOAN_HELD_MS = 15 * 60e3;
+    const loanHeldHas = (k, mode) => { const H = store.get(K.loanHeld, null) || {}, x = H[k]; return !!x && x.m === mode && Date.now() - num(x.at) < LOAN_HELD_MS; };
+    function loanHeldSet(k, mode) { const H = Object.assign({}, store.get(K.loanHeld, null) || {}), now = Date.now();
+        Object.keys(H).forEach(j => { if (now - num(H[j].at) >= LOAN_HELD_MS) delete H[j]; }); H[k] = { m: mode, at: now }; store.set(K.loanHeld, H); }
     const loanPendHas = (k, mode) => { const p = loanPend.get(k); if (p && Date.now() - p.at > LOAN_PEND_MS) { loanPend.delete(k); return false; } return !!p && p.mode === mode; };
     function loanWatch(J0, rowEl, t) {
         const k = J0.pid + ':' + J0.iid;
@@ -8263,7 +8269,7 @@
     const loanWhoIs = (J0, w) => !!w && (w.pid ? w.pid === num(J0.pid) : !!(J0.nm && w.name && w.name.toLowerCase() === String(J0.nm).toLowerCase()));
     function loanConfirmed(J0) {
         const k = J0.pid + ':' + J0.iid, C = loanRead();
-        loanPend.delete(k);
+        loanPend.delete(k); loanHeldSet(k, J0.mode === 'loan' ? 'loan' : 'retrieve');
         if (J0.mode === 'loan') {
             const has = (C.unused || []).some(e => e.pid === J0.pid && e.iid === J0.iid);
             loanWrite({ missing: (C.missing || []).filter(m => !(m.item_id === J0.iid && m.pid === J0.pid)),
