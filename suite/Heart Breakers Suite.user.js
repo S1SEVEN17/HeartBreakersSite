@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.63.173
+// @version      0.3.63.174
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.63.173';
+    const VERSION = '0.3.63.174';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -7914,22 +7914,26 @@
     const loanCrimeSig = S => { const a = [].concat((S && S.needs) || [], ((S && S.missing) || []).map(m => m.pid + ':' + m.item_id + ':m')).map(String).sort().join('|');
         let h = 5381; for (let i = 0; i < a.length; i++) h = ((h << 5) + h + a.charCodeAt(i)) | 0; return a ? String(h >>> 0) : ''; };
     const ARM_WA = [['weapons', 'weapons'], ['armor', 'armour']];
+    const ARM_ALL = ARM_WA.concat([['temporary', 'temporary'], ['medical', 'medical'], ['drugs', 'drugs'], ['boosters', 'boosters']]);
     const armCmp = (a, b) => { const x = String(a).toLowerCase(), y = String(b).toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; };
     const armListOf = (d, k) => { const v = d && (d[k] || (k === 'armor' ? d.armour : null)); return Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : null; };
     async function loanOwnRead(N) {
-        // [HB Suite] Torn API — Loans: faction utilities + weapons + armor with loaned_to (ONE call; loan staff: OC tab every 5 min / crimes changed / ↻ Refresh)
-        const d = await tornGet('https://api.torn.com/faction/?selections=utilities,weapons,armor');
+        // [HB Suite] Torn API — Loans: faction utilities + weapons + armor + temporary + medical + drugs + boosters with loaned_to (ONE call; loan staff: OC tab every 5 min / crimes changed / ↻ Refresh)
+        const d = await tornGet('https://api.torn.com/faction/?selections=utilities,weapons,armor,temporary,medical,drugs,boosters');
         const out = [], ocIds = new Set((store.get(K.loanOc, null) || []).map(num));
         try { const O = Object.assign({}, store.get(K.armOrder, null) || {}), tabs = Object.assign({}, store.get(K.armTabs, null) || {}); let got = false;
             ARM_WA.forEach(([k, sub]) => { const L = armListOf(d, k); if (!L) return; got = true;
                 O[sub] = L.filter(it => it && it.name).map(it => [num(it.ID != null ? it.ID : it.id), Math.max(num(it.quantity), num(it.available) + num(it.loaned)), String(it.name).slice(0, 60)])
                     .filter(x => x[0] > 0 && x[1] > 0).sort((a, b) => armCmp(a[2], b[2]));
                 O[sub].forEach(x => { tabs[x[0]] = sub; }); });
-            if (got) { O.at = Date.now(); store.set(K.armOrder, O); store.set(K.armTabs, tabs); }
+            ARM_ALL.slice(ARM_WA.length).concat([['utilities', 'utilities']]).forEach(([k, sub]) => { const L = armListOf(d, k); if (!L) return;
+                L.forEach(it => { const iid = num(it && (it.ID != null ? it.ID : it.id)); if (iid) tabs[iid] = sub; }); });
+            if (got) { O.at = Date.now(); store.set(K.armOrder, O); }
+            store.set(K.armTabs, tabs);
         } catch (e) {   }
         const arr = armListOf(d, 'utilities');
         if (!arr) throw new Error('Torn sent no utilities list');
-        [['utilities', arr]].concat(ocIds.size ? ARM_WA.map(([k, sub]) => [sub, armListOf(d, k) || []]) : []).forEach(([tab, list]) => list.forEach(it => {
+        [['utilities', arr]].concat(ocIds.size ? ARM_ALL.map(([k, sub]) => [sub, armListOf(d, k) || []]) : []).forEach(([tab, list]) => list.forEach(it => {
             if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
             const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
             if (tab !== 'utilities' && !ocIds.has(iid)) return;
@@ -8001,12 +8005,12 @@
     const loanSeenSent = new Set();
     function loanSeenScan() {
         if (!me || !(me.leader || me.loans)) return;
-        if (armActiveSub() !== 'utilities') { loanSeenPrev = null; return; }
+        if (!ARM_TAB_LABEL[armActiveSub()]) { loanSeenPrev = null; return; }
         const rows = armRows(); if (!rows.length) return;
         const C = loanRead(); if (C.usrc !== 'hub' && !C.uv) return;
         const now = new Set(), ids = new Set();
         rows.forEach(r => { ids.add(r.iid); const pid = rowPid(r); if (pid) now.add(pid + ':' + r.iid); });
-        const page = (location.hash.match(/start=\d+/) || [''])[0];
+        const page = armActiveSub() + ':' + armCurPage();
         const known = new Set((C.unused || []).map(e => e.pid + ':' + e.iid));
         const seen = [...now].filter(k => !known.has(k) && !loanSeenSent.has('s' + k));
         const gone = (loanSeenPrev && loanSeenPage === page) ? [...loanSeenPrev].filter(k => !now.has(k) && ids.has(+k.split(':')[1]) && !loanSeenSent.has('g' + k)) : [];

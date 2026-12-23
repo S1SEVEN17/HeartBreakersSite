@@ -25,6 +25,11 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  (test) - 🧰 Loans on every armoury tab (user: "Loans for items should always use the corresponding tabs for that item type.
+ *          This should work universally ... Medical Items for example are currently not included"): the loans read (ONE
+ *          call) now has every list (Utilities, Weapons, Armour, Temporary, Medical, Drugs, Boosters) - each item's tab
+ *          comes from its list, OC items' loans on any tab count, and the page reporter works on every tab. The Hub's
+ *          daily tab map also gives items the faction has none of their tab by Torn's item type.
  *  v0.3.63 (Dec 20 2026) - PUBLISHED (user: "build and publish for main") - test builds 0.3.62.167 - 0.3.62.172.
  *  v0.3.63 - 📄 Armoury Weapons / Armour pages (user: "Blowguns and CattleProds are listed in the weapons section of the
  *          armory. This section has multiple pages of items." -> option 3): the loans read (ONE call) now brings Weapons +
@@ -10436,12 +10441,17 @@
     //   - their loans join the list for items an organized crime needs (K.loanOc, from the Hub) - war weapons / armour
     //     out on loan are not OC loans and stay out
     //   - their names + copy counts in Torn's order (K.armOrder) give each item's page (armRange)
-    const ARM_WA = [['weapons', 'weapons'], ['armor', 'armour']];        // Torn's list name -> the armoury tab (sub=...)
+    const ARM_WA = [['weapons', 'weapons'], ['armor', 'armour']];        // Torn's list name -> the armoury tab (sub=...) - the paged tabs (page order)
+    // (Dec 23 2026, user: "Loans for items should always use the corresponding tabs for that item type. This should work
+    // universally, not just for specific categories or specific items. Medical Items for example are currently not
+    // included in the tabs for loaning items.") EVERY armoury list is in the same ONE call now: each item's tab comes from
+    // the list it's in, and loans of OC items on any tab count (Torn's Medical tab has Loan / Retrieve - checked live)
+    const ARM_ALL = ARM_WA.concat([['temporary', 'temporary'], ['medical', 'medical'], ['drugs', 'drugs'], ['boosters', 'boosters']]);
     const armCmp = (a, b) => { const x = String(a).toLowerCase(), y = String(b).toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; };   // Torn's order: A-Z, capitals ignored
     const armListOf = (d, k) => { const v = d && (d[k] || (k === 'armor' ? d.armour : null)); return Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : null; };
     async function loanOwnRead(N) {
-        // [HB Suite] Torn API — Loans: faction utilities + weapons + armor with loaned_to (ONE call; loan staff: OC tab every 5 min / crimes changed / ↻ Refresh)
-        const d = await tornGet('https://api.torn.com/faction/?selections=utilities,weapons,armor');
+        // [HB Suite] Torn API — Loans: faction utilities + weapons + armor + temporary + medical + drugs + boosters with loaned_to (ONE call; loan staff: OC tab every 5 min / crimes changed / ↻ Refresh)
+        const d = await tornGet('https://api.torn.com/faction/?selections=utilities,weapons,armor,temporary,medical,drugs,boosters');
         const out = [], ocIds = new Set((store.get(K.loanOc, null) || []).map(num));
         // 📄 the Weapons / Armour tabs in Torn's order (copies per item; a list Torn didn't send keeps the stored one)
         try { const O = Object.assign({}, store.get(K.armOrder, null) || {}), tabs = Object.assign({}, store.get(K.armTabs, null) || {}); let got = false;
@@ -10449,7 +10459,11 @@
                 O[sub] = L.filter(it => it && it.name).map(it => [num(it.ID != null ? it.ID : it.id), Math.max(num(it.quantity), num(it.available) + num(it.loaned)), String(it.name).slice(0, 60)])
                     .filter(x => x[0] > 0 && x[1] > 0).sort((a, b) => armCmp(a[2], b[2]));
                 O[sub].forEach(x => { tabs[x[0]] = sub; }); });
-            if (got) { O.at = Date.now(); store.set(K.armOrder, O); store.set(K.armTabs, tabs); }
+            // (Dec 23 2026) every other list: just which tab each item is on (stacked rows, one page - no page order needed)
+            ARM_ALL.slice(ARM_WA.length).concat([['utilities', 'utilities']]).forEach(([k, sub]) => { const L = armListOf(d, k); if (!L) return;
+                L.forEach(it => { const iid = num(it && (it.ID != null ? it.ID : it.id)); if (iid) tabs[iid] = sub; }); });
+            if (got) { O.at = Date.now(); store.set(K.armOrder, O); }
+            store.set(K.armTabs, tabs);
         } catch (e) { /* the loans below still count */ }
         // (0.3.62 test - Torn's Dec 2026 API changes recheck) the same reading as the Hub's (gate/worker.js loanRowsOf):
         // utilities may come as a list OR an object keyed by id, and loaned_to as "1,2", a number, or a list of ids /
@@ -10457,7 +10471,7 @@
         // never replace the faction's loans).
         const arr = armListOf(d, 'utilities');
         if (!arr) throw new Error('Torn sent no utilities list');
-        [['utilities', arr]].concat(ocIds.size ? ARM_WA.map(([k, sub]) => [sub, armListOf(d, k) || []]) : []).forEach(([tab, list]) => list.forEach(it => {
+        [['utilities', arr]].concat(ocIds.size ? ARM_ALL.map(([k, sub]) => [sub, armListOf(d, k) || []]) : []).forEach(([tab, list]) => list.forEach(it => {
             if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === '0' || it.loaned_to === '') return;
             const iid = num(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id);
             if (tab !== 'utilities' && !ocIds.has(iid)) return;                // a war weapon / armour loan - not an OC loan
@@ -10542,12 +10556,13 @@
     const loanSeenSent = new Set();
     function loanSeenScan() {
         if (!me || !(me.leader || me.loans)) return;
-        if (armActiveSub() !== 'utilities') { loanSeenPrev = null; return; }   // (0.2.91) the visible tab
+        // (0.2.91) the visible tab; (Dec 23 2026) ANY armoury tab (the Hub keeps outside-Utilities rows only for OC items)
+        if (!ARM_TAB_LABEL[armActiveSub()]) { loanSeenPrev = null; return; }
         const rows = armRows(); if (!rows.length) return;
         const C = loanRead(); if (C.usrc !== 'hub' && !C.uv) return;                  // no Hub list on this device yet
         const now = new Set(), ids = new Set();
         rows.forEach(r => { ids.add(r.iid); const pid = rowPid(r); if (pid) now.add(pid + ':' + r.iid); });
-        const page = (location.hash.match(/start=\d+/) || [''])[0];
+        const page = armActiveSub() + ':' + armCurPage();           // (Dec 23 2026) the tab + Torn's open page - "gone" only within the same one
         const known = new Set((C.unused || []).map(e => e.pid + ':' + e.iid));
         const seen = [...now].filter(k => !known.has(k) && !loanSeenSent.has('s' + k));
         const gone = (loanSeenPrev && loanSeenPage === page) ? [...loanSeenPrev].filter(k => !now.has(k) && ids.has(+k.split(':')[1]) && !loanSeenSent.has('g' + k)) : [];

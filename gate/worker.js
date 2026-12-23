@@ -3741,7 +3741,11 @@ function loanRowsOf(d, members, ocIds) {
   const arr = armList(d, "utilities");
   if (!arr) return null;
   const out = [];
-  const lists = [["utilities", arr]].concat(ocIds ? [["weapons", armList(d, "weapons")], ["armour", armList(d, "armor")]].filter(x => x[1]) : []);
+  // (Dec 23 2026, user: "Loans for items should always use the corresponding tabs for that item type. This should work
+  // universally, not just for specific categories or specific items. Medical Items for example are currently not included")
+  // EVERY armoury list in the answer counts now (Medical, Drugs, Boosters, Temporary too - Torn's Medical tab has Loan /
+  // Retrieve, checked live Dec 23 2026); outside Utilities only items an organized crime needs, as for Weapons / Armour
+  const lists = [["utilities", arr]].concat(ocIds ? ARM_LOAN_LISTS.map(([k, tab]) => [tab, armList(d, k)]).filter(x => x[1]) : []);
   for (const [tab, list] of lists) for (const it of list) { if (!it || it.loaned_to == null || it.loaned_to === 0 || it.loaned_to === "0" || it.loaned_to === "") continue;
     const iid = Number(it.ID != null ? it.ID : it.id != null ? it.id : it.item_id) || 0; if (!iid) continue;
     if (tab !== "utilities" && !ocIds.has(iid)) continue;                    // a war weapon / armour loan - not an OC loan
@@ -3751,12 +3755,14 @@ function loanRowsOf(d, members, ocIds) {
     for (const tok of toks) { const pid = parseInt(String(tok == null ? "" : tok).trim(), 10);
       if (!pid || (members && !members.has(pid))) continue;                 // ex-members ignored
       out.push({pid, iid, item: String(it.name || "#" + iid).slice(0, 60), tab}); } }
-  out.armWA = !!(ocIds && armList(d, "weapons") && armList(d, "armor"));
+  out.armWA = !!(ocIds && ARM_LOAN_LISTS.every(([k]) => armList(d, k)));
   return out;
 }
-// a read without the weapons / armour lists keeps the stored loans of those tabs (rows from before Dec 18 have no tab =
-// utilities)
-const loanKeepWA = (rows, prev) => rows && !rows.armWA ? rows.concat((prev || []).filter(x => x && (x.tab === "weapons" || x.tab === "armour"))) : rows;
+// Torn's armoury lists besides Utilities -> the tab they're on (sub=...)
+const ARM_LOAN_LISTS = [["weapons", "weapons"], ["armor", "armour"], ["temporary", "temporary"], ["medical", "medical"], ["drugs", "drugs"], ["boosters", "boosters"]];
+const ARM_TABS_OK = new Set(["utilities", "weapons", "armour", "temporary", "medical", "drugs", "boosters"]);
+// a read without the other lists keeps the stored loans of those tabs (rows from before Dec 18 have no tab = utilities)
+const loanKeepWA = (rows, prev) => rows && !rows.armWA ? rows.concat((prev || []).filter(x => x && x.tab && x.tab !== "utilities")) : rows;
 // every item id an organized crime can require (Torn's OC catalog, oc_snap prod 'catalog', read weekly) - 10 min memo
 let OC_IIDS = {at: 0, set: null};
 async function ocLoanIids(env) {
@@ -3801,7 +3807,8 @@ async function armoryPull(env, now, ops, crimes, minAge) {
   // when an item there is tracked - still ONE call
   // (Dec 18 2026) weapons + armor are ALWAYS in it now (OC items like Blowgun / Cattle Prod are weapons - their loans and
   // the tabs' page order come from here); temporary only when an item there is tracked - still ONE call
-  const extra = ["temporary"].filter(k => ITEMS.some(it => it.cat === k)).concat(["weapons", "armor"]);
+  // (Dec 23 2026) + temporary always: every armoury list feeds the loans (loanRowsOf) - still ONE call
+  const extra = ["temporary", "weapons", "armor"];
   const SEL = ["medical", "drugs", "boosters", "utilities"].concat(extra).join(",");
   const ocIds = await ocLoanIids(env);
   // API: Heart Breakers Hub - armory stock + loaned utilities (faction medical + drugs + boosters + utilities [+ the
@@ -3934,6 +3941,12 @@ async function armTabsPull(env) {
   // one per list if Torn refuses the combined one)
   try { const d = await tornV1(env, "faction/?selections=" + Object.keys(ARM_TAB_SEL).join(",")); Object.keys(ARM_TAB_SEL).forEach(k => add(k, d)); }
   catch (e) { for (const k of Object.keys(ARM_TAB_SEL)) { try { add(k, await tornV1(env, "faction/?selections=" + k)); } catch (x) { /* that list isn't readable */ } } }
+  // (Dec 23 2026, user: "Loans for items should always use the corresponding tabs for that item type. This should work
+  // universally") every other Torn item gets its tab from its TYPE (Torn's item catalogue, torn/items - read at most once
+  // a day, armoryCatalog; ARM_TYPE_CAT: Medical -> medical, Drug -> drugs, Tool -> utilities ...) - an item the faction
+  // has none of right now still opens the right tab. What the armoury lists show always wins.
+  try { const cat = await armoryCatalog(env); for (const [iid, , c] of (cat.items || [])) { const t = c === "armor" ? "armour" : c; if (iid > 0 && !map[iid] && ARM_TABS_OK.has(t)) map[iid] = t; } }
+  catch (e) { /* the armoury lists alone */ }
   if (Object.keys(map).length) await ocSnapPut(env, "hub", "arm:tabs", Date.now(), JSON.stringify({map}), "hub").run();
   return Object.keys(map).length;
 }
@@ -3990,7 +4003,7 @@ async function loansPut(env, who, b) {
   const L = (r && r.data) || {};
   const out = rows.filter(x => !(mem && mem.size >= 5) || mem.has(Number(x.pid)))
     .map(x => ({pid: Number(x.pid), iid: Number(x.iid), item: String(x.item || "#" + Number(x.iid)).slice(0, 60),
-                tab: ["weapons", "armour"].includes(x.tab) ? x.tab : "utilities"}));   // (Dec 18 2026) which armoury tab
+                tab: ARM_TABS_OK.has(x.tab) ? x.tab : "utilities"}));   // (Dec 18 2026) which armoury tab; (Dec 23) any of them
   // (Suite 0.3.12, user: "Make the refresh button work for both loans and retrieved items lists") a leader's ↻ Refresh
   // is a fresh Torn read, so it's always kept - unless the Hub read the very same loans in the last minute (no write)
   const sig = a => JSON.stringify(a.map(x => [x.pid, x.iid]).sort());
@@ -4009,7 +4022,7 @@ async function loansSeen(env, who, b) {
   // (Dec 18 2026, Suite: "LOAN / RETRIEVE DONE" - user: "Is there a better way to detect when loans are completed?") a
   // Suite now reports the pair it just loaned / retrieved from ANY armoury tab: a Weapons / Armour item counts only when
   // an organized crime needs it (as in loanRowsOf) and the row keeps its tab
-  const tabOf = iid => { const t = ((tabsR && tabsR.data && tabsR.data.map) || {})[iid]; return t === "weapons" || t === "armour" ? t : "utilities"; };
+  const tabOf = iid => { const t = ((tabsR && tabsR.data && tabsR.data.map) || {})[iid]; return ARM_TABS_OK.has(t) ? t : "utilities"; };   // (Dec 23) any tab
   const L = (r && r.data) || {};
   if (!L.at) return {ok: true};                              // the Hub hasn't read the armory yet - nothing to lay this over
   const rows = (L.rows || []).slice(), key = x => Number(x.pid) + ":" + Number(x.iid), names = {};
@@ -4200,7 +4213,8 @@ async function ocFeedPull(env) {
   // run, then record the probe (earliest completion + count). Stops for the day on any Torn error (code 14 incl.).
   try { if (await ocBackfill(env, now, ENVS)) { newHist = true; histFull = true; } } catch (e) { fail("backfill", e); }
   // (Nov 19 2026) the faction's booster cap for Chain Watch, once an hour (boostMaxPull - follows peace / war)
-  if (now - (lastPull.armtabs || 0) > 864e5) { mark("armtabs"); try { await armTabsPull(env); } catch (e) { fail("armtabs", e); } }   // (Nov 20 2026)
+  // (Dec 23 2026) "armtabs2": a new name so the map is rebuilt once right after this deploy (+ every item's tab by its type)
+  if (now - (lastPull.armtabs2 || 0) > 864e5) { mark("armtabs2"); try { await armTabsPull(env); } catch (e) { fail("armtabs2", e); } }   // (Nov 20 2026)
   if (now - (lastPull.boostmax5 || 0) > 3600e3) { mark("boostmax5"); try { await boostMaxPull(env); } catch (e) { fail("boostmax", e); } }
   // ONE-TIME CLEANUP (Nov 18 2026, keyless sign-in removed - user: "Yes" to deleting page-read rates): pass rates that
   // only ever came from the crimes page (share_src kind 'oc' src 'page', no other source) and the keyless list go.
