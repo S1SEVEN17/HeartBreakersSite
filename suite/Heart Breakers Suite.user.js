@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.63.175
+// @version      0.3.64.176
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -40,7 +40,7 @@
         try { document.dispatchEvent(new CustomEvent('hbperf', { detail: JSON.stringify(out) })); } catch (e) {   } }, 3000);
 
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.63.175';
+    const VERSION = '0.3.64.176';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';
@@ -1401,6 +1401,11 @@
             #hbs-panel .hbs-more button span{font-size:20px;}
             #hbs-panel .hbs-more button:hover{border-color:var(--acc);}
             #hbs-panel .hbs-tiles div{border-radius:10px;}
+            /* 🔌 (Dec 27 2026) war calling switched on / off while the page is open - Reload notice (dark + amber) */
+            #hbs-callsnote{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483000;max-width:min(94vw,460px);display:flex;align-items:center;gap:10px;
+                padding:9px 12px;background:#181b21;border:1px solid #f0ad4e;border-radius:10px;color:#e6e6e6;font:12.5px/1.35 Arial,sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.5);}
+            #hbs-callsnote b{color:#f0ad4e;} #hbs-callsnote button{flex:0 0 auto;border:0;border-radius:6px;font:bold 12px Arial,sans-serif;cursor:pointer;min-height:32px;}
+            #hbs-callsnote .rl{background:#f0ad4e;color:#1b1d22;padding:0 14px;} #hbs-callsnote .x{background:transparent;color:#9aa0a6;padding:0 6px;font-size:14px;}
             #hbs-toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2147483000;max-width:min(92vw,420px);padding:9px 14px;
                 border-radius:10px;background:var(--bg);color:var(--txt);border:1px solid var(--edge);font:600 13px var(--font);
                 box-shadow:0 8px 24px rgba(0,0,0,.6);opacity:0;transition:opacity .2s;pointer-events:none;}
@@ -3953,7 +3958,7 @@
             zone.style.paddingTop = fixed ? '' : Math.round(wr.height * 0.5) + 'px';
             html = `<div class="hbs-tcard"><button type="button" class="x" data-tak="close" title="Close">✕</button>
                 <div class="h">📞 ALREADY CALLED</div><div class="m"><b>${esc(c.name)}</b> is called by <b>${esc(cl.name)}</b>${cl.src === 'CAT' ? ' in CAT' : ''}.${cl.n ? ` ${cl.n} joined their rally.` : ''}${cl.q ? ' (queued)' : ''}</div>
-                <div class="b">${cl.src === 'HB' ? '<button type="button" class="jn" data-tak="join">🤝 Join rally</button>' : ''}<button type="button" data-tak="back">Leave page</button>${me && me.leader && cl.src === 'HB' ? '<button type="button" data-tak="clear">Clear call</button>' : ''}<button type="button" data-tak="close">Close</button></div>
+                <div class="b">${cl.src === 'HB' && HBC ? '<button type="button" class="jn" data-tak="join">🤝 Join rally</button>' : ''}<button type="button" data-tak="back">Leave page</button>${me && me.leader && cl.src === 'HB' && HBC ? '<button type="button" data-tak="clear">Clear call</button>' : ''}<button type="button" data-tak="close">Close</button></div>
                 <div class="f">📞 Calling · a warning only - Torn still lets you attack</div></div>`;
         } else if (left > 0) {
             zone.className = 'pill' + (fixed ? ' fixed' : '');
@@ -3971,7 +3976,7 @@
                 <div class="h">${c.kind === 'stop' ? '✋ STOP ATTACKING' : '⛔ DO NOT ATTACK'}</div><div class="m">${msg}</div>
                 ${others.length ? `<div class="m">${RX} Med-out deal: <b>${others.map(d => esc(d.name)).join(', ')}</b> - not you.</div>` : ''}
                 ${callTxt ? `<div class="m">${callTxt}</div>` : ''}
-                <div class="b">${c.kind === 'stop' ? '' : '<button type="button" class="mo" data-tak="med">' + RX + ' Med-Out Deal?<small>(Hide for 30m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
+                <div class="b">${c.kind === 'stop' || !HBC ? '' : '<button type="button" class="mo" data-tak="med">' + RX + ' Med-Out Deal?<small>(Hide for 30m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
                 <div class="f">⚖ ${side}${o.started ? '' : ` · the war starts ${esc(tLoc(o.st))}`} · a warning only - Torn still lets you attack</div></div>`;
         }
         if (zone.dataset.sig !== html) { zone.dataset.sig = html; zone.innerHTML = html; }
@@ -10093,7 +10098,16 @@
     let lastErr = '';
     function wsUrl() { return HUB.replace(/^http/, 'ws') + '/calls/ws?token=' + encodeURIComponent(token); }
     let wsRetryT = 0, wsBlocked = false;
+    let callsOff = false;
+    function calledOff() {
+        if (callsOff) return; callsOff = true;
+        polling = false; try { clearTimeout(pollT); clearTimeout(wsRetryT); } catch (e) {   }
+        const w = ws; ws = null; try { w && w.close(); } catch (e) {   }
+        lastErr = 'War calling is switched off on the Hub.'; setLive(false);
+        try { SU.callsOff && SU.callsOff(); } catch (e) {   }
+    }
     async function connect() {
+        if (callsOff) return;
         if (connecting || (ws && ws.readyState <= 1)) return;
         connecting = true;
         try { await session(); } catch (e) { connecting = false; lastErr = 'Sign-in failed: ' + e.message; setLive(false); setTimeout(connect, 15000); return; }
@@ -10116,6 +10130,7 @@
             if (!opened) { if (was) failed(`closed before opening (code ${ev && ev.code}${ev && ev.reason ? ', ' + ev.reason : ''})`); return; }
             ws = null;
             if (ev && ev.code === 4000) { lastErr = 'Connected in another tab.'; return; }
+            if (ev && ev.code === 4001) { calledOff(); return; }
             setTimeout(connect, 2000); };
         const sock = ws;
         ws.onerror = () => { lastErr = 'Live connection error.';
@@ -10162,7 +10177,8 @@
             lastMsg = Date.now();
             (r.in || []).forEach(onIn);
             if (!live) setLive(true);
-        } catch (e) { ok = false; lastErr = e.message; setLive(false); if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); } }
+        } catch (e) { ok = false; lastErr = e.message; setLive(false); if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); }
+            if (/calls_off/.test(e.message)) { lpBusy = false; calledOff(); return; } }
         lpBusy = false;
         if (polling) pollT = setTimeout(pollRun, !ok ? 3000 : visible() ? 0 : 10000);
     }
@@ -10179,6 +10195,7 @@
             (r.in || []).forEach(onIn);
             if (!live) setLive(true);
         } catch (e) { lastErr = e.message; if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); }
+            if (/calls_off/.test(e.message)) calledOff();
             out.forEach(m => { const w = m.rid && waiting[m.rid]; if (w) { delete waiting[m.rid]; w.resolve({ ok: false, why: 'offline' }); } }); }
         flushing = false;
         if (outQ.length) flushOut();
@@ -10207,6 +10224,7 @@
 
     function onIn(m) {
         if (!m || !m.t) return;
+        if (m.t === 'off') { calledOff(); return; }
         if (m.t === 'snap') {
             const t1 = Date.now(); if (helloT0 && t1 - helloT0 < 3000) S.offset = num(m.now) - (helloT0 + t1) / 2; helloT0 = 0;
             if (num(m.seq) >= S.seq || !S.seq) {
@@ -13304,11 +13322,56 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
 
     let HBC = null;
     function callsTestScript() { const p = document.getElementById('hbc-panel'); return !!((p && !p.dataset.suite) || document.querySelector('meta[name="hb-script"][content="HB Calls (Test)"]')); }
+    const CALLS_GATE_K = 'hbs_calls_gate';
+    function callsPid() {
+        try { const n = document.getElementById('websocketConnectionData');
+              const m = n && /"?userID"?\s*[:=]\s*"?(\d{1,9})/.exec(n.textContent || n.value || '');
+              if (m) return num(m[1]); } catch (e) {   }
+        const c = /(?:^|;\s*)uid=(\d{1,9})/.exec(document.cookie || ''); return c ? num(c[1]) : 0;
+    }
+    function callsGateFetch() {
+        const pid = callsPid(); if (!pid) return Promise.resolve(null);
+        const u = HUB_BASE + '/calls/gate?pid=' + pid;
+        return new Promise(resolve => {
+            const done = txt => { let d = null; try { d = JSON.parse(txt); } catch (e) {   } resolve(d && d.ok ? { on: d.on === true, all: d.all === true } : null); };
+            const t = setTimeout(() => resolve(null), 6000);
+            const fin = txt => { clearTimeout(t); done(txt); };
+            // [HB Suite] Hub API — /calls/gate: is war calling on for me? (member id only, no key)
+            if (typeof PDA_httpGet === 'function') { Promise.resolve(PDA_httpGet(u)).then(r => fin((r && (r.responseText || r.response || r.body)) || '')).catch(() => fin('')); return; }
+            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url: u, timeout: 6000, onload: r => fin(r.responseText), onerror: () => fin(''), ontimeout: () => fin('') }); return; }
+            fetch(u, { cache: 'no-store' }).then(r => r.text()).then(fin).catch(() => fin(''));
+        });
+    }
+    async function callsAllowed() {
+        const g = await callsGateFetch();
+        if (g) { store.set(CALLS_GATE_K, { on: g.on, at: Date.now() }); return g.on; }
+        return !!(store.get(CALLS_GATE_K, null) || {}).on;
+    }
+    function callsNotice(on) {
+        let n = document.getElementById('hbs-callsnote');
+        if (!n) { n = document.createElement('div'); n.id = 'hbs-callsnote'; document.body.appendChild(n); }
+        n.innerHTML = `<span>📞 War calling was switched <b>${on ? 'on' : 'off'}</b> by leaders - reload to ${on ? 'use the Suite\'s calling' : 'use CAT'}.</span><button type="button" class="rl">Reload</button><button type="button" class="x" aria-label="Close">✕</button>`;
+        n.querySelector('.rl').onclick = () => location.reload();
+        n.querySelector('.x').onclick = () => n.remove();
+    }
+    let callsWatchT = 0;
+    function callsWatch() {
+        if (callsWatchT) return;
+        callsWatchT = setInterval(async () => {
+            if (document.hidden || callsTestScript()) return;
+            const on = await callsAllowed();
+            if (on !== !!HBC) callsNotice(on);
+        }, 5 * 60e3);
+    }
     function callsStart() {
         if (HBC) return;
-        setTimeout(() => {
+        callsWatch();
+        setTimeout(async () => {
             if (HBC || callsTestScript()) return;
+            if (!(await callsAllowed())) return;
+            if (HBC) return;
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
+                    callsOff: () => callsNotice(false),
                     ffRange: () => warRange(), ffMap: () => ffMerged(),
                     owJail: (fids, need) => owJailMap(fids, need),
                     owSt: (fids, need) => owStMap(fids, need),
