@@ -52,7 +52,7 @@ import {SUITE_LATEST} from "./suite_version.js";
 import {rawKeep, RAW_STATS} from "./rawkeep.js";   // 💾 (Dec 18 2026) every Torn answer read with the Hub key is kept - see rawkeep.js   // the published Suite version (OC Management Sharing tab: who is behind)
 import {cwRoute, cwStub, CW_DEFAULT_CONFIG, CW_ROLES, CW_MAX_HOURS, CW_MAX_SHIFTS, CW_AHEAD_S, cwShiftRows, cwStatsFor, cwShiftAdd, cwShiftDelete} from "./chainroom.js";   // Faction Chain Watch room (Durable Object)
 export {ChainRoom} from "./chainroom.js";   // the Durable Object class (wrangler.toml CHAINROOM binding)
-import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed, callsWake, feedRow, travelDep, liveRow} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
+import {callRoute, CALLS_DEFAULT_CONFIG, callsConfigPushed, callsWake, feedRow, travelDep, liveRow, callsGate} from "./callroom.js";    // 📞 HB Calls (test module, Dec 3 2026) - war hit calling room
 export {CallRoom} from "./callroom.js";     // the Durable Object class (wrangler.toml CALLROOM binding)
 export {OwRoom} from "./owroom.js";         // (Suite 0.3.52) other factions' wars - the Durable Object class (wrangler.toml OWROOM binding)
 
@@ -5821,7 +5821,34 @@ async function callsLeaderRoute(env, req, who, sub) {
   if (req.method === "GET" && sub === "config.json") {
     const row = await env.OC_DB.prepare("SELECT v, by, ts FROM oc_config WHERE env = 'prod' AND k = 'calls'").first();
     let v = {}; try { v = row ? JSON.parse(row.v) : {}; } catch (e) {}
-    return Response.json({ok: true, config: Object.assign({}, CALLS_DEFAULT_CONFIG, v, row ? {set_by: row.by || "", set_at: Number(row.ts) || 0} : {}), defaults: CALLS_DEFAULT_CONFIG}, H);
+    return Response.json({ok: true, config: Object.assign({}, CALLS_DEFAULT_CONFIG, v, row ? {set_by: row.by || "", set_at: Number(row.ts) || 0} : {}), defaults: CALLS_DEFAULT_CONFIG,
+      gate: await callsGate(env, true)}, H);                               // 🔌 (Dec 27 2026) the war calling switch + testers
+  }
+  // 🔌 WAR CALLING ON / OFF + TESTERS (Dec 27 2026 - see callroom.js callsGate). POST /l/calls/gate {on, testers:
+  // ["name" | id, ...]} - leaders only (this route). Each tester must be a current member (matched by id, else by name,
+  // capitals ignored); kept with who added them and when. Saved to D1 oc_config 'calls_on' and pushed to the CallRoom at
+  // once (it closes connections / clears calls of members no longer allowed). No Torn call.
+  if (req.method === "POST" && sub === "gate") {
+    let b; try { b = await req.json(); } catch (e) { return Response.json({ok: false, error: "bad request"}, {status: 400}); }
+    const mem = await currentMembers(env).catch(() => null);
+    if (!mem || !mem.size) return Response.json({ok: false, error: "the member list isn't available right now - try again"}, {status: 503});
+    const old = await callsGate(env, true), oldBy = new Map((old.testers || []).map(t => [Number(t.pid), t]));
+    const by = `${who.name} [${who.id}]`, ts = Date.now(), testers = [], seen = new Set();
+    for (const x of (Array.isArray(b.testers) ? b.testers : []).slice(0, 50)) {
+      const raw = String(x == null ? "" : x).trim().replace(/\s*\[(\d+)\]\s*$/, " $1").trim(); if (!raw) continue;
+      const idm = raw.match(/(\d{3,})$/), id = idm ? Number(idm[1]) : 0;
+      const m = id && mem.get(id) ? mem.get(id) : [...mem.values()].find(v => String(v.name || "").toLowerCase() === raw.toLowerCase());
+      if (!m) return Response.json({ok: false, error: `"${raw.slice(0, 40)}" isn't a current member`}, {status: 400});
+      const pid = Number(m.id); if (seen.has(pid)) continue; seen.add(pid);
+      const was = oldBy.get(pid);
+      testers.push({pid, name: String(m.name || "#" + pid).slice(0, 40), by: was ? was.by : by, at: was ? Number(was.at) || ts : ts});
+    }
+    const v = {on: b.on === true, testers};
+    await env.OC_DB.prepare("INSERT INTO oc_config (env, k, v, ts, by) VALUES ('prod', 'calls_on', ?, ?, ?) " +
+      "ON CONFLICT (env, k) DO UPDATE SET v = excluded.v, ts = excluded.ts, by = excluded.by").bind(JSON.stringify(v), ts, by).run();
+    const g = await callsGate(env, true);
+    const pushed = env.CALLROOM ? await callsConfigPushed(env) : false;
+    return Response.json({ok: true, gate: g, pushed}, H);
   }
   // (Dec 11 2026) ✈ CAT ACCURACY TEST - the summary of gate/callroom.js ttLand's rows (D1 travel_test, last 30 days):
   // per source - CAT's first / latest prediction, ours (what the Suite shows), the shadow Last Action model - how far

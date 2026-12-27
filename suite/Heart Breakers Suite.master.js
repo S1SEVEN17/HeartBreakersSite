@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.63
+// @version      0.3.64
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,14 +25,23 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
- *  (test) - 🧰 Loans on every armoury tab (user: "Loans for items should always use the corresponding tabs for that item type.
+ *  v0.3.64 - 🧰 Loans on every armoury tab (user: "Loans for items should always use the corresponding tabs for that item type.
  *          This should work universally ... Medical Items for example are currently not included"): the loans read (ONE
  *          call) now has every list (Utilities, Weapons, Armour, Temporary, Medical, Drugs, Boosters) - each item's tab
  *          comes from its list, OC items' loans on any tab count, and the page reporter works on every tab. The Hub's
  *          daily tab map also gives items the faction has none of their tab by Torn's item type.
- *  (test) - ✅ Loans no longer come back (user: "Loans keep reappearing after they initially disappear once completed."):
+ *  v0.3.64 - ✅ Loans no longer come back (user: "Loans keep reappearing after they initially disappear once completed."):
  *          a Loan / Retrieve the Suite saw on Torn's page is kept 15 min on the device, so a loans read or Hub list that
  *          is a few minutes behind can't bring the entry back. The Loans card says which tabs are read.
+ *  v0.3.64 (Dec 27 2026) - PUBLISHED as a REQUIRED update (user: "Build and publish as required update.") - test builds
+ *          0.3.63.174 - 0.3.63.175 + war calling on / off.
+ *  v0.3.64 - 🔌 War calling on / off (user: "I want to fully disable the war calling features, switching back to CAT for now.
+ *          Keep them built ... Add a toggle on the HUB for leaders" + "Add a whitelist for users who calls are enabled for
+ *          during testing." -> "Build and publish as required update."): leaders switch calling on the Hub (Settings →
+ *          📞 Calls - everyone, or only the testers listed). Off for a member: the calling module never starts - Torn's war
+ *          pages are left to CAT / FFScouter / Torn, no Call buttons / pop-ups / ⚙ Calls tab, no 🩹 med-out or rally buttons
+ *          on the termed-war cards (the cards stay). Nothing deleted; settings kept. A change while Torn is open shows a
+ *          Reload notice. Default when the Hub was never reached: off.
  *  v0.3.63 (Dec 20 2026) - PUBLISHED (user: "build and publish for main") - test builds 0.3.62.167 - 0.3.62.172.
  *  v0.3.63 - 📄 Armoury Weapons / Armour pages (user: "Blowguns and CattleProds are listed in the weapons section of the
  *          armory. This section has multiple pages of items." -> option 3): the loans read (ONE call) now brings Weapons +
@@ -962,7 +971,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.63';
+    const VERSION = '0.3.64';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -2371,6 +2380,11 @@
             #hbs-panel .hbs-more button span{font-size:20px;}
             #hbs-panel .hbs-more button:hover{border-color:var(--acc);}
             #hbs-panel .hbs-tiles div{border-radius:10px;}
+            /* 🔌 (Dec 27 2026) war calling switched on / off while the page is open - Reload notice (dark + amber) */
+            #hbs-callsnote{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483000;max-width:min(94vw,460px);display:flex;align-items:center;gap:10px;
+                padding:9px 12px;background:#181b21;border:1px solid #f0ad4e;border-radius:10px;color:#e6e6e6;font:12.5px/1.35 Arial,sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.5);}
+            #hbs-callsnote b{color:#f0ad4e;} #hbs-callsnote button{flex:0 0 auto;border:0;border-radius:6px;font:bold 12px Arial,sans-serif;cursor:pointer;min-height:32px;}
+            #hbs-callsnote .rl{background:#f0ad4e;color:#1b1d22;padding:0 14px;} #hbs-callsnote .x{background:transparent;color:#9aa0a6;padding:0 6px;font-size:14px;}
             #hbs-toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2147483000;max-width:min(92vw,420px);padding:9px 14px;
                 border-radius:10px;background:var(--bg);color:var(--txt);border:1px solid var(--edge);font:600 13px var(--font);
                 box-shadow:0 8px 24px rgba(0,0,0,.6);opacity:0;transition:opacity .2s;pointer-events:none;}
@@ -5533,7 +5547,7 @@
             zone.style.paddingTop = fixed ? '' : Math.round(wr.height * 0.5) + 'px';      // the same spot as the termed card
             html = `<div class="hbs-tcard"><button type="button" class="x" data-tak="close" title="Close">✕</button>
                 <div class="h">📞 ALREADY CALLED</div><div class="m"><b>${esc(c.name)}</b> is called by <b>${esc(cl.name)}</b>${cl.src === 'CAT' ? ' in CAT' : ''}.${cl.n ? ` ${cl.n} joined their rally.` : ''}${cl.q ? ' (queued)' : ''}</div>
-                <div class="b">${cl.src === 'HB' ? '<button type="button" class="jn" data-tak="join">🤝 Join rally</button>' : ''}<button type="button" data-tak="back">Leave page</button>${me && me.leader && cl.src === 'HB' ? '<button type="button" data-tak="clear">Clear call</button>' : ''}<button type="button" data-tak="close">Close</button></div>
+                <div class="b">${cl.src === 'HB' && HBC ? '<button type="button" class="jn" data-tak="join">🤝 Join rally</button>' : ''}<button type="button" data-tak="back">Leave page</button>${me && me.leader && cl.src === 'HB' && HBC ? '<button type="button" data-tak="clear">Clear call</button>' : ''}<button type="button" data-tak="close">Close</button></div>
                 <div class="f">📞 Calling · a warning only - Torn still lets you attack</div></div>`;
         } else if (left > 0) {
             zone.className = 'pill' + (fixed ? ' fixed' : '');
@@ -5552,7 +5566,7 @@
                 <div class="h">${c.kind === 'stop' ? '✋ STOP ATTACKING' : '⛔ DO NOT ATTACK'}</div><div class="m">${msg}</div>
                 ${others.length ? `<div class="m">${RX} Med-out deal: <b>${others.map(d => esc(d.name)).join(', ')}</b> - not you.</div>` : ''}
                 ${callTxt ? `<div class="m">${callTxt}</div>` : ''}
-                <div class="b">${c.kind === 'stop' ? '' : '<button type="button" class="mo" data-tak="med">' + RX + ' Med-Out Deal?<small>(Hide for 30m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
+                <div class="b">${c.kind === 'stop' || !HBC ? '' : '<button type="button" class="mo" data-tak="med">' + RX + ' Med-Out Deal?<small>(Hide for 30m)</small></button>'}<button type="button" data-tak="close">Close</button></div>
                 <div class="f">⚖ ${side}${o.started ? '' : ` · the war starts ${esc(tLoc(o.st))}`} · a warning only - Torn still lets you attack</div></div>`;
         }
         if (zone.dataset.sig !== html) { zone.dataset.sig = html; zone.innerHTML = html; }
@@ -13134,7 +13148,18 @@
     // and never tried again). Now: try the live connection on every page load; if it fails twice, poll and try it again
     // every 3 min (while the page is visible). The reason it failed goes in the test log.
     let wsRetryT = 0, wsBlocked = false;
+    // 🔌 (Dec 27 2026) the Hub says calling is OFF for this member (leaders switched it off / took them off the testers):
+    // stop connecting and polling for the rest of this page load, and let the Suite show its "reload" notice
+    let callsOff = false;
+    function calledOff() {
+        if (callsOff) return; callsOff = true;
+        polling = false; try { clearTimeout(pollT); clearTimeout(wsRetryT); } catch (e) { /* */ }
+        const w = ws; ws = null; try { w && w.close(); } catch (e) { /* */ }
+        lastErr = 'War calling is switched off on the Hub.'; setLive(false);
+        try { SU.callsOff && SU.callsOff(); } catch (e) { /* */ }
+    }
     async function connect() {
+        if (callsOff) return;                                                     // 🔌 (Dec 27 2026)
         if (connecting || (ws && ws.readyState <= 1)) return;
         connecting = true;
         try { await session(); } catch (e) { connecting = false; lastErr = 'Sign-in failed: ' + e.message; setLive(false); setTimeout(connect, 15000); return; }
@@ -13162,6 +13187,7 @@
             if (!opened) { if (was) failed(`closed before opening (code ${ev && ev.code}${ev && ev.reason ? ', ' + ev.reason : ''})`); return; }
             ws = null;
             if (ev && ev.code === 4000) { lastErr = 'Connected in another tab.'; return; }        // replaced by a newer tab
+            if (ev && ev.code === 4001) { calledOff(); return; }                                   // 🔌 (Dec 27 2026) switched off
             setTimeout(connect, 2000); };
         // (0.3.6) Chrome: a socket the page's rules block fires `error` at once and never `close` - decide here, not in onclose
         const sock = ws;
@@ -13216,7 +13242,8 @@
             lastMsg = Date.now();
             (r.in || []).forEach(onIn);
             if (!live) setLive(true);                                            // (0.3.41) a good answer = live
-        } catch (e) { ok = false; lastErr = e.message; setLive(false); if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); } }
+        } catch (e) { ok = false; lastErr = e.message; setLive(false); if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); }
+            if (/calls_off/.test(e.message)) { lpBusy = false; calledOff(); return; } }   // 🔌 (Dec 27 2026)
         lpBusy = false;
         if (polling) pollT = setTimeout(pollRun, !ok ? 3000 : visible() ? 0 : 10000);
     }
@@ -13233,6 +13260,7 @@
             (r.in || []).forEach(onIn);
             if (!live) setLive(true);                                            // (0.3.41) a good answer = live
         } catch (e) { lastErr = e.message; if (/bad_token/.test(e.message)) { token = null; store.set('ses', null); }
+            if (/calls_off/.test(e.message)) calledOff();                         // 🔌 (Dec 27 2026)
             // (0.3.41) a tap that couldn't be sent: answer its ask() now (not after 8 s) so the button frees up
             out.forEach(m => { const w = m.rid && waiting[m.rid]; if (w) { delete waiting[m.rid]; w.resolve({ ok: false, why: 'offline' }); } }); }
         flushing = false;
@@ -13267,6 +13295,7 @@
     // ---------------------------------------------------------------------------------------------------------------
     function onIn(m) {
         if (!m || !m.t) return;
+        if (m.t === 'off') { calledOff(); return; }                               // 🔌 (Dec 27 2026) the Hub switched calling off for me
         if (m.t === 'snap') {
             // clock offset only from a quick answer (a held long poll would skew it)
             const t1 = Date.now(); if (helloT0 && t1 - helloT0 < 3000) S.offset = num(m.now) - (helloT0 + t1) / 2; helloT0 = 0;
@@ -17190,13 +17219,75 @@ ul.hbc-compact > li.hbc-en > [class*="attack"] > span:not(.hbc-mo):not([class*="
     // retired (no more updates) - testers remove it and the Suite's calling takes over on the next page load.
     let HBC = null;
     function callsTestScript() { const p = document.getElementById('hbc-panel'); return !!((p && !p.dataset.suite) || document.querySelector('meta[name="hb-script"][content="HB Calls (Test)"]')); }
+    // =====================================================================
+    // 🔌 WAR CALLING ON / OFF (Dec 27 2026, user: "I want to fully disable the war calling features, switching back to CAT
+    // for now. Keep them built, but I want to hide all Suite UI elements and changes that come with it. This should fully
+    // revert back to using CAT as the war calling system with all CAT/FFScouter or default UI." -> "Termed War - This can
+    // remain. Testing while turned off - Add a whitelist for users who calls are enabled for during testing." -> "Build and
+    // publish as required update.")
+    // Leaders switch it on the Hub (Settings → 📞 Calls: on for everyone, or only for the testers listed there). On every
+    // page load the Suite asks the Hub (GET /calls/gate?pid=<userID from Torn's page> - no key) and starts the calling
+    // module ONLY when it's on for this member. Off = the module never starts: no Call buttons, no list restyle / status
+    // cells / filters / CSS on Torn's war pages (CAT, FFScouter and Torn show as they would without the Suite), no call
+    // pop-ups, no War-tab Call buttons, no ⚙ Calls tab, no 🩹 med-out / rally buttons on the termed-war cards (the cards
+    // themselves stay). Everything stays in the code and every hbc_* setting stays saved - switching on brings it back.
+    // No answer from the Hub -> the last answer this device got (K: hbs_calls_gate), or OFF if it never had one.
+    // A change while Torn is open: a notice with Reload (the module isn't started or torn down mid-page) - checked every
+    // 5 min while the page is visible, and at once when the Hub's calling room says "off".
+    // =====================================================================
+    const CALLS_GATE_K = 'hbs_calls_gate';
+    function callsPid() {                                                       // the userID on Torn's page only (never the chat token), like the module
+        try { const n = document.getElementById('websocketConnectionData');
+              const m = n && /"?userID"?\s*[:=]\s*"?(\d{1,9})/.exec(n.textContent || n.value || '');
+              if (m) return num(m[1]); } catch (e) { /* */ }
+        const c = /(?:^|;\s*)uid=(\d{1,9})/.exec(document.cookie || ''); return c ? num(c[1]) : 0;
+    }
+    function callsGateFetch() {
+        const pid = callsPid(); if (!pid) return Promise.resolve(null);
+        const u = HUB_BASE + '/calls/gate?pid=' + pid;
+        return new Promise(resolve => {
+            const done = txt => { let d = null; try { d = JSON.parse(txt); } catch (e) { /* */ } resolve(d && d.ok ? { on: d.on === true, all: d.all === true } : null); };
+            const t = setTimeout(() => resolve(null), 6000);
+            const fin = txt => { clearTimeout(t); done(txt); };
+            // [HB Suite] Hub API — /calls/gate: is war calling on for me? (member id only, no key)
+            if (typeof PDA_httpGet === 'function') { Promise.resolve(PDA_httpGet(u)).then(r => fin((r && (r.responseText || r.response || r.body)) || '')).catch(() => fin('')); return; }
+            if (typeof GM_xmlhttpRequest === 'function') { GM_xmlhttpRequest({ method: 'GET', url: u, timeout: 6000, onload: r => fin(r.responseText), onerror: () => fin(''), ontimeout: () => fin('') }); return; }
+            fetch(u, { cache: 'no-store' }).then(r => r.text()).then(fin).catch(() => fin(''));
+        });
+    }
+    async function callsAllowed() {
+        const g = await callsGateFetch();
+        if (g) { store.set(CALLS_GATE_K, { on: g.on, at: Date.now() }); return g.on; }
+        return !!(store.get(CALLS_GATE_K, null) || {}).on;                     // no answer: the last one, else off
+    }
+    // the notice when the switch changed while this page is open
+    function callsNotice(on) {
+        let n = document.getElementById('hbs-callsnote');
+        if (!n) { n = document.createElement('div'); n.id = 'hbs-callsnote'; document.body.appendChild(n); }
+        n.innerHTML = `<span>📞 War calling was switched <b>${on ? 'on' : 'off'}</b> by leaders - reload to ${on ? 'use the Suite\'s calling' : 'use CAT'}.</span><button type="button" class="rl">Reload</button><button type="button" class="x" aria-label="Close">✕</button>`;
+        n.querySelector('.rl').onclick = () => location.reload();
+        n.querySelector('.x').onclick = () => n.remove();
+    }
+    let callsWatchT = 0;
+    function callsWatch() {
+        if (callsWatchT) return;
+        callsWatchT = setInterval(async () => {
+            if (document.hidden || callsTestScript()) return;
+            const on = await callsAllowed();
+            if (on !== !!HBC) callsNotice(on);
+        }, 5 * 60e3);
+    }
     function callsStart() {
         if (HBC) return;
+        callsWatch();
         // (0.3.47, user: "large delay when Suite is opening") was 1.5 s - only there to spot the retired HB Calls (Test)
         // script; a short wait still catches its meta tag
-        setTimeout(() => {
+        setTimeout(async () => {
             if (HBC || callsTestScript()) return;
+            if (!(await callsAllowed())) return;                                 // 🔌 (Dec 27 2026) off for me: leave the war pages to CAT
+            if (HBC) return;
             try { HBC = hbCallsModule({ ver: VERSION, termOn: () => !!termNowAny(), termBad: termBad,
+                    callsOff: () => callsNotice(false),                     // 🔌 (Dec 27 2026) the calling room said "off"
                     // (0.3.41) 🔎 war filters: your War tab FF range, and the FFScouter numbers the Suite already has
                     ffRange: () => warRange(), ffMap: () => ffMerged(),   // (0.3.41) A (your FFScouter key) + B (the Hub)
                     owJail: (fids, need) => owJailMap(fids, need),
