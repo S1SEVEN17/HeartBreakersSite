@@ -31,10 +31,37 @@ button.alt{background:#1a1012;color:#ddd;border:1px solid var(--edge);font-weigh
 table.tt{width:100%;border-collapse:collapse;font-size:13px}table.tt th,table.tt td{padding:6px 5px;border-top:1px solid #2a1416;text-align:right}
 table.tt th{color:var(--sub);font-weight:400;font-size:11px;text-transform:uppercase}table.tt td:first-child,table.tt th:first-child{text-align:left}
 .win{color:var(--green)}.lose{color:var(--red)}
+/* (Dec 27 2026) 🔌 war calling switch + testers */
+.sw{position:relative;width:52px;height:30px;flex:0 0 52px}.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;background:#2a1416;border:1px solid var(--edge);border-radius:15px;cursor:pointer;transition:.15s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--sub);transition:.15s}
+.sw input:checked+span{background:var(--gold);border-color:var(--gold)}.sw input:checked+span::after{left:25px;background:#170d0e}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;margin-left:6px;vertical-align:1px}
+.pill.off{background:#3a2a1c;color:var(--gold)}.pill.on{background:#1e3a24;color:var(--green)}
+.tst{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #2a1416;font-size:14px}.tst .w{flex:1;min-width:0}.tst small{color:var(--sub);font-size:12px}
+.tst button{background:none;border:1px solid #5c2a2a;color:#ff8f8f;padding:4px 10px;min-height:32px;font-size:13px;font-weight:400}
+.add{display:flex;gap:8px;margin-top:10px}.add input{flex:1;min-width:0;background:#1a1012;color:#fff;border:1px solid var(--edge);border-radius:7px;padding:9px;font:16px system-ui}
 </style></head><body>
 __MENU__
 <h1>Calls</h1>
 <div class="sub">When a war call is released because the caller stepped away (offline or idle) - for every member's <a href="https://greasyfork.org/en/scripts/605562-heart-breakers-suite" target="_blank" rel="noopener noreferrer">Heart Breakers Suite</a>. Leaders can change these here or in the Suite (⚙ Settings → 📞 Calls).</div>
+
+<!-- 🔌 WAR CALLING ON / OFF + TESTERS (Dec 27 2026, user: "I want to fully disable the war calling features, switching back
+     to CAT for now. Keep them built ... Add a toggle on the HUB for leaders" + "Add a whitelist for users who calls are enabled
+     for during testing."). Saved through the gatekeeper (/l/calls/gate -> D1 oc_config 'calls_on') and pushed to the
+     CallRoom at once. Off: every member's Suite leaves Torn's war pages to CAT / FFScouter / Torn (next page load) -
+     except the testers below. Nothing is deleted. -->
+<div class="card">
+  <h2>📞 War calling</h2>
+  <div class="row"><label for="gon">Calling for the whole faction<span class="pill off" id="gpill">OFF</span><small id="gsub">Off: the Suite leaves Torn's war pages alone - CAT, FFScouter and Torn's own list show as normal. Nothing is deleted; switching on brings it all back on the next page load.</small></label>
+    <label class="sw"><input type="checkbox" id="gon"><span></span></label></div>
+  <div class="row" style="display:block"><b>Testers</b> - calling stays on for these members only<small>Use it to test while the faction is on CAT. Testers' calls only reach other testers.</small>
+    <div id="glist"></div>
+    <div class="add"><input id="gadd" placeholder="Member name or ID…" autocomplete="off"><button id="gaddb" type="button">Add tester</button></div></div>
+  <div class="msg" id="gmsg"></div>
+  <div class="note" id="gwho"></div>
+  <div class="note">Saved for everyone at once. Open calls by members who aren't allowed are cleared when you save; their Suite asks them to reload.</div>
+</div>
 
 <div class="card">
   <h2>Caller timers</h2>
@@ -98,6 +125,33 @@ $("save").onclick = async () => {
   } catch (e) { say("Couldn't reach the Hub - try again."); }
   $("save").disabled = false;
 };
-load(); ttLoad();
+// 🔌 the war calling switch + testers (worker callsLeaderRoute "gate"; config.json brings it as j.gate)
+let GATE = {on: false, testers: []};
+const gsay = (t, ok) => { const m = $("gmsg"); m.textContent = t; m.className = "msg " + (ok ? "ok" : t ? "bad" : ""); };
+const escH = t => String(t).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function gfill(g) {
+  GATE = g || {on: false, testers: []};
+  $("gon").checked = !!GATE.on;
+  $("gpill").textContent = GATE.on ? "ON - Suite calling for everyone" : "OFF - everyone uses CAT"; $("gpill").className = "pill " + (GATE.on ? "on" : "off");
+  const T = GATE.testers || [];
+  $("glist").innerHTML = T.length ? T.map(t => `<div class="tst"><span class="w">${escH(t.name)} [${t.pid}]<br><small>added by ${escH(t.by || "?")}${t.at ? " · " + new Date(t.at).toLocaleDateString() : ""}</small></span><button type="button" data-rm="${t.pid}">Remove</button></div>`).join("")
+    : '<div class="note">No testers - with calling off, nobody has the Suite\'s calling.</div>';
+  $("gwho").textContent = GATE.set_by ? `Last changed by ${GATE.set_by}${GATE.set_at ? " · " + new Date(GATE.set_at).toLocaleString() : ""}` : "Not set yet - calling is off.";
+  $("glist").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => gsave(GATE.on, (GATE.testers || []).filter(t => String(t.pid) !== b.dataset.rm).map(t => t.pid)));
+}
+async function gsave(on, testers) {
+  gsay("Saving…", true);
+  try { const r = await fetch("calls/gate", {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"}, body: JSON.stringify({on, testers})});
+    const j = await r.json();
+    if (!j.ok) { gsay(j.error || "Couldn't save."); gfill(GATE); return false; }
+    gfill(j.gate); gsay(j.pushed ? "Saved - every Suite uses it from its next page load." : "Saved - Suites pick it up within a minute.", true); return true;
+  } catch (e) { gsay("Couldn't reach the Hub - try again."); gfill(GATE); return false; }
+}
+$("gon").onchange = () => gsave($("gon").checked, (GATE.testers || []).map(t => t.pid));
+$("gaddb").onclick = async () => { const v = $("gadd").value.trim(); if (!v) return gsay("Type a member's name or ID first.");
+  if (await gsave(GATE.on, (GATE.testers || []).map(t => t.pid).concat([v]))) $("gadd").value = ""; };
+$("gadd").addEventListener("keydown", e => { if (e.key === "Enter") $("gaddb").click(); });
+async function gload() { try { const r = await fetch("calls/config.json", {cache: "no-store", credentials: "same-origin"}); const j = await r.json(); if (j.ok) gfill(j.gate); } catch (e) { /* */ } }
+load(); ttLoad(); gload();
 </script>
 </body></html>

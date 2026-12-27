@@ -105,6 +105,31 @@ export const CALLS_DEFAULT_CONFIG = { idleMin: IDLE_ASK_MS / 60e3, hospMin: 5, a
 // (Dec 10 2026) the worker's "Right now" run calls this whenever a ranked war is announced or running, so the room's
 // reads start at the announcement even if nobody has opened Torn yet (and pick up again after a Worker restart)
 export async function callsWake(env) { try { if (env.CALLROOM) await stub(env).fetch("https://do/wake", { method: "POST" }); } catch (e) { /* next run */ } }
+// =====================================================================================================================
+// 🔌 WAR CALLING ON / OFF + TESTERS (Dec 27 2026, user: "I want to fully disable the war calling features, switching back
+// to CAT for now. Keep them built, but I want to hide all Suite UI elements and changes that come with it ... Add a toggle
+// on the HUB for leaders to enable/disable this" -> "Termed War - This can remain. Testing while turned off - Add a
+// whitelist for users who calls are enabled for during testing." -> "Build and publish as required update.")
+// D1 oc_config (env 'prod', k 'calls_on'): {on: bool, testers: [{pid, name, by, at}]} - leaders set it on the Hub's
+// Calls settings page (worker.js callsLeaderRoute "gate"). Nothing saved yet = OFF (the faction uses CAT).
+//   - the Suite asks GET /calls/gate?pid=<its userID> on every page load -> {on: this member may use calling, all}
+//     and starts its calling module only when on (otherwise Torn's war pages are left to CAT / FFScouter / Torn)
+//   - this room refuses a connection, a long poll or any message from a member the switch doesn't allow ({t: "off"}),
+//     and on a save closes their open connections and clears their calls - an old Suite or the retired HB Calls (Test)
+//     can't call while it's off. Testers only ever meet other testers here.
+// No Torn call. The whitelist holds member ids + names only.
+// =====================================================================================================================
+let GATE = { at: 0, v: null };
+export async function callsGate(env, force) {
+  if (!force && GATE.v && Date.now() - GATE.at < 30e3) return GATE.v;
+  let v = { on: false, testers: [] }, by = "", ts = 0;
+  try { const row = await env.OC_DB.prepare("SELECT v, by, ts FROM oc_config WHERE env = 'prod' AND k = 'calls_on'").first();
+    if (row) { const x = JSON.parse(row.v) || {}; v = { on: x.on === true, testers: Array.isArray(x.testers) ? x.testers.filter(t => t && Number(t.pid) > 0) : [] }; by = row.by || ""; ts = Number(row.ts) || 0; } }
+  catch (e) { if (GATE.v) return GATE.v; }                                  // storage hiccup: the last known switch
+  GATE = { at: Date.now(), v: Object.assign(v, { set_by: by, set_at: ts }) };
+  return GATE.v;
+}
+export const gateAllows = (g, pid) => !!g && (g.on === true || (g.testers || []).some(t => Number(t.pid) === Number(pid)));
 export async function callsConfigPushed(env) { try { return (await (await stub(env).fetch("https://do/config", { method: "POST" })).json()).ok === true; } catch (e) { return false; } }
 // (Dec 4 2026, user: "Allow multiple connections instead of replacing them for the calling script.") A member may keep
 // several live connections (two browsers, PDA + PC, several tabs). Only past this many is their OLDEST one closed
@@ -225,16 +250,23 @@ export async function callRoute(request, env, url) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (!env.CALLROOM) return json({ ok: false, error: "calls aren't set up on the Hub yet" }, 503);
   const p = url.pathname;
+  // 🔌 (Dec 27 2026) may this member use calling? (the Suite asks on every page load - see callsGate)
+  if (p === "/calls/gate") {
+    const g = await callsGate(env), pid = Number(url.searchParams.get("pid")) || 0;
+    return json({ ok: true, on: gateAllows(g, pid), all: g.on === true });
+  }
   if (p === "/calls/ws") {
     if (request.headers.get("Upgrade") !== "websocket") return json({ ok: false, error: "expected_websocket" }, 426);
     const pid = await verifyToken(env, url.searchParams.get("token"));
     if (!pid) return json({ ok: false, error: "bad_token" }, 403);
+    if (!gateAllows(await callsGate(env), pid)) return json({ ok: false, off: true, error: "calls_off" }, 403);   // 🔌 (Dec 27 2026)
     return stub(env).fetch(new Request(`https://do/ws?pid=${pid}`, request));
   }
   if (p === "/calls/sync" && request.method === "POST") {
     let b; try { b = await request.json(); } catch (e) { return json({ ok: false, error: "bad_json" }, 400); }
     const pid = await verifyToken(env, b && b.token);
     if (!pid) return json({ ok: false, error: "bad_token" }, 403);
+    if (!gateAllows(await callsGate(env), pid)) return json({ ok: false, off: true, error: "calls_off" });   // 🔌 (Dec 27 2026) the Suite stops polling
     const r = await stub(env).fetch("https://do/sync", { method: "POST", body: JSON.stringify({ pid, out: Array.isArray(b.out) ? b.out.slice(0, 20) : [], since: Number(b.since) || 0, wait: Number(b.wait) || 0 }) });
     // (Dec 4 2026) passed straight through (was: awaited + re-sent), so a held long poll's headers reach the script AT
     // ONCE - see "HEADERS FIRST" in the room's /sync below
@@ -301,7 +333,14 @@ export class CallRoom {
       return Response.json({ ok: true, war: !!this.s.wid });
     }
     if (url.pathname === "/config") {                     // (Suite 0.3.41) a leader saved the caller timers
-      await this.cfgLoad(true); this.s.seq++; await this.save(); this.broadcastState();
+      await this.cfgLoad(true);
+      // 🔌 (Dec 27 2026) ... or the war calling switch / testers: members it doesn't allow are told "off", their
+      // connections closed and their calls cleared
+      const g = await callsGate(this.env, true);
+      for (const ws of this.state.getWebSockets()) { const wp = Number((this.state.getTags(ws) || [])[0]) || 0;
+        if (!gateAllows(g, wp)) { try { ws.send(JSON.stringify({ t: "off" })); ws.close(4001, "calls_off"); } catch (e) { /* closed */ } } }
+      for (const tid of Object.keys(this.s.calls || {})) if (!gateAllows(g, this.s.calls[tid].pid)) delete this.s.calls[tid];
+      this.s.seq++; await this.save(); this.broadcastState();
       return Response.json({ ok: true });
     }
     if (url.pathname === "/chain") {
@@ -395,6 +434,7 @@ export class CallRoom {
 
   /* ---- messages from a tester -------------------------------------------------- */
   async onMsg(pid, m) {
+    if (!gateAllows(await callsGate(this.env), pid)) return { t: "off" };   // 🔌 (Dec 27 2026) calling is off for this member
     if (!m || !pid) return null;
     const S = this.s, now = Date.now(), t = String(m.t || "");
     if (t === "hello") { await this.warCtx(); await this.cfgLoad(); return await this.snap(pid); }
