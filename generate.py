@@ -4236,7 +4236,8 @@ MEMBER_DATA_TABS = [("💪 Stats", "stats.html")]   # (Nov 15 2026, user: "Remov
 PANEL_TABS = [("📢 Announcements", "announcements.html"), ("🖼️ Faction description", "description.html")]   # Torn panels
 SETTINGS_TABS = [("🏠 Homepage", "homepage.html"), ("🧭 Header", "header-editor.html"), ("🧩 Profile layout", "profile-default.html"),
                  ("💬 Discord messages", "discord.html"),   # Nov 14 2026: the Discord message editor
-                 ("📈 API usage", "api.html")]              # Dec 15 2026: the Hub key's request log (tools/api_usage.html)
+                 ("📈 API usage", "api.html"),              # Dec 15 2026: the Hub key's request log (tools/api_usage.html)
+                 ("📞 Calls", "calls.html")]                # Dec 27 2026 (user: "I cant see the tab on the HUB."): war calling on / off + testers, caller timers
 TAB_CSS = ("<style>.hbtabs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:-4px 0 12px;font:14px system-ui,sans-serif}"
            ".hbtabs a{color:#ddd;text-decoration:none;background:#1a1012;border:1px solid #5c1c1a;border-radius:8px;padding:6px 14px}"
            ".hbtabs a.on{background:#e4382e;border-color:#e4382e;color:#fff;font-weight:600}</style>")
@@ -6477,7 +6478,8 @@ def write_optin_pages(out: Path):
         # Chain Watch settings (Nov 2026): the Faction Chain Watch script's faction settings, saved through the gate
         (lout / "chainwatch.html").write_text(page("chainwatch_settings.html", {"gate": gate}, leader_menu("")), encoding="utf-8")
         # 📞 Calls settings (Dec 2026, Suite 0.3.41): the caller timers of war calling (gatekeeper /l/calls/*)
-        (lout / "calls.html").write_text(page("calls_settings.html", {"gate": gate}, leader_menu("")), encoding="utf-8")
+        # (Dec 27 2026) + the Settings tab bar, so the page is one tap away from every Settings page
+        (lout / "calls.html").write_text(page("calls_settings.html", {"gate": gate}, leader_menu("") + tab_bar(SETTINGS_TABS, "calls.html")), encoding="utf-8")
         # Suite announcement (Nov 16 2026): leaders send a message tile to members' Heart Breakers Suite (gatekeeper /l/ann/*)
         (lout / "suite-announce.html").write_text(page("suite_announce.html", {"gate": gate}, leader_menu("")), encoding="utf-8")
         # Recruitment (Nov 11 2026): recruits shared by the Torn Recruit Scout script - claim / status / notes / remove
