@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Heart Breakers Suite
 // @namespace    S1SEVEN.suite
-// @version      0.3.64
+// @version      0.3.65
 // @description  One centralized "Suite" of scripts for Heart Breakers.
 // @author       Chris5295 [974757]
 // @match        https://www.torn.com/*
@@ -25,6 +25,9 @@
  * =====================================================================
  *  HEART BREAKERS SUITE (userscript) — maintainer notes (keep for future updates)
  * =====================================================================
+ *  (test) - 🔎 Shared recruit checks last 7 days (user: "Checks stay fresh for 7 days" - the Hub's Recruitment → Player list
+ *          now checks players too, with the leader's own key, into the same Hub pool): "Check next / all" takes any player a
+ *          leader checked on the Hub or in the Suite in the last 7 days from the Hub (was 24 h) - no Torn call for them.
  *  v0.3.64 - 🧰 Loans on every armoury tab (user: "Loans for items should always use the corresponding tabs for that item type.
  *          This should work universally ... Medical Items for example are currently not included"): the loans read (ONE
  *          call) now has every list (Utilities, Weapons, Armour, Temporary, Medical, Drugs, Boosters) - each item's tab
@@ -748,7 +751,7 @@
  *  v0.2.8 (Nov 14 2026) - 🔎 RECRUIT SCOUT moved into the Suite's Recruit tab (leaders): 🔎 Scout (Recruit Scout 0.6.1's
  *          checks, criteria + must-haves, battle stats, activity check, message, ⇪ Hub / auto-send) · 🗃 Pool (up to
  *          25,000 scanned players on the device as one small row each - was a 1,000 limit - plus the SHARED Hub pool,
- *          op "rcpool": scans + check results go up, "Check next N" skips players any leader checked in the last 24 h,
+ *          op "rcpool": scans + check results go up, "Check next N" skips players any leader checked in the last 7 days (0.3.65; was 24 h),
  *          "Load from Hub pool" searches it) · 📋 Hub list (the shared Recruitment list, as before) · ⚙ Criteria.
  *  v0.2.7 (Nov 14 2026) - header: Greasy Fork home / support / download / update URLs (script 605562). No code change.
  *  v0.2.6 (Nov 14 2026) - user's list: Home - Chains and Gym share one column; Chain tab - your chain summary at the
@@ -971,7 +974,7 @@
     // CONFIG
     // ---------------------------------------------------------------------
     const SCRIPT_NAME = 'HB Suite';
-    const VERSION = '0.3.64';
+    const VERSION = '0.3.65';
     const LOG = '[HBSuite]';
     const HUB_BASE = 'https://hb-gate.heartbreakers.workers.dev';
     const API_COMMENT = 'HBSuite';                // shows in the key owner's Torn API log
@@ -11023,7 +11026,9 @@
     // "Hide contacted" (on by default) leaves out anyone any leader messaged; ⚙ Criteria isn't redrawn while you edit;
     // cards laid out as tiles for phones.
     // =====================================================================
-    const RS_POOL_MAX = 25000, RS_DETAIL_MAX = 1000, RS_SHARED_FRESH = 24, RS_QUICK_V = 3;
+    const RS_POOL_MAX = 25000, RS_DETAIL_MAX = 1000, RS_SHARED_FRESH = 168, RS_QUICK_V = 3;
+    // (0.3.65, Dec 28 2026, user: "Checks stay fresh for 7 days" - Hub Recruitment → Player list checks and the Suite share
+    // one pool) RS_SHARED_FRESH 24 -> 168 hours: a player any leader checked (Hub or Suite) in the last 7 days isn't re-read
     const RS_TTL = { quick: 6 * 3600e3, ff: 24 * 3600e3, ffNone: 6 * 3600e3 };
     const RS_NEAR = 0.15;
     const RS_CRIT0 = { minLevel: 15, minBs: 500000, maxBs: 0, minRwHits: 1, maxLastActionHrs: 24, requireNoFaction: true,
@@ -11305,10 +11310,10 @@
     //   A  RE-SCORE ON SAVE: saving criteria re-scores every checked pool player that didn't fit (no fit / near / excluded)
     //      from the Hub's saved snapshot (op rcpool "get" - the stats of the last check, kept for up to 40,000 players)
     //      - no Torn calls. Players who now fit / nearly fit move to the scout list.
-    //   B  "Check next / all" reusing another leader's check (last 24 h) scores the Hub's snapshot with YOUR criteria
+    //   B  "Check next / all" reusing another leader's check (last 7 days since 0.3.65) scores the Hub's snapshot with YOUR criteria
     //      (it used to copy their old verdict, worked out under the old criteria).
     //   C  ↻ RE-CHECK FAILED: re-reads every failed / near / excluded pool player matching the filters from Torn (1 call
-    //      each), ignoring the 24 h reuse - for players the Hub has no stats for, or to refresh them.
+    //      each), ignoring the 7-day reuse - for players the Hub has no stats for, or to refresh them.
     //   rsFromHub: a Hub pool row with a snapshot -> a scout candidate (quick + FFScouter fields as at that check).
     //   Last action, status and faction are as at that check - a re-check (C) reads them fresh.
     function rsFromHub(r) {
@@ -11518,7 +11523,7 @@
         finally { rsRunning = false; render(true); }
     }
 
-    // ---- 🗃 pool filters + "Check next N" (asks the Hub first: a player checked by any leader in the last 24 h isn't re-read) ----
+    // ---- 🗃 pool filters + "Check next N" (asks the Hub first: a player checked by any leader in the last 7 days isn't re-read) ----
     let rsPf = Object.assign({ lmin: '', lmax: '', nofac: true, todo: true, nocont: true }, store.get(K.rsPf, {}) || {});
     const rsContacted = id => { const p = rsPool[id], c = rsDb.candidates[id]; return !!((p && p[8]) || (c && c.contactedAt)); };
     const rsDnc = id => !!(rsPool[id] && rsPool[id][9]);
@@ -11561,7 +11566,7 @@
         } catch (e) { /* Hub unreachable: check them all */ }
         const todo = pick.filter(id => !(rsPool[id] && rsPool[id][4] && Date.now() - rsPool[id][4] < RS_SHARED_FRESH * 3600e3) && !(rsPf.nocont && rsContacted(id)) && !rsDnc(id));
         rsPoolSave();
-        if (!todo.length) { rsSay(`All ${pick.length} were checked by a leader in the last ${RS_SHARED_FRESH} h - taken from the Hub (no Torn calls).`); render(true); return; }
+        if (!todo.length) { rsSay(`All ${pick.length} were checked by a leader in the last ${RS_SHARED_FRESH / 24} days - taken from the Hub (no Torn calls).`); render(true); return; }
         if (!confirm(`Check ${todo.length} players?${shared ? `\n(${shared} more were already checked by a leader - taken from the Hub.)` : ''}\nUses ${todo.length} Torn API calls (~${Math.ceil(todo.length / rsRate())} min at ${rsRate()}/min).`)) { render(true); return; }
         todo.forEach(id => rsEnqueue('quick', id)); rsRun();
     }
@@ -11890,7 +11895,7 @@
                 ${rsHubTot != null && rsHubOff < rsHubTot ? `<button type="button" class="hbs-btn hbs-ghost" data-rs="hubmore">⇩ Next 500 (${int(rsHubOff)}/${int(rsHubTot)})</button>` : ''}
                 <button type="button" class="hbs-btn hbs-ghost" data-rs="exppool">⇪ Export pool to Hub</button>
                 <button type="button" class="hbs-btn hbs-ghost" data-rs="poolclear">Clear device pool</button></div>
-            <div class="hbs-hint">Scan page adds players (ID, name, level when the page shows it) - no Torn call. Scans and check results also go to the shared Hub pool: a player any leader checked in the last ${RS_SHARED_FRESH} h isn't read again, and anyone a leader messaged is marked contacted for everyone.</div></div>`
+            <div class="hbs-hint">Scan page adds players (ID, name, level when the page shows it) - no Torn call. Scans and check results also go to the shared Hub pool: a player any leader checked in the last ${RS_SHARED_FRESH / 24} days isn't read again, and anyone a leader messaged is marked contacted for everyone.</div></div>`
             + rows.sort((a, b) => num(b[1][1]) - num(a[1][1]) || b[1][7] - a[1][7]).slice(0, rsShow.pool).map(([id, p]) => `<div class="hbs-rsrow">
                 <div class="t"><a href="https://www.torn.com/profiles.php?XID=${id}" target="_blank" rel="noopener">${esc(p[0] || '#' + id)}</a> <small>[${id}]</small>${V[p[6]] ? ' ' + V[p[6]] : ''}</div>
                 <div class="s">${p[1] != null ? `<b>Lvl ${p[1]}</b>` : 'Lvl ?'}${p[2] ? ' · in a faction' : p[4] ? ' · no faction' : ''}${p[5] != null ? ` · ${Math.round(p[5])}% of checks` : ''}
