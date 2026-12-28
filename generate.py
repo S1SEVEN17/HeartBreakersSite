@@ -5938,7 +5938,8 @@ def armory_keys(main_key: str) -> list:
             continue
         # 📜 (Dec 14 2026, Torn API terms) only keys whose owner agreed to the CURRENT terms table - it lists the armory
         # history as a purpose (gate/worker.js TOS_V / TOS_ROWS); keys stored under the older table aren't used for it
-        if e.get("tos") != OPTIN_TOS_V:
+        # (Dec 28 2026) versions are ISO dates: leaders who agreed to the newer leaders' terms (worker.js TOS_LV) count too
+        if str(e.get("tos") or "") < OPTIN_TOS_V:
             continue
         try:
             out.append((str(mid), _optin_open(e["k"])))

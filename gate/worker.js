@@ -49,6 +49,7 @@
 
 import {ocPlan} from "./oc_planner.js";   // shared OC team planner (also inlined into the OC Management page)
 import {SUITE_LATEST} from "./suite_version.js";
+import {rcCrit, rcQuick, rcFit, rcPct, rcVerdict, rcData} from "./rc_score.js";   // 🗂 (Dec 28 2026) the Suite's recruit score, for Hub checks
 import {rawKeep, RAW_STATS} from "./rawkeep.js";   // 💾 (Dec 18 2026) every Torn answer read with the Hub key is kept - see rawkeep.js   // the published Suite version (OC Management Sharing tab: who is behind)
 import {cwRoute, cwStub, CW_DEFAULT_CONFIG, CW_ROLES, CW_MAX_HOURS, CW_MAX_SHIFTS, CW_AHEAD_S, cwShiftRows, cwStatsFor, cwShiftAdd, cwShiftDelete} from "./chainroom.js";   // Faction Chain Watch room (Durable Object)
 export {ChainRoom} from "./chainroom.js";   // the Durable Object class (wrangler.toml CHAINROOM binding)
@@ -203,8 +204,17 @@ button{width:100%;margin-top:12px;background:#e4382e;color:#fff;border:0;border-
 // before Dec 14 2026) gets the Agree / Deny page (tosGate) before any Hub page opens; Deny deletes the key + all its data.
 // Same table on the sign-in page, the consent page and My data & sharing (generate.py puts TOS_HTML into that page).
 // CHANGE THE TABLE (a new purpose) -> raise TOS_V, so everyone with a stored key agrees again.
+// 📜 LEADERS' TERMS (Dec 28 2026). A new purpose that only LEADERS' keys are used for (recruitment checks on the Hub's
+// Recruitment → Player list - user: "If a leader searches in the HUB, use their keys for the info") raises TOS_LV
+// instead: user chose "Leaders re-agree only" - only leaders are asked to Agree again, members see nothing new.
+// Versions are ISO dates, so "agreed >= needed" compares them; tosNeed(who) = the version this person must have agreed
+// (leaders TOS_LV, members TOS_V). Sign-in stores the newest version (the table shown there is the newest).
 // =====================================================================================================
 const TOS_V = "2026-12-14";
+const TOS_LV = "2026-12-28";                                         // leaders' terms (recruitment checks)
+const TOS_NEWEST = TOS_LV > TOS_V ? TOS_LV : TOS_V;
+const tosNeed = who => who && who.leader ? TOS_NEWEST : TOS_V;
+const tosOk = (agreed, need) => !!agreed && String(agreed) >= need;
 const TOS_ROWS = [
   ["Data Storage", "Persistent - until account deletion",
    "What you share (below, on My data &amp; sharing) and what the Hub reads with your key is kept until you delete it there, leave Heart Breakers, or your key stops working."],
@@ -213,7 +223,8 @@ const TOS_ROWS = [
   ["Purpose of Use", "Other - Heart Breakers faction tools",
    "Signing you in (your ID, name and faction) · only what you turn on: battle / work stats once a day, OC pass rates when a new crime appears, " +
    "&quot;Keep the Hub up to date&quot; reads · leaders' War payout calculator (the war report and attack log, when a leader opens it) · " +
-   "the faction's armory history (a small, capped share of your key's daily limit, paused during wars and chains)."],
+   "the faction's armory history (a small, capped share of your key's daily limit, paused during wars and chains) · " +
+   "leaders only: recruitment checks on the Recruitment page (a recruit's public profile and personal stats - one read each time the leader checks a player)."],
   ["Key Storage &amp; Sharing", "Stored / Used only for automation",
    "Encrypted on the Hub. Nobody can see it - leaders included - and it's never shared or logged."],
   ["Key Access Level", "Limited", "A Limited Access key (Full works but isn't needed)."],
@@ -241,10 +252,10 @@ try{localStorage.removeItem("hb_pub_key")}catch(e){}
 </script>`);
 }
 // the Agree / Deny page for members whose stored key predates TOS_V (tosGate) - POST /tos {do: agree | deny, next}
-function tosPage(who, next, err) {
+function tosPage(who, next, err, leaderNew) {
   return page("Heart Breakers - Key terms", `<style>${TOS_CSS}.two{display:flex;gap:8px}.two button{flex:1}.two .no{background:#2a1416;color:#ffb4ae;border:1px solid #6b2420}</style>
 <h1>Key terms</h1><p class="sub">${esc(who.name)}, your API key is stored on the Hub. These are the terms it's used under now -
-please read them and choose.</p>${err ? `<div class="err">${esc(err)}</div>` : ""}
+please read them and choose.</p>${leaderNew ? `<p class="sub" style="color:#e8be5a">New for leaders: recruitment checks on the Recruitment page use your stored key (see Purpose of Use).</p>` : ""}${err ? `<div class="err">${esc(err)}</div>` : ""}
 ${TOS_HTML}
 <form method="post" action="/tos"><input type="hidden" name="next" value="${esc(next)}">
 <div class="two"><button type="submit" name="do" value="deny" class="no">Deny</button><button type="submit" name="do" value="agree">Agree</button></div></form>
@@ -279,21 +290,22 @@ so these pages aren't available. If you've just joined, try again after the next
     try {
       const sealed = await sealKey(env, key), now = Math.floor(Date.now() / 1000);
       await writeOptin(env, id, cur => Object.assign({bs: "off", ws: "off", ready: false, oc: false, since: now}, cur || {},
-        {k: sealed, updated: now, tos: TOS_V, tos_at: now}), `Hub key stored at sign-in (by ${d.name} [${id}])`);
+        {k: sealed, updated: now, tos: TOS_NEWEST, tos_at: now}), `Hub key stored at sign-in (by ${d.name} [${id}])`);
     } catch (e) { return loginPage(next, "Couldn't save your key on the Hub just now - try again in a minute."); }
   }
-  const pass = await makePass(env, {i: d.player_id, n: d.name, p: (d.faction || {}).position || "", a: TOS_V});
+  const pass = await makePass(env, {i: d.player_id, n: d.name, p: (d.faction || {}).position || "", a: TOS_NEWEST});
   return new Response(null, {status: 302, headers: {Location: next, "Set-Cookie": cookie(pass, PASS_DAYS * 86400), "Cache-Control": "no-store"}});
 }
 // 📜 the terms check for signed-in members (pages only): pass already says TOS_V -> nothing. Else their stored entry:
 // none, or agreed -> fine (the pass is re-signed with "a" so this is one read per pass) · stored before TOS_V -> the
 // Agree / Deny page. A GitHub hiccup never locks anyone out (no page, no re-sign).
 async function tosGate(env, req, who, next) {
-  if (who.tos === TOS_V || (!env.GH_DISPATCH && !env.GH_SAVE)) return null;
+  const need = tosNeed(who);                                 // (Dec 28 2026) leaders: TOS_LV
+  if (tosOk(who.tos, need) || (!env.GH_DISPATCH && !env.GH_SAVE)) return null;
   let e;
   try { const {data} = await readOptin(env, false); e = data.members[String(Number(who.id))]; } catch (x) { return null; }
-  if (e && e.k && e.tos !== TOS_V) return {page: tosPage(who, next)};
-  return {cookie: await repass(env, req, {a: TOS_V})};
+  if (e && e.k && !tosOk(e.tos, need)) return {page: tosPage(who, next, "", who.leader && tosOk(e.tos, TOS_V))};
+  return {cookie: await repass(env, req, {a: need})};
 }
 // the current pass again with extra fields (same start / expiry) -> Set-Cookie value, or null
 async function repass(env, req, extra) {
@@ -309,8 +321,9 @@ async function doTos(env, ctx, req) {
   const id = String(Number(who.id)), tag = `(by ${who.name} [${who.id}])`, now = Math.floor(Date.now() / 1000);
   try {
     if (act === "agree") {
-      await writeOptin(env, id, cur => cur ? Object.assign({}, cur, {tos: TOS_V, tos_at: now}) : null, `Key terms agreed ${tag}`);
-      return new Response(null, {status: 302, headers: {Location: next, "Set-Cookie": await repass(env, req, {a: TOS_V}), "Cache-Control": "no-store"}});
+      const need = tosNeed(who);                             // (Dec 28 2026) leaders agree to TOS_LV
+      await writeOptin(env, id, cur => cur ? Object.assign({}, cur, {tos: need, tos_at: now}) : null, `Key terms agreed ${tag}`);
+      return new Response(null, {status: 302, headers: {Location: next, "Set-Cookie": await repass(env, req, {a: need}), "Cache-Control": "no-store"}});
     }
     if (act === "deny") {
       await writeOptin(env, id, () => null, `Key terms denied - key and data deleted ${tag}`);
@@ -483,7 +496,7 @@ export default {
       return page("Leaders only", `<h1>Leaders only</h1><p class="sub">${esc(who.name)}, this part of the site is for faction leaders.
 <br><br><a href="/m/">Go to the Members Hub</a></p>`, 403);
     // 📜 (Dec 14 2026) key terms: a stored key from before TOS_V -> Agree / Deny first (pages only, once per pass)
-    if (req.method === "GET" && who.tos !== TOS_V && (rest === "" || rest.endsWith(".html") || rest.endsWith("/") || rest === "me")) {
+    if (req.method === "GET" && !tosOk(who.tos, tosNeed(who)) && (rest === "" || rest.endsWith(".html") || rest.endsWith("/") || rest === "me")) {
       const g = await tosGate(env, req, who, p + url.search);
       if (g && g.page) return g.page;
       if (g && g.cookie) return new Response(null, {status: 302, headers: {Location: p + url.search, "Set-Cookie": g.cookie, "Cache-Control": "no-store"}});
@@ -975,27 +988,7 @@ async function sxRoute(env, ctx, req) {
     if (!who.leader) return leadersOnly();
     if (!env.OC_DB) return sxJson({ok: false, error: "Hub storage isn't set up yet"}, 503);
     const DB = env.OC_DB, now = Date.now();
-    if (!rcPoolReady) {                                     // table + 0.2.9 columns, once per Worker instance
-      await DB.prepare("CREATE TABLE IF NOT EXISTS rc_pool (pid INTEGER PRIMARY KEY, name TEXT, level INTEGER, fac INTEGER, la INTEGER, " +
-        "state TEXT, bs INTEGER, pct REAL, verdict TEXT, checked INTEGER, by INTEGER, added INTEGER NOT NULL)").run();
-      await DB.prepare("CREATE INDEX IF NOT EXISTS rc_pool_lvl ON rc_pool (level)").run();
-      // 0.2.9 columns (user, Nov 14 2026: "Hub list should store more detailed information when its supplied ... keeping
-      // at minimum the user ID and level"; "Save a timestamp [of contact] and share this with all Suite users"):
-      //   data          the full scouting snapshot (rcClean - the same fields as the Recruitment list) when a leader's
-      //                 Suite sends one; dropped again for the oldest non-fitting rows past RC_POOL_DATA_MAX (the row,
-      //                 its id and level stay)
-      //   contacted, contacted_by   when a leader last messaged the player (any leader's Suite, or "contacted" on the list)
-      // 0.2.10: dnc = "don't contact" - the player was declined, joined or removed on the leaders' Recruitment list
-      // (user: "Shared don't-contact list: anyone marked declined or removed on the Hub list is hidden from every
-      // leader's pool"). Set / cleared by rcLeaderRoute + a manual re-send (rcScriptRoute).
-      for (const c of ["data TEXT", "contacted INTEGER", "contacted_by TEXT", "dnc INTEGER"])
-        await DB.prepare(`ALTER TABLE rc_pool ADD COLUMN ${c}`).run().catch(() => {});      // already there
-      await DB.prepare("CREATE INDEX IF NOT EXISTS rc_pool_cont ON rc_pool (contacted)").run().catch(() => {});
-      // (Nov 17 2026, D1 ROW READS - see RC_COUNT_MS) the don't-contact list is read through its own small index
-      // instead of scanning the whole pool
-      await DB.prepare("CREATE INDEX IF NOT EXISTS rc_pool_dnc ON rc_pool (dnc) WHERE dnc = 1").run().catch(() => {});
-      rcPoolReady = true;
-    }
+    await rcPoolEnsure(DB);                                 // table + 0.2.9 columns, once per Worker instance
     const n = v => (v == null || v === "" || !Number.isFinite(Number(v))) ? null : Number(v);
     const ids = a => (Array.isArray(a) ? a : []).map(Number).filter(x => Number.isInteger(x) && x > 0).slice(0, 500);
     const VERD = ["fit", "near", "fail", "excl", ""];
@@ -1005,30 +998,7 @@ async function sxRoute(env, ctx, req) {
     if (b.do === "merge") {
       const list = (Array.isArray(b.players) ? b.players : []).slice(0, 500).filter(x => x && Number.isInteger(Number(x.pid)) && Number(x.pid) > 0);
       if (!list.length) return sxJson({ok: true, n: 0});
-      await rcPoolRoom(DB, list.length, env);
-      const NEW = "COALESCE(excluded.checked, 0) > COALESCE(rc_pool.checked, 0)";
-      const pick = c => `${c} = CASE WHEN ${NEW} THEN excluded.${c} ELSE rc_pool.${c} END`;
-      const sql = "INSERT INTO rc_pool (pid, name, level, fac, la, state, bs, pct, verdict, checked, by, added, data, contacted, contacted_by) " +
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (pid) DO UPDATE SET " +
-        "name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE rc_pool.name END, " +
-        `level = CASE WHEN ${NEW} THEN COALESCE(excluded.level, rc_pool.level) ELSE COALESCE(rc_pool.level, excluded.level) END, ` +
-        ["fac", "la", "state", "pct", "verdict", "by"].map(pick).join(", ") + ", " +
-        `bs = CASE WHEN ${NEW} THEN COALESCE(excluded.bs, rc_pool.bs) ELSE COALESCE(rc_pool.bs, excluded.bs) END, ` +
-        `data = CASE WHEN ${NEW} THEN COALESCE(excluded.data, rc_pool.data) ELSE COALESCE(rc_pool.data, excluded.data) END, ` +
-        "checked = NULLIF(MAX(COALESCE(excluded.checked, 0), COALESCE(rc_pool.checked, 0)), 0), " +
-        "contacted_by = CASE WHEN COALESCE(excluded.contacted, 0) > COALESCE(rc_pool.contacted, 0) THEN excluded.contacted_by ELSE rc_pool.contacted_by END, " +
-        "contacted = NULLIF(MAX(COALESCE(excluded.contacted, 0), COALESCE(rc_pool.contacted, 0)), 0)";
-      const ops = list.map(x => {
-        const chk = n(x.checked) ? Math.min(now, n(x.checked)) : null, ct = n(x.contacted) ? Math.min(now, n(x.contacted)) : null;
-        const data = x.data && typeof x.data === "object" ? JSON.stringify(rcClean(x.data)) : null;
-        return DB.prepare(sql).bind(Number(x.pid), String(x.name || "").slice(0, 40), n(x.level), chk ? n(x.fac) : null, chk ? n(x.la) : null,
-          chk ? String(x.state || "").slice(0, 20) : null, n(x.bs), chk ? n(x.pct) : null, chk && VERD.includes(x.verdict) ? x.verdict : "",
-          chk, who.id, now, data, ct, ct ? String(who.name || "").slice(0, 40) : null);
-      });
-      for (let i = 0; i < ops.length; i += 100) await DB.batch(ops.slice(i, i + 100));
-      await rcPoolTrimData(DB, env);
-      await DB.prepare("DELETE FROM oc_snap WHERE env = 'hub' AND ds = 'rc:stats'").run().catch(() => {});   // the totals changed
-      return sxJson({ok: true, n: ops.length});
+      return sxJson({ok: true, n: await rcPoolMerge(env, DB, list, who, now)});
     }
     // {do:"contact", pid, name}: a leader messaged this player (Suite ✉ Message) - shared with every leader
     if (b.do === "contact") {
@@ -1609,7 +1579,7 @@ async function tornUser(key, selections) {
   const r = await fetch(`https://api.torn.com/user/?selections=${selections}&key=${encodeURIComponent(key)}&comment=${encodeURIComponent(API_COMMENT)}`);
   return r.json();
 }
-const publicEntry = e => e ? {opted: true, key: !!e.k, tos: e.tos === TOS_V, bs: e.bs, ws: e.ws, ready: !!e.ready, oc: !!e.oc, hub: !!e.hub, since: e.since, updated: e.updated} : {opted: false, key: false};   // (Dec 10 2026) no cw · (Dec 11) + hub · (Dec 14) + key / tos
+const publicEntry = e => e ? {opted: true, key: !!e.k, tos: tosOk(e.tos, TOS_V), bs: e.bs, ws: e.ws, ready: !!e.ready, oc: !!e.oc, hub: !!e.hub, since: e.since, updated: e.updated} : {opted: false, key: false};   // (Dec 10 2026) no cw · (Dec 11) + hub · (Dec 14) + key / tos
 // =====================================================================================================
 // 🛰 KEEP THE HUB UP TO DATE (Dec 11 2026). User: "B, with C. Opt in keys should be on the sharing page and should inform
 // users that it's used for keeping the HUB up to date with data." -> then: "Do not add sending a key through the Suite. The
@@ -2429,7 +2399,7 @@ async function tornProxy(env, req, url, who, path) {
   try { const {data} = await readOptin(env, false); e = data.members[String(Number(who.id))]; }
   catch (x) { return J({error: {code: 0, error: "The Hub couldn't read your key just now - try again in a minute."}}); }
   if (!e || !e.k) return J({error: {code: 0, error: "No key stored on the Hub - sign in again with a Limited API key (it's stored when you sign in)."}});
-  if (e.tos !== TOS_V) return J({error: {code: 0, error: "Agree to the key terms first - reload the Hub page."}});
+  if (!tosOk(e.tos, TOS_V)) return J({error: {code: 0, error: "Agree to the key terms first - reload the Hub page."}});
   const q = new URLSearchParams();
   for (const [k, v] of url.searchParams) if (TORN_PROXY_Q.has(k)) q.set(k, String(v).slice(0, 20));
   q.set("comment", API_COMMENT);
@@ -6036,9 +6006,83 @@ const RC_MAX_PUSH = 100, RC_MAX_ROWS = 10000, RC_NOTE_MAX = 500;   // (0.2.9: 2,
 const RC_FULL_MAX = 3000;              // rows that keep their full scouting snapshot; older ones keep only level (+ name, status, note)
 const RC_POOL_MAX = 500000;             // 🗃 recruit pool rows (Suite 0.2.8; 0.2.9: 500k) - a bare row (id, level...) is ~60 bytes
 let rcPoolReady = false;               // rc_pool created / altered in this Worker instance
+// 🗃 rc_pool table + its 0.2.9 / 0.2.10 columns, once per Worker instance (moved out of op "rcpool" Dec 28 2026 so the
+// Hub's own recruit checks - rcLeaderRoute check - can use it too)
+async function rcPoolEnsure(DB) {
+  if (rcPoolReady) return;
+  await DB.prepare("CREATE TABLE IF NOT EXISTS rc_pool (pid INTEGER PRIMARY KEY, name TEXT, level INTEGER, fac INTEGER, la INTEGER, " +
+    "state TEXT, bs INTEGER, pct REAL, verdict TEXT, checked INTEGER, by INTEGER, added INTEGER NOT NULL)").run();
+  await DB.prepare("CREATE INDEX IF NOT EXISTS rc_pool_lvl ON rc_pool (level)").run();
+  // 0.2.9 columns (user, Nov 14 2026: "Hub list should store more detailed information when its supplied ... keeping
+  // at minimum the user ID and level"; "Save a timestamp [of contact] and share this with all Suite users"):
+  //   data          the full scouting snapshot (rcClean - the same fields as the Recruitment list) when a leader's
+  //                 Suite sends one; dropped again for the oldest non-fitting rows past RC_POOL_DATA_MAX (the row,
+  //                 its id and level stay)
+  //   contacted, contacted_by   when a leader last messaged the player (any leader's Suite, or "contacted" on the list)
+  // 0.2.10: dnc = "don't contact" - the player was declined, joined or removed on the leaders' Recruitment list
+  // (user: "Shared don't-contact list: anyone marked declined or removed on the Hub list is hidden from every
+  // leader's pool"). Set / cleared by rcLeaderRoute + a manual re-send (rcScriptRoute).
+  for (const c of ["data TEXT", "contacted INTEGER", "contacted_by TEXT", "dnc INTEGER"])
+    await DB.prepare(`ALTER TABLE rc_pool ADD COLUMN ${c}`).run().catch(() => {});      // already there
+  await DB.prepare("CREATE INDEX IF NOT EXISTS rc_pool_cont ON rc_pool (contacted)").run().catch(() => {});
+  // (Nov 17 2026, D1 ROW READS - see RC_COUNT_MS) the don't-contact list is read through its own small index
+  // instead of scanning the whole pool
+  await DB.prepare("CREATE INDEX IF NOT EXISTS rc_pool_dnc ON rc_pool (dnc) WHERE dnc = 1").run().catch(() => {});
+  rcPoolReady = true;
+}
 const RC_POOL_DATA_MAX = 40000;        // rows that also keep the full scouting snapshot (~1 KB each) - oldest non-fits drop it first
 // a pool row for the Suite: data parsed (null when the row was compacted / never had one)
+// 🔎 (Dec 28 2026) Recruitment → Player list checks: 7 days fresh (user: "Checks stay fresh for 7 days"); the Suite's
+// "reuse another leader's check" window (RS_SHARED_FRESH) is the same 7 days
+const RC_CHECK_FRESH_MS = 7 * 864e5;
+// what the Player list shows of a pool row: score, verdict, battle stats, the check list and who / when
+function rcCheckView(r, names) {
+  let d = null; if (r.data) { try { d = JSON.parse(r.data); } catch (e) {} }
+  const by = Number(r.by) || null, at = Number(r.checked) || null;
+  return {at, by, by_name: by ? (names.get(by) || "#" + by) : null, fresh: !!at && Date.now() - at < RC_CHECK_FRESH_MS,
+    pct: r.pct == null ? null : Number(r.pct), verdict: r.verdict || "", state: r.state || "", la: r.la == null ? null : Number(r.la),
+    fac: r.fac == null ? null : Number(r.fac), bs: r.bs == null ? null : Number(r.bs), contacted: r.contacted ? Number(r.contacted) : null,
+    contacted_by: r.contacted_by || null, data: d ? {bsHuman: d.bsHuman || "", ff: d.ff, rwHits: d.rwHits, xpd: d.xpd, streak: d.streak, respect: d.respect,
+      attacksWon: d.attacksWon, refills: d.refills, lifeAvgSec: d.lifeAvgSec, age: d.age, factionName: d.factionName || "", enemies: d.enemies,
+      fit: d.fit || null, ver: d.ver || ""} : null};
+}
+// leader / member id -> name (for "checked by"), from the member list - empty when it can't be read
+async function rcNames(env) {
+  try { const m = await currentMembers(env, null); return new Map([...(m || new Map()).values()].map(x => [Number(x.id), String(x.name || "")])); }
+  catch (e) { return new Map(); }
+}
 function rcPoolRow(r) { let d = null; if (r.data) { try { d = JSON.parse(r.data); } catch (e) {} } return Object.assign({}, r, {data: d}); }
+// 🗃 MERGE check results into rc_pool (op rcpool "merge" from a leader's Suite, and since Dec 28 2026 the Hub's own
+// recruit checks): upsert keeping whichever side was checked LAST; contacted keeps the latest; data kept when the newer
+// side has none. list = [{pid, name, level, fac, la, state, bs, pct, verdict, checked (ms), contacted (ms), data?}]
+async function rcPoolMerge(env, DB, list, who, now) {
+  const n = v => (v == null || v === "" || !Number.isFinite(Number(v))) ? null : Number(v);
+  const VERD = ["fit", "near", "fail", "excl", ""];
+  await rcPoolRoom(DB, list.length, env);
+  const NEW = "COALESCE(excluded.checked, 0) > COALESCE(rc_pool.checked, 0)";
+  const pick = c => `${c} = CASE WHEN ${NEW} THEN excluded.${c} ELSE rc_pool.${c} END`;
+  const sql = "INSERT INTO rc_pool (pid, name, level, fac, la, state, bs, pct, verdict, checked, by, added, data, contacted, contacted_by) " +
+    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (pid) DO UPDATE SET " +
+    "name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE rc_pool.name END, " +
+    `level = CASE WHEN ${NEW} THEN COALESCE(excluded.level, rc_pool.level) ELSE COALESCE(rc_pool.level, excluded.level) END, ` +
+    ["fac", "la", "state", "pct", "verdict", "by"].map(pick).join(", ") + ", " +
+    `bs = CASE WHEN ${NEW} THEN COALESCE(excluded.bs, rc_pool.bs) ELSE COALESCE(rc_pool.bs, excluded.bs) END, ` +
+    `data = CASE WHEN ${NEW} THEN COALESCE(excluded.data, rc_pool.data) ELSE COALESCE(rc_pool.data, excluded.data) END, ` +
+    "checked = NULLIF(MAX(COALESCE(excluded.checked, 0), COALESCE(rc_pool.checked, 0)), 0), " +
+    "contacted_by = CASE WHEN COALESCE(excluded.contacted, 0) > COALESCE(rc_pool.contacted, 0) THEN excluded.contacted_by ELSE rc_pool.contacted_by END, " +
+    "contacted = NULLIF(MAX(COALESCE(excluded.contacted, 0), COALESCE(rc_pool.contacted, 0)), 0)";
+  const ops = list.map(x => {
+    const chk = n(x.checked) ? Math.min(now, n(x.checked)) : null, ct = n(x.contacted) ? Math.min(now, n(x.contacted)) : null;
+    const data = x.data && typeof x.data === "object" ? JSON.stringify(rcClean(x.data)) : null;
+    return DB.prepare(sql).bind(Number(x.pid), String(x.name || "").slice(0, 40), n(x.level), chk ? n(x.fac) : null, chk ? n(x.la) : null,
+      chk ? String(x.state || "").slice(0, 20) : null, n(x.bs), chk ? n(x.pct) : null, chk && VERD.includes(x.verdict) ? x.verdict : "",
+      chk, who.id, now, data, ct, ct ? String(who.name || "").slice(0, 40) : null);
+  });
+  for (let i = 0; i < ops.length; i += 100) await DB.batch(ops.slice(i, i + 100));
+  await rcPoolTrimData(DB, env);
+  await DB.prepare("DELETE FROM oc_snap WHERE env = 'hub' AND ds = 'rc:stats'").run().catch(() => {});   // the totals changed
+  return ops.length;
+}
 // make room for n new rows: never-checked rows with no level go first, then the oldest never-checked; checked rows,
 // contacted rows and their id + level are only removed when nothing else is left (they never are in practice at 500k)
 // D1 ROW READS (Nov 17 2026 - the free plan's daily allowance ran out and every Hub page answered 500; the day's top
@@ -6212,11 +6256,81 @@ async function rcLeaderRoute(env, req, who, sub) {
       levelMin: num("lmin", 1, 100), levelMax: num("lmax", 1, 100), ageMinDays: num("amin", 0, 100000), ageMaxDays: num("amax", 0, 100000),
       sort: ["level", "age", "name"].includes(q.get("sort")) ? q.get("sort") : "level", dir: q.get("dir") === "asc" ? "asc" : "desc",
       offset: num("offset", 0, 1e6) || 0, limit: 50, skip};
+    let out;
     try {
       // API: Heart Breakers Hub - Recruitment player list: Company Director Hub's saved Torn user/snapshot (no Torn call)
-      const out = await env.TCD.players(f);
-      return Response.json(Object.assign({ok: true}, out), H);
+      out = await env.TCD.players(f);
     } catch (e) { return bad("Couldn't read the Company Director Hub's player list.", 502); }
+    // 🔎 (Dec 28 2026) each player's saved check from the shared pool (rc_pool - Hub checks and leaders' Suite checks
+    // alike): one read for the page. fresh = checked within RC_CHECK_FRESH_MS (7 days); older checks still show, marked old.
+    const rows = out.rows || [], pids = rows.map(r => Number(r.id)).filter(Boolean);
+    if (pids.length) {
+      try {
+        await rcPoolEnsure(env.OC_DB);
+        const {results} = await env.OC_DB.prepare(`SELECT pid, level, fac, la, state, bs, pct, verdict, checked, by, data, contacted, contacted_by FROM rc_pool ` +
+          `WHERE pid IN (${pids.map(() => "?").join(",")})`).bind(...pids).all();
+        const byPid = new Map((results || []).map(r => [Number(r.pid), r])), names = await rcNames(env);
+        rows.forEach(r => { const c = byPid.get(Number(r.id)); if (c) r.chk = rcCheckView(c, names); });
+      } catch (e) { /* no pool yet - rows go out without checks */ }
+    }
+    return Response.json(Object.assign({ok: true, fresh_days: RC_CHECK_FRESH_MS / 864e5}, out), H);
+  }
+  // 🔎 CHECK A PLAYER (Dec 28 2026) - Recruitment → Player list → Check / Check this page. User: "If a leader searches in
+  // the HUB, use their keys for the info" + "Checks stay fresh for 7 days" + "3. Same" (the Suite's stats and score).
+  // POST rc/check (X-HB-Save: 1) {id, ff: {bs, bsHuman, ff} | null, has_ff, force}
+  //   - a check of this player from the last 7 days (any leader, Hub or Suite) is returned as it is - no Torn call -
+  //     unless force (the page's ↻ Re-check)
+  //   - otherwise ONE Torn call with THIS LEADER'S stored Hub key (encrypted, data/optin.json - leaders agreed to the
+  //     leaders' terms TOS_LV for this): v1 user/<id>?selections=profile,personalstats, the same call as the Suite's
+  //     Recruit Scout quick check
+  //   - battle stats: ff from the leader's own FFScouter key - the page asks ffscouter.com from the browser with the key
+  //     kept on that device (My data & sharing); it never comes to the Hub. Without one, an earlier estimate in the pool
+  //     is kept.
+  //   - scored with the leaders' shared criteria (rc_settings, the Suite's ⚙ Criteria) by gate/rc_score.js and merged
+  //     into rc_pool exactly like a Suite check (rcPoolMerge), so the Suite reuses it too.
+  // -> {ok, torn: true when Torn was asked, chk: {...}} | {ok: false, error, terms?: true, rate?: true}
+  if (req.method === "POST" && sub === "check") {
+    if (req.headers.get("X-HB-Save") !== "1") return bad("Missing header");
+    let b; try { b = await req.json(); } catch (e) { return bad("bad request"); }
+    const pid = Number(b && b.id);
+    if (!Number.isInteger(pid) || pid <= 0) return bad("Which player?");
+    const DB = env.OC_DB, now = Date.now();
+    await rcPoolEnsure(DB);
+    const cur = await DB.prepare("SELECT * FROM rc_pool WHERE pid = ?").bind(pid).first();
+    if (cur && !b.force && Number(cur.checked) > now - RC_CHECK_FRESH_MS && cur.data)
+      return Response.json({ok: true, torn: false, chk: rcCheckView(cur, await rcNames(env))}, H);
+    let e;
+    try { const {data} = await readOptin(env, false); e = data.members[String(Number(who.id))]; }
+    catch (x) { return bad("The Hub couldn't read your key just now - try again in a minute.", 503); }
+    if (!e || !e.k) return bad("No key stored on the Hub - sign in again with a Limited API key (it's stored when you sign in).");
+    if (!tosOk(e.tos, TOS_LV)) return Response.json({ok: false, terms: true, error: "Agree to the updated key terms first - reload this page."}, {status: 403});
+    let key; try { key = await openKey(env, e.k); } catch (x) { return bad("Your stored key couldn't be opened - sign in again."); }
+    let d;
+    try {
+      // API: Heart Breakers Hub - Recruitment check: a recruit's profile + personal stats with the leader's own stored key (1 call)
+      d = await (await fetch(`https://api.torn.com/user/${pid}?selections=profile,personalstats&key=${encodeURIComponent(key)}&comment=${encodeURIComponent(API_COMMENT)}`)).json();
+    } catch (x) { return bad("Couldn't reach Torn just now - try again in a minute.", 502); }
+    if (d && d.error) {
+      const code = Number(d.error.code);
+      if (code === 5) return Response.json({ok: false, rate: true, error: "Torn's rate limit for your key - wait a minute."}, {status: 429});
+      return bad(`Torn said: ${d.error.error || "error " + code}`, code === 6 ? 404 : 400);
+    }
+    const c = {quick: rcQuick(d, now), ff: null};
+    const f0 = b.ff && typeof b.ff === "object" ? b.ff : null;
+    if (f0) c.ff = {bs: f0.bs == null || !Number.isFinite(Number(f0.bs)) ? null : Number(f0.bs), bsHuman: String(f0.bsHuman || "").slice(0, 20),
+      ff: f0.ff == null || !Number.isFinite(Number(f0.ff)) ? null : Number(f0.ff), at: now};
+    else if (cur && cur.data) {                      // no FFScouter key on this device: keep the pool's earlier estimate
+      let od = null; try { od = JSON.parse(cur.data); } catch (x) {}
+      if (od && (od.bs != null || od.bsHuman)) c.ff = {bs: od.bs == null ? null : Number(od.bs), bsHuman: od.bsHuman || "", ff: od.ff == null ? null : Number(od.ff), at: Number(od.checkedAt) || now};
+    }
+    let crit = null;
+    try { const st = await DB.prepare("SELECT data FROM rc_settings WHERE id = 1").first(); crit = st ? (JSON.parse(st.data) || {}).crit : null; } catch (x) { crit = null; }
+    const cr = rcCrit(crit), fit = rcFit(c, cr, !!b.has_ff), q = c.quick;
+    await rcPoolMerge(env, DB, [{pid, name: q.name, level: q.level, fac: q.factionId, la: q.lastActionTs, state: q.state,
+      bs: c.ff && c.ff.bs != null ? Math.round(c.ff.bs) : null, pct: rcPct(fit), verdict: rcVerdict(c, fit, cr), checked: now, contacted: null,
+      data: rcData(c, fit, "Hub")}], who, now);
+    const row = await DB.prepare("SELECT * FROM rc_pool WHERE pid = ?").bind(pid).first();
+    return Response.json({ok: true, torn: true, chk: rcCheckView(row, await rcNames(env))}, H);
   }
   if (req.method === "POST" && sub === "update") {
     // a custom header can't be sent cross-site without CORS approval -> blocks other sites posting with the cookie

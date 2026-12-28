@@ -20,6 +20,19 @@
   account age range, donator ("we can add more later"); 50 players a page; our own members and the shared
   don't-contact list are left out. No Torn call from this page or for it. Filters are remembered on this browser
   (hb_rc_pl).
+  🔎 CHECKS (Dec 28 2026, user: "Need a way to search the stats of players on the list. Cached on the HUB for each player
+  entry." -> "If a leader searches in the HUB, use their keys for the info" / "2. Both" (one player + the whole page) /
+  "3. Same" (the Suite's stats + fit score) / "4. Checks stay fresh for 7 days. Activity can be updated from snapshot
+  records, if available"):
+    - every row shows the shared pool's saved check (rc_pool - from the Hub or any leader's Suite): fit score + verdict,
+      battle stats, RW hits, Xanax/day, streak, last seen, who checked and when; older than 7 days = marked old
+    - Check (one row) / 🔎 Check this page: POST rc/check one player at a time. A check from the last 7 days is reused
+      (no Torn call); otherwise the Hub reads Torn with THIS LEADER'S stored key (1 call), at most one call every
+      CHECK_GAP_MS (30 a minute) so the leader's other tools keep room. ↻ on a fresh row re-checks anyway.
+    - battle stats: the leader's own FFScouter key saved on THIS device (My data & sharing, localStorage hb_ffs_key) -
+      the page asks ffscouter.com directly (one call for the whole batch) and sends only the estimate to the Hub. No
+      key: battle stats come from an earlier check if there is one.
+    - "Active N/14 days": from the daily player files (Company Director Hub link) - no call, always current.
 -->
 <style>
 :root{--bg:#100a0b;--card:#170d0e;--edge:#5c1c1a;--gold:#e8be5a;--red:#e4382e;--sub:#9a9a9c;--green:#78c878}
@@ -62,6 +75,16 @@ a.b{display:inline-flex;align-items:center;background:#1a1012;color:#ddd;border:
 .nt{margin-top:8px}.nt .by{color:var(--sub);font-size:12px;margin-top:3px}
 .nt .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap}
 /* 🗂 player list (Dec 28 2026) */
+.pr .ck2{flex:0 0 100%;display:block;font-size:12.5px;color:#ccc;padding-left:54px;line-height:1.9}
+.pr .ck2 b{color:#fff}.pr .ck2 .old{color:var(--sub)}.pr .ck2 details{display:block}
+.pr .ck2 summary{cursor:pointer;color:var(--sub);font-size:12px;list-style:none}.pr .ck2 summary::-webkit-details-marker{display:none}
+.pr .ck2 .chk{margin-top:5px}
+.pr .vd{font-weight:700;border-radius:8px;padding:2px 8px;font-size:12px}
+.vd.fit{background:#173117;color:#9be29b}.vd.near{background:#3a2e12;color:var(--gold)}.vd.fail{background:#3a1414;color:#f08a84}.vd.excl{background:#2a1416;color:var(--sub)}
+.pr .go button.b{padding:6px 10px;min-height:34px;font-size:13px}
+.pchk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid #2a1416;font-size:13px}
+.pchk .note{color:var(--sub);flex:1;min-width:200px}
+@media (max-width:520px){.pr .ck2{padding-left:0}}
 .views{display:flex;justify-content:center;margin-bottom:12px}
 .pf{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;align-items:end}
 .pf label{display:flex;flex-direction:column;gap:4px;color:var(--sub);font-size:12px}
@@ -98,6 +121,8 @@ __MENU__
     <label>Order<select id="pdir"><option value="desc">High to low</option><option value="asc">Low to high</option></select></label>
   </div>
   <div class="bar" style="margin-top:10px"><button class="b" id="pgo" type="button">Search</button><span class="cnt" id="pcnt"></span></div>
+  <div class="pchk"><button class="b alt" id="pcall" type="button">🔎 Check this page</button><button class="b alt" id="pstop" type="button" hidden>Stop</button>
+    <span class="note" id="pffs"></span></div>
   <div class="msg" id="pmsg"></div>
 </div>
 <div class="card pl" id="plist"><div class="empty">Loading…</div></div>
@@ -288,7 +313,7 @@ const SUB_SHARED = $("vsub").textContent;
 let V = "shared", PL = {nf: true, don: false, lmin: "", lmax: "", amin: "", amax: "", sort: "level", dir: "desc", offset: 0};
 try { V = localStorage.getItem("hb_rc_view") === "players" ? "players" : "shared"; } catch (e) {}
 try { PL = Object.assign(PL, JSON.parse(localStorage.getItem("hb_rc_pl") || "{}"), {offset: 0}); } catch (e) {}
-let PLOADED = false, PBUSY = false;
+let PLOADED = false, PBUSY = false, PROWS = [], PACT = 0;
 function pSay(t, ok) { $("pmsg").textContent = t || ""; $("pmsg").className = "msg " + (ok ? "ok" : "bad"); }
 function showView() {
   document.querySelectorAll("#vw button").forEach(b => b.classList.toggle("on", b.dataset.v === V));
@@ -307,9 +332,26 @@ function pRead() {
   PL.sort = $("psort").value; PL.dir = $("pdir").value;
   try { localStorage.setItem("hb_rc_pl", JSON.stringify(Object.assign({}, PL, {offset: 0}))); } catch (e) {}
 }
+const VNAME = {fit: "Fit", near: "Near", fail: "Doesn't fit", excl: "Excluded"};
+function chkLine(c) {
+  if (!c) return "";
+  const d = c.data || {}, f = d.fit || {}, s = [];
+  if (c.verdict) s.push(`<span class="vd ${esc(c.verdict)}">${esc(VNAME[c.verdict] || c.verdict)}${c.pct != null ? " · " + Math.round(c.pct) + "%" : ""}</span>`);
+  s.push(`BS <b>${c.bs != null ? esc(d.bsHuman || big(c.bs)) : "?"}</b>`);
+  if (d.rwHits != null) s.push(`RW hits <b>${big(d.rwHits)}</b>`);
+  if (d.xpd != null) s.push(`Xan/day <b>${Number(d.xpd).toFixed(2)}</b>`);
+  if (d.streak != null) s.push(`Streak <b>${esc(d.streak)}d</b>`);
+  if (c.la) s.push(`Seen <b>${ago(c.la * 1000)}</b>`);
+  if (c.state && c.state !== "Okay") s.push(`<span class="pill r">${esc(c.state)}</span>`);
+  s.push(`<span class="${c.fresh ? "" : "old"}">checked ${ago(c.at)}${c.by_name ? " by " + esc(c.by_name) : ""}${c.fresh ? "" : " · old"}</span>`);
+  if (c.contacted) s.push(`<span class="pill y">Contacted ${ago(c.contacted)}${c.contacted_by ? " by " + esc(c.contacted_by) : ""}</span>`);
+  const checks = (f.checks || []).map(x => `<span class="pill ${x.state === "pass" ? "g" : x.state === "near" ? "y" : x.state === "fail" ? "r" : ""}">${esc(x.label)} ${esc(x.value)}</span>`).join("");
+  return `<div class="ck2">${s.join(" · ")}${checks ? `<details><summary>▸ ${esc(f.pass)}/${esc(f.total)} checks passed</summary><div class="chk">${checks}</div></details>` : ""}</div>`;
+}
 function pRow(p) {
   const days = p.signed_up ? Math.floor((Date.now() / 1000 - Number(p.signed_up)) / 86400) : null;
   const pills = [days == null ? "" : `<span class="pill">${big(days)}d old</span>`,
+    p.active != null && PACT ? `<span class="pill ${p.active ? "" : "r"}">Active ${esc(p.active)}/${esc(PACT)} days</span>` : "",
     p.donator ? `<span class="pill y">Donator</span>` : "",
     Number(p.faction) ? `<span class="pill r">In a faction</span>` : `<span class="pill g">No faction</span>`,
     Number(p.company) ? `<span class="pill">Employed</span>` : "",
@@ -318,8 +360,9 @@ function pRow(p) {
   return `<div class="pr"><span class="lv">Lv ${esc(p.level)}</span>
     <a class="nm" href="https://www.torn.com/profiles.php?XID=${id}" target="_blank" rel="noopener">${esc(p.name || "Player " + p.id)}</a>
     <span class="id">[${esc(p.id)}]</span>${pills}
-    <span class="go"><a class="b" href="https://www.torn.com/profiles.php?XID=${id}" target="_blank" rel="noopener">Profile</a>
-      <a class="b" href="https://www.torn.com/messages.php#/p=compose&XID=${id}" target="_blank" rel="noopener">✉ Message</a></span></div>`;
+    <span class="go"><button class="b alt" type="button" data-chk="${esc(p.id)}" title="${p.chk && p.chk.fresh ? "Checked in the last 7 days - check again anyway" : "Check this player"}">${p.chk && p.chk.fresh ? "↻" : "🔎 Check"}</button>
+      <a class="b" href="https://www.torn.com/profiles.php?XID=${id}" target="_blank" rel="noopener">Profile</a>
+      <a class="b" href="https://www.torn.com/messages.php#/p=compose&XID=${id}" target="_blank" rel="noopener">✉ Message</a></span>${chkLine(p.chk)}</div>`;
 }
 async function pLoad() {
   if (PBUSY) return; PBUSY = true; $("pgo").disabled = true;
@@ -331,6 +374,7 @@ async function pLoad() {
     if (!r.ok || !j.ok) throw new Error(j.error || "couldn't load (" + r.status + ")");
     PLOADED = true;
     const rows = j.rows || [], total = Number(j.total) || 0;
+    PROWS = rows; PACT = Number(j.act_of) || 0;
     $("plist").innerHTML = rows.length ? rows.map(pRow).join("")
       : `<div class="empty">${j.day ? "Nobody matches these filters." : "The Company Director Hub hasn't saved Torn's player list yet."}</div>`;
     $("pcnt").textContent = j.day ? `${big(total)} match · Torn's list of ${esc(j.day)} (${big(j.pool)} players)` : "";
@@ -347,6 +391,76 @@ $("pgo").addEventListener("click", () => { pRead(); PL.offset = 0; pLoad(); });
 $("v-players").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.tagName === "INPUT") { pRead(); PL.offset = 0; pLoad(); } });
 $("pprev").addEventListener("click", () => { PL.offset = Math.max(0, PL.offset - 50); pLoad(); window.scrollTo(0, 0); });
 $("pnext").addEventListener("click", () => { PL.offset += 50; pLoad(); window.scrollTo(0, 0); });
+// 🔎 CHECKS (Dec 28 2026) - see the top comment
+const CHECK_GAP_MS = 2000;                                  // one Torn call every 2 s at most (30 a minute, the leader's key)
+const ffsKey = () => { try { return localStorage.getItem("hb_ffs_key") || ""; } catch (e) { return ""; } };
+let CSTOP = false, CBUSY = false;
+function ffsNote() {
+  $("pffs").innerHTML = ffsKey() ? "Battle stats from your FFScouter key (kept on this device)."
+    : `No FFScouter key on this device - battle stats come from earlier checks only. Add yours on <a href="/m/my-data.html" style="color:var(--gold)">My data &amp; sharing</a>.`;
+}
+// the leader's OWN FFScouter key, straight to ffscouter.com (one call, up to 200 players) -> {id: {bs, bsHuman, ff}}
+async function ffsFor(ids) {
+  const key = ffsKey(), out = {}; if (!key || !ids.length) return null;
+  try {
+    // API: Heart Breakers Hub - Recruitment checks (FFScouter get-stats with the leader's OWN key, straight to ffscouter.com)
+    const r = await fetch("https://ffscouter.com/api/v1/get-stats?" + new URLSearchParams({key, targets: ids.slice(0, 200).join(",")}), {cache: "no-store"});
+    const d = await r.json();
+    if (!Array.isArray(d)) { pSay("FFScouter: " + ((d && (d.error && (d.error.message || d.error))) || "no answer") + " - checking without battle stats."); return null; }
+    ids.forEach(id => { out[id] = {bs: null, bsHuman: "", ff: null}; });          // asked, no estimate -> "no est."
+    d.forEach(x => { if (x && x.player_id) out[String(x.player_id)] = {bs: x.bs_estimate == null ? null : x.bs_estimate, bsHuman: x.bs_estimate_human || "", ff: x.fair_fight == null ? null : x.fair_fight}; });
+    return out;
+  } catch (e) { pSay("Couldn't reach FFScouter - checking without battle stats."); return null; }
+}
+function pRedraw(id) {
+  const i = PROWS.findIndex(r => String(r.id) === String(id)); if (i < 0) return;
+  const el = $("plist").querySelectorAll(".pr")[i]; if (el) el.outerHTML = pRow(PROWS[i]);
+}
+async function checkOne(id, ff, force) {
+  const r = await fetch("rc/check", {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json", "X-HB-Save": "1"},
+    body: JSON.stringify({id: Number(id), ff: ff || null, has_ff: !!ffsKey(), force: !!force})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) { const e = new Error(j.error || "check failed (" + r.status + ")"); e.rate = !!j.rate; e.terms = !!j.terms; e.skip = r.status === 404; throw e; }
+  return j;
+}
+async function runChecks(ids, force) {
+  if (CBUSY || !ids.length) return; CBUSY = true; CSTOP = false;
+  $("pcall").disabled = true; $("pstop").hidden = false;
+  let done = 0, calls = 0, reused = 0, last = 0;
+  try {
+    pSay(`Checking ${ids.length}…`, true);
+    const ff = await ffsFor(ids);
+    for (const id of ids) {
+      if (CSTOP) break;
+      const wait = last + CHECK_GAP_MS - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
+      try {
+        const j = await checkOne(id, ff ? ff[id] : null, force);
+        if (j.torn) { calls++; last = Date.now(); } else reused++;
+        const row = PROWS.find(r => String(r.id) === String(id)); if (row) { row.chk = j.chk; pRedraw(id); }
+      } catch (e) {
+        if (e.terms || /key/i.test(e.message) && !e.skip) { pSay(e.message); break; }
+        if (e.rate) { pSay("Torn's rate limit for your key - pausing a minute…"); await new Promise(r => setTimeout(r, 60000)); last = Date.now(); continue; }
+        last = Date.now();                                        // a player Torn won't show: skipped
+      }
+      done++;
+      if (!CSTOP) pSay(`Checked ${done}/${ids.length} · ${calls} Torn call${calls === 1 ? "" : "s"}${reused ? ` · ${reused} from recent checks` : ""}`, true);
+    }
+    if (CSTOP) pSay(`Stopped after ${done} of ${ids.length}.`, true);
+  } finally { CBUSY = false; $("pcall").disabled = false; $("pstop").hidden = true; }
+}
+$("plist").addEventListener("click", e => {
+  const b = e.target.closest("button[data-chk]"); if (!b) return;
+  const row = PROWS.find(r => String(r.id) === b.dataset.chk);
+  runChecks([b.dataset.chk], !!(row && row.chk && row.chk.fresh));
+});
+$("pcall").addEventListener("click", () => {
+  const ids = PROWS.filter(r => !(r.chk && r.chk.fresh)).map(r => String(r.id));
+  if (!ids.length) return pSay("Everyone on this page was checked in the last 7 days.", true);
+  if (!confirm(`Check ${ids.length} player${ids.length === 1 ? "" : "s"}? Up to ${ids.length} Torn calls with your stored key (about ${Math.ceil(ids.length * CHECK_GAP_MS / 60000)} min).`)) return;
+  runChecks(ids, false);
+});
+$("pstop").addEventListener("click", () => { CSTOP = true; });
+ffsNote();
 pForm(); showView();
 </script>
 </body></html>
