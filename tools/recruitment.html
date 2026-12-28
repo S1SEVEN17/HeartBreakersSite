@@ -13,6 +13,13 @@
   this page - the scouting figures are the script's snapshot at the time it was sent ("checked ... ago").
   Contract: project doc claude/recruitment-hub-contract.md.
   Placeholders: __CONFIG__ ({gate}), __MENU__.
+  PLAYER LIST (Dec 28 2026, user: "Can I use the same user/snapshot data from the Company Console Script HUB as the
+  recruitment tool database? I don't want to re-pull this data ... This only needs to be available on the HUB."):
+  the "Player list" view reads Torn's daily active-player file that the Company Director Hub already saves
+  (GET rc/players.json - worker.js rcLeaderRoute, over the private TCD link). Filters: no faction, level range,
+  account age range, donator ("we can add more later"); 50 players a page; our own members and the shared
+  don't-contact list are left out. No Torn call from this page or for it. Filters are remembered on this browser
+  (hb_rc_pl).
 -->
 <style>
 :root{--bg:#100a0b;--card:#170d0e;--edge:#5c1c1a;--gold:#e8be5a;--red:#e4382e;--sub:#9a9a9c;--green:#78c878}
@@ -54,11 +61,50 @@ a.b{display:inline-flex;align-items:center;background:#1a1012;color:#ddd;border:
 .ctl .who{flex:1;min-width:140px;font-size:13px}
 .nt{margin-top:8px}.nt .by{color:var(--sub);font-size:12px;margin-top:3px}
 .nt .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap}
+/* 🗂 player list (Dec 28 2026) */
+.views{display:flex;justify-content:center;margin-bottom:12px}
+.pf{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;align-items:end}
+.pf label{display:flex;flex-direction:column;gap:4px;color:var(--sub);font-size:12px}
+.pf .rng{display:flex;gap:6px;align-items:center}.pf .rng span{color:var(--sub)}
+.pf input[type=number]{width:100%;min-width:0;background:#1a1012;color:#eee;border:1px solid var(--edge);border-radius:7px;padding:8px;font:14px system-ui;min-height:38px}
+.pf label.ck{flex-direction:row;align-items:center;gap:8px;color:#ddd;font-size:14px;min-height:38px}
+.pf label.ck input{width:18px;height:18px;accent-color:var(--red)}
+.pl{padding:4px 0;overflow:hidden}
+.pr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 14px;border-top:1px solid #2a1416}
+.pr:first-child{border-top:0}
+.pr a.nm{color:#fff;font-weight:700;text-decoration:none;min-width:0;overflow-wrap:anywhere}.pr a.nm:hover{text-decoration:underline}
+.pr .lv{color:var(--gold);font-weight:700;min-width:46px}
+.pr .go{margin-left:auto;display:flex;gap:6px}
+.pr .go a.b{padding:6px 10px;min-height:34px;font-size:13px}
+.pg{display:flex;gap:8px;align-items:center;justify-content:center;margin:4px 0 14px}
 </style></head><body>
 __MENU__
 <h1>Recruitment</h1>
-<div class="sub">Recruits shared from the Torn Recruit Scout script. Claim one before messaging so leaders don't double up.</div>
+<div class="sub" id="vsub">Recruits shared from the Torn Recruit Scout script. Claim one before messaging so leaders don't double up.</div>
 
+<div class="views"><div class="seg" id="vw">
+  <button type="button" data-v="shared">🤝 Shared recruits</button>
+  <button type="button" data-v="players">🗂 Player list</button>
+</div></div>
+
+<div id="v-players" hidden>
+<div class="card">
+  <div class="pf">
+    <label class="ck"><input type="checkbox" id="pnf"> No faction</label>
+    <label class="ck"><input type="checkbox" id="pdon"> Donator</label>
+    <label>Level<span class="rng"><input type="number" id="plmin" min="1" max="100" placeholder="min" inputmode="numeric"><span>–</span><input type="number" id="plmax" min="1" max="100" placeholder="max" inputmode="numeric"></span></label>
+    <label>Account age (days)<span class="rng"><input type="number" id="pamin" min="0" placeholder="min" inputmode="numeric"><span>–</span><input type="number" id="pamax" min="0" placeholder="max" inputmode="numeric"></span></label>
+    <label>Sort<select id="psort"><option value="level">Level</option><option value="age">Account age</option><option value="name">Name</option></select></label>
+    <label>Order<select id="pdir"><option value="desc">High to low</option><option value="asc">Low to high</option></select></label>
+  </div>
+  <div class="bar" style="margin-top:10px"><button class="b" id="pgo" type="button">Search</button><span class="cnt" id="pcnt"></span></div>
+  <div class="msg" id="pmsg"></div>
+</div>
+<div class="card pl" id="plist"><div class="empty">Loading…</div></div>
+<div class="pg"><button class="b alt" id="pprev" type="button">‹ Prev</button><span class="cnt" id="ppage" style="margin:0"></span><button class="b alt" id="pnext" type="button">Next ›</button></div>
+</div>
+
+<div id="v-shared">
 <div class="card">
   <div class="bar">
     <div class="seg" id="fs">
@@ -84,6 +130,7 @@ __MENU__
 </div>
 
 <div id="list"><div class="empty">Loading…</div></div>
+</div>
 
 <script>
 const CONF = __CONFIG__;
@@ -236,5 +283,70 @@ load();
 const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
 setInterval(() => { if (!document.hidden && !typing()) load(true); }, 20000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !typing()) load(true); });
+// 🗂 PLAYER LIST (Dec 28 2026) - Torn's daily active-player file saved by the Company Director Hub (see the top comment)
+const SUB_SHARED = $("vsub").textContent;
+let V = "shared", PL = {nf: true, don: false, lmin: "", lmax: "", amin: "", amax: "", sort: "level", dir: "desc", offset: 0};
+try { V = localStorage.getItem("hb_rc_view") === "players" ? "players" : "shared"; } catch (e) {}
+try { PL = Object.assign(PL, JSON.parse(localStorage.getItem("hb_rc_pl") || "{}"), {offset: 0}); } catch (e) {}
+let PLOADED = false, PBUSY = false;
+function pSay(t, ok) { $("pmsg").textContent = t || ""; $("pmsg").className = "msg " + (ok ? "ok" : "bad"); }
+function showView() {
+  document.querySelectorAll("#vw button").forEach(b => b.classList.toggle("on", b.dataset.v === V));
+  $("v-shared").hidden = V !== "shared"; $("v-players").hidden = V !== "players";
+  $("vsub").textContent = V === "players" ? "Every active Torn player from Torn's daily list - the copy the Company Director Hub already keeps. Members and the don't-contact list are left out." : SUB_SHARED;
+  if (V === "players" && !PLOADED) pLoad();
+}
+function pForm() {
+  $("pnf").checked = !!PL.nf; $("pdon").checked = !!PL.don;
+  ["lmin", "lmax", "amin", "amax"].forEach(k => { $("p" + k).value = PL[k] == null ? "" : PL[k]; });
+  $("psort").value = PL.sort; $("pdir").value = PL.dir;
+}
+function pRead() {
+  PL.nf = $("pnf").checked; PL.don = $("pdon").checked;
+  ["lmin", "lmax", "amin", "amax"].forEach(k => { PL[k] = $("p" + k).value.trim(); });
+  PL.sort = $("psort").value; PL.dir = $("pdir").value;
+  try { localStorage.setItem("hb_rc_pl", JSON.stringify(Object.assign({}, PL, {offset: 0}))); } catch (e) {}
+}
+function pRow(p) {
+  const days = p.signed_up ? Math.floor((Date.now() / 1000 - Number(p.signed_up)) / 86400) : null;
+  const pills = [days == null ? "" : `<span class="pill">${big(days)}d old</span>`,
+    p.donator ? `<span class="pill y">Donator</span>` : "",
+    Number(p.faction) ? `<span class="pill r">In a faction</span>` : `<span class="pill g">No faction</span>`,
+    Number(p.company) ? `<span class="pill">Employed</span>` : "",
+    Number(p.spouse) ? `<span class="pill">Married</span>` : ""].join("");
+  const id = encodeURIComponent(p.id);
+  return `<div class="pr"><span class="lv">Lv ${esc(p.level)}</span>
+    <a class="nm" href="https://www.torn.com/profiles.php?XID=${id}" target="_blank" rel="noopener">${esc(p.name || "Player " + p.id)}</a>
+    <span class="id">[${esc(p.id)}]</span>${pills}
+    <span class="go"><a class="b" href="https://www.torn.com/profiles.php?XID=${id}" target="_blank" rel="noopener">Profile</a>
+      <a class="b" href="https://www.torn.com/messages.php#/p=compose&XID=${id}" target="_blank" rel="noopener">✉ Message</a></span></div>`;
+}
+async function pLoad() {
+  if (PBUSY) return; PBUSY = true; $("pgo").disabled = true;
+  const q = new URLSearchParams({nf: PL.nf ? "1" : "0", don: PL.don ? "1" : "0", sort: PL.sort, dir: PL.dir, offset: String(PL.offset)});
+  for (const k of ["lmin", "lmax", "amin", "amax"]) if (PL[k] !== "" && PL[k] != null) q.set(k, PL[k]);
+  try {
+    const r = await fetch("rc/players.json?" + q, {cache: "no-store", credentials: "same-origin"});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || "couldn't load (" + r.status + ")");
+    PLOADED = true;
+    const rows = j.rows || [], total = Number(j.total) || 0;
+    $("plist").innerHTML = rows.length ? rows.map(pRow).join("")
+      : `<div class="empty">${j.day ? "Nobody matches these filters." : "The Company Director Hub hasn't saved Torn's player list yet."}</div>`;
+    $("pcnt").textContent = j.day ? `${big(total)} match · Torn's list of ${esc(j.day)} (${big(j.pool)} players)` : "";
+    const pages = Math.max(1, Math.ceil(total / 50)), page = Math.floor(PL.offset / 50) + 1;
+    $("ppage").textContent = `Page ${page} of ${pages}`;
+    $("pprev").disabled = PL.offset <= 0; $("pnext").disabled = PL.offset + 50 >= total;
+    pSay("");
+  } catch (e) { pSay("Couldn't load the player list: " + e.message); }
+  finally { PBUSY = false; $("pgo").disabled = false; }
+}
+document.querySelectorAll("#vw button").forEach(b => b.addEventListener("click", () => {
+  V = b.dataset.v; try { localStorage.setItem("hb_rc_view", V); } catch (e) {} showView(); }));
+$("pgo").addEventListener("click", () => { pRead(); PL.offset = 0; pLoad(); });
+$("v-players").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.tagName === "INPUT") { pRead(); PL.offset = 0; pLoad(); } });
+$("pprev").addEventListener("click", () => { PL.offset = Math.max(0, PL.offset - 50); pLoad(); window.scrollTo(0, 0); });
+$("pnext").addEventListener("click", () => { PL.offset += 50; pLoad(); window.scrollTo(0, 0); });
+pForm(); showView();
 </script>
 </body></html>
