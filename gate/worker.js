@@ -6201,7 +6201,7 @@ async function rcLeaderRoute(env, req, who, sub) {
   // Our own members are always left out, and so is the shared don't-contact list (rc_pool.dnc - user, Suite 0.2.10:
   // "anyone marked declined or removed on the Hub list is hidden from every leader's pool").
   if (req.method === "GET" && sub === "players.json") {
-    if (!env.TCD || typeof env.TCD.players !== "function") return bad("The link to the Company Director Hub isn't set up yet.", 503);
+    if (!env.TCD) return bad("The link to the Company Director Hub isn't set up yet.", 503);
     const q = new URL(req.url).searchParams, num = (k, lo, hi) => { const v = q.get(k); if (v == null || v === "") return null;
       const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : null; };
     let skip = [];
