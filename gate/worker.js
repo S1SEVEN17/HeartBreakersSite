@@ -6187,6 +6187,37 @@ async function rcLeaderRoute(env, req, who, sub) {
     const recruits = rows.map(r => { let d = {}; try { d = JSON.parse(r.data); } catch (e) {} return Object.assign({}, r, {data: d}); });
     return Response.json({ok: true, recruits, me: {id: who.id, name: who.name}}, H);
   }
+  // 🗂 PLAYER LIST (Dec 28 2026). User: "Can I use the same user/snapshot data from the Company Console Script HUB as the
+  // recruitment tool database? I don't want to re-pull this data if I can use the already-saved data. This only needs
+  // to be available on the HUB." Chose the private link between the two Hubs; filters: no faction, level range,
+  // account age range, donator ("we can add more later"); no extra snapshot columns kept.
+  // The Company Director Hub (tcd-hub, same Cloudflare account) already pulls Torn's daily v2 user/snapshot (every
+  // active player) and keeps it in its own database (recruit_pool). This Worker reads it over the service binding TCD
+  // (wrangler.toml [[services]], entrypoint FactionRecruits) - a Worker-to-Worker call with no public address, so the
+  // Company Hub's other data (its users' keys included) is never reachable from here. NO Torn call is made by either Hub
+  // for this page - it's the file the Company Hub saved anyway.
+  // GET rc/players.json?nf=1&lmin=&lmax=&amin=&amax=&don=1&sort=level|age|name&dir=asc|desc&offset=
+  //   -> {ok, day, pool, total, rows: [{id, name, level, signed_up, faction, donator, company, spouse}], offset}
+  // Our own members are always left out, and so is the shared don't-contact list (rc_pool.dnc - user, Suite 0.2.10:
+  // "anyone marked declined or removed on the Hub list is hidden from every leader's pool").
+  if (req.method === "GET" && sub === "players.json") {
+    if (!env.TCD) return bad("The link to the Company Director Hub isn't set up yet.", 503);
+    const q = new URL(req.url).searchParams, num = (k, lo, hi) => { const v = q.get(k); if (v == null || v === "") return null;
+      const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : null; };
+    let skip = [];
+    try {
+      skip = ((await env.OC_DB.prepare("SELECT pid FROM rc_pool WHERE dnc = 1 LIMIT 5000").all()).results || []).map(r => Number(r.pid));
+    } catch (e) { skip = []; }                                // no shared pool table yet
+    const f = {noFaction: q.get("nf") === "1", donator: q.get("don") === "1", exceptFaction: Number(env.FACTION_ID) || 0,
+      levelMin: num("lmin", 1, 100), levelMax: num("lmax", 1, 100), ageMinDays: num("amin", 0, 100000), ageMaxDays: num("amax", 0, 100000),
+      sort: ["level", "age", "name"].includes(q.get("sort")) ? q.get("sort") : "level", dir: q.get("dir") === "asc" ? "asc" : "desc",
+      offset: num("offset", 0, 1e6) || 0, limit: 50, skip};
+    try {
+      // API: Heart Breakers Hub - Recruitment player list: Company Director Hub's saved Torn user/snapshot (no Torn call)
+      const out = await env.TCD.players(f);
+      return Response.json(Object.assign({ok: true}, out), H);
+    } catch (e) { return bad("Couldn't read the Company Director Hub's player list.", 502); }
+  }
   if (req.method === "POST" && sub === "update") {
     // a custom header can't be sent cross-site without CORS approval -> blocks other sites posting with the cookie
     if (req.headers.get("X-HB-Save") !== "1") return bad("Missing header");

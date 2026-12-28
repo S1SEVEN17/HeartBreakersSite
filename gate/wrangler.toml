@@ -22,6 +22,14 @@ FACTION_ID = "51384"
 # LEADER_POSITIONS comes from config.json gate.leader_positions (passed by the deploy)
 # Secrets (wrangler secret put, by the Gatekeeper secrets workflow): MEMBER_DIR, LEADER_DIR, SESSION_SECRET (optional)
 
+# 🗂 Recruitment player list (Dec 28 2026): read-only link to the Company Director Hub (tcd-hub, same Cloudflare
+# account), which already saves Torn's daily user/snapshot. A service binding has no public address; the named
+# entrypoint FactionRecruits (tcd-hub worker.js) only answers the player list - nothing else of that Hub is reachable.
+[[services]]
+binding = "TCD"
+service = "tcd-hub"
+entrypoint = "FactionRecruits"
+
 # Faction Chain Watch (Nov 2026): one ChainRoom Durable Object per faction (gate/chainroom.js). SQLite-backed,
 # which is what the Workers Free plan allows. The migration tag must never change once deployed.
 [[durable_objects.bindings]]
