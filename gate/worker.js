@@ -1036,7 +1036,12 @@ async function sxRoute(env, ctx, req) {
       return sxJson({ok: true, pids: (results || []).map(r => Number(r.pid))});
     }
     if (b.do === "forget") {
-      const p = ids(b.pids); if (p.length) await DB.prepare(`DELETE FROM rc_pool WHERE pid IN (${p.map(() => "?").join(",")})`).bind(...p).run();
+      // (Dec 28 2026) a player on the shared don't-contact list keeps a bare row (id, name, the flag) so they stay hidden
+      // for every leader - only their scouting data / check is cleared. Everyone else is deleted as before.
+      const p = ids(b.pids), qm = p.map(() => "?").join(",");
+      if (p.length) await DB.batch([
+        DB.prepare(`DELETE FROM rc_pool WHERE pid IN (${qm}) AND (dnc IS NULL OR dnc = 0)`).bind(...p),
+        DB.prepare(`UPDATE rc_pool SET data = NULL, checked = NULL, pct = NULL, verdict = NULL, bs = NULL WHERE pid IN (${qm}) AND dnc = 1`).bind(...p)]);
       return sxJson({ok: true, n: p.length});
     }
     if (b.do === "stats") {
@@ -6022,7 +6027,9 @@ async function rcPoolEnsure(DB) {
   // 0.2.10: dnc = "don't contact" - the player was declined, joined or removed on the leaders' Recruitment list
   // (user: "Shared don't-contact list: anyone marked declined or removed on the Hub list is hidden from every
   // leader's pool"). Set / cleared by rcLeaderRoute + a manual re-send (rcScriptRoute).
-  for (const c of ["data TEXT", "contacted INTEGER", "contacted_by TEXT", "dnc INTEGER"])
+  // (Dec 28 2026) dnc_by / dnc_at: who put the player on (or took them off) the don't-contact list and when - shown in
+  // Recruitment → Player list → 🙈 Hidden (null on rows marked before this: declined / joined / removed on the list)
+  for (const c of ["data TEXT", "contacted INTEGER", "contacted_by TEXT", "dnc INTEGER", "dnc_by TEXT", "dnc_at INTEGER"])
     await DB.prepare(`ALTER TABLE rc_pool ADD COLUMN ${c}`).run().catch(() => {});      // already there
   await DB.prepare("CREATE INDEX IF NOT EXISTS rc_pool_cont ON rc_pool (contacted)").run().catch(() => {});
   // (Nov 17 2026, D1 ROW READS - see RC_COUNT_MS) the don't-contact list is read through its own small index
@@ -6104,7 +6111,10 @@ async function rcPoolRoom(DB, n, env) {
   c = await rcPoolCounts(DB, env, true);
   let over = c.total + n - RC_POOL_MAX;
   if (over <= 0) return;
-  for (const w of ["checked IS NULL AND contacted IS NULL AND level IS NULL", "checked IS NULL AND contacted IS NULL"]) {
+  // (Dec 28 2026) rows on the don't-contact list are never deleted to make room - user: hidden players must stay hidden
+  // "even after later updates to the list"
+  for (const w of ["checked IS NULL AND contacted IS NULL AND level IS NULL AND (dnc IS NULL OR dnc = 0)",
+                   "checked IS NULL AND contacted IS NULL AND (dnc IS NULL OR dnc = 0)"]) {
     const r = await DB.prepare(`DELETE FROM rc_pool WHERE pid IN (SELECT pid FROM rc_pool WHERE ${w} ORDER BY added LIMIT ?)`).bind(over).run();
     over -= Number((r && r.meta && r.meta.changes) || 0); if (over <= 0) return;
   }
@@ -6250,7 +6260,9 @@ async function rcLeaderRoute(env, req, who, sub) {
       const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : null; };
     let skip = [];
     try {
-      skip = ((await env.OC_DB.prepare("SELECT pid FROM rc_pool WHERE dnc = 1 LIMIT 5000").all()).results || []).map(r => Number(r.pid));
+      // (Dec 28 2026) up to 20000 hidden / don't-contact players (FactionRecruits.players takes as many) - raised from 5000
+      // so hidden players stay hidden as the list grows
+      skip = ((await env.OC_DB.prepare("SELECT pid FROM rc_pool WHERE dnc = 1 LIMIT 20000").all()).results || []).map(r => Number(r.pid));
     } catch (e) { skip = []; }                                // no shared pool table yet
     const f = {noFaction: q.get("nf") === "1", donator: q.get("don") === "1", exceptFaction: Number(env.FACTION_ID) || 0,
       levelMin: num("lmin", 1, 100), levelMax: num("lmax", 1, 100), ageMinDays: num("amin", 0, 100000), ageMaxDays: num("amax", 0, 100000),
@@ -6274,6 +6286,41 @@ async function rcLeaderRoute(env, req, who, sub) {
       } catch (e) { /* no pool yet - rows go out without checks */ }
     }
     return Response.json(Object.assign({ok: true, fresh_days: RC_CHECK_FRESH_MS / 864e5}, out), H);
+  }
+  // 🙈 HIDE / UNHIDE (Dec 28 2026). User: "Add the ability to hide/ignore players from the list. This should be retained
+  // and continue to apply even after later updates to the list." Chose: hidden for EVERY leader, and on the existing
+  // shared don't-contact list (rc_pool.dnc) - so the Suite's Recruit tab and pool skip them too (op rcpool "dnc").
+  // Kept for good: a hide inserts a bare pool row when the player has none; rows with dnc = 1 are never deleted to make
+  // room (rcPoolRoom) nor by a Suite "forget"; the daily player files never touch rc_pool; a Suite merge leaves dnc as
+  // it is. Only Unhide here, a Shared-recruits status back to new / contacted, or a manual re-send from the Suite clear it.
+  // POST rc/hide (X-HB-Save: 1) {id, name, level, hide: true | false} -> {ok}
+  // GET  rc/hidden.json -> {ok, total, rows: [{pid, name, level, by, at}]} (newest first, 500 at most)
+  if (req.method === "POST" && sub === "hide") {
+    if (req.headers.get("X-HB-Save") !== "1") return bad("Missing header");
+    let b; try { b = await req.json(); } catch (e) { return bad("bad request"); }
+    const pid = Number(b && b.id), now = Date.now(), DB = env.OC_DB, hide = b.hide !== false;
+    if (!Number.isInteger(pid) || pid <= 0) return bad("Which player?");
+    await rcPoolEnsure(DB);
+    const by = `${hide ? "hidden" : "unhidden"} by ${who.name}`.slice(0, 60);
+    if (hide) {
+      await rcPoolRoom(DB, 1, env);
+      const lv = Number(b.level), nm = String(b.name || "").slice(0, 40);
+      await DB.prepare("INSERT INTO rc_pool (pid, name, level, added, dnc, dnc_by, dnc_at) VALUES (?, ?, ?, ?, 1, ?, ?) " +
+        "ON CONFLICT (pid) DO UPDATE SET dnc = 1, dnc_by = excluded.dnc_by, dnc_at = excluded.dnc_at, " +
+        "name = COALESCE(NULLIF(rc_pool.name, ''), excluded.name), level = COALESCE(rc_pool.level, excluded.level)")
+        .bind(pid, nm || null, Number.isInteger(lv) && lv > 0 ? lv : null, now, by, now).run();
+    } else {
+      await DB.prepare("UPDATE rc_pool SET dnc = 0, dnc_by = ?, dnc_at = ? WHERE pid = ?").bind(by, now, pid).run();
+    }
+    return Response.json({ok: true}, H);
+  }
+  if (req.method === "GET" && sub === "hidden.json") {
+    const DB = env.OC_DB;
+    await rcPoolEnsure(DB);
+    const [cnt, list] = await Promise.all([DB.prepare("SELECT COUNT(*) AS n FROM rc_pool WHERE dnc = 1").first(),
+      DB.prepare("SELECT pid, name, level, dnc_by, dnc_at FROM rc_pool WHERE dnc = 1 ORDER BY COALESCE(dnc_at, 0) DESC, pid LIMIT 500").all()]);
+    return Response.json({ok: true, total: Number((cnt && cnt.n) || 0), rows: (list.results || []).map(r => ({pid: Number(r.pid), name: r.name || "",
+      level: r.level == null ? null : Number(r.level), by: r.dnc_by || "", at: r.dnc_at == null ? null : Number(r.dnc_at)}))}, H);
   }
   // 🔎 CHECK A PLAYER (Dec 28 2026) - Recruitment → Player list → Check / Check this page. User: "If a leader searches in
   // the HUB, use their keys for the info" + "Checks stay fresh for 7 days" + "3. Same" (the Suite's stats and score).
@@ -6354,7 +6401,8 @@ async function rcLeaderRoute(env, req, who, sub) {
         if (b.status === "contacted") await env.OC_DB.prepare("UPDATE rc_pool SET contacted = ?, contacted_by = ? WHERE pid = ?")
           .bind(now, String(who.name || "").slice(0, 40), pid).run().catch(() => {});
         // (Suite 0.2.10) declined / joined = on the shared don't-contact list; new / contacted = off it again
-        await env.OC_DB.prepare("UPDATE rc_pool SET dnc = ? WHERE pid = ?").bind(["declined", "joined"].includes(b.status) ? 1 : 0, pid).run().catch(() => {});
+        await env.OC_DB.prepare("UPDATE rc_pool SET dnc = ?, dnc_by = ?, dnc_at = ? WHERE pid = ?")
+          .bind(["declined", "joined"].includes(b.status) ? 1 : 0, `${b.status} by ${who.name}`.slice(0, 60), now, pid).run().catch(() => {});
         break;
       case "note": {
         const note = String(b.note == null ? "" : b.note).replace(/\r\n?/g, "\n").trim();
@@ -6364,7 +6412,8 @@ async function rcLeaderRoute(env, req, who, sub) {
       }
       case "remove":
         st = env.OC_DB.prepare("UPDATE rc_recruit SET removed_at = ?, removed_by = ? WHERE pid = ? AND removed_at IS NULL").bind(now, by, pid);
-        await env.OC_DB.prepare("UPDATE rc_pool SET dnc = 1 WHERE pid = ?").bind(pid).run().catch(() => {});   // (0.2.10) don't-contact
+        await env.OC_DB.prepare("UPDATE rc_pool SET dnc = 1, dnc_by = ?, dnc_at = ? WHERE pid = ?").bind(`removed by ${who.name}`.slice(0, 60), now, pid)
+          .run().catch(() => {});   // (0.2.10) don't-contact
         break;
       default:
         return bad("Unknown action.");

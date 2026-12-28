@@ -33,6 +33,10 @@
       the page asks ffscouter.com directly (one call for the whole batch) and sends only the estimate to the Hub. No
       key: battle stats come from an earlier check if there is one.
     - "Active N/14 days": from the daily player files (Company Director Hub link) - no call, always current.
+  🙈 HIDE (Dec 28 2026, user: "Add the ability to hide/ignore players from the list. This should be retained and continue
+  to apply even after later updates to the list." - hidden for every leader, on the shared don't-contact list so the
+  Suite skips them too): 🙈 on a row = POST rc/hide; the row goes at once, with Undo. "🙈 Hidden" lists them (GET
+  rc/hidden.json, newest first) with who hid them and when, and Unhide.
 -->
 <style>
 :root{--bg:#100a0b;--card:#170d0e;--edge:#5c1c1a;--gold:#e8be5a;--red:#e4382e;--sub:#9a9a9c;--green:#78c878}
@@ -84,6 +88,11 @@ a.b{display:inline-flex;align-items:center;background:#1a1012;color:#ddd;border:
 .pr .go button.b{padding:6px 10px;min-height:34px;font-size:13px}
 .pchk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid #2a1416;font-size:13px}
 .pchk .note{color:var(--sub);flex:1;min-width:200px}
+.hid{margin-top:10px;border-top:1px solid #2a1416;padding-top:8px}
+.hid .hr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0;border-top:1px solid #241214}.hid .hr:first-of-type{border-top:0}
+.hid .hr .who{color:var(--sub);font-size:12px;flex:1;min-width:160px}
+.hid .hr button{padding:5px 10px;min-height:32px;font-size:13px}
+.msg a.undo{color:var(--gold);cursor:pointer;margin-left:6px;text-decoration:underline}
 @media (max-width:520px){.pr .ck2{padding-left:0}}
 .views{display:flex;justify-content:center;margin-bottom:12px}
 .pf{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;align-items:end}
@@ -122,7 +131,8 @@ __MENU__
   </div>
   <div class="bar" style="margin-top:10px"><button class="b" id="pgo" type="button">Search</button><span class="cnt" id="pcnt"></span></div>
   <div class="pchk"><button class="b alt" id="pcall" type="button">🔎 Check this page</button><button class="b alt" id="pstop" type="button" hidden>Stop</button>
-    <span class="note" id="pffs"></span></div>
+    <button class="b alt" id="phid" type="button">🙈 Hidden</button><span class="note" id="pffs"></span></div>
+  <div class="hid" id="phidbox" hidden></div>
   <div class="msg" id="pmsg"></div>
 </div>
 <div class="card pl" id="plist"><div class="empty">Loading…</div></div>
@@ -360,7 +370,8 @@ function pRow(p) {
   return `<div class="pr"><span class="lv">Lv ${esc(p.level)}</span>
     <a class="nm" href="https://www.torn.com/profiles.php?XID=${id}" target="_blank" rel="noopener">${esc(p.name || "Player " + p.id)}</a>
     <span class="id">[${esc(p.id)}]</span>${pills}
-    <span class="go"><button class="b alt" type="button" data-chk="${esc(p.id)}" title="${p.chk && p.chk.fresh ? "Checked in the last 7 days - check again anyway" : "Check this player"}">${p.chk && p.chk.fresh ? "↻" : "🔎 Check"}</button>
+    <span class="go"><button class="b alt" type="button" data-hide="${esc(p.id)}" title="Hide for every leader (also skipped by the Suite)">🙈</button>
+      <button class="b alt" type="button" data-chk="${esc(p.id)}" title="${p.chk && p.chk.fresh ? "Checked in the last 7 days - check again anyway" : "Check this player"}">${p.chk && p.chk.fresh ? "↻" : "🔎 Check"}</button>
       <a class="b" href="https://www.torn.com/profiles.php?XID=${id}" target="_blank" rel="noopener">Profile</a>
       <a class="b" href="https://www.torn.com/messages.php#/p=compose&XID=${id}" target="_blank" rel="noopener">✉ Message</a></span>${chkLine(p.chk)}</div>`;
 }
@@ -461,6 +472,48 @@ $("pcall").addEventListener("click", () => {
 });
 $("pstop").addEventListener("click", () => { CSTOP = true; });
 ffsNote();
+// 🙈 HIDE (Dec 28 2026) - see the top comment
+async function hideReq(id, hide, name, level) {
+  const r = await fetch("rc/hide", {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json", "X-HB-Save": "1"},
+    body: JSON.stringify({id: Number(id), hide, name: name || "", level: level || null})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.error || "couldn't save (" + r.status + ")");
+}
+function pmsgUndo(text, fn) {
+  $("pmsg").className = "msg ok"; $("pmsg").textContent = text + " ";
+  const a = document.createElement("a"); a.className = "undo"; a.textContent = "Undo"; a.onclick = fn; $("pmsg").appendChild(a);
+}
+async function hideOne(id) {
+  const i = PROWS.findIndex(r => String(r.id) === String(id)); if (i < 0) return;
+  const p = PROWS[i];
+  try { await hideReq(id, true, p.name, p.level); } catch (e) { return pSay("Couldn't hide: " + e.message); }
+  PROWS.splice(i, 1); const el = $("plist").querySelectorAll(".pr")[i]; if (el) el.remove();
+  if (!PROWS.length) $("plist").innerHTML = `<div class="empty">Everyone on this page is hidden - go to the next page or search again.</div>`;
+  pmsgUndo(`Hidden ${p.name || "#" + p.id} for every leader.`, async () => {
+    try { await hideReq(id, false); pSay("Unhidden.", true); pLoad(); } catch (e) { pSay("Couldn't undo: " + e.message); }
+  });
+  if (!$("phidbox").hidden) hidLoad();
+}
+async function hidLoad() {
+  const box = $("phidbox"); box.hidden = false; box.innerHTML = `<div class="empty">Loading…</div>`;
+  try {
+    const r = await fetch("rc/hidden.json", {cache: "no-store", credentials: "same-origin"}); const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.error || r.status);
+    box.innerHTML = `<div class="cnt" style="margin:0 0 4px">${big(j.total)} hidden for every leader${j.total > j.rows.length ? ` · newest ${j.rows.length} shown` : ""} · also skipped by the Suite</div>` +
+      (j.rows.length ? j.rows.map(h => `<div class="hr"><a class="nm" style="color:#fff;font-weight:700;text-decoration:none" href="https://www.torn.com/profiles.php?XID=${encodeURIComponent(h.pid)}" target="_blank" rel="noopener">${esc(h.name || "Player " + h.pid)}</a>
+        <span class="id">[${esc(h.pid)}]</span>${h.level ? `<span class="pill">Lv ${esc(h.level)}</span>` : ""}
+        <span class="who">${h.by ? esc(h.by) : "declined / joined / removed on Shared recruits"}${h.at ? " · " + ago(h.at) : ""}</span>
+        <button class="b alt" type="button" data-unhide="${esc(h.pid)}">Unhide</button></div>`).join("") : `<div class="empty">Nobody is hidden.</div>`);
+  } catch (e) { box.innerHTML = `<div class="empty">Couldn't load the hidden list: ${esc(e.message)}</div>`; }
+}
+$("phid").addEventListener("click", () => { if (!$("phidbox").hidden) { $("phidbox").hidden = true; return; } hidLoad(); });
+$("phidbox").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-unhide]"); if (!b) return;
+  b.disabled = true;
+  try { await hideReq(b.dataset.unhide, false); b.closest(".hr").remove(); pSay("Unhidden - they'll show on the list again.", true); pLoad(); }
+  catch (x) { b.disabled = false; pSay("Couldn't unhide: " + x.message); }
+});
+$("plist").addEventListener("click", e => { const b = e.target.closest("button[data-hide]"); if (b) { b.disabled = true; hideOne(b.dataset.hide); } });
 pForm(); showView();
 </script>
 </body></html>
